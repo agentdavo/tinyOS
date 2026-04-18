@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+#pragma once
+
+#include "../motion/motion.hpp"
+#include "../render/kinematic_model.hpp"
+#include "programs.hpp"
+#include <cstddef>
+#include <cstdint>
+
+namespace cnc::interp {
+
+enum class MotionMode : uint8_t {
+    Rapid = 0,
+    Linear,
+    ArcCW,
+    ArcCCW,
+};
+
+enum class Plane : uint8_t {
+    XY = 0,
+    XZ,
+    YZ,
+};
+
+enum class State : uint8_t {
+    Idle = 0,
+    Ready,
+    Running,
+    WaitingBarrier,
+    WaitingMacro,
+    Dwell,
+    Complete,
+    Fault,
+};
+
+struct ChannelSnapshot {
+    State state = State::Idle;
+    size_t channel = 0;
+    size_t program_index = 0;
+    size_t line = 0;
+    size_t block = 0;
+    uint16_t barrier_token = 0;
+    uint8_t barrier_mask = 0;
+    uint32_t feed = 0;
+    int32_t spindle = 0;
+    bool absolute = true;
+    MotionMode motion_mode = MotionMode::Rapid;
+    Plane plane = Plane::XY;
+    bool inch_mode = false;
+    size_t active_work = 0;
+    size_t active_tool = 0;
+    bool tool_length_active = false;
+    bool tcp_active = false;
+    bool exact_stop = false;
+    uint8_t canned_cycle = 0;       // 0=off, 81=G81, 82=G82, 83=G83
+    uint8_t cutter_comp = 0;        // 0=G40, 1=G41, 2=G42
+    bool coolant_mist = false;
+    bool coolant_flood = false;
+    size_t fault_line = 0;
+    const char* fault_reason = "";
+    const char* program_name = "";
+};
+
+class Runtime {
+public:
+    struct ChannelState {
+        struct ArcState {
+            bool active = false;
+            uint8_t primary_axis = 0;
+            uint8_t secondary_axis = 0;
+            uint8_t linear_axis = 0;
+            bool has_linear_axis = false;
+            uint64_t axis_mask = 0;
+            int32_t start_primary = 0;
+            int32_t start_secondary = 0;
+            int32_t start_linear = 0;
+            int32_t end_primary = 0;
+            int32_t end_secondary = 0;
+            int32_t end_linear = 0;
+            int32_t center_primary = 0;
+            int32_t center_secondary = 0;
+            float radius = 0.0f;
+            float start_angle = 0.0f;
+            float delta_angle = 0.0f;
+            uint16_t total_segments = 0;
+            uint16_t current_segment = 0;
+        };
+
+        struct CycleState {
+            bool active = false;
+            uint8_t code = 0;        // 81, 82, 83
+            uint8_t step = 0;        // 0=rapid XY, 1=rapid R, 2=plunge/peck, 3=dwell, 4=retract
+            uint8_t x_axis = 0;
+            uint8_t y_axis = 1;
+            uint8_t z_axis = 2;
+            bool has_x = false;
+            bool has_y = false;
+            int32_t target_x = 0;
+            int32_t target_y = 0;
+            int32_t initial_z = 0;
+            int32_t r_plane_z = 0;
+            int32_t bottom_z = 0;
+            int32_t current_peck_z = 0;
+            int32_t peck_q = 0;
+            uint64_t dwell_ms = 0;
+            bool retract_to_r = false;
+        };
+
+        State state = State::Idle;
+        size_t program_index = 0;
+        size_t line = 0;
+        size_t block = 0;
+        size_t text_offset = 0;
+        size_t fault_line = 0;
+        char fault_reason[48]{};
+        uint16_t barrier_token = 0;
+        uint8_t barrier_mask = 0;
+        uint64_t dwell_until_us = 0;
+        uint32_t feed = 0;
+        int32_t spindle = 0;
+        bool absolute = true;
+        MotionMode motion_mode = MotionMode::Rapid;
+        Plane plane = Plane::XY;
+        bool inch_mode = false;
+        bool exact_stop = false;         // G61=true, G64=false
+        uint8_t cutter_comp = 0;         // 0=G40, 1=G41, 2=G42
+        size_t cutter_comp_tool = 0;     // D-word index
+        uint8_t canned_cycle = 0;        // modal: 0=G80, 81/82/83
+        bool retract_r_plane = false;    // G98=false (initial Z), G99=true (R plane)
+        int32_t cycle_r_counts = 0;
+        int32_t cycle_z_counts = 0;
+        int32_t cycle_q_counts = 0;
+        uint64_t cycle_p_ms = 0;
+        int32_t g92_offset[6]{};         // G92 shift in counts for X,Y,Z,A,B,C
+        size_t active_work = 0;
+        size_t active_tool = 0;
+        size_t pending_tool = 0;
+        bool override_active = true;
+        bool tool_length_active = false;
+        bool tcp_active = false;
+        int32_t tool_tip_pos[3]{0, 0, 0};
+        int32_t tool_length_counts = 0;
+        int32_t tool_length_x_counts = 0;
+        int32_t tool_length_y_counts = 0;
+        bool coolant_mist = false;
+        bool coolant_flood = false;
+        int32_t targets[motion::MAX_AXES]{};
+        ArcState arc{};
+        CycleState cycle{};
+        bool loaded = false;
+
+        // M62/M63 sync-to-motion-queue-end: each line records into this
+        // queue; tick_channel drains it on the next channel-settled edge
+        // (which today = "the most recently committed motion completed",
+        // and once block look-ahead lands = "the predecessor block in the
+        // pipeline finished"). Cap is small — typical use is one or two
+        // M62/M63 between motion blocks. Overflow drops the new entry
+        // and logs nothing visible; that's worse than wrong-timing but
+        // arguably more obvious as a programming error.
+        struct PendingOutput {
+            char name[16] = {};
+            bool on = false;
+            bool used = false;
+            // Block id of the motion block this op is gated on. Drain
+            // fires when channel_completed_block_id >= gate_block_id.
+            // 0 = no motion ahead (drain immediately at next motion-
+            // complete edge — same as the pre-tier-1d behaviour).
+            uint16_t gate_block_id = 0;
+        };
+        static constexpr size_t MAX_PENDING_OUTPUTS = 4;
+        PendingOutput pending_outputs[MAX_PENDING_OUTPUTS]{};
+        uint8_t pending_outputs_count = 0;
+        // Block id of the most recent motion-bearing line dispatched on
+        // this channel. Captured from sync_move's out_block_id so M62/M63
+        // can tag their pending output with "predecessor block done".
+        uint16_t last_dispatched_block_id = 0;
+    };
+
+    Runtime() noexcept;
+
+    bool load_selected(size_t channel) noexcept;
+    bool start(size_t channel) noexcept;
+    bool start_all_loaded() noexcept;
+    bool stop(size_t channel) noexcept;
+    void tick() noexcept;
+
+    // Tool-Centre-Point mode toggle. Returns false on out-of-range
+    // channel. Independent of tool_length_active — TCP without a tool
+    // length is effectively a no-op since the rotation is applied to a
+    // zero vector. CLI / setup persistence drive this until a G-code
+    // G43.4 / G49.1 path lands.
+    bool set_tcp_active(size_t channel, bool active) noexcept;
+    bool tcp_active(size_t channel) const noexcept;
+
+    // Rotation order for the TCP composition. Two-letter token names the
+    // axis pair and the order; in all cases, the SECOND letter's rotation
+    // is applied FIRST (matches the kinematic-chain convention where the
+    // outermost joint name comes first when reading the chain from base).
+    //
+    //   CB (default) — R = R_C · R_B  (B applied first, then C; matches
+    //                  the mill-turn TSV's C-then-B parent chain).
+    //   BC           — R = R_B · R_C  (C first, then B).
+    //   CA           — R = R_C · R_A  (A around X applied first, then C).
+    //   AC           — R = R_A · R_C
+    //   BA           — R = R_B · R_A
+    //   AB           — R = R_A · R_B
+    //
+    // R_A is roll about +X (A axis word), R_B pitch about +Y (B), R_C
+    // yaw about +Z (C). Set globally; read per-tick by apply_tcp_correction.
+    // Tail-kinematics gets its own mode; rotation order still applies
+    // inside it.
+    enum class TcpOrder : uint8_t {
+        CB = 0,
+        BC = 1,
+        CA = 2,
+        AC = 3,
+        BA = 4,
+        AB = 5,
+    };
+    enum class TcpMode  : uint8_t { Head = 0, Tail = 1 };
+    void      set_tcp_order(TcpOrder order) noexcept { tcp_order_ = order; }
+    TcpOrder  tcp_order() const noexcept             { return tcp_order_; }
+    void      set_tcp_mode(TcpMode mode) noexcept    { tcp_mode_ = mode; }
+    TcpMode   tcp_mode() const noexcept              { return tcp_mode_; }
+    // Tail-kinematics rotary pivot in machine-frame axis counts. The
+    // pivot is the (X,Y,Z) point about which the workpiece rotates when
+    // both rotaries are at zero. apply_tcp_correction in tail mode
+    // rotates the requested target around this pivot. Default (0,0,0)
+    // means "rotaries pivot at the workpiece origin" — fine for a
+    // calibrated G54 setup. Per-machine commissioning sets it via the
+    // CLI or setup snapshot.
+    void      set_tcp_pivot(int32_t x, int32_t y, int32_t z) noexcept {
+        tcp_pivot_x_ = x; tcp_pivot_y_ = y; tcp_pivot_z_ = z;
+    }
+    void      tcp_pivot(int32_t& x, int32_t& y, int32_t& z) const noexcept {
+        x = tcp_pivot_x_; y = tcp_pivot_y_; z = tcp_pivot_z_;
+    }
+    // Optional kinematic-chain-backed TCP solver. When non-null, apply_tcp_correction
+    // delegates to render::kinematic::solve_tcp_linear() on a copy of this chain,
+    // supporting arbitrary head-head, trunnion, and mill-turn layouts directly.
+    // Pass nullptr to use the analytic Head/Tail model.
+    void      set_tcp_chain(const render::kinematic::KinematicChain* chain) noexcept {
+        tcp_chain_ = chain;
+    }
+    const render::kinematic::KinematicChain* tcp_chain() const noexcept {
+        return tcp_chain_;
+    }
+
+    // Explicit per-channel letter<->motion_axis override (optional). Allows a
+    // loaded kinematic chain or test harness to bind X/Y/Z/A/B/C to exact
+    // motion axis indices, taking priority over topology and legacy defaults.
+    bool      set_axis_map(size_t channel, char word, int8_t motion_axis) noexcept;
+    void      clear_axis_map(size_t channel) noexcept;
+    void      sync_axis_map_from_chain(const render::kinematic::KinematicChain& chain) noexcept;
+
+    // Pure kinematic TCP computation helper (exposed for deterministic testing
+    // without touching live motion axes). Computes spindle-ref XYZ counts for a
+    // desired tool-tip position (in machine-frame counts), tool vector (counts),
+    // and rotary angles (counts at 100 cnt/deg).
+    void      compute_tcp_target(const int32_t tip_counts[3],
+                                 const int32_t tool_vec_counts[3],
+                                 int32_t a_counts, int32_t b_counts, int32_t c_counts,
+                                 int32_t out_spindle_counts[3]) const noexcept;
+
+    // Mid-program restart. Reloads the selected program on `channel`, then
+    // does a motion-free scan of lines 0..target_line-1, applying only modal
+    // side effects (absolute/inch/plane/motion-mode, feed/spindle, active
+    // WCS, active tool, tool-length comp, coolant, axis targets). Axis
+    // motion, homing, barriers, macros, dwells, M3/4/5 spindle commands,
+    // and physical tool changes are deliberately skipped so the machine
+    // doesn't move during the scan. Leaves the channel in State::Ready at
+    // `target_line`; caller invokes start(channel) to begin execution.
+    // Returns false on out-of-range line or unloaded program.
+    bool restart_at_line(size_t channel, size_t target_line) noexcept;
+
+    ChannelSnapshot snapshot(size_t channel) const noexcept;
+    bool resolve_axis_word(size_t channel, char word, uint8_t& axis_out) const noexcept;
+
+    static void thread_entry(void* arg);
+
+private:
+    bool tick_channel(size_t channel) noexcept;
+    // Look-ahead-aware "ready to dispatch the next block" predicate. Returns
+    // true when every channel-axis has an empty chain slot — motion may
+    // still be physically in flight on the active target. Used to gate the
+    // line-read loop so the interpreter can run one block ahead.
+    bool channel_settled(size_t channel) const noexcept;
+    // Strict "all motion has stopped" predicate — Holding/Idle on every
+    // axis and no chained target queued. Used by the M62/M63 sync-end
+    // drain so deferred-output ops fire when the preceding motion truly
+    // finishes, not when the chain slot opens up.
+    bool channel_motion_complete(size_t channel) const noexcept;
+    int spindle_axis_for_channel(size_t channel) const noexcept;
+    uint64_t now_us() const noexcept;
+
+    ChannelState channels_[programs::MAX_CHANNELS]{};
+    TcpOrder     tcp_order_ = TcpOrder::CB;
+    TcpMode      tcp_mode_  = TcpMode::Head;
+    int32_t      tcp_pivot_x_ = 0;
+    int32_t      tcp_pivot_y_ = 0;
+    int32_t      tcp_pivot_z_ = 0;
+    const render::kinematic::KinematicChain* tcp_chain_ = nullptr;
+    int8_t       axis_map_[programs::MAX_CHANNELS][6]{
+        {-1, -1, -1, -1, -1, -1},
+        {-1, -1, -1, -1, -1, -1},
+    };
+};
+
+extern Runtime g_runtime;
+
+// Comprehensive self-test covering RS-274 parser, counts-per-unit consistency,
+// 5-axis TCP (analytic Head/Tail + KinematicChain), closed-loop sim_mode,
+// arcs/planes/canned cycles/restart, program preview, and 3D wireframe renderer.
+// Returns 0 on pass, 1 on failure. Restores global state before returning.
+int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept;
+
+} // namespace cnc::interp

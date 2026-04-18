@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# CI for miniOS v1.7 — RISC-V 64-bit (rv64gcbv, VLEN=128).
+# Gate: build FAKE_SLAVE=0/1, verify ELF & libgcc-free map, boot under QEMU,
+# run `test all`, enforce ClearPath-EC master cycle, and gate p99 latency.
+
+name: miniOS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-boot:
+    runs-on: ubuntu-24.04
+    # Build with the same toolchain as local development: Ubuntu 26.04's
+    # GCC 15 cross compilers (24.04 only ships GCC 13, which rejected code
+    # GCC 15 accepts and let CI and local builds drift apart).
+    container: ubuntu:26.04
+    # Container steps default to plain sh; the scripts use bash ([[ ]], arrays).
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install toolchain and QEMU
+        # Container steps run as root; git first so checkout makes a real
+        # clone (MINIOS_GIT_HASH) instead of a tarball.
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git gawk build-essential python3 nodejs \
+            gcc-riscv64-linux-gnu g++-riscv64-linux-gnu binutils-riscv64-linux-gnu \
+            qemu-system-misc gdb-multiarch
+          riscv64-linux-gnu-g++ --version | head -1
+
+      - uses: actions/checkout@v4
+
+      - name: Trust the workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Machine editor TSV round-trip
+        run: node machines/roundtrip_test.js
+
+      - name: Machine templates match scripts/machine_defs.py
+        # Chains, meshes, the kernel embedding and the editor's TEMPLATES
+        # block are all generated; fail if someone edited an output by hand
+        # or forgot to rerun the generator.
+        run: python3 scripts/gen_machines.py --check
+
+      - name: sdcard.img matches its sources
+        run: |
+          # Files on the card SHADOW the kernel's embedded defaults, so a
+          # stale image silently overrides a fresh kernel (it once carried an
+          # old embedded_ui.tsv that failed to load). Regenerate with
+          # `python3 scripts/mkimg.py` after touching machines/ or the UI TSV.
+          python3 scripts/mkimg.py /tmp/sdcard_check.img > /dev/null
+          cmp /tmp/sdcard_check.img sdcard.img || {
+            echo "::error::sdcard.img is stale - run: python3 scripts/mkimg.py"; exit 1; }
+
+      - name: Build kernel (FAKE_SLAVE=0 & FAKE_SLAVE=1)
+        run: |
+          make FAKE_SLAVE=0 -j$(nproc)
+          make clean
+          make -j$(nproc)
+
+      - name: Verify ELF load addresses and libgcc hygiene
+        run: |
+          # Sanity-check that hal/riscv64/linker.ld placed the kernel at the
+          # QEMU virt / FPGA RAM base 0x80000000 and that no unexpected RVA23
+          # libgcc helpers were pulled into the link.
+          riscv64-linux-gnu-readelf -h build/riscv64/miniOS_kernel_riscv64.elf > elf_headers.txt
+          riscv64-linux-gnu-readelf -lW build/riscv64/miniOS_kernel_riscv64.elf >> elf_headers.txt
+          cat elf_headers.txt
+          grep -E "Entry point address:[[:space:]]+0x80000000" elf_headers.txt
+          first_load=$(awk '/^[[:space:]]+LOAD[[:space:]]/ {print $3; exit}' elf_headers.txt)
+          echo "first LOAD VirtAddr: $first_load"
+          [[ "$first_load" =~ ^0x0*80000000$ ]]
+          bad_libgcc=$(grep 'libgcc\.a(' build/riscv64/miniOS_kernel_riscv64.elf.map | grep -v '_bswapsi2\.o' || true)
+          if [ -n "$bad_libgcc" ]; then
+            echo "::error::Unexpected libgcc objects pulled into rv64 link:"
+            echo "$bad_libgcc"
+            exit 1
+          fi
+
+      - name: Boot under QEMU and drive the CLI
+        run: |
+          timeout 25s sh -c 'printf "echo ci-ok\n" | qemu-system-riscv64 \
+              -M virt -cpu rv64,b=true,v=true,vlen=128 -smp 4 -m 128M -bios none \
+              -global virtio-mmio.force-legacy=false \
+              -netdev user,id=n0 \
+              -device virtio-net-device,netdev=n0 \
+              -netdev socket,id=n1,listen=:20001 \
+              -device virtio-net-device,netdev=n1 \
+              -netdev socket,id=n2,connect=127.0.0.1:20001 \
+              -device virtio-net-device,netdev=n2 \
+              -nographic \
+              -kernel build/riscv64/miniOS_kernel_riscv64.elf' > boot.log 2>&1 || true
+          cat boot.log
+          grep -q "miniOS CLI ready" boot.log
+          grep -q "ci-ok" boot.log
+
+      - name: Run the kernel self-test suite (test all)
+        run: |
+          bash scripts/qemu_run.sh riscv64 180 "test all" > test_all.log 2>&1 || true
+          grep -a -E "=> (PASSED|FAILED)|: PASSED|: FAILED|Tests completed" test_all.log || true
+          summary=$(grep -a -oE "Tests completed: [0-9]+, [0-9]+ failed" test_all.log | tail -1 || true)
+          if [ -z "$summary" ]; then
+              echo "::error::test all produced no summary (hang or crash?)"
+              tail -n 80 test_all.log
+              exit 1
+          fi
+          echo "$summary"
+          case "$summary" in
+              *", 0 failed") ;;
+              *) echo "::error::$summary"; exit 1 ;;
+          esac
+
+      - name: Enforce ClearPath-EC master cycle (>=250 µs, multiple of 250)
+        run: |
+          # Banner from ethercat/master.cpp:run_loop — "[ecN] cycle=<us>us (...)".
+          # Must match for every ec master that started; also validates the
+          # numeric constraint. Keep the regex and this check in lockstep with
+          # the banner format.
+          grep -E "\[ec[0-9]+\] cycle=[0-9]+us" boot.log \
+            || { echo "no ec cycle banner in boot log"; exit 1; }
+          awk '
+            match($0, /\[ec[0-9]+\] cycle=([0-9]+)us/, m) {
+              us = m[1] + 0
+              if (us < 250 || us % 250 != 0) {
+                printf "master cycle %d µs violates ClearPath-EC rule (>=250 and multiple of 250)\n", us
+                exit 1
+              }
+              found = 1
+            }
+            END { if (!found) { print "no parsable cycle banner"; exit 1 } }
+          ' boot.log
+
+      - name: Gate measured cycle p99 (regression guard)
+        run: |
+          # The static cycle banner above only proves the configured period is
+          # legal. This step boots the kernel for ~90 s, drives `ec_hist` to
+          # dump the per-master LatencyHistogram (commit 69dbf4e), and parses
+          # the p99 line from `diag/histogram.cpp::dump`:
+          #   "  ec0:cycle: n=N min=Xus avg=Xus p50=Xus p99=Xus max=Xus"
+          #
+          # Threshold rationale: under QEMU TCG (especially on shared CI
+          # runners) the master sees hundreds of cycle_deadline_miss events
+          # in the first second of boot, with individual cycles occasionally
+          # blowing past 5 ms when the host scheduler preempts QEMU. The
+          # 5000 µs gate is comfortably above that observed drift while
+          # still catching a real regression like a stuck cycle, a runaway
+          # IRQ storm, or a 50 ms pathological outlier. Tighten as the host
+          # configuration stabilises and observed p99 trends down.
+          THRESHOLD_US=5000
+
+          bash scripts/qemu_run.sh riscv64 90 "ec_hist" > qemu_p99.log 2>&1 || true
+          # Steps run as bash -e -o pipefail: a grep with no match (ec1 has no
+          # slaves) must not abort the step before the checks below.
+          tail -n 200 qemu_p99.log
+
+          p99_a=$(grep -oP 'ec0:cycle.*p99=\K[0-9]+' qemu_p99.log | tail -1 || true)
+          p99_b=$(grep -oP 'ec1:cycle.*p99=\K[0-9]+' qemu_p99.log | tail -1 || true)
+
+          if [ -z "$p99_a" ]; then
+              echo "ERROR: did not find ec0 p99 reading — ec_hist may not have run"
+              echo "       (CLI prompt may have lost the input; rerun or extend timeout)"
+              exit 1
+          fi
+          # ec1 may legitimately be absent if no slaves enrolled on that bus.
+          # Gate strictly on ec0 (the loopback master populated by qemu_run.sh)
+          # and report ec1 informationally.
+          if [ -n "$p99_b" ]; then
+              if [ "$p99_b" -gt "$THRESHOLD_US" ]; then
+                  echo "ERROR: ec1 cycle p99 $p99_b us exceeds threshold $THRESHOLD_US us"
+                  exit 1
+              fi
+              echo "ec1 cycle p99=$p99_b us (threshold $THRESHOLD_US us)"
+          else
+              echo "note: no ec1 p99 line — bus likely has no slaves enrolled"
+          fi
+
+          if [ "$p99_a" -gt "$THRESHOLD_US" ]; then
+              echo "ERROR: ec0 cycle p99 $p99_a us exceeds threshold $THRESHOLD_US us"
+              exit 1
+          fi
+          echo "Cycle p99 within budget: ec0=$p99_a us (threshold $THRESHOLD_US us)"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miniOS-riscv64
+          path: |
+            build/riscv64/miniOS_kernel_riscv64.elf
+            build/riscv64/miniOS_kernel_riscv64.elf.map
+            boot.log
+            qemu_p99.log
+            elf_headers.txt
+            test_all.log

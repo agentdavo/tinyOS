@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Bash(gh repo *)",
+      "Bash(gh api *)",
+      "Bash(gh auth *)",
+      "Bash(apt list *)",
+      "Bash(sudo apt-get *)",
+      "Bash(make)",
+      "Bash(make *)",
+      "Bash(make clean *)",
+      "Bash(make TARGET=riscv64 *)",
+      "Bash(python3 *)",
+      "Bash(node *)",
+      "Bash(awk *)",
+      "Bash(riscv64-linux-gnu-g++ --version)",
+      "Bash(riscv64-linux-gnu-readelf *)",
+      "Bash(riscv64-linux-gnu-objdump *)",
+      "Bash(riscv64-linux-gnu-nm *)",
+      "Bash(riscv64-linux-gnu-addr2line *)",
+      "Bash(qemu-system-riscv64 *)",
+      "Bash(bash scripts/qemu_run.sh riscv64 *)",
+      "Bash(bash scripts/qemu_dump_ui_pages.sh *)",
+      "Bash(bash scripts/mkimg.sh)",
+      "Bash(bash scripts/test_multi_nic_smoke.sh)",
+      "Bash(bash scripts/test_signal_bindings.sh)",
+      "Bash(bash scripts/test_hmi_udp.sh)",
+      "Bash(pkill -9 -f qemu-system)",
+      "WebSearch"
+    ]
+  },
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true
+  }
+}

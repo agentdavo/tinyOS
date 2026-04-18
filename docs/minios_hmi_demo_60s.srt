@@ -1,0 +1,79 @@
+1
+00:00:00,000 --> 00:00:03,000
+miniOS CNC — Freestanding C++20 Bare-Metal OS
+Live 5-axis XYZBC DRO, homed badges, Cycle & isolated E-Stop
+
+2
+00:00:03,000 --> 00:00:06,000
+Real-Time Spindle, Load & Program Progress
+Active G54/T01 tool-work strip and one-tap Quick Actions
+
+3
+00:00:06,000 --> 00:00:10,500
+RV64GCBV VLEN=128 — Shaded 3D 5-Axis (X Y Z B C)
+RVV-accelerated GLES1: B trunnion cradle & C rotary table
+
+4
+00:00:10,500 --> 00:00:15,000
+Live B/C Trunnion: SHADED+EDGES & Smooth SHADED
+Synchronized X/Y/Z linear & tilting B / rotating C kinematics
+
+5
+00:00:15,000 --> 00:00:18,800
+FAT32 G-Code Browser & Shaded 3D Toolpath Preview
+Dry-run WCS geometry for FACING.NGC, POCKET.NGC & DRILL.NGC
+
+6
+00:00:18,800 --> 00:00:22,000
+Safe Mid-Program Restart Confirmation Modal
+Reconstructs Tool, WCS, Feed, Spindle & Coolant before start
+
+7
+00:00:22,000 --> 00:00:28,000
+Manual Jog & Live Closed-Loop Motion Telemetry
+Step increments, S-curve moves & feed/spindle override sliders
+
+8
+00:00:28,000 --> 00:00:33,000
+Manual Data Input (MDI) G-Code Console
+Execute live G-code blocks with queue depth & status readback
+
+9
+00:00:33,000 --> 00:00:38,000
+Work (G54-G59) & 8-Tool Offset Tables
+Dark-slate inline editors with instant active-row highlight
+
+10
+00:00:38,000 --> 00:00:40,000
+Tabbed TSV Easy Setup & Commissioning Hub
+Single-tap switching across Service, EtherCAT, Homing & Net
+
+11
+00:00:40,000 --> 00:00:42,500
+Hard Real-Time EtherCAT Master (250 us / 4 kHz)
+Live OP state, WKC=3/3, CiA-402 drives & DC SYNC0 health
+
+12
+00:00:42,500 --> 00:00:46,000
+Guided CiA-402 Homing & UDP HMI Networking
+Touch, Index & Hardstop strategies plus live DHCP & ping diag
+
+13
+00:00:46,000 --> 00:00:50,000
+Pitch Error, Squareness & 21-Error Volumetric Comp
+Two-tier TSV comp_tabs with live sphere-fit computation
+
+14
+00:00:50,000 --> 00:00:54,000
+Renishaw Probing, 17 TSV Macros & Lights-Out Batch
+Guided metrology cycles and 4-pallet unattended job scheduler
+
+15
+00:00:54,000 --> 00:00:57,400
+Per-Axis CiA-402 Diagnostics & Alarm History
+Following error, status/control words & live kernel log tail
+
+16
+00:00:57,400 --> 00:01:00,000
+miniOS — Freestanding C++20 RV64GCBV CNC OS
+Zero-dependency kernel, EtherCAT RT, RVV GLES1 3D & TSV HMI
