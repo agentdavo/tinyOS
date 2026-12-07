@@ -28,10 +28,9 @@ ELF = sys.argv[1]
 OUT_DIR = sys.argv[2]
 UI_TSV = sys.argv[3]
 
-# Pages to skip even if defined in the TSV. bottom_nav is the shared navbar
-# template included on every real page; selecting it standalone shows the
-# navbar against an empty canvas, which is not informative.
-SKIP_PAGES = frozenset({"bottom_nav"})
+# Pages to skip even if defined in the TSV. bottom_nav, setup_tabs and comp_tabs
+# are shared include-only chrome fragments included on real operator pages.
+SKIP_PAGES = frozenset({"bottom_nav", "setup_tabs", "comp_tabs"})
 
 # Render order. Pages not listed here fall through to TSV order. This keeps
 # the operator-flow surfaces (dashboard, jog, mdi...) at the top of UI.md
@@ -230,7 +229,7 @@ proc = subprocess.Popen(
         "-device", "virtio-gpu-device",
         "-device", "virtio-keyboard-device",
         "-device", "virtio-tablet-device",
-        "-drive", f"if=none,file={os.path.join(os.path.dirname(os.path.dirname(UI_TSV)), 'sdcard.img')},format=raw,id=miniosblk",
+        "-drive", f"if=none,file={os.path.join(os.path.dirname(os.path.dirname(UI_TSV)), 'sdcard.img')},format=raw,snapshot=on,id=miniosblk",
         "-device", "virtio-blk-device,drive=miniosblk",
         "-nographic",
         "-kernel", ELF,
@@ -264,50 +263,68 @@ def drain_quiet(fd, settle: float = 0.5, max_wait: float = 10.0) -> None:
             if time.monotonic() - last_recv >= settle:
                 return
 
+def tx_line_paced(stdin, text: str) -> None:
+    for b in text.encode("ascii"):
+        stdin.write(bytes([b]))
+        stdin.flush()
+        time.sleep(0.008)
+    stdin.write(b"\r")
+    stdin.flush()
+    time.sleep(0.015)
+
+def send_cmd(fd, stdin, text: str, timeout: float = 45.0, retries: int = 4) -> None:
+    for attempt in range(retries):
+        tx_line_paced(stdin, text)
+        try:
+            out = read_until(fd, PROMPT, timeout)
+        except RuntimeError:
+            if attempt + 1 >= retries:
+                raise
+            print(f"  [retry {attempt+1}] UART timeout on {text!r}, clearing line...", file=sys.stderr, flush=True)
+            stdin.write(b"\x15\r")
+            stdin.flush()
+            try:
+                read_until(fd, PROMPT, 10.0)
+            except RuntimeError:
+                pass
+            continue
+        if b"unknown command:" not in out:
+            return
+        print(f"  [retry {attempt+1}] UART glitch on {text!r}, retrying...", file=sys.stderr, flush=True)
+        drain_quiet(fd, settle=0.2, max_wait=0.6)
+    raise RuntimeError(f"CLI command failed after {retries} attempts: {text!r}")
+
 try:
     fd = proc.stdout.fileno()
 
-    # Boot order: kernel_main_rv64() spawns the cli thread early enough
-    # that CLI::run() emits "miniOS CLI ready." + the first "miniOS> "
-    # naturally — no \r pokes from the host needed. The previous script
-    # *did* poke every 500 ms, which caused a real-world bug here:
-    # accumulated \r bytes in the QEMU chardev buffer were processed by
-    # the cli AFTER the banner, each one triggering a spurious empty
-    # submit_line() that emitted a fresh prompt. The per-page read_until
-    # then matched one of those STALE prompts after sending the first
-    # ui_page command — before the command had actually been dispatched —
-    # and the next ui_dump fired into a still-busy cli, never producing
-    # UI_DUMP_BEGIN. Removing the poke removes that whole class of race.
     READY_BANNER = b"miniOS CLI ready."
     read_until(fd, READY_BANNER, 90.0)
     read_until(fd, PROMPT, 30.0)
-    # Settle: let EC master / hmi / virtio-gpu emit their initial init
-    # banners (DHCP discover, cycle banner, fault-clear, frame flushes)
-    # so the first ui_page command isn't racing with first-time logging.
     time.sleep(3.0)
-    # And drain whatever those secondary services emitted during the
-    # settle so the per-page read_until below can't match a stale
-    # prompt or boot log that arrived after our last read.
-    drain_quiet(fd, settle=0.5, max_wait=10.0)
+    drain_quiet(fd, settle=0.4, max_wait=1.5)
 
     for page, title in PAGES:
         ACTIVE_PAGE = page
         print(f"capturing {page} ({title})", file=sys.stderr, flush=True)
-        proc.stdin.write(f"ui_page {page}\r".encode("ascii"))
-        proc.stdin.flush()
-        # 30 s — render under concurrent EC-fault / virtio-gpu flush traffic
-        # is slower than steady-state, and we'd rather wait than flake.
-        read_until(fd, PROMPT, 30.0)
+        send_cmd(fd, proc.stdin, f"ui_page {page}", timeout=45.0)
 
         # RLE keeps a native 1:1 frame to a few hundred KB on the wire.
-        proc.stdin.write(f"ui_dump {SCALE} rle\r".encode("ascii"))
-        proc.stdin.flush()
-        # SCALE=1 (native FB capture) writes 1080*1920*3 = 6.2 MB per page
-        # via direct uart->putc; measured ~25 s per page on QEMU TCG.
-        # SCALE=6 (downsampled) measured ~2 s. Pick a timeout that
-        # accommodates the largest realistic frame size.
-        const_timeout = 60.0 if SCALE <= 1 else 30.0
-        payload, tail = read_dump(fd, const_timeout)
+        const_timeout = 90.0 if SCALE <= 1 else 45.0
+        payload = None
+        tail = b""
+        for attempt in range(3):
+            tx_line_paced(proc.stdin, f"ui_dump {SCALE} rle")
+            try:
+                payload, tail = read_dump(fd, const_timeout)
+                break
+            except RuntimeError:
+                if attempt + 1 >= 3:
+                    raise
+                print(f"  [retry {attempt+1}] ui_dump miss on {page!r}, retrying...", file=sys.stderr, flush=True)
+                proc.stdin.write(b"\x15\r")
+                proc.stdin.flush()
+                drain_quiet(fd, settle=0.3, max_wait=1.5)
+        assert payload is not None
 
         ppm_path = os.path.join(OUT_DIR, f"{page}.ppm")
         png_path = os.path.join(OUT_DIR, f"{page}.png")
@@ -403,7 +420,7 @@ try:
         # page timed out after its dump had already succeeded), so keep
         # the leftover bytes and search across both.
         seen = bytearray(tail)
-        deadline = time.monotonic() + 10.0
+        deadline = time.monotonic() + 20.0
         while PROMPT not in seen:
             remaining = deadline - time.monotonic()
             if remaining <= 0:

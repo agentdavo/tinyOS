@@ -34,8 +34,9 @@ jobs:
           apt-get install -y --no-install-recommends \
             ca-certificates git gawk build-essential python3 nodejs \
             gcc-riscv64-linux-gnu g++-riscv64-linux-gnu binutils-riscv64-linux-gnu \
-            qemu-system-misc gdb-multiarch
+            qemu-system-riscv gdb-multiarch
           riscv64-linux-gnu-g++ --version | head -1
+          qemu-system-riscv64 --version | head -1
 
       - uses: actions/checkout@v4
 
@@ -61,9 +62,16 @@ jobs:
           cmp /tmp/sdcard_check.img sdcard.img || {
             echo "::error::sdcard.img is stale - run: python3 scripts/mkimg.py"; exit 1; }
 
-      - name: Build kernel (FAKE_SLAVE=0 & FAKE_SLAVE=1)
+      - name: UI focus order & editor catalogue lint
+        run: |
+          python3 tools/lint_focus_order.py --strict
+          python3 tools/lint_ui_editor.py
+
+      - name: Build kernel (FAKE_SLAVE=0, RVV=0 & default RV64GCBV)
         run: |
           make FAKE_SLAVE=0 -j$(nproc)
+          make clean
+          make RVV=0 -j$(nproc)
           make clean
           make -j$(nproc)
 
@@ -88,7 +96,7 @@ jobs:
 
       - name: Boot under QEMU and drive the CLI
         run: |
-          timeout 25s sh -c 'printf "echo ci-ok\n" | qemu-system-riscv64 \
+          timeout 25s bash -c '(sleep 3; printf "echo ci-ok\n"; sleep 15) | qemu-system-riscv64 \
               -M virt -cpu rv64,b=true,v=true,vlen=128 -smp 4 -m 128M -bios none \
               -global virtio-mmio.force-legacy=false \
               -netdev user,id=n0 \
