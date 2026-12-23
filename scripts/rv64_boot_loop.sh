@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # rv64 boot reliability harness. Sequential (never races the build), captures
 # per-run pass/fail plus the first trap line for triage. Usage:
 #   scripts/rv64_boot_loop.sh [N]   (default 20)
