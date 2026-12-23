@@ -161,5 +161,8 @@ The project is called miniOS; only the repository is named `tinyOS`.
 
 ## License
 
-See [LICENSE](./LICENSE) for the MIT license text. Source files are marked
-`MIT OR Apache-2.0`.
+You can use miniOS under either the [MIT license](./LICENSE) or the
+[Apache License 2.0](./LICENSE-APACHE), whichever suits you.
+
+The [libraries bundled with the machine editor](./machines/vendor/), Three.js and
+JSZip, keep their own licenses.
