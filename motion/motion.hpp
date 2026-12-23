@@ -330,6 +330,10 @@ struct Axis {
     // or chain-empty Holding seam). cycle_channel reduces these to a
     // per-channel completed_block_id once per cycle.
     uint16_t   last_completed_block_id = 0;
+    // Set while a coordinated path moves this axis: the position comes from
+    // Kernel::cycle_paths(), not from step_trajectory(). Motion thread only.
+    bool       on_path               = false;
+    int32_t    path_position         = 0;
 
     // ---- Warm line (cache-line 1) ------------------------------------------
     // Cross-core mirrors + frequently-read scalars that aren't strictly on
@@ -844,6 +848,44 @@ struct Channel {
     uint32_t     path_scale = kPathScaleOne;
     uint32_t     path_frac  = 0;       // part of a microsecond carried over
     bool         holding    = false;   // on hold, also if a fault came after
+    // HOLD pressed while a barrier or a gear link owns the channel: it takes
+    // effect as soon as they let go.
+    bool         hold_pending = false;
+};
+
+// One straight, coordinated move. The whole move has a single speed along its
+// line, so every axis is on that line in every cycle.
+struct PathBlock {
+    uint64_t mask      = 0;            // axes that belong to the move
+    uint8_t  channels  = 0;            // bit c: channel c owns one of them
+    uint16_t id        = 0;
+    bool     from_rest = false;        // an axis was still busy when queued
+    int32_t  start[MAX_AXES]  = {};
+    int32_t  target[MAX_AXES] = {};
+    double   length    = 0.0;          // counts along the line
+    double   feed      = 0.0;          // programmed speed, 0 = as fast as allowed
+    double   vnom      = 0.0;          // speed no axis limit objects to
+    double   accel     = 0.0;
+    double   ramp_rate = 0.0;          // 1/s: how fast acceleration builds up
+    double   corner    = 0.0;          // highest speed the corner before it allows
+    double   entry     = 0.0;          // planned speed at that corner
+};
+
+// Look-ahead queue of coordinated moves. One per channel; a move that spans
+// channels sits in the queue of the lowest one. Guarded by Kernel::path_lock_.
+struct PathQueue {
+    static constexpr size_t DEPTH = Axis::CHAIN_DEPTH + 1;   // active + waiting
+    PathBlock blocks[DEPTH]{};
+    uint8_t   head    = 0;
+    uint8_t   count   = 0;
+    bool      started = false;         // the active block has its axes
+    uint64_t  owned   = 0;             // axes of every block still to finish
+    int32_t   end[MAX_AXES] = {};      // where the owned axes will end up
+    double    s    = 0.0;              // travelled in the active block
+    double    v    = 0.0;              // speed along the line, counts/s
+    double    ramp = 0.0;              // share of `accel` in use, 0..1
+
+    PathBlock& at(size_t k) noexcept { return blocks[(head + k) % DEPTH]; }
 };
 
 // Task 9.4 — cross-channel rendezvous (G10.1-style).
@@ -979,6 +1021,34 @@ public:
         return stop_epoch_.load(std::memory_order_acquire);
     }
 
+    // ---- HOLD, door and resume ---------------------------------------------
+    //
+    //   hold_all        the operator's HOLD: every channel slows to a stop on
+    //                   its path. The spindle keeps turning.
+    //   interlock_hold  the same, and the spindle stops too (door, ladder).
+    //   request_resume  the only way back. Refused while an interlock is open;
+    //                   the spindle gets its speed back before any axis moves.
+    bool hold_all() noexcept;
+    void interlock_hold() noexcept;
+    // Refused as well if the spindle was turning when the hold began and has
+    // been stopped, or has faulted, since.
+    bool request_resume() noexcept;
+    [[nodiscard]] bool resuming() const noexcept {
+        return resume_request_.load(std::memory_order_acquire);
+    }
+    // The spindle was stopped by an interlock and waits for request_resume().
+    [[nodiscard]] bool interlock_held() const noexcept {
+        return spindle_hold_.load(std::memory_order_acquire);
+    }
+    // Any channel on hold.
+    [[nodiscard]] bool hold_active() const noexcept;
+    // False while the door is open or the ladder inhibits the cycle. Checked
+    // by everything that starts a program, macro, probe cycle or spindle.
+    [[nodiscard]] static bool cycle_permitted() noexcept;
+    // An axis runs in velocity mode that is neither a jog nor the handwheel.
+    [[nodiscard]] bool spindle_commanded() const noexcept;
+    bool spindle_missing() const noexcept;
+
     // Hold-to-run jog: constant velocity until stop_axis(), a soft limit, or
     // `hold_us` without a jog_keepalive() (0 = no deadman, CLI use).
     bool jog(size_t axis_idx, int32_t velocity_cps, uint32_t hold_us) noexcept;
@@ -1017,6 +1087,19 @@ public:
     // completed yet on this channel. Used by M62/M63 sync-drain to match
     // a pending output op to "predecessor block done".
     [[nodiscard]] uint16_t channel_completed_block_id(size_t channel_idx) const noexcept;
+
+    // Coordinated moves (sync_move). An axis belongs to a path from the moment
+    // a move is queued until it has come to rest at the end of the last one;
+    // move_to, jog and homing are refused for it meanwhile.
+    [[nodiscard]] uint64_t path_axes() const noexcept {
+        return path_axes_.load(std::memory_order_acquire);
+    }
+    // Can one more move of these axes be queued?
+    [[nodiscard]] bool     path_room(uint64_t axis_mask) const noexcept;
+    // Moves waiting behind the active one in this channel's queue.
+    [[nodiscard]] uint8_t  path_waiting(size_t channel_idx) const noexcept;
+    // Still queued or being executed?
+    [[nodiscard]] bool     path_block_pending(uint16_t block_id) const noexcept;
 
     // Per-channel junction deviation (corner-error budget) in axis counts.
     // Configures how much chord error the planner will tolerate at a
@@ -1470,8 +1553,8 @@ public:
     //     limit (commanded velocity sign matches the limit direction): latch
     //     axis fault and request StopAction::FaultReaction. Motion AWAY
     //     from a tripped limit is allowed so the operator can jog off.
-    //   - door_interlock asserted: feedhold every Running channel. Does NOT
-    //     auto-resume on door close — operator presses CYCLE START.
+    //   - door_interlock asserted: interlock_hold(). Does NOT auto-resume on
+    //     door close — operator presses CYCLE START.
     //
     // Hot-path discipline: ~10 named-signal lookups per cycle (linear over
     // the registry today). No allocation, no blocking I/O. Idempotent —
@@ -1599,7 +1682,31 @@ private:
     int32_t moving_velocity(size_t axis_idx) const noexcept;
     uint32_t next_path_scale(const Channel& ch) const noexcept;
 
+    std::array<PathQueue, MAX_CHANNELS>  paths_{};
+    // Taken before any chain_lock, never after one.
+    mutable kernel::core::Spinlock       path_lock_;
+    std::atomic<uint64_t>                path_axes_{0};   // owned axes of all paths
+    [[nodiscard]] bool on_any_path(size_t axis_idx) const noexcept {
+        return (path_axes() & (1ull << axis_idx)) != 0;
+    }
+    uint8_t channel_bit_of(size_t axis_idx) const noexcept;
+    bool shape_block(PathBlock& b) const noexcept;
+    double corner_speed(const PathBlock& before, const PathBlock& after) const noexcept;
+    void plan_path(PathQueue& p) noexcept;
+    bool start_block(PathQueue& p) noexcept;
+    void take_axes(const PathBlock& b) noexcept;
+    void emit_block(const PathBlock& b, double s, double v, TrajState st) noexcept;
+    void step_path(PathQueue& p) noexcept;
+    void release_path(PathQueue& p) noexcept;
+    void cycle_paths() noexcept;
+    void stop_paths_of(size_t channel_idx) noexcept;
+
     void cycle_mpg(uint64_t now_us) noexcept;
+    void cycle_resume() noexcept;
+    std::atomic<bool> spindle_hold_{false};
+    // The spindle was turning when the hold began: without it, no resume.
+    std::atomic<bool>                    spindle_needed_{false};
+    std::atomic<bool> resume_request_{false};
 
     // Edge-tracking for the safety poller. `door_was_asserted` lets
     // cycle_safety push `feedhold(true)` only on the rising edge instead
@@ -1615,7 +1722,8 @@ private:
     // CiA-402 FSA and drive I/O are pumped whatever it says.
     struct ChannelStep {
         uint32_t path_us = DEFAULT_PERIOD_US;  // time step for position moves
-        bool     hold    = false;              // velocity mode ramps to zero
+        bool     hold    = false;              // a jog ramps to zero
+        bool     spindle_hold = false;         // so does the spindle
         bool     frozen  = false;              // barrier / gearing: nothing moves
     };
     void cycle_axis(Axis& a, uint64_t now_us, const ChannelStep& gate) noexcept;

@@ -258,10 +258,9 @@ bool motion_locked_out() {
 // A manual move must not mix with a running program, and one made in HOLD
 // would be stored and run on RESUME.
 bool manual_move_blocked_locked() {
-    const auto* ch = primary_channel();
     return g_machine.mode == Mode::Alarm || interpreter_running_locked() ||
            g_homing_run.load(std::memory_order_relaxed) ||
-           (ch && ch->state == motion::ChannelState::FeedHold);
+           motion::g_motion.hold_active();
 }
 
 Mode current_mode_locked() {
@@ -270,8 +269,7 @@ Mode current_mode_locked() {
     // of "READY" (the status strips used to say ALARMS CLEAR through it).
     if (motion_locked_out() || axis_faulted_locked()) return Mode::Alarm;
     if (g_homing_run.load(std::memory_order_relaxed) || axis_homing_active_locked()) return Mode::Homing;
-    const auto* ch = primary_channel();
-    if (ch && ch->state == motion::ChannelState::FeedHold) return Mode::Hold;
+    if (motion::g_motion.hold_active()) return Mode::Hold;
     if (interpreter_running_locked() || motion_busy_locked()) return Mode::Running;
     return Mode::Ready;
 }
@@ -545,15 +543,13 @@ void toggle_cycle() {
     if (g_machine.mode == Mode::Alarm || g_machine.mode == Mode::Homing) return;
     if (g_restart_review.pending) return;  // Wizard must be confirmed first.
     if (!cycle_start_ready_locked()) return;
-    bool cycle_allowed = true;
-    if (!machine::g_registry.get_bool("cycle_allowed", cycle_allowed) || !cycle_allowed) return;
-
-    const auto* ch = primary_channel();
-    if (ch && ch->state == motion::ChannelState::FeedHold) {
-        (void)motion::g_motion.feedhold(0, false);
+    if (motion::g_motion.hold_active()) {
+        (void)motion::g_motion.request_resume();   // refused while the door is open
         refresh_machine_snapshot_locked();
         return;
     }
+    bool cycle_allowed = true;
+    if (!machine::g_registry.get_bool("cycle_allowed", cycle_allowed) || !cycle_allowed) return;
     stop_preview_cycle_locked(false);
     g_machine.cycle_progress = 0;
     (void)cnc::interp::g_runtime.start_all_loaded();
@@ -568,19 +564,20 @@ void toggle_hold() {
         cancel_homing_locked(HomingSnapshot::State::Idle, "Homing stopped by HOLD");
         return;
     }
-    const auto* ch = primary_channel();
-    if (!ch) return;
-    const bool hold = ch->state == motion::ChannelState::FeedHold;
-    (void)motion::g_motion.feedhold(0, !hold);
+    if (motion::g_motion.hold_active() && !motion::g_motion.resuming()) {
+        (void)motion::g_motion.request_resume();   // refused while the door is open
+    } else {
+        (void)motion::g_motion.hold_all();
+    }
     refresh_machine_snapshot_locked();
 }
 
 bool engage_hold() {
     core::ScopedLock lock(g_lock);
     cancel_homing_locked(HomingSnapshot::State::Idle, "Homing stopped by HOLD");
-    const auto* ch = primary_channel();
-    if (!ch || ch->state == motion::ChannelState::FeedHold) return false;
-    const bool ok = motion::g_motion.feedhold(0, true);
+    // While the spindle runs up for a resume, HOLD means hold again.
+    if (motion::g_motion.hold_active() && !motion::g_motion.resuming()) return false;
+    const bool ok = motion::g_motion.hold_all();
     refresh_machine_snapshot_locked();
     return ok;
 }
@@ -719,6 +716,8 @@ void spindle_set_rpm(int32_t rpm) {
 
 void spindle_start() {
     if (motion_locked_out() || homing_active()) return;
+    // Not with the door open, nor behind a hold that keeps it from turning.
+    if (!motion::Kernel::cycle_permitted() || motion::g_motion.interlock_held()) return;
     core::ScopedLock lock(g_lock);
     if (g_spindle.requested_rpm == 0) return;
     // Refused while the spindle is still stopping; don't show it as running.
@@ -1784,6 +1783,10 @@ void probe_wizard_start() {
     }
     if (homing_active()) {
         g_probe_wiz.status_message = "Wait for homing to finish";
+        return;
+    }
+    if (!motion::Kernel::cycle_permitted()) {
+        g_probe_wiz.status_message = "Door open or cycle inhibited";
         return;
     }
     if (g_probe_wiz.state != ProbeWizardState::Confirming &&

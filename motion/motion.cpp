@@ -364,7 +364,7 @@ void Axis::step_trajectory(uint32_t dt_us) noexcept {
     if (traj_state == TrajState::Holding) {
         // If a reverse-direction (or zero-start) block is waiting in the chain
         // ring after a full stop, pop it now so it never strands in Holding.
-        kernel::core::ScopedLock lock(chain_lock);
+        kernel::core::ScopedISRLock lock(chain_lock);
         if (chain_count > 0 && chain[chain_head].valid) {
             const ChainEntry& head = chain[chain_head];
             if (active_block_id != 0 && last_completed_block_id != active_block_id) {
@@ -509,7 +509,7 @@ void Axis::step_trajectory(uint32_t dt_us) noexcept {
         //  - Reverse / zero-delta: stop to velocity 0, retire the current block,
         //    and pop the queued entry into MoveReady so it begins on the next
         //    cycle instead of stranding forever in Holding.
-        kernel::core::ScopedLock lock(chain_lock);
+        kernel::core::ScopedISRLock lock(chain_lock);
         if (chain_count > 0) {
             const ChainEntry& head = chain[chain_head];
             if (head.valid) {
@@ -621,7 +621,7 @@ void Axis::end_velocity_mode_at_rest() noexcept {
     // Decel = set_axis_velocity(0) asked for it. A jog halted by a soft limit
     // stays in velocity mode until its button is released.
     if (traj_state != TrajState::Decel || target_velocity != 0) return;
-    kernel::core::ScopedLock lock(chain_lock);
+    kernel::core::ScopedISRLock lock(chain_lock);
     if (mode == Mode::CSV && velocity_goal == 0) settle_locked();
 }
 
@@ -648,7 +648,7 @@ void Axis::flush_chain_locked() noexcept {
 }
 
 void Axis::begin_stop(int32_t velocity) noexcept {
-    kernel::core::ScopedLock lock(chain_lock);
+    kernel::core::ScopedISRLock lock(chain_lock);
     flush_chain_locked();
     if (mode == Mode::Homing) homing.abort();
     jog_deadline_us.store(0, std::memory_order_relaxed);
@@ -676,7 +676,7 @@ bool Axis::step_stop(uint32_t dt_us) noexcept {
             return false;
         }
     }
-    kernel::core::ScopedLock lock(chain_lock);
+    kernel::core::ScopedISRLock lock(chain_lock);
     settle_locked();
     return true;
 }
@@ -735,8 +735,8 @@ void Kernel::request_mode(size_t i, Mode mode) noexcept {
 
 bool Kernel::start_homing(size_t i, const HomingPlan& plan, uint32_t epoch) noexcept {
     if (i >= MAX_AXES) return false;
-    kernel::core::ScopedLock lock(axes_[i].chain_lock);
-    if (command_refused(i, epoch)) return false;
+    kernel::core::ScopedISRLock lock(axes_[i].chain_lock);
+    if (command_refused(i, epoch) || on_any_path(i)) return false;
     axes_[i].mode = Mode::Homing;
     axes_[i].homing.start(plan);
     stats_.homings_started.fetch_add(1, std::memory_order_relaxed);
@@ -818,17 +818,38 @@ void Kernel::cycle_stop(uint64_t t_now) noexcept {
         if (deadline != 0 && t_now > deadline) stop_axis(i);
     }
 
-    const uint64_t requested = stop_request_.load(std::memory_order_acquire);
+    uint64_t requested = stop_request_.load(std::memory_order_acquire);
     if (requested != 0) {
-        stopping_.fetch_or(requested, std::memory_order_acq_rel);
-        stop_request_.fetch_and(~requested, std::memory_order_acq_rel);
+        int32_t speed[MAX_AXES];
+        {
+            // The axes of a path stop together, or the others would carry on
+            // off the line. Under the lock a move is either dropped here or
+            // refused, because the bits are up before it is released.
+            kernel::core::ScopedISRLock lock(path_lock_);
+            const uint64_t axes = requested & kStopAxes;
+            for (auto& p : paths_) if (p.owned & axes) requested |= p.owned;
+            stopping_.fetch_or(requested, std::memory_order_acq_rel);
+            stop_request_.fetch_and(~requested, std::memory_order_acq_rel);
+            for (size_t i = 0; i < MAX_AXES; ++i) speed[i] = moving_velocity(i);
+            for (auto& p : paths_) {
+                if ((p.owned & requested) == 0) continue;
+                for (size_t i = 0; i < MAX_AXES; ++i) {
+                    if (p.owned & (1ull << i)) axes_[i].on_path = false;
+                }
+                path_axes_.fetch_and(~p.owned, std::memory_order_acq_rel);
+                p.head = p.count = 0;
+                p.owned   = 0;
+                p.started = false;
+                p.s = p.v = p.ramp = 0.0;
+            }
+        }
         if (requested & kStopAll) gear_settle_ = 0;
         const bool estop = estop_latched_.load(std::memory_order_acquire);
         for (size_t i = 0; i < MAX_AXES; ++i) {
             if ((requested & (1ull << i)) == 0) continue;
             Axis& a = axes_[i];
             if (estop) a.spin_velocity_cps = 0;
-            a.begin_stop(moving_velocity(i));
+            a.begin_stop(speed[i]);
             // An axis no channel owns is never cycled, so finish it here.
             if (!owner_of(i) && a.step_stop(DEFAULT_PERIOD_US)) axis_at_rest(i);
         }
@@ -856,6 +877,7 @@ const Channel* Kernel::owner_of(size_t i) const noexcept {
 }
 
 int32_t Kernel::moving_velocity(size_t i) const noexcept {
+    if (axes_[i].on_path) return axes_[i].target_velocity;
     const Channel* ch = owner_of(i);
     if (!ch || ch->state == ChannelState::WaitingBarrier ||
         ch->state == ChannelState::Gearing) return 0;
@@ -879,7 +901,7 @@ uint32_t Kernel::next_path_scale(const Channel& ch) const noexcept {
         const uint8_t ai = ch.axis_indices[k];
         if (ai >= MAX_AXES || (stopping & (1ull << ai)) != 0) continue;
         const Axis& a = axes_[ai];
-        if (a.mode == Mode::CSV || a.accel_cps2 <= 0) continue;
+        if (a.on_path || a.mode == Mode::CSV || a.accel_cps2 <= 0) continue;
         if (a.traj_state != TrajState::Accel && a.traj_state != TrajState::ConstantVel &&
             a.traj_state != TrajState::Decel) continue;
         const int64_t v  = a.target_velocity < 0 ? -static_cast<int64_t>(a.target_velocity)
@@ -903,33 +925,37 @@ uint32_t Kernel::next_path_scale(const Channel& ch) const noexcept {
 }
 
 void Kernel::finish_stop_all(bool reset) noexcept {
-    kernel::core::ScopedLock lock(sync_lock_);
+    kernel::core::ScopedISRLock lock(sync_lock_);
     for (auto& b : barriers_) b.in_use = false;
     for (auto& g : gears_) {
         if (!g.in_use) continue;
         g.in_use = false;
         if (g.follower_axis >= MAX_AXES) continue;
         Axis& f = axes_[g.follower_axis];
-        kernel::core::ScopedLock axis_lock(f.chain_lock);
+        kernel::core::ScopedISRLock axis_lock(f.chain_lock);
         f.target          = f.commanded_position;
         f.target_velocity = 0;
     }
+    // A wired door that is still open keeps its hold; the operator's own hold
+    // and the ladder's have nothing left to hold.
+    const bool door = safety_.door_was_asserted;
+    resume_request_.store(false, std::memory_order_release);
+    if (!door) spindle_hold_.store(false, std::memory_order_release);
+    spindle_needed_.store(false, std::memory_order_release);
+    const ChannelState free = door ? ChannelState::FeedHold : ChannelState::Running;
     for (size_t c = 0; c < channel_count_; ++c) {
         Channel& ch = channels_[c];
         ch.barrier_token = 0;
+        ch.hold_pending  = false;
         switch (ch.state) {
             case ChannelState::WaitingBarrier:
             case ChannelState::Gearing:
-                ch.state = ChannelState::Running;
-                break;
             case ChannelState::FeedHold:
-                // An open door keeps its hold; the operator's own hold has
-                // nothing left to hold.
-                if (!safety_.door_was_asserted) ch.state = ChannelState::Running;
+                ch.state = free;
                 break;
             case ChannelState::Fault:
                 // cycle_channel faults it again if an axis is still latched.
-                if (reset) ch.state = ChannelState::Running;
+                if (reset) ch.state = free;
                 break;
             default:
                 break;
@@ -999,8 +1025,8 @@ bool Kernel::queue_move(size_t i, int32_t position,
     // step_trajectory pop. Without this the interpreter thread and the
     // motion thread race on chain_head/chain_count and can drop or
     // double-execute a block.
-    kernel::core::ScopedLock lock(a.chain_lock);
-    if (command_refused(i, epoch)) return false;
+    kernel::core::ScopedISRLock lock(a.chain_lock);
+    if (command_refused(i, epoch) || on_any_path(i)) return false;
     // An axis in velocity mode has no position target: `a.target` is left
     // over from its last positioning move. Queueing behind it sent a step jog
     // back to that old target first, so latch the new target directly.
@@ -1082,7 +1108,7 @@ bool Kernel::command_velocity(size_t i, int32_t velocity_cps, uint32_t epoch,
                               bool ramp) noexcept {
     if (i >= MAX_AXES) return false;
     auto& a = axes_[i];
-    kernel::core::ScopedLock lock(a.chain_lock);
+    kernel::core::ScopedISRLock lock(a.chain_lock);
     if (velocity_cps == 0) {
         // Nothing to end unless the axis is in velocity mode, and a stop in
         // progress already ends it more gently.
@@ -1092,7 +1118,7 @@ bool Kernel::command_velocity(size_t i, int32_t velocity_cps, uint32_t epoch,
         if (!ramp || a.target_velocity == 0) a.settle_locked();
         return true;
     }
-    if (command_refused(i, epoch)) return false;
+    if (command_refused(i, epoch) || on_any_path(i)) return false;
     a.flush_chain_locked();
     a.jog_limited = false;
     a.jog_deadline_us.store(0, std::memory_order_relaxed);
@@ -1222,8 +1248,11 @@ bool Kernel::fault_reset(size_t i) noexcept {
 void Kernel::advance_axis(Axis& a, const ChannelStep& gate) noexcept {
     // Jog and spindle run in velocity mode on a hooked drive too; the
     // position stepper used to run instead and chased the last target.
-    if (a.mode == Mode::CSV) {
-        if (!gate.frozen) a.step_csv_trajectory(DEFAULT_PERIOD_US, gate.hold);
+    if (a.on_path) {
+        a.commanded_position = a.path_position;
+    } else if (a.mode == Mode::CSV) {
+        const bool hold = a.jog_limited ? gate.hold : gate.spindle_hold;
+        if (!gate.frozen) a.step_csv_trajectory(DEFAULT_PERIOD_US, hold);
     } else if (gate.path_us != 0) {
         a.step_trajectory(gate.path_us);
     }
@@ -1393,7 +1422,7 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
             a.commanded_position =
                 __atomic_load_n(&a.drive->target_position, __ATOMIC_RELAXED) - a.outer_trim;
             {
-                kernel::core::ScopedLock lock(a.chain_lock);
+                kernel::core::ScopedISRLock lock(a.chain_lock);
                 a.flush_chain_locked();
                 a.settle_locked();
             }
@@ -1534,7 +1563,7 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
             a.outer_trim         = 0;
             a.load.last_trim     = 0;
             {
-                kernel::core::ScopedLock lock(a.chain_lock);
+                kernel::core::ScopedISRLock lock(a.chain_lock);
                 a.flush_chain_locked();
                 a.settle_locked();
             }
@@ -1654,6 +1683,7 @@ void Kernel::cycle_channel(Channel& ch, uint64_t t_now) noexcept {
     if (ch.state != ChannelState::Fault) ch.holding = ch.state == ChannelState::FeedHold;
     ChannelStep gate{};
     gate.hold = ch.holding;
+    gate.spindle_hold = spindle_hold_.load(std::memory_order_acquire);
     if (ch.state == ChannelState::WaitingBarrier || ch.state == ChannelState::Gearing) {
         gate.frozen  = true;
         gate.path_us = 0;
@@ -1671,28 +1701,20 @@ void Kernel::cycle_channel(Channel& ch, uint64_t t_now) noexcept {
     // Running / Fault flip is one-way until the operator clears the
     // fault_reset on the offending axis.
     bool any_fault = false;
-    uint16_t max_completed = ch.completed_block_id;
     for (uint8_t k = 0; k < ch.axis_count; ++k) {
         const uint8_t ai = ch.axis_indices[k];
         if (ai >= MAX_AXES) continue;
         cycle_axis(axes_[ai], t_now, gate);
         if (axes_[ai].fault_latched) any_fault = true;
-        // Block ids are monotonic (per-channel sync_move counter), so
-        // "max" is well-defined as long as no axis has been re-armed
-        // with a block id that wraps below the current. With 16 bits
-        // and seq advance per sync_move, that's 2^16 moves before
-        // wraparound — enough for any realistic run.
-        if (axes_[ai].last_completed_block_id > max_completed) {
-            max_completed = axes_[ai].last_completed_block_id;
-        }
     }
-    ch.completed_block_id = max_completed;
     if (any_fault && ch.state != ChannelState::Fault &&
         ch.state != ChannelState::WaitingBarrier &&
         ch.state != ChannelState::Gearing) {
         // FeedHold + Running both fall to Fault; the other two are
         // sync-primitive-owned and the arbiter decides their fate.
         ch.state = ChannelState::Fault;
+        // Nothing it was doing may carry on by itself.
+        stop_paths_of(static_cast<size_t>(&ch - channels_.data()));
     }
 }
 
@@ -1726,7 +1748,7 @@ bool Kernel::arrive_at_barrier(size_t channel_idx,
 
     // finish_stop_all() clears the table under this lock, so an arrival is
     // either cancelled by the stop or refused here.
-    kernel::core::ScopedLock lock(sync_lock_);
+    kernel::core::ScopedISRLock lock(sync_lock_);
     if ((stop_bits() & kStopAll) != 0 || estop_latched() ||
         (epoch != 0 && epoch != stop_epoch())) return false;
 
@@ -1922,17 +1944,102 @@ bool Kernel::set_topology(const ChannelSpec* specs, size_t count) noexcept {
 
 bool Kernel::feedhold(size_t channel_idx, bool on) noexcept {
     if (channel_idx >= channel_count_) return false;
+    kernel::core::ScopedISRLock lock(sync_lock_);
     auto& ch = channels_[channel_idx];
     if (on) {
-        // Only accept FeedHold from Running — barrier/gearing/fault are
-        // sync-primitive or safety state, operator can't override those.
         if (ch.state != ChannelState::Running) return false;
         ch.state = ChannelState::FeedHold;
-    } else {
-        if (ch.state != ChannelState::FeedHold) return false;
-        ch.state = ChannelState::Running;
+        return true;
     }
+    // After an interlock the spindle has to come back first: request_resume().
+    if (ch.state != ChannelState::FeedHold || !cycle_permitted() || interlock_held() ||
+        spindle_missing()) return false;
+    ch.state = ChannelState::Running;
     return true;
+}
+
+bool Kernel::hold_all() noexcept {
+    kernel::core::ScopedISRLock lock(sync_lock_);
+    resume_request_.store(false, std::memory_order_release);
+    if (spindle_commanded()) spindle_needed_.store(true, std::memory_order_release);
+    else if (!hold_active()) spindle_needed_.store(false, std::memory_order_release);
+    bool any = false;
+    for (size_t c = 0; c < channel_count_; ++c) {
+        Channel& ch = channels_[c];
+        if (ch.state == ChannelState::Running) {
+            ch.state = ChannelState::FeedHold;
+        } else if (ch.state == ChannelState::WaitingBarrier ||
+                   ch.state == ChannelState::Gearing) {
+            ch.hold_pending = true;
+        } else if (ch.state != ChannelState::FeedHold) {
+            continue;
+        }
+        any = true;
+    }
+    return any;
+}
+
+void Kernel::interlock_hold() noexcept {
+    spindle_hold_.store(true, std::memory_order_release);
+    (void)hold_all();
+}
+
+bool Kernel::request_resume() noexcept {
+    if (!cycle_permitted() || estop_latched() || !hold_active() || spindle_missing()) return false;
+    resume_request_.store(true, std::memory_order_release);
+    return true;
+}
+
+bool Kernel::hold_active() const noexcept {
+    for (size_t c = 0; c < channel_count_; ++c) {
+        if (channels_[c].state == ChannelState::FeedHold) return true;
+    }
+    return false;
+}
+
+bool Kernel::cycle_permitted() noexcept {
+    using machine::Registry;
+    return (machine::g_registry.safety_mask() &
+            (Registry::SAFETY_DOOR_INTERLOCK | Registry::SAFETY_CYCLE_INHIBIT |
+             Registry::SAFETY_DOOR_OPEN)) == 0;
+}
+
+bool Kernel::spindle_commanded() const noexcept {
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        const Axis& a = axes_[i];
+        if (a.mode == Mode::CSV && !a.jog_limited && a.velocity_goal != 0 && !a.fault_latched &&
+            static_cast<int32_t>(i) != mpg_.driving_axis) return true;
+    }
+    return false;
+}
+
+bool Kernel::spindle_missing() const noexcept {
+    return spindle_needed_.load(std::memory_order_acquire) && !spindle_commanded();
+}
+
+void Kernel::cycle_resume() noexcept {
+    if (!resume_request_.load(std::memory_order_acquire)) return;
+    if (!cycle_permitted() || spindle_missing()) {
+        resume_request_.store(false, std::memory_order_release);
+        return;
+    }
+    // The tool must turn before it cuts.
+    spindle_hold_.store(false, std::memory_order_release);
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        const Axis& a = axes_[i];
+        if (a.mode != Mode::CSV || a.jog_limited || a.fault_latched ||
+            a.target_velocity == a.velocity_goal || axis_stopping(i)) continue;
+        const Channel* ch = owner_of(i);
+        if (ch && ch->state != ChannelState::WaitingBarrier &&
+            ch->state != ChannelState::Gearing) return;
+    }
+    kernel::core::ScopedISRLock lock(sync_lock_);
+    // HOLD or the door may have come back while the spindle ran up.
+    if (!resume_request_.exchange(false, std::memory_order_acq_rel) || interlock_held()) return;
+    for (size_t c = 0; c < channel_count_; ++c) {
+        channels_[c].hold_pending = false;
+        if (channels_[c].state == ChannelState::FeedHold) channels_[c].state = ChannelState::Running;
+    }
 }
 
 bool Kernel::set_override(size_t channel_idx, OverrideKind which,
@@ -1960,98 +2067,100 @@ bool Kernel::sync_move(uint64_t axis_mask,
                        uint32_t epoch) noexcept {
     if (out_block_id) *out_block_id = 0;
     if (axis_mask == 0 || !targets) return false;
-    // All or nothing: don't queue some axes of a move another axis refuses.
-    for (size_t i = 0; i < MAX_AXES; ++i) {
-        if ((axis_mask & (1ull << i)) != 0 && command_refused(i, epoch)) return false;
+    // Axes nothing has to happen for: a gantry's second side follows its first.
+    for (const auto& g : gantrys_) {
+        if (g.in_use && g.secondary_axis < MAX_AXES) axis_mask &= ~(1ull << g.secondary_axis);
     }
-
-    // Pass 1 — snapshot each participating axis's end-of-queue start position
-    // (so chained blocks coordinate velocities from the previous block's target
-    // rather than a mid-flight commanded_position) and compute nominal T_final.
-    int32_t start_pos[MAX_AXES]{};
-    uint64_t t_final_us = 0;
-    for (size_t i = 0; i < MAX_AXES; ++i) {
-        if ((axis_mask & (1ull << i)) == 0) continue;
-        auto& a = axes_[i];
-        {
-            kernel::core::ScopedLock lock(a.chain_lock);
-            if (a.mode == Mode::CSV) {
-                start_pos[i] = a.commanded_position;   // `target` is stale
-            } else if (a.chain_count > 0) {
-                const uint8_t tail = static_cast<uint8_t>(
-                    (a.chain_head + a.chain_count - 1) % Axis::CHAIN_DEPTH);
-                start_pos[i] = a.chain[tail].target;
-            } else if (a.traj_state != TrajState::Idle &&
-                       a.traj_state != TrajState::Holding) {
-                start_pos[i] = a.target;
-            } else {
-                start_pos[i] = a.commanded_position;
-            }
-        }
-        const int32_t eff_vmax = a.natural_vmax_cps > 0 ? a.natural_vmax_cps : a.vmax_cps;
-        if (eff_vmax <= 0) continue;
-        const int64_t delta64 = static_cast<int64_t>(targets[i]) - static_cast<int64_t>(start_pos[i]);
-        const uint64_t abs_delta = static_cast<uint64_t>(delta64 < 0 ? -delta64 : delta64);
-        const uint64_t t_us = (abs_delta * 1'000'000ULL) / static_cast<uint32_t>(eff_vmax);
-        if (t_us > t_final_us) t_final_us = t_us;
-    }
-    // Path-velocity cap: when the caller supplies a min_t_final_us derived
-    // from sqrt(sum_delta_squared) / feed_cps, the move stretches to make
-    // the combined-axis path velocity equal to the requested feedrate.
-    // Without this clamp a 45° X+Y G1 ran at vmax * sqrt(2) along the path,
-    // and a helical G2 ignored the linear-axis contribution to path
-    // length entirely.
-    if (min_t_final_us > t_final_us) t_final_us = min_t_final_us;
-    if (t_final_us == 0) return false; // zero-length move — nothing to do
-
-    // Pass 2 — commit each participating axis. Compute the per-axis
-    // coordinated vmax (so everyone reaches T_final together) and push
-    // it into the chain ring as part of THIS block's queued entry. Each
-    // chain block carries its own pre-scaled vmax, so multiple coordinated
-    // sync_moves can be in flight without one block's scaling
-    // contaminating another. Allocate a fresh block id per call so the
-    // chain entries can be matched to their source block (used by the
-    // M62/M63 sync drain in tier 1d).
-    const uint16_t block_id = next_block_id();
-    if (out_block_id) *out_block_id = block_id;
     uint8_t participants_mask = 0;
+    size_t  lead = MAX_CHANNELS;
     for (size_t i = 0; i < MAX_AXES; ++i) {
-        if ((axis_mask & (1ull << i)) == 0) continue;
-        auto& a = axes_[i];
-        if (a.natural_vmax_cps <= 0) continue;
-        const int64_t delta64 = static_cast<int64_t>(targets[i]) - static_cast<int64_t>(start_pos[i]);
-        const uint64_t abs_delta = static_cast<uint64_t>(delta64 < 0 ? -delta64 : delta64);
+        if ((axis_mask & (1ull << i)) != 0) participants_mask |= channel_bit_of(i);
+    }
+    for (size_t c = MAX_CHANNELS; c-- > 0;) if (participants_mask & (1u << c)) lead = c;
+    if (lead == MAX_CHANNELS) return false;
 
-        // Coordinated vmax = |delta| / T_final. Cap at the axis's natural
-        // vmax so a longer-than-needed T_final from min_t_final_us doesn't
-        // ask the axis to run faster than its drive accepts.
-        uint64_t required_vmax = (abs_delta * 1'000'000ULL) / t_final_us;
-        if (required_vmax == 0) required_vmax = static_cast<uint64_t>(a.natural_vmax_cps);
-        if (required_vmax > static_cast<uint64_t>(a.natural_vmax_cps)) {
-            required_vmax = static_cast<uint64_t>(a.natural_vmax_cps);
+    {
+        kernel::core::ScopedISRLock lock(path_lock_);
+        PathQueue& p = paths_[lead];
+        // All or nothing, and an axis can only be on one path. A stop that
+        // lands after this check finds the move in the queue and drops it.
+        for (size_t i = 0; i < MAX_AXES; ++i) {
+            const uint64_t bit = 1ull << i;
+            if ((axis_mask & bit) == 0) continue;
+            if (command_refused(i, epoch)) return false;
+            if (axes_[i].mode == Mode::Homing) return false;
+            if ((path_axes() & bit) != 0 && (p.owned & bit) == 0) return false;
         }
-        if (!queue_move(i, targets[i],
-                        static_cast<int32_t>(required_vmax),
-                        block_id, epoch)) {
-            // A stop landed after the check above; it also flushes the axes
-            // already queued here.
-            if (out_block_id) *out_block_id = 0;
-            return false;
-        }
+        if (p.count >= PathQueue::DEPTH) return false;
 
-        // Track which channels own a participating axis, for the barrier.
-        for (size_t c = 0; c < channel_count_; ++c) {
-            const auto& ch = channels_[c];
-            for (uint8_t k = 0; k < ch.axis_count; ++k) {
-                if (ch.axis_indices[k] == i) {
-                    participants_mask = static_cast<uint8_t>(
-                        participants_mask | (1u << c));
-                    break;
+        PathBlock& b = p.at(p.count);
+        b = PathBlock{};
+        b.mask     = axis_mask;
+        b.channels = participants_mask;
+        bool moves = false;
+        for (size_t i = 0; i < MAX_AXES; ++i) {
+            const uint64_t bit = 1ull << i;
+            if ((axis_mask & bit) == 0) continue;
+            Axis& a = axes_[i];
+            int32_t to = targets[i];
+            if (a.sw_limits_active && (to < a.sw_limit_neg_counts || to > a.sw_limit_pos_counts)) {
+                to = to < a.sw_limit_neg_counts ? a.sw_limit_neg_counts : a.sw_limit_pos_counts;
+                stats_.soft_limit_clamps.fetch_add(1, std::memory_order_relaxed);
+            }
+            b.target[i] = to;
+            if (p.owned & bit) {
+                b.start[i] = p.end[i];
+            } else {
+                kernel::core::ScopedISRLock axis_lock(a.chain_lock);
+                if (a.mode == Mode::CSV) {
+                    b.start[i]  = a.commanded_position;   // `target` is stale
+                } else if (a.chain_count > 0) {
+                    b.start[i] = a.chain[(a.chain_head + a.chain_count - 1) % Axis::CHAIN_DEPTH].target;
+                } else if (a.traj_state != TrajState::Idle && a.traj_state != TrajState::Holding) {
+                    b.start[i] = a.target;
+                } else {
+                    b.start[i] = a.commanded_position;
                 }
             }
+            if (b.start[i] != to) moves = true;
+        }
+        if (moves) {
+            if (!shape_block(b)) return false;
+            if (min_t_final_us > 0) {
+                b.feed = b.length * 1e6 / static_cast<double>(min_t_final_us);
+                if (b.feed < b.vnom) b.vnom = b.feed;
+            }
+            // Take the axes. One that still does something else (a spindle, a
+            // single-axis move) finishes that first; the path waits for it.
+            for (size_t i = 0; i < MAX_AXES; ++i) {
+                const uint64_t bit = 1ull << i;
+                if ((axis_mask & bit) == 0) continue;
+                p.end[i] = b.target[i];
+                if (p.owned & bit) continue;
+                Axis& a = axes_[i];
+                kernel::core::ScopedISRLock axis_lock(a.chain_lock);
+                if (a.mode == Mode::CSV) {
+                    a.velocity_goal = 0;
+                    a.traj_state    = TrajState::Decel;
+                    b.from_rest     = true;
+                } else {
+                    a.mode = Mode::CSP;
+                    if (a.chain_count > 0 || (a.traj_state != TrajState::Idle &&
+                                              a.traj_state != TrajState::Holding)) b.from_rest = true;
+                }
+                a.jog_limited = false;
+                a.jog_deadline_us.store(0, std::memory_order_relaxed);
+                if (!a.drive) a.enabled = true;
+                path_axes_.fetch_or(bit, std::memory_order_acq_rel);
+            }
+            p.owned |= axis_mask;
+            b.id = next_block_id();
+            if (out_block_id) *out_block_id = b.id;
+            b.corner = p.count > 0 && !b.from_rest ? corner_speed(p.at(p.count - 1u), b) : 0.0;
+            ++p.count;
+            plan_path(p);
         }
     }
-    if (participants_mask == 0) return false;
 
     if (!register_barrier) return true;
 
@@ -2081,6 +2190,279 @@ bool Kernel::sync_move(uint64_t axis_mask,
     return barrier_ok;
 }
 
+// -----------------------------------------------------------------------------
+// Coordinated paths — one speed along the line for all axes of a move
+// -----------------------------------------------------------------------------
+
+namespace {
+constexpr double kCycleS = Kernel::DEFAULT_PERIOD_US * 1e-6;
+// At a corner no axis changes speed by more than it could in this many cycles.
+constexpr double kCornerCycles = 8.0;
+
+inline double root(double x) noexcept {
+    if (!(x > 0.0)) return 0.0;
+    double r;
+    asm("fsqrt.d %0, %1" : "=f"(r) : "f"(x));
+    return r;
+}
+inline double least(double a, double b) noexcept { return a < b ? a : b; }
+inline double most(double a, double b) noexcept { return a > b ? a : b; }
+inline double axis_accel(const Axis& a) noexcept {
+    return a.accel_cps2 > 0 ? a.accel_cps2 : DEFAULT_ACCEL_CPS2;
+}
+inline double travel(const PathBlock& b, size_t i) noexcept {
+    return static_cast<double>(b.target[i]) - static_cast<double>(b.start[i]);
+}
+} // namespace
+
+uint8_t Kernel::channel_bit_of(size_t i) const noexcept {
+    const Channel* ch = owner_of(i);
+    return ch ? static_cast<uint8_t>(1u << (ch - channels_.data())) : 0;
+}
+
+bool Kernel::path_room(uint64_t axis_mask) const noexcept {
+    uint8_t channels = 0;
+    for (size_t i = 0; i < MAX_AXES; ++i) if (axis_mask & (1ull << i)) channels |= channel_bit_of(i);
+    kernel::core::ScopedISRLock lock(path_lock_);
+    for (size_t c = 0; c < MAX_CHANNELS; ++c) {
+        if ((channels & (1u << c)) && paths_[c].count >= PathQueue::DEPTH) return false;
+    }
+    return true;
+}
+
+uint8_t Kernel::path_waiting(size_t c) const noexcept {
+    if (c >= MAX_CHANNELS) return 0;
+    const uint8_t n = paths_[c].count;
+    return n > 0 ? static_cast<uint8_t>(n - 1u) : 0;
+}
+
+bool Kernel::path_block_pending(uint16_t id) const noexcept {
+    kernel::core::ScopedISRLock lock(path_lock_);
+    for (const auto& p : paths_) {
+        for (size_t k = 0; k < p.count; ++k) {
+            if (p.blocks[(p.head + k) % PathQueue::DEPTH].id == id) return true;
+        }
+    }
+    return false;
+}
+
+// Length, speed and acceleration of the move from its start and target.
+// False if an axis has no speed limit to go by.
+bool Kernel::shape_block(PathBlock& b) const noexcept {
+    double sum = 0.0;
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        if (b.mask & (1ull << i)) sum += travel(b, i) * travel(b, i);
+    }
+    b.length    = root(sum);
+    b.vnom      = 1e12;
+    b.accel     = 1e12;
+    b.ramp_rate = 1.0 / kCycleS;
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        if ((b.mask & (1ull << i)) == 0 || b.start[i] == b.target[i]) continue;
+        const Axis& a = axes_[i];
+        const int32_t vmax = a.natural_vmax_cps > 0 ? a.natural_vmax_cps : a.vmax_cps;
+        if (vmax <= 0) return false;
+        const double d     = travel(b, i);
+        const double share = b.length / (d < 0.0 ? -d : d);
+        b.vnom  = least(b.vnom, vmax * share);
+        b.accel = least(b.accel, axis_accel(a) * share);
+        if (a.jerk_cps3 > 0) b.ramp_rate = least(b.ramp_rate, a.jerk_cps3 / axis_accel(a));
+    }
+    if (b.feed > 0.0) b.vnom = least(b.vnom, b.feed);
+    return true;
+}
+
+double Kernel::corner_speed(const PathBlock& before, const PathBlock& after) const noexcept {
+    if (before.length <= 0.0 || after.length <= 0.0) return 0.0;
+    double v = least(before.vnom, after.vnom);
+    double dot = 0.0;
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        const uint64_t bit = 1ull << i;
+        if (((before.mask | after.mask) & bit) == 0) continue;
+        const double u0 = (before.mask & bit) ? travel(before, i) / before.length : 0.0;
+        const double u1 = (after.mask & bit) ? travel(after, i) / after.length : 0.0;
+        dot += u0 * u1;
+        const double turn = u1 > u0 ? u1 - u0 : u0 - u1;
+        const double jump = axis_accel(axes_[i]) * kCycleS * kCornerCycles;
+        if (v * turn > jump) v = jump / turn;
+    }
+    // Turning back on itself: come to rest, so that the end is reached.
+    return dot < -1e-9 ? 0.0 : v;
+}
+
+// Speeds at the corners ahead, from the end of the queue backwards: each move
+// must be able to brake from the speed it is entered at.
+void Kernel::plan_path(PathQueue& p) noexcept {
+    double exit = 0.0;
+    for (size_t k = p.count; k-- > 1;) {
+        PathBlock& b = p.at(k);
+        b.entry = least(b.corner, root(exit * exit + 2.0 * b.accel * b.length));
+        exit = b.entry;
+    }
+}
+
+void Kernel::take_axes(const PathBlock& b) noexcept {
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        if ((b.mask & (1ull << i)) == 0 || axes_[i].on_path) continue;
+        axes_[i].on_path             = true;
+        axes_[i].path_position       = axes_[i].commanded_position;
+        axes_[i].max_following_error = 0;
+    }
+}
+
+// From rest: every axis has to be free, and the move is measured again from
+// where the axes really are.
+bool Kernel::start_block(PathQueue& p) noexcept {
+    PathBlock& b = p.at(0);
+    bool moved = false;
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        if ((b.mask & (1ull << i)) == 0) continue;
+        const Axis& a = axes_[i];
+        if (axis_stopping(i) || a.fault_latched) return false;
+        if (a.drive && (!a.drive->live() || a.brake_phase != BrakePhase::Released)) return false;
+        if (!a.on_path && (a.mode != Mode::CSP || a.chain_count > 0 ||
+                           (a.traj_state != TrajState::Idle &&
+                            a.traj_state != TrajState::Holding))) return false;
+        if (b.start[i] != a.commanded_position) moved = true;
+    }
+    if (moved) {
+        for (size_t i = 0; i < MAX_AXES; ++i) {
+            if (b.mask & (1ull << i)) b.start[i] = axes_[i].commanded_position;
+        }
+        (void)shape_block(b);
+        if (p.count > 1) {
+            PathBlock& next = p.at(1);
+            next.corner = next.from_rest ? 0.0 : corner_speed(b, next);
+            plan_path(p);
+        }
+    }
+    take_axes(b);
+    p.s = p.v = p.ramp = 0.0;
+    p.started = true;
+    return true;
+}
+
+void Kernel::emit_block(const PathBlock& b, double s, double v, TrajState st) noexcept {
+    const bool   end   = s >= b.length;
+    const double share = end ? 1.0 : s / b.length;
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        if ((b.mask & (1ull << i)) == 0) continue;
+        Axis& a = axes_[i];
+        const double d    = travel(b, i);
+        const double part = d * share;
+        a.path_position = end ? b.target[i]
+            : b.start[i] + static_cast<int32_t>(part + (part < 0.0 ? -0.5 : 0.5));
+        // Never 0 while it moves: the limit switches go by its sign.
+        int32_t speed = b.length > 0.0 ? static_cast<int32_t>(v * d / b.length) : 0;
+        if (speed == 0 && v > 0.0 && d != 0.0) speed = d > 0.0 ? 1 : -1;
+        a.target          = b.target[i];
+        a.target_velocity = speed;
+        a.traj_state      = st;
+        a.active_block_id = b.id;
+    }
+}
+
+void Kernel::step_path(PathQueue& p) noexcept {
+    bool hold = false;
+    const uint8_t channels = p.at(0).channels;
+    for (size_t c = 0; c < channel_count_; ++c) {
+        const ChannelState st = channels_[c].state;
+        if ((channels & (1u << c)) && (st == ChannelState::FeedHold ||
+            st == ChannelState::WaitingBarrier || st == ChannelState::Gearing)) hold = true;
+    }
+    if (!p.started && (hold || !start_block(p))) return;
+
+    PathBlock* b = &p.at(0);
+    const double dv   = b->accel * kCycleS;
+    const double exit = p.count > 1 ? p.at(1).entry : 0.0;
+    double v = p.v;
+    if (hold) {
+        v = most(v - dv, 0.0);
+        p.ramp = 0.0;
+    } else {
+        p.ramp = least(p.ramp + b->ramp_rate * kCycleS, 1.0);
+        v += dv * p.ramp;
+        if (v > b->vnom) v = most(b->vnom, p.v - dv);
+        // Highest speed from which it still brakes to `exit` after this cycle.
+        const double room  = b->length - p.s;
+        const double brake = root(dv * dv + exit * exit + 2.0 * b->accel * room) - dv;
+        v = most(least(v, brake), least(dv, b->vnom));
+        if (v <= p.v) p.ramp = 0.0;
+    }
+    const TrajState st = v > p.v ? TrajState::Accel
+                       : v < p.v || hold ? TrajState::Decel : TrajState::ConstantVel;
+    p.v  = v;
+    p.s += v * kCycleS;
+
+    while (p.s >= b->length) {
+        const double over = p.s - b->length;
+        for (size_t c = 0; c < channel_count_; ++c) {
+            if (b->channels & (1u << c)) channels_[c].completed_block_id = b->id;
+        }
+        for (size_t i = 0; i < MAX_AXES; ++i) {
+            if (b->mask & (1ull << i)) axes_[i].last_completed_block_id = b->id;
+        }
+        p.head = static_cast<uint8_t>((p.head + 1u) % PathQueue::DEPTH);
+        --p.count;
+        const bool rest = p.count == 0 || p.at(0).entry <= 0.0;
+        emit_block(*b, b->length, 0.0, TrajState::Decel);
+        if (rest) {
+            p.s = p.v = p.ramp = 0.0;
+            p.started = false;
+            return;
+        }
+        b = &p.at(0);
+        take_axes(*b);
+        p.s = over;
+    }
+    emit_block(*b, p.s, v, st);
+}
+
+// The path has ended and its last positions have been put out.
+void Kernel::release_path(PathQueue& p) noexcept {
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        const uint64_t bit = 1ull << i;
+        if ((p.owned & bit) == 0) continue;
+        Axis& a = axes_[i];
+        kernel::core::ScopedISRLock axis_lock(a.chain_lock);
+        if (a.on_path) {
+            a.on_path = false;
+            a.settle_locked();
+        }
+        path_axes_.fetch_and(~bit, std::memory_order_acq_rel);
+    }
+    p.owned = 0;
+}
+
+void Kernel::cycle_paths() noexcept {
+    if (path_axes() == 0) return;
+    kernel::core::ScopedISRLock lock(path_lock_);
+    for (auto& p : paths_) {
+        if (p.count > 0) {
+            // A drive that went off or homes itself has left the path.
+            for (size_t i = 0; i < MAX_AXES; ++i) {
+                const Axis& a = axes_[i];
+                if (a.on_path && (p.owned & (1ull << i)) && a.drive &&
+                    (!a.drive->live() || a.drive->in_homing())) stop_axis(i);
+            }
+            step_path(p);
+        } else if (p.owned != 0) {
+            release_path(p);
+        }
+    }
+}
+
+void Kernel::stop_paths_of(size_t c) noexcept {
+    kernel::core::ScopedISRLock lock(path_lock_);
+    for (auto& p : paths_) {
+        for (size_t k = 0; k < p.count; ++k) {
+            if ((p.at(k).channels & (1u << c)) == 0) continue;
+            stop_request_.fetch_or(p.owned, std::memory_order_acq_rel);
+            break;
+        }
+    }
+}
+
 bool Kernel::engage_gear(uint8_t leader_axis,
                          uint8_t follower_axis,
                          uint8_t follower_channel,
@@ -2090,7 +2472,7 @@ bool Kernel::engage_gear(uint8_t leader_axis,
     if (k_den == 0) return false;
     if (leader_axis >= MAX_AXES || follower_axis >= MAX_AXES) return false;
     if (follower_channel >= channel_count_) return false;
-    kernel::core::ScopedLock lock(sync_lock_);
+    kernel::core::ScopedISRLock lock(sync_lock_);
     if ((stop_bits() & kStopAll) != 0 || estop_latched()) return false;
 
     // Reject if the follower axis is already being driven by another link.
@@ -2174,7 +2556,9 @@ void Kernel::run_sync_arbiter(uint64_t /*t_now*/) noexcept {
                 for (size_t c = 0; c < channel_count_; ++c) {
                     const uint8_t bit = static_cast<uint8_t>(1u << c);
                     if ((b.participants_mask & bit) == 0) continue;
-                    channels_[c].state         = ChannelState::Running;
+                    channels_[c].state         = channels_[c].hold_pending
+                        ? ChannelState::FeedHold : ChannelState::Running;
+                    channels_[c].hold_pending  = false;
                     channels_[c].barrier_token = 0;
                 }
                 b.released = b.participants_mask;
@@ -2292,7 +2676,9 @@ void Kernel::run_sync_arbiter(uint64_t /*t_now*/) noexcept {
         // commanded_position stays where it ended up (tracked value).
         if (g.disengaging && g.ramp_done >= g.ramp_total) {
             if (g.follower_channel < channel_count_) {
-                channels_[g.follower_channel].state = ChannelState::Running;
+                Channel& ch = channels_[g.follower_channel];
+                ch.state = ch.hold_pending ? ChannelState::FeedHold : ChannelState::Running;
+                ch.hold_pending = false;
             }
             g.in_use = false;
         }
@@ -2366,6 +2752,8 @@ void Kernel::run_loop() {
         // Stops requested by any thread (or by the two calls above) take
         // effect before this cycle's setpoints are computed.
         cycle_stop(t_now);
+        cycle_resume();
+        cycle_paths();
 
         for (size_t c = 0; c < channel_count_; ++c) {
             cycle_channel(channels_[c], t_now);
@@ -2394,6 +2782,8 @@ void Kernel::test_cycle(ethercat::Master& a, ethercat::Master& b) noexcept {
     const uint64_t t_now = now_us();
     cycle_safety(t_now);
     cycle_stop(t_now);
+    cycle_resume();
+    cycle_paths();
     for (size_t c = 0; c < channel_count_; ++c) cycle_channel(channels_[c], t_now);
     run_sync_arbiter(t_now);
 }
@@ -3418,13 +3808,9 @@ void Kernel::cycle_safety(uint64_t now_us) noexcept {
         }
     }
 
-    // Door interlock: rising edge applies feedhold to every Running channel.
+    // Door interlock: rising edge holds every channel and stops the spindle.
     const bool door = (mask & machine::Registry::SAFETY_DOOR_INTERLOCK) != 0;
-    if (door && !safety_.door_was_asserted) {
-        for (size_t c = 0; c < channel_count_; ++c) {
-            (void)feedhold(c, true);
-        }
-    }
+    if (door && !safety_.door_was_asserted) interlock_hold();
     safety_.door_was_asserted = door;
 }
 

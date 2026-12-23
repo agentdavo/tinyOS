@@ -108,6 +108,8 @@ public:
         SAFETY_LIMIT_Z_POS    = 1u << 7,
         SAFETY_LIMIT_A_NEG    = 1u << 8,
         SAFETY_LIMIT_A_POS    = 1u << 9,
+        SAFETY_CYCLE_INHIBIT  = 1u << 10,   // the ladder's cycle_inhibit coil
+        SAFETY_DOOR_OPEN      = 1u << 11,   // door_closed reads 0
     };
 
     void sync_from_runtime() noexcept;

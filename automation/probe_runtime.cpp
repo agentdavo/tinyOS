@@ -160,6 +160,7 @@ bool Runtime::start_reference_sphere() noexcept {
     if (active_) return false;
     // Refused moves would fault the first stage.
     if (motion::g_motion.estop_latched() || motion::g_motion.stop_active()) return false;
+    if (!motion::Kernel::cycle_permitted()) return false;
     reset_state();
     if (!load_config()) {
         set_fault("bad sphere config");

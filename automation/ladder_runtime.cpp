@@ -211,29 +211,24 @@ void Runtime::drive_output(const Rung& rung, bool state) noexcept {
 void Runtime::tick() noexcept {
     kernel::core::ScopedLock lock(lock_);
     machine::g_registry.sync_from_runtime();
-    // Wired-OR aggregation for boolean coils shared across multiple safety
-    // rungs (e.g. door_interlock and toolpod_interlock both driving
-    // cycle_inhibit): a later rung evaluating false must not clear a coil
-    // asserted true by an earlier rung in the same scan.
+    // Wired-OR for boolean coils shared by several rungs (door_interlock and
+    // toolpod_interlock both drive cycle_inhibit): a rung only clears its coil
+    // if no other one asserts it. Asking the others, and not what they wrote,
+    // keeps the coil from dropping for a moment in every scan.
     for (size_t i = 0; i < rung_count_; ++i) {
         const auto& rung = rungs_[i];
         const bool cond = evaluate(rung);
-        if (rung.type == machine::SymbolType::Bool) {
-            const bool out_val = cond ? rung.true_value.bool_value : rung.false_value.bool_value;
-            if (!out_val) {
-                bool asserted_earlier = false;
-                for (size_t j = 0; j < i; ++j) {
-                    if (rungs_[j].type == machine::SymbolType::Bool &&
-                        kernel::util::kstrcmp(rungs_[j].out, rung.out) == 0) {
-                        bool cur = false;
-                        if (machine::g_registry.get_bool(rung.out, cur) && cur) {
-                            asserted_earlier = true;
-                            break;
-                        }
-                    }
-                }
-                if (asserted_earlier) continue;
+        if (rung.type == machine::SymbolType::Bool &&
+            !(cond ? rung.true_value.bool_value : rung.false_value.bool_value)) {
+            bool asserted = false;
+            for (size_t j = 0; j < rung_count_ && !asserted; ++j) {
+                const auto& other = rungs_[j];
+                if (j == i || other.type != machine::SymbolType::Bool ||
+                    kernel::util::kstrcmp(other.out, rung.out) != 0) continue;
+                asserted = evaluate(other) ? other.true_value.bool_value
+                                           : other.false_value.bool_value;
             }
+            if (asserted) continue;
         }
         drive_output(rung, cond);
     }

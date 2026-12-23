@@ -401,10 +401,29 @@ bool Runtime::apply_step(size_t channel, const Step& step) noexcept {
     }
 }
 
+bool Runtime::moves_machine(size_t idx) const noexcept {
+    if (idx >= macro_count_) return false;
+    const auto& m = macros_[idx];
+    for (size_t k = 0; k < m.step_count; ++k) {
+        const StepKind kind = steps_[m.first_step + k].kind;
+        if (kind == StepKind::Move || kind == StepKind::PodSelect ||
+            kind == StepKind::SphereCalibrate) return true;
+    }
+    return false;
+}
+
+bool Runtime::moving() const noexcept {
+    for (const auto& st : channels_) {
+        if (st.active && moves_machine(st.macro_index)) return true;
+    }
+    return false;
+}
+
 bool Runtime::start(size_t channel, size_t idx) noexcept {
     kernel::core::ScopedLock lock(lock_);
     if (channel >= MAX_CHANNELS || idx >= macro_count_) return false;
     if (motion::g_motion.estop_latched()) return false;
+    if (moves_machine(idx) && !motion::Kernel::cycle_permitted()) return false;
     auto& st = channels_[channel];
     st = ChannelState{};
     st.active = true;
@@ -454,6 +473,10 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         return true;
     }
     const Step& step = steps_[macro.first_step + st.step_index];
+    // Door open: the step waits for the operator's resume, like the axes do.
+    if ((step.kind == StepKind::Move || step.kind == StepKind::PodSelect ||
+         step.kind == StepKind::SphereCalibrate) &&
+        (!motion::Kernel::cycle_permitted() || motion::g_motion.interlock_held())) return true;
     if (step.kind == StepKind::Delay && st.wait_deadline_us != 0) {
         if (now_us() < st.wait_deadline_us) return true;
         st.wait_deadline_us = 0;

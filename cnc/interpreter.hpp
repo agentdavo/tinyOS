@@ -149,6 +149,12 @@ public:
         CycleState cycle{};
         bool loaded = false;
 
+        // Things a line asks for that belong after its motion: they wait until
+        // the machine has reached the end of everything queued.
+        bool spindle_off_after = false;     // M5
+        bool coolant_off_after = false;     // M9
+        bool ending            = false;     // M0/M1/M2/M30 or end of the text
+
         // M62/M63 sync-to-motion-queue-end: each line records into this
         // queue; tick_channel drains it on the next channel-settled edge
         // (which today = "the most recently committed motion completed",
@@ -162,7 +168,7 @@ public:
             bool on = false;
             bool used = false;
             // Block id of the motion block this op is gated on. Drain
-            // fires when channel_completed_block_id >= gate_block_id.
+            // fires when channel_completed_block_id has reached it.
             // 0 = no motion ahead (drain immediately at next motion-
             // complete edge — same as the pre-tier-1d behaviour).
             uint16_t gate_block_id = 0;
@@ -186,6 +192,11 @@ public:
     bool start_all_loaded() noexcept;
     bool stop(size_t channel) noexcept;
     void tick() noexcept;
+    // A program is being executed on the channel. Its text and selection must
+    // not change under it.
+    bool executing(size_t channel) const noexcept;
+    // Program `idx` has a new text: the next start reads it from the top.
+    void program_changed(size_t idx) noexcept;
 
     // Tool-Centre-Point mode toggle. Returns false on out-of-range
     // channel. Independent of tool_length_active — TCP without a tool
@@ -293,6 +304,7 @@ private:
     // drain so deferred-output ops fire when the preceding motion truly
     // finishes, not when the chain slot opens up.
     bool channel_motion_complete(size_t channel) const noexcept;
+    uint64_t program_axes(size_t channel) const noexcept;
     int spindle_axis_for_channel(size_t channel) const noexcept;
     uint64_t now_us() const noexcept;
     // End an executing program if motion was stopped since it started.

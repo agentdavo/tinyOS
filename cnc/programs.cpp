@@ -2,6 +2,7 @@
 
 #include "programs.hpp"
 #include "offsets.hpp"
+#include "interpreter.hpp"
 #include "../util.hpp"
 #include "../util_math.hpp"
 #include "../fs/vfs.hpp"
@@ -155,6 +156,8 @@ ProgramEntry* Store::loaded_program(size_t channel) noexcept {
 
 bool Store::select(size_t channel, size_t idx) noexcept {
     if (channel >= MAX_CHANNELS || idx >= count_) return false;
+    // A running program stays the one on the screen until it has ended.
+    if (interp::g_runtime.executing(channel)) return false;
     kernel::core::ScopedLock lock(lock_);
     channels_[channel].selected = idx;
     return true;
@@ -188,6 +191,11 @@ bool Store::write_program(const char* name, const char* text) noexcept {
         if (count_ >= MAX_PROGRAMS) return false;
         idx = count_++;
     }
+    // Never change the text a channel is executing.
+    for (size_t c = 0; c < MAX_CHANNELS; ++c) {
+        if (channels_[c].loaded == idx && interp::g_runtime.executing(c)) return false;
+    }
+    interp::g_runtime.program_changed(idx);
     kernel::util::safe_strcpy(programs_[idx].name, name, sizeof(programs_[idx].name));
     kernel::util::safe_strcpy(programs_[idx].path, name, sizeof(programs_[idx].path));
     programs_[idx].text_size = kernel::util::kstrlen(text);
@@ -204,7 +212,7 @@ bool Store::open_selected() noexcept {
 }
 
 bool Store::open_selected(size_t channel) noexcept {
-    if (channel >= MAX_CHANNELS) return false;
+    if (channel >= MAX_CHANNELS || interp::g_runtime.executing(channel)) return false;
     kernel::core::ScopedLock lock(lock_);
     const size_t selected_idx = channels_[channel].selected;
     if (selected_idx >= count_) return false;

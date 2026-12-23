@@ -1647,20 +1647,8 @@ int32_t bound_numeric_value(BindKind bind) {
             return static_cast<int32_t>(cached_tool_change_snapshot().total_steps);
         case BindKind::LookaheadDepthCh0:
         case BindKind::LookaheadDepthCh1: {
-            // Channel-level look-ahead depth = MIN over the channel's owned
-            // axes. The slowest-feeding axis caps the planner's effective
-            // queue; that's the number the operator wants on a label.
             const size_t ci = (bind == BindKind::LookaheadDepthCh0) ? 0u : 1u;
-            if (ci >= motion::g_motion.channel_count()) return 0;
-            const auto& ch = motion::g_motion.channel(ci);
-            if (ch.axis_count == 0) return 0;
-            uint8_t min_depth = motion::Axis::CHAIN_DEPTH;
-            for (uint8_t k = 0; k < ch.axis_count; ++k) {
-                const uint8_t ai = ch.axis_indices[k];
-                const uint8_t d = motion::g_motion.axis_chain_count(ai);
-                if (d < min_depth) min_depth = d;
-            }
-            return static_cast<int32_t>(min_depth);
+            return static_cast<int32_t>(motion::g_motion.path_waiting(ci));
         }
         case BindKind::LookaheadCapacity:
             return static_cast<int32_t>(motion::Axis::CHAIN_DEPTH);

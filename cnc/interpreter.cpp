@@ -5,6 +5,7 @@
 #include "../cnc/mdi.hpp"
 #include "../cnc/offsets.hpp"
 #include "../automation/macro_runtime.hpp"
+#include "../automation/probe_runtime.hpp"
 #include "../automation/signals.hpp"
 #include "../ethercat/master.hpp"
 #include "../machine/machine_topology.hpp"
@@ -201,7 +202,7 @@ uint64_t Runtime::now_us() const noexcept {
 }
 
 bool Runtime::load_selected(size_t channel) noexcept {
-    if (channel >= programs::MAX_CHANNELS) return false;
+    if (channel >= programs::MAX_CHANNELS || executing(channel)) return false;
     if (!programs::g_store.open_selected(channel)) return false;
     auto& ch = channels_[channel];
     ch.program_index = programs::g_store.loaded(channel);
@@ -240,6 +241,7 @@ bool Runtime::load_selected(size_t channel) noexcept {
     ch.coolant_flood = false;
     ch.arc = Runtime::ChannelState::ArcState{};
     ch.cycle = Runtime::ChannelState::CycleState{};
+    ch.spindle_off_after = ch.coolant_off_after = ch.ending = false;
     for (size_t i = 0; i < motion::MAX_AXES; ++i) {
         ch.targets[i] = motion::g_motion.axis(i).actual_pos.load(std::memory_order_relaxed);
     }
@@ -255,7 +257,10 @@ bool Runtime::load_selected(size_t channel) noexcept {
 bool Runtime::start(size_t channel) noexcept {
     if (channel >= programs::MAX_CHANNELS) return false;
     auto& ch = channels_[channel];
-    if (motion::g_motion.estop_latched()) return false;
+    if (motion::g_motion.estop_latched() || !motion::Kernel::cycle_permitted()) return false;
+    if (executing(channel)) return false;
+    // Another program may have been opened since: never go on in its middle.
+    if (ch.program_index != programs::g_store.loaded(channel)) ch.loaded = false;
     if (!ch.loaded && !load_selected(channel)) return false;
     ch.run_epoch = motion::g_motion.stop_epoch();
     ch.state = State::Running;
@@ -285,7 +290,21 @@ void Runtime::rewind(size_t channel) noexcept {
     ch.cycle = ChannelState::CycleState{};
     for (auto& out : ch.pending_outputs) out = ChannelState::PendingOutput{};
     ch.pending_outputs_count = 0;
+    ch.spindle_off_after = ch.coolant_off_after = ch.ending = false;
     ch.loaded = false;
+}
+
+bool Runtime::executing(size_t channel) const noexcept {
+    if (channel >= programs::MAX_CHANNELS) return false;
+    const State st = channels_[channel].state;
+    return st == State::Running || st == State::WaitingBarrier ||
+           st == State::WaitingMacro || st == State::Dwell;
+}
+
+void Runtime::program_changed(size_t idx) noexcept {
+    for (size_t c = 0; c < programs::MAX_CHANNELS; ++c) {
+        if (channels_[c].program_index == idx && !executing(c)) channels_[c].loaded = false;
+    }
 }
 
 bool Runtime::stop(size_t channel) noexcept {
@@ -549,35 +568,47 @@ bool Runtime::restart_at_line(size_t channel, size_t target_line) noexcept {
     return true;
 }
 
-bool Runtime::channel_settled(size_t channel) const noexcept {
-    // Look-ahead-aware "ready to dispatch the next block" predicate. With
-    // motion's depth-N chain ring, the interpreter dispatches whenever
-    // EVERY channel-axis has chain headroom. axis_chain_room returns
-    // false when an axis's ring is at CHAIN_DEPTH; the interpreter
-    // pauses until the trajectory pops at least one entry.
-    if (channel >= motion::g_motion.channel_count()) return true;
+// Every axis a program on this channel can move: the channel's own, and any
+// the loaded machine model maps a letter to.
+uint64_t Runtime::program_axes(size_t channel) const noexcept {
+    uint64_t mask = 0;
     const auto& ch = motion::g_motion.channel(channel);
-    if (ch.state != motion::ChannelState::Running) return false;
-    for (uint8_t i = 0; i < ch.axis_count; ++i) {
-        const uint8_t ax = ch.axis_indices[i];
-        if (motion::g_motion.axis(ax).mode == motion::Mode::Homing) return false;
-        if (!motion::g_motion.axis_chain_room(ax)) return false;
+    for (uint8_t i = 0; i < ch.axis_count; ++i) mask |= 1ull << ch.axis_indices[i];
+    if (channel < programs::MAX_CHANNELS) {
+        for (const int8_t ax : axis_map_[channel]) if (ax >= 0) mask |= 1ull << ax;
     }
-    return true;
+    return mask;
 }
 
-bool Runtime::channel_motion_complete(size_t channel) const noexcept {
+bool Runtime::channel_settled(size_t channel) const noexcept {
+    // Look-ahead-aware "ready to dispatch the next block": the path queue has
+    // room for one more move.
     if (channel >= motion::g_motion.channel_count()) return true;
     const auto& ch = motion::g_motion.channel(channel);
     if (ch.state != motion::ChannelState::Running) return false;
     for (uint8_t i = 0; i < ch.axis_count; ++i) {
-        const auto& axis = motion::g_motion.axis(ch.axis_indices[i]);
+        if (motion::g_motion.axis(ch.axis_indices[i]).mode == motion::Mode::Homing) return false;
+    }
+    return motion::g_motion.path_room(program_axes(channel));
+}
+
+// Everything queued has been executed and every axis is at rest. A turning
+// spindle is no reason to wait.
+bool Runtime::channel_motion_complete(size_t channel) const noexcept {
+    if (channel >= motion::g_motion.channel_count()) return true;
+    if (motion::g_motion.channel(channel).state != motion::ChannelState::Running) return false;
+    const uint64_t axes = program_axes(channel);
+    if ((motion::g_motion.path_axes() & axes) != 0) return false;
+    for (size_t i = 0; i < motion::MAX_AXES; ++i) {
+        if ((axes & (1ull << i)) == 0) continue;
+        const auto& axis = motion::g_motion.axis(i);
         if (axis.mode == motion::Mode::Homing) return false;
+        if (axis.mode == motion::Mode::CSV && !axis.jog_limited) continue;
         if (axis.traj_state != motion::TrajState::Idle &&
             axis.traj_state != motion::TrajState::Holding) {
             return false;
         }
-        if (motion::g_motion.axis_chain_count(ch.axis_indices[i]) > 0) return false;
+        if (motion::g_motion.axis_chain_count(i) > 0) return false;
     }
     return true;
 }
@@ -1645,9 +1676,53 @@ static bool execute_home(Runtime::ChannelState& state,
     return started;
 }
 
+// Does something that is not part of the path, right when the line is read?
+static bool acts_at_once(const ParsedLine& parsed) noexcept {
+    if (parsed.home || parsed.dwell) return true;
+    for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) {
+        switch (parsed.m_codes[mi]) {
+            case 0: case 1: case 2: case 30:     // handled after the motion
+            case 5: case 9:
+            case 48: case 49:                    // override switch
+            case 62: case 63:                    // tied to the path
+                break;
+            default:
+                return true;
+        }
+    }
+    return false;
+}
+
+static void stop_spindle(Runtime::ChannelState& state) noexcept {
+    state.spindle = 0;
+    const int spindle_axis = kernel::ui::operator_api::spindle_axis_index();
+    if (spindle_axis >= 0) {
+        (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis), 0, state.run_epoch);
+    }
+}
+
+// The door and the ladder's inhibit hold whatever is working, not just the
+// start button. A machine that stands still is left alone, so that it can be
+// jogged while it is being set up.
+static void enforce_interlock() noexcept {
+    if (motion::Kernel::cycle_permitted()) return;
+    bool working = macros::g_runtime.moving() || probe::g_runtime.active() ||
+                   motion::g_motion.spindle_commanded();
+    for (size_t c = 0; c < programs::MAX_CHANNELS; ++c) working |= g_runtime.executing(c);
+    if (working) motion::g_motion.interlock_hold();
+}
+
 bool Runtime::tick_channel(size_t channel) noexcept {
     auto& state = channels_[channel];
     if (state.state == State::Idle || state.state == State::Complete || state.state == State::Fault) return true;
+
+    // A faulted axis has dropped the moves; the program cannot go on.
+    if (state.state != State::Ready && channel < motion::g_motion.channel_count() &&
+        motion::g_motion.channel(channel).state == motion::ChannelState::Fault) {
+        set_fault(state, "axis or sync fault");
+        rewind(channel);
+        return false;
+    }
 
     if (state.state == State::WaitingBarrier) {
         if (channel < motion::g_motion.channel_count() &&
@@ -1681,7 +1756,8 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             if (!slot.used) continue;
             const bool gate_passed =
                 (slot.gate_block_id == 0) ? fully_complete
-                                          : (completed >= slot.gate_block_id);
+                                          : (completed != 0 && !motion::g_motion.path_block_pending(slot.gate_block_id) &&
+                                             static_cast<int16_t>(completed - slot.gate_block_id) >= 0);
             if (gate_passed) {
                 (void)automation::signals::set_named_signal_bool(slot.name, slot.on);
                 slot.used = false;
@@ -1710,24 +1786,47 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         return true;
     }
 
+    // What the last line wanted done after its motion.
+    if (state.spindle_off_after || state.coolant_off_after || state.ending) {
+        if (!channel_motion_complete(channel) || state.pending_outputs_count > 0) return true;
+        if (state.spindle_off_after) stop_spindle(state);
+        if (state.coolant_off_after) {
+            state.coolant_mist = false;
+            state.coolant_flood = false;
+            (void)automation::signals::set_named_signal_bool("coolant_mist", false);
+            (void)automation::signals::set_named_signal_bool("coolant_flood", false);
+        }
+        state.spindle_off_after = state.coolant_off_after = false;
+        if (state.ending) {
+            // The next start reads the program from the top again.
+            rewind(channel);
+            state.state = State::Complete;
+        }
+        return true;
+    }
+
     const auto* program = programs::g_store.loaded_program(channel);
     if (!program || !program->loaded) {
         set_fault(state, "no program loaded");
         return false;
     }
     if (state.text_offset >= program->text_size) {
-        state.state = State::Complete;
+        state.ending = true;
         return true;
     }
 
     char line[256];
     size_t next_offset = state.text_offset;
     copy_line(program->text.data(), program->text_size, state.text_offset, line, sizeof(line), next_offset);
-    state.text_offset = next_offset;
-    ++state.line;
 
     ParsedLine parsed{};
-    if (!parse_line(line, parsed)) return true;
+    const bool has_code = parse_line(line, parsed);
+    // A line is read long before the machine gets to it. What does not travel
+    // with the path has to wait here until the machine has caught up.
+    if (has_code && acts_at_once(parsed) && !channel_motion_complete(channel)) return true;
+    state.text_offset = next_offset;
+    ++state.line;
+    if (!has_code) return true;
 
     ++state.block;
 
@@ -1813,14 +1912,16 @@ bool Runtime::tick_channel(size_t channel) noexcept {
 
     // Execute all M-codes on this line in order. Non-blocking M-codes (M3/4/5,
     // M6, M7/8/9, M10/11, M48/49, M62-65) do NOT suppress motion words on the
-    // same block (e.g. `M3 S1200 M8 G0 X10`).
-    bool end_program = false;
+    // same block (e.g. `M3 S1200 M8 G0 X10`). M5, M9 and the program end come
+    // after the block's own motion: a cut must not finish with a dead spindle.
     for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) {
         const long mc = parsed.m_codes[mi];
         if (mc == 0 || mc == 1 || mc == 2 || mc == 30) {
-            end_program = true;
+            state.ending = true;
             continue;
         }
+        if (mc == 5) { state.spindle_off_after = true; continue; }
+        if (mc == 9) { state.coolant_off_after = true; continue; }
         if (mc == 6) {
             if (!offsets::g_service.select_tool(state.pending_tool)) {
                 set_fault(state, "tool select failed");
@@ -1847,13 +1948,6 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         if (mc == 8) {
             state.coolant_flood = true;
             (void)automation::signals::set_named_signal_bool("coolant_flood", true);
-            continue;
-        }
-        if (mc == 9) {
-            state.coolant_mist = false;
-            state.coolant_flood = false;
-            (void)automation::signals::set_named_signal_bool("coolant_mist", false);
-            (void)automation::signals::set_named_signal_bool("coolant_flood", false);
             continue;
         }
         if (mc == 10) {
@@ -1885,7 +1979,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             }
             continue;
         }
-        if (mc == 3 || mc == 4 || mc == 5) {
+        if (mc == 3 || mc == 4) {
             if (ethercat::g_master_a.is_deadline_faulted() ||
                 ethercat::g_master_b.is_deadline_faulted()) {
                 continue;
@@ -1894,9 +1988,8 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             if (spindle_axis >= 0) {
                 int32_t speed = parsed.set_spindle ? parsed.spindle : state.spindle;
                 if (speed < 0) speed = -speed;
-                if (mc == 5) state.spindle = 0;
-                else state.spindle = (mc == 4) ? -speed : speed;
-                int32_t commanded = (mc == 5) ? 0 : state.spindle;
+                state.spindle = (mc == 4) ? -speed : speed;
+                int32_t commanded = state.spindle;
                 if (state.override_active && commanded != 0 &&
                     channel < motion::g_motion.channel_count()) {
                     const uint16_t permille =
@@ -1954,9 +2047,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         parsed.axis_words[3] || parsed.axis_words[4] || parsed.axis_words[5];
 
     if (state.canned_cycle != 0 && (any_axis_word || parsed.has_r)) {
-        if (!plan_canned_cycle(state, *this, channel, parsed)) return false;
-        if (end_program) state.state = State::Complete;
-        return true;
+        return plan_canned_cycle(state, *this, channel, parsed);
     }
 
     const bool is_arc_mode =
@@ -1971,19 +2062,15 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             return false;
         }
     }
-
-    if (end_program) {
-        state.state = State::Complete;
-    }
     return true;
 }
 
 void Runtime::tick() noexcept {
+    enforce_interlock();
     for (size_t channel = 0; channel < programs::MAX_CHANNELS; ++channel) {
-        const State before = channels_[channel].state;
-        const bool executing = before == State::Running || before == State::WaitingBarrier ||
-                               before == State::WaitingMacro || before == State::Dwell;
+        const bool executing = this->executing(channel);
         if (executing && halt_if_stopped(channel)) continue;
+        if (executing && !motion::Kernel::cycle_permitted()) continue;
         // Let a stop finish ramping before dispatching (a program started
         // right after RESET, or while a released jog slows down).
         if (executing && motion::g_motion.stop_active()) continue;
@@ -2046,7 +2133,7 @@ static bool wait_channel_complete_and_settled(size_t channel, uint64_t timeout_m
         const auto snap = g_runtime.snapshot(channel);
         if (snap.state == State::Fault) return false;
         if (snap.state == State::Complete) {
-            bool all_idle = true;
+            bool all_idle = motion::g_motion.path_axes() == 0;
             if (channel < motion::g_motion.channel_count()) {
                 const auto& ch = motion::g_motion.channel(channel);
                 for (uint8_t i = 0; i < ch.axis_count; ++i) {
@@ -2079,7 +2166,7 @@ static void wait_axes_settled(size_t channel, uint64_t timeout_ms) noexcept {
     const uint64_t start_us = t ? t->get_system_time_us() : 0;
     const uint64_t limit_us = timeout_ms * 1000ULL;
     for (uint32_t iter = 0; iter < 5000; ++iter) {
-        bool all_idle = true;
+        bool all_idle = motion::g_motion.path_axes() == 0;
         if (channel < motion::g_motion.channel_count()) {
             const auto& ch = motion::g_motion.channel(channel);
             for (uint8_t i = 0; i < ch.axis_count; ++i) {

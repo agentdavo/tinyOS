@@ -5,6 +5,7 @@
 #include "interpreter.hpp"
 #include "programs.hpp"
 #include "offsets.hpp"
+#include "../automation/macro_runtime.hpp"
 #include "../machine/pallet.hpp"
 #include "../motion/motion.hpp"
 #include "../util.hpp"
@@ -136,7 +137,7 @@ SchedulerState Runtime::state() const noexcept {
 bool Runtime::start_scheduler() noexcept {
     kernel::core::ScopedLock lock(lock_);
     if (state_ == SchedulerState::Stopped) return false;
-    if (motion::g_motion.estop_latched()) return false;
+    if (motion::g_motion.estop_latched() || !motion::Kernel::cycle_permitted()) return false;
     state_ = SchedulerState::Running;
     return true;
 }
@@ -151,7 +152,7 @@ bool Runtime::pause_scheduler() noexcept {
 bool Runtime::resume_scheduler() noexcept {
     kernel::core::ScopedLock lock(lock_);
     if (state_ != SchedulerState::Holding) return false;
-    if (motion::g_motion.estop_latched()) return false;
+    if (motion::g_motion.estop_latched() || !motion::Kernel::cycle_permitted()) return false;
     state_ = SchedulerState::Running;
     return true;
 }
@@ -165,6 +166,12 @@ bool Runtime::stop_scheduler() noexcept {
 bool Runtime::skip_current() noexcept {
     kernel::core::ScopedLock lock(lock_);
     if (active_ >= job_count_) return false;
+    // Skipping a part ends the cut. tick() starts the next job once the
+    // machine stands still.
+    motion::g_motion.stop_all();
+    (void)cnc::interp::g_runtime.stop(0);
+    (void)macros::g_runtime.stop(0);
+    motion::g_motion.stop_all();   // for a move issued before it was halted
     jobs_[active_].state = JobState::Skipped;
     copy_message(active_, "skipped by operator");
     active_ = SIZE_MAX;
@@ -351,7 +358,9 @@ void Runtime::tick() noexcept {
     if (active_ < job_count_) {
         const auto snap = cnc::interp::g_runtime.snapshot(0);
         if (snap.state == cnc::interp::State::Complete) {
-            on_interp_complete();
+            // A repeat would be refused, and the job counted as done, while
+            // the door is open.
+            if (motion::Kernel::cycle_permitted()) on_interp_complete();
         } else if (snap.state == cnc::interp::State::Fault) {
             on_interp_fault();
         }
@@ -376,6 +385,12 @@ void Runtime::tick() noexcept {
         state_ = SchedulerState::Holding;
         return;
     }
+
+    // Never load a program into a machine that is still doing something: a skip
+    // that is stopping, a program started by hand, an open door, a hold.
+    if (!motion::Kernel::cycle_permitted() || motion::g_motion.stop_active() ||
+        motion::g_motion.hold_active() || motion::g_motion.path_axes() != 0 ||
+        cnc::interp::g_runtime.executing(0)) return;
 
     // Find the highest-priority Pending job that's not blocked. Lower
     // priority value runs first (matches POSIX nice convention).

@@ -618,7 +618,7 @@ void Master::cycle_lrw() {
 // has gone silent needs its own check: without it motion would keep moving the
 // targets and the axes would jump to them on reconnection.
 void Master::check_bus_silence() noexcept {
-    if (lrw_unanswered_ < LRW_SILENCE_THRESHOLD) return;
+    if (lrw_unanswered_ < LRW_SILENCE_THRESHOLD || timing_waived_.load(std::memory_order_relaxed)) return;
     if (!is_deadline_faulted()) {
         char reason[48];
         kernel::util::k_snprintf(reason, sizeof(reason), "no reply from the bus x%u",
@@ -1974,7 +1974,7 @@ void Master::run_loop() {
             // consecutive-miss counter that latches the fault. After
             // grace, normal CONSECUTIVE_MISS_THRESHOLD applies.
             const uint64_t cycles = stats_.cycles.load(std::memory_order_relaxed);
-            if (cycles < BOOT_GRACE_CYCLES) {
+            if (cycles < BOOT_GRACE_CYCLES || timing_waived_.load(std::memory_order_relaxed)) {
                 consecutive_misses_ = 0;
             } else if (++consecutive_misses_ >= CONSECUTIVE_MISS_THRESHOLD &&
                        !deadline_fault_.load(std::memory_order_relaxed)) {

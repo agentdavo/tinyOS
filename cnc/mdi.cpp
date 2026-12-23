@@ -83,6 +83,11 @@ bool Service::submit(const char* line) {
         status_ = Status::Error;
         return false;
     }
+    if (!motion::Kernel::cycle_permitted()) {
+        copy_clamped(message_, sizeof(message_), "door open or cycle inhibited");
+        status_ = Status::Error;
+        return false;
+    }
     if (pending_count_ >= PENDING_SIZE) {
         copy_clamped(message_, sizeof(message_), "mdi queue full");
         status_ = Status::Error;

@@ -438,6 +438,11 @@ public:
     // framebuffer clear, etc) without leaving operators with a
     // pre-faulted machine on every boot.
     static constexpr uint32_t BOOT_GRACE_CYCLES = 200;
+#if MINIOS_FAKE_SLAVE
+    // Emulation only: an emulated core cannot keep 250 us and its slave answers
+    // late, so `test cycle` lets neither trip the bus while it runs programs.
+    void waive_timing(bool on) noexcept { timing_waived_.store(on, std::memory_order_relaxed); }
+#endif
     bool is_deadline_faulted() const noexcept {
         return deadline_fault_.load(std::memory_order_acquire);
     }
@@ -600,6 +605,7 @@ private:
     // Quick stop for every drive, including ones discovered later.
     std::atomic<bool> drives_parked_{false};
     void check_bus_silence() noexcept;
+    std::atomic<bool> timing_waived_{false};   // set only by waive_timing()
     std::atomic<bool> deadline_fault_{false};
     bool deadline_fault_logged_ = false;
 

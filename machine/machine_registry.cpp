@@ -432,6 +432,8 @@ void Registry::update_safety_bit_locked(const char* name, bool value) noexcept {
     else if (streq(name, "limit_z_pos"))    bit = SAFETY_LIMIT_Z_POS;
     else if (streq(name, "limit_a_neg"))    bit = SAFETY_LIMIT_A_NEG;
     else if (streq(name, "limit_a_pos"))    bit = SAFETY_LIMIT_A_POS;
+    else if (streq(name, "cycle_inhibit"))  bit = SAFETY_CYCLE_INHIBIT;
+    else if (streq(name, "door_closed"))  { bit = SAFETY_DOOR_OPEN; value = !value; }
     else return;
     uint32_t m = safety_mask_.load(std::memory_order_relaxed);
     if (value) m |= bit; else m &= ~bit;
@@ -454,6 +456,8 @@ void Registry::refresh_safety_mask_locked() noexcept {
     check("limit_z_pos",    SAFETY_LIMIT_Z_POS);
     check("limit_a_neg",    SAFETY_LIMIT_A_NEG);
     check("limit_a_pos",    SAFETY_LIMIT_A_POS);
+    check("cycle_inhibit",  SAFETY_CYCLE_INHIBIT);
+    if (find_locked("door_closed", idx) && !entries_[idx].value.bool_value) m |= SAFETY_DOOR_OPEN;
     safety_mask_.store(m, std::memory_order_release);
 }
 
@@ -677,6 +681,16 @@ void Registry::update_signal_inputs_locked() noexcept {
         bool handled = true;
         switch (binding.source) {
             case SignalSource::EcDi:
+#if MINIOS_FAKE_SLAVE
+                // The emulated machine has a door but no input module for it:
+                // closed at boot, then as `symbol_set door_closed 0|1` left it.
+                // Without the emulation a missing module reads as an open door.
+                if (bs && binding.slave >= master_for_id(binding.master)->slave_count() &&
+                    streq(binding.name, "door_closed")) {
+                    handled = false;
+                    break;
+                }
+#endif
                 value = bool_value(
                     has_slot ? read_slot_di_bit(binding.master, binding.slave, binding.bit)
 #if MINIOS_FAKE_SLAVE

@@ -2015,6 +2015,7 @@ struct Ctx {
     int fails   = 0;
     int checks  = 0;
     int repeats = 0;     // attempts repeated: bus fault or stalled panel
+    const char* group = "stop";
 };
 
 void sleep_ms(uint32_t ms) {
@@ -2130,7 +2131,7 @@ void run(Ctx& c, const char* name, Case fn) {
     ++c.checks;
     if (why) ++c.fails;
     char buf[160];
-    kernel::util::k_snprintf(buf, sizeof(buf), "  stop %s: %s%s\n", name,
+    kernel::util::k_snprintf(buf, sizeof(buf), "  %s %s: %s%s\n", c.group, name,
                              why ? "FAIL - " : "ok", why ? why : "");
     c.uart->puts(buf);
 }
@@ -2522,6 +2523,345 @@ int run_all(kernel::hal::UARTDriverOps* uart) {
     return c.fails == 0 ? 0 : 1;
 }
 
+// ---- test cycle: program execution, HOLD, the door and the job queue -------
+//
+// Programs are relative (G91), so work offsets do not matter. They are written
+// over the selected program, which run_cycle() puts back.
+
+namespace programs = cnc::programs;
+char g_slot[sizeof(programs::ProgramEntry::name)]{};
+
+bool executing() { return cnc::interp::g_runtime.executing(0); }
+
+bool start_program(const char* text) {
+    size_t idx = 0;
+    if (!programs::g_store.write_program(g_slot, text) ||
+        !programs::g_store.find_by_name(g_slot, idx) ||
+        !programs::g_store.select(0, idx)) return false;
+    (void)ui_builder::set_page("dashboard");
+    op::set_operator_mode(op::OperatorMode::Auto);
+    tap("cyc_start");
+    return executing();
+}
+
+bool wait_moving(size_t axis) {
+    for (int i = 0; i < 300; ++i) if (travel(axis, 5) > 0) return true;
+    return false;
+}
+
+// The I/O sync leaves the door alone in the emulator, where nothing is wired.
+bool set_door(bool closed) {
+    (void)machine::g_registry.set_bool("door_closed", closed);
+    for (int i = 0; i < 100 && motion::Kernel::cycle_permitted() != closed; ++i) sleep_ms(5);
+    return motion::Kernel::cycle_permitted() == closed;
+}
+
+const motion::Axis& spindle() {
+    return motion::g_motion.axis(static_cast<size_t>(op::spindle_axis_index()));
+}
+
+// Distance of (x,y,z) from the line a-b, in counts.
+float off_line(const int32_t (&p)[3], const int32_t (&a)[3], const int32_t (&b)[3]) {
+    float d[3], q[3], len2 = 0.0f, dot = 0.0f;
+    for (int i = 0; i < 3; ++i) {
+        d[i] = static_cast<float>(b[i] - a[i]);
+        q[i] = static_cast<float>(p[i] - a[i]);
+        len2 += d[i] * d[i];
+        dot  += d[i] * q[i];
+    }
+    const float t = len2 > 0.0f ? kernel::util::math::clampf(dot / len2, 0.0f, 1.0f) : 0.0f;
+    float e2 = 0.0f;
+    for (int i = 0; i < 3; ++i) { const float e = q[i] - t * d[i]; e2 += e * e; }
+    return kernel::util::math::sqrt_approx(e2);
+}
+
+// A plunge, a rectangle, a circle of short lines and a retract, queued ahead.
+// In every block some axes have nothing to do: they must wait for the others
+// and not start on a later block.
+const char* case_path() {
+    constexpr int kArc = 24, kPoints = 7 + kArc;
+    static int32_t pts[kPoints][3];
+    const int32_t o[3] = {pos(0), pos(1), pos(2)};
+    const int32_t rect[6][3] = {{0,0,300}, {0,0,0}, {1000,0,0}, {1000,600,0}, {0,600,0}, {0,0,0}};
+    for (int k = 0; k < 6; ++k) for (int i = 0; i < 3; ++i) pts[k][i] = o[i] + rect[k][i];
+    for (int k = 1; k <= kArc; ++k) {
+        const float a = kernel::util::math::kTwoPi * static_cast<float>(k) / kArc;
+        pts[5 + k][0] = o[0] + static_cast<int32_t>(400.0f - 400.0f * kernel::util::math::cos_approx(a));
+        pts[5 + k][1] = o[1] + static_cast<int32_t>(400.0f * kernel::util::math::sin_approx(a));
+        pts[5 + k][2] = o[2];
+    }
+    for (int i = 0; i < 3; ++i) pts[kPoints - 1][i] = o[i] + rect[0][i];
+
+    const auto& cycles = motion::g_motion.stats().cycles;
+    int queued = 0, seg = 0;
+    float worst = 0.0f;
+    const uint64_t give_up = cycles.load(std::memory_order_relaxed) + 40'000;
+    while (cycles.load(std::memory_order_relaxed) < give_up) {
+        if (queued < kPoints && motion::g_motion.path_room(7)) {
+            int32_t targets[motion::MAX_AXES]{};
+            for (int i = 0; i < 3; ++i) targets[i] = pts[queued][i];
+            const float len = off_line(pts[queued], queued ? pts[queued - 1] : o, queued ? pts[queued - 1] : o);
+            if (!motion::g_motion.sync_move(7, targets, 0, 20, 3, 20000, false,
+                                            static_cast<uint64_t>(len * 100.0f) + 1)) return kNotStarted;
+            ++queued;
+            continue;
+        }
+        const uint64_t before = cycles.load(std::memory_order_acquire);
+        const int32_t p[3] = {pos(0), pos(1), pos(2)};
+        if (cycles.load(std::memory_order_acquire) == before) {     // not torn
+            float e = off_line(p, seg ? pts[seg - 1] : o, pts[seg]);
+            // This thread can lose sight for several blocks, so look at them all.
+            for (int next = seg + 1; e > 3.0f && next < queued; ++next) {
+                const float n = off_line(p, pts[next - 1], pts[next]);
+                if (n < e) { e = n; seg = next; }
+            }
+            if (e > worst) worst = e;
+        }
+        if (queued == kPoints && motion::g_motion.path_axes() == 0) break;
+        sleep_ms(1);
+    }
+    if (motion::g_motion.path_axes() != 0) return "path never finished";
+    for (int i = 0; i < 3; ++i) if (pos(i) != pts[kPoints - 1][i]) return "did not end on the last point";
+    static char why[64];
+    if (worst <= 4.0f) return nullptr;
+    kernel::util::k_snprintf(why, sizeof(why), "left the path by %ld counts", static_cast<long>(worst));
+    return why;
+}
+
+const char* case_cut_then_m5() {
+    const int32_t end = pos(0) + 2000;
+    if (!start_program("G21 G91\nM3 S600\nG1 X20 F6000\nM5\nM30\n")) return kNotStarted;
+    if (!wait_moving(0)) return kNotStarted;
+    const char* why = nullptr;
+    for (int i = 0; i < 3000 && !why && pos(0) != end; ++i) {
+        const bool off = spindle().velocity_goal == 0, over = !executing();
+        if (pos(0) != end) {
+            if (off) why = "spindle stopped during the cut";
+            else if (over) why = "program ended during the cut";
+        }
+        sleep_ms(2);
+    }
+    if (why) return why;
+    if (pos(0) != end) return "cut never finished";
+    for (int i = 0; i < 500 && executing(); ++i) sleep_ms(5);
+    if (executing()) return "program never ended";
+    return spindle().velocity_goal == 0 ? nullptr : "M5 did not stop the spindle";
+}
+
+const char* case_hold_channels() {
+    constexpr size_t kOther = motion::MAX_AXES - 1;     // channel 1
+    const size_t sp = static_cast<size_t>(op::spindle_axis_index());
+    op::spindle_set_rpm(1000);
+    op::spindle_start();
+    if (!start_long_move() || !motion::g_motion.move_to(kOther, pos(kOther) + 2'000'000) ||
+        travel(kOther, 60) == 0) return kNotStarted;
+    tap("cyc_hold");
+    if (!wait_still(kMoveAxis, 600)) return "channel 0 kept moving";
+    if (!wait_still(kOther, 600)) return "channel 1 kept moving";
+    if (travel(sp, 40) == 0) return "HOLD stopped the spindle";
+    tap("cyc_hold");
+    return travel(kMoveAxis, 60) > 0 && travel(kOther, 60) > 0 ? nullptr : "did not resume both";
+}
+
+const char* door_running() {
+    const size_t sp = static_cast<size_t>(op::spindle_axis_index());
+    if (!start_program("G21 G91\nM3 S600\nG1 X400 F3000\nM5\nM30\n") || !wait_moving(0)) return kNotStarted;
+    if (!set_door(false)) return "door signal had no effect";
+    if (!wait_still(0, 1000)) return "axis kept moving with the door open";
+    if (!wait_still(sp, 1000)) return "spindle kept turning with the door open";
+    const int32_t at = pos(0), sp_at = pos(sp);
+    tap("cyc_start");
+    sleep_cycles(100);
+    tap("cyc_hold");
+    sleep_cycles(100);
+    if (pos(0) != at || pos(sp) != sp_at) return "resumed with the door open";
+    if (motion::g_motion.feedhold(0, false)) return "feedhold released with the door open";
+    if (!set_door(true)) return "door did not close";
+    if (travel(0, 100) != 0 || travel(sp, 20) != 0) return "closing the door resumed";
+    // Let the spindle take 0.1 s (400 cycles) to run up, so the order shows.
+    auto& accel = motion::g_motion.axis(sp).accel_cps2;
+    const auto was = accel;
+    const int32_t goal = spindle().velocity_goal;
+    accel = static_cast<uint32_t>(goal < 0 ? -goal : goal) * 10u;
+    tap("cyc_start");
+    const char* why = "did not resume with the door closed";
+    const auto& cycles = motion::g_motion.stats().cycles;
+    const uint64_t give_up = cycles.load(std::memory_order_relaxed) + 4000;
+    while (cycles.load(std::memory_order_relaxed) < give_up) {
+        if (travel(0, 1) == 0) continue;
+        why = goal != 0 && spindle().target_velocity == goal
+            ? nullptr : "axis moved before the spindle was up to speed";
+        break;
+    }
+    accel = was;
+    return why;
+}
+
+// A spindle that was stopped, or has faulted, during a hold: no cutting on.
+const char* case_resume_needs_spindle() {
+    const size_t sp = static_cast<size_t>(op::spindle_axis_index());
+    if (!start_program("G21 G91\nM3 S600\nG1 X400 F3000\nM5\nM30\n") || !wait_moving(0)) return kNotStarted;
+    tap("cyc_hold");
+    if (!wait_still(0, 1000)) return "HOLD did not hold";
+    motion::g_motion.stop_axis(sp);
+    if (!wait_still(sp, 1000)) return "spindle did not stop";
+    const int32_t at = pos(0);                  // START, then HOLD, could hide a short move
+    tap("cyc_start");
+    sleep_cycles(100);
+    tap("cyc_hold");
+    sleep_cycles(100);
+    if (pos(0) != at) return "resumed without the spindle";
+    (void)motion::g_motion.set_axis_velocity(sp, 5000);
+    if (travel(sp, 40) == 0) return kNotStarted;
+    tap("cyc_start");
+    return wait_moving(0) ? nullptr : "did not resume with the spindle back";
+}
+
+const char* door_idle() {
+    if (!set_door(false)) return "door signal had no effect";
+    if (start_program("G21 G91\nG1 X10 F3000\nM30\n")) return "program started with the door open";
+    if (cnc::interp::g_runtime.start(0)) return "interpreter started with the door open";
+    if (cnc::mdi::g_service.submit("G91 G1 X1 F600")) return "MDI accepted with the door open";
+    if (macros::g_runtime.start_by_id(0, "tool_measure")) return "macro started with the door open";
+    if (cnc::jobs::g_runtime.start_scheduler()) return "job queue started with the door open";
+    op::spindle_set_rpm(600);
+    op::spindle_start();
+    if (spindle().velocity_goal != 0) return "spindle started with the door open";
+    // Setting up with the door open stays possible.
+    op::set_operator_mode(op::OperatorMode::Jog);
+    if (op::start_continuous_jog(kJogAxis, 1, 300'000) != op::JogStart::Started) return kNotStarted;
+    motion::g_motion.stop_axis(kJogAxis);
+    return wait_rest() ? nullptr : "jog never stopped";
+}
+
+const char* with_door(const char* (*fn)()) {
+    const char* why = fn();
+    return set_door(true) || why ? why : "door did not close";
+}
+const char* case_door_running() { return with_door(door_running); }
+const char* case_door_idle()    { return with_door(door_idle); }
+
+// The door and the toolpod rung share the coil cycle_inhibit. The door is
+// closed here, and its rung must not clear what the toolpod's asserts.
+const char* case_shared_coil() {
+    const auto* pod = machine::toolpods::g_service.pod(0);
+    if (!pod) return nullptr;
+    const bool was = pod->locked;
+    (void)machine::toolpods::g_service.set_locked(size_t{0}, false);
+    bool on = false;
+    for (int i = 0; i < 200 && !on; ++i) { sleep_ms(5); on = !motion::Kernel::cycle_permitted(); }
+    const bool started = cnc::interp::g_runtime.start(0);
+    (void)machine::toolpods::g_service.set_locked(size_t{0}, was);
+    for (int i = 0; i < 200 && !motion::Kernel::cycle_permitted(); ++i) sleep_ms(5);
+    if (!on) return "unlocked toolpod did not inhibit";
+    if (started) return "program started with the toolpod unlocked";
+    return motion::Kernel::cycle_permitted() ? nullptr : "inhibit stayed on";
+}
+
+const char* case_program_swap() {
+    if (!start_program("G21 G91\nG1 X400 F3000\nM30\n") || !wait_moving(0)) return kNotStarted;
+    size_t idx = 0;
+    (void)programs::g_store.find_by_name(g_slot, idx);
+    if (programs::g_store.select(0, idx ? 0 : 1)) return "another program was selected";
+    if (programs::g_store.write_program(g_slot, "M30\n")) return "the running program was replaced";
+    if (programs::g_store.open_selected(0)) return "the running program was reloaded";
+    if (cnc::interp::g_runtime.start(0)) return "started twice";
+    return executing() ? nullptr : "program ended";
+}
+
+const char* skip_jobs() {
+    size_t idx = 0;
+    if (!programs::g_store.write_program(g_slot, "G21 G91\nG1 X20 F6000\nG1 Y20\nG1 X-20\nG1 Y-20\nM30\n") ||
+        !programs::g_store.find_by_name(g_slot, idx) ||
+        !cnc::jobs::g_runtime.start_scheduler()) return kNotStarted;
+    if (!wait_moving(1)) return kNotStarted;            // in the second block
+    tap("lo_skip");
+    if (executing()) return "SKIP left the program running";
+    if (!wait_rest()) return "SKIP did not stop the axes";
+    const int32_t x = pos(0), y = pos(1);
+    if (!wait_moving(0)) return "next job did not start";
+    for (int i = 0; i < 2000 && pos(1) == y; ++i) sleep_ms(2);
+    // The next job runs its own first block, from its first line.
+    const int32_t off = pos(0) - (x + 2000);
+    return off >= -4 && off <= 4 ? nullptr : "next job did not start from its top";
+}
+
+const char* case_skip() {
+    (void)ui_builder::set_page("lights_out");
+    size_t slot[2] = {SIZE_MAX, SIZE_MAX};
+    for (int i = 0; i < 2; ++i) {
+        cnc::jobs::Job job{};
+        kernel::util::k_snprintf(job.id, sizeof(job.id), "selftest%d", i);
+        kernel::util::safe_strcpy(job.program, g_slot, sizeof(job.program));
+        job.priority = 0;
+        slot[i] = cnc::jobs::g_runtime.enqueue(job);
+    }
+    const char* why = slot[1] == SIZE_MAX ? "job queue full" : skip_jobs();
+    (void)op::reset_alarm();                            // halts the queue
+    for (const size_t i : slot) if (i != SIZE_MAX) (void)cnc::jobs::g_runtime.remove(i);
+    (void)wait_rest();
+    return why;
+}
+
+// Missed deadlines and late replies trip an emulated bus several times a
+// second, and the panel then refuses START: right, but not what this is about.
+void waive_timing([[maybe_unused]] bool on) {
+#if MINIOS_FAKE_SLAVE
+    ethercat::g_master_a.waive_timing(on);
+    ethercat::g_master_b.waive_timing(on);
+#endif
+}
+
+int run_cycle(kernel::hal::UARTDriverOps* uart) {
+    Ctx c{uart};
+    c.group = "cycle";
+    const auto before = op::machine_snapshot();
+    const int32_t rpm = op::spindle_status().requested_rpm;
+    const size_t selected = programs::g_store.selected(0);
+    static char text[programs::MAX_PROGRAM_SIZE]{};
+    const auto* prog = programs::g_store.selected_program(0);
+    if (!prog) { uart->puts("cycle test: no program => FAILED\n"); return 1; }
+    kernel::util::safe_strcpy(g_slot, prog->name, sizeof(g_slot));
+    kernel::util::safe_strcpy(text, prog->text.data(), sizeof(text));
+
+    (void)ui_builder::set_page("dashboard");
+    waive_timing(true);
+    // Other emulated bus faults stop the machine too; run() repeats those.
+    auto check = [&](const char* name, Case fn) {
+        static Case current;
+        current = fn;
+        run(c, name, [] () -> const char* {
+            const char* why = current();
+            return why && bus_faulted() ? kNotStarted : why;
+        });
+    };
+    check("all axes stay on the programmed path", case_path);
+    check("spindle runs until the cut is done", case_cut_then_m5);
+    check("hold stops both channels, not the spindle", case_hold_channels);
+    check("door holds a program, resume spins up first", case_door_running);
+    check("no resume without the spindle", case_resume_needs_spindle);
+    check("door blocks every start but jogging", case_door_idle);
+    check("unlocked toolpod blocks start", case_shared_coil);
+    check("running program cannot be swapped", case_program_swap);
+    check("skip stops, next job starts from its top", case_skip);
+
+    waive_timing(false);
+    (void)ready();
+    (void)programs::g_store.write_program(g_slot, text);
+    (void)programs::g_store.select(0, selected);
+    op::spindle_set_rpm(rpm);
+    op::set_operator_mode(before.operator_mode);
+    op::set_selected_axis(before.selected_axis);
+    (void)ui_builder::set_page("dashboard");
+
+    char buf[120];
+    kernel::util::k_snprintf(buf, sizeof(buf),
+        "cycle test: %d checks, %d failed, %d attempts repeated => %s\n",
+        c.checks, c.fails, c.repeats, c.fails == 0 ? "PASSED" : "FAILED");
+    uart->puts(buf);
+    return c.fails == 0 ? 0 : 1;
+}
+
 } // namespace stop_test
 
 static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
@@ -2547,6 +2887,7 @@ static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
         uart->puts("  kin      - matrix math, chain TSV checks, FK/IK round trips\n");
         uart->puts("  cnc      - G-code parser, 5-axis TCP, closed-loop sim & 3D renderer\n");
         uart->puts("  stop     - E-STOP, RESET, HOLD and jog through the panel buttons (moves axes)\n");
+        uart->puts("  cycle    - tool path, M-code timing, HOLD, door and job queue (moves axes)\n");
         uart->puts("  all      - run every subtest and emit a summary\n");
         return 1;
     }
@@ -2974,6 +3315,9 @@ static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
     if (kernel::util::kstrcmp(args, "stop") == 0) {
         return stop_test::run_all(uart);
     }
+    if (kernel::util::kstrcmp(args, "cycle") == 0) {
+        return stop_test::run_cycle(uart);
+    }
     if (kernel::util::kstrcmp(args, "all") == 0) {
         // CI-grep target. Runs every subtest and emits a consolidated
         // summary "Tests completed: <total>, <failed> failed".
@@ -2982,7 +3326,7 @@ static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
             "chain", "mtl", "fake_sdo", "ec_synth",
             "tcp", "pallet", "jobs",
             "ui", "fp", "rvv", "gles", "fb", "mem", "kin", "cnc",
-            "stop",
+            "stop", "cycle",
         };
         size_t failed = 0;
         for (const char* s : subtests) {
@@ -4412,8 +4756,10 @@ static int cmd_queue_depth(const char*, kernel::hal::UARTDriverOps* uart) {
     for (size_t c = 0; c < motion::g_motion.channel_count(); ++c) {
         const auto& ch = motion::g_motion.channel(c);
         kernel::util::k_snprintf(buf, sizeof(buf),
-            "ch%zu (%s) completed_block=%u:\n",
+            "ch%zu (%s) path %u/%zu  completed_block=%u:\n",
             c, ch.name,
+            static_cast<unsigned>(motion::g_motion.path_waiting(c)),
+            static_cast<size_t>(motion::Axis::CHAIN_DEPTH),
             static_cast<unsigned>(motion::g_motion.channel_completed_block_id(c)));
         uart->puts(buf);
         for (uint8_t k = 0; k < ch.axis_count; ++k) {

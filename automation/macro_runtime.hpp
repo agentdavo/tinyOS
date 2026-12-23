@@ -102,6 +102,11 @@ public:
     void tick() noexcept;
     bool channel_done(size_t channel) const noexcept;
     bool channel_fault(size_t channel) const noexcept;
+    // Does the macro move axes or the toolpod? Those need the door closed; one
+    // that only works outputs (clamp, drawer) does not.
+    bool moves_machine(size_t idx) const noexcept;
+    // A macro of that kind is running.
+    bool moving() const noexcept;
     const ChannelState& channel_state(size_t channel) const noexcept { return channels_[channel]; }
 
     static void thread_entry(void* arg);
