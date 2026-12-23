@@ -170,16 +170,18 @@ inline State decode_state(uint16_t statusword) noexcept {
 //   SwitchedOn         --0x06 (shutdown)-->         ReadyToSwitchOn
 //   ReadyToSwitchOn    --0x00 (disable_voltage)-->  SwitchOnDisabled
 //   {any_enabled}      --0x02 (quick_stop)-->       QuickStopActive
-//   Fault              --0x80 (fault_reset 0->1)--> SwitchOnDisabled
+//   QuickStopActive    --0x00 (disable_voltage)-->  SwitchOnDisabled
+//
+// Fault gets 0x0000: leaving it takes the fault-reset bit, which only
+// Drive::step() sends and only after an operator asked for it.
 //
 // When we need >1 transition to reach the target we emit the controlword for
 // the *next* step; the caller re-invokes us after the drive's statusword
 // catches up. That keeps the helper stateless.
 // ---------------------------------------------------------------------------
 inline uint16_t controlword_for_transition(State current, State target) noexcept {
-    // Fault recovery always goes via SwitchOnDisabled first.
     if (current == State::Fault || current == State::FaultReactionActive) {
-        return CW_CMD_FAULT_RESET;
+        return CW_CMD_DISABLE_VOLTAGE;
     }
     // Requesting Fault isn't a thing; ignore it.
     if (target == State::Fault || target == State::FaultReactionActive) {
@@ -187,6 +189,9 @@ inline uint16_t controlword_for_transition(State current, State target) noexcept
     }
 
     if (target == State::QuickStopActive) return CW_CMD_QUICK_STOP;
+    // A drive that stays in QuickStopActive leaves it only through
+    // SwitchOnDisabled; it ignores the shutdown command (0x06) there.
+    if (current == State::QuickStopActive) return CW_CMD_DISABLE_VOLTAGE;
 
     // Walk toward the target along the canonical chain. Levels 0..3:
     //   SwitchOnDisabled(0) → ReadyToSwitchOn(1) → SwitchedOn(2) → OperationEnabled(3)
@@ -353,8 +358,8 @@ inline const char* mode_name(Mode m) noexcept {
 
 // ---------------------------------------------------------------------------
 // Drive — plain data holder with one behaviour: step() refreshes the decoded
-// state from the latest statusword and recomputes controlword toward the
-// currently-requested target state. The EtherCAT master is expected to
+// state from the latest statusword and recomputes the controlword from the
+// power requests and latches below. The EtherCAT master is expected to
 // DMA-copy `statusword`/`actual_*` in from the TxPDO and `controlword`/
 // `target_*` out via the RxPDO each cycle. No locking here — the master owns
 // the Drive for the duration of a cycle.
@@ -366,7 +371,7 @@ struct Drive {
 
     // FSA.
     State    state           = State::NotReadyToSwitchOn;
-    State    target_state    = State::OperationEnabled; // what step() drives toward
+    State    target_state    = State::SwitchOnDisabled; // what step() drives toward
 
     // Cyclic PDO data.
     uint16_t controlword     = 0;
@@ -391,10 +396,107 @@ struct Drive {
     uint32_t digital_outputs = 0;
     uint32_t digital_inputs  = 0;
 
+    // Drive-side homing, run by ethercat::Master. While `homing` is set the
+    // master alone writes mode_op and target_position, and motion only follows
+    // target_position. `homing_start` is controlword bit 4; it has to be in
+    // every cyclic frame, because clearing it breaks off the search.
+    bool     homing          = false;
+    bool     homing_start    = false;
+
+    bool in_homing() const noexcept { return __atomic_load_n(&homing, __ATOMIC_ACQUIRE); }
+    void set_homing(bool on) noexcept { __atomic_store_n(&homing, on, __ATOMIC_RELEASE); }
+
+    // Power. A drive is on only while all of these agree, and nothing in here
+    // turns one back on by itself:
+    //   enable   motion wants the axis powered; set by an operator action only
+    //            (RESET, motion_enable). A drive no axis uses never gets it.
+    //   parked   the master has tripped: quick stop until RESET.
+    //   tripped  latched by step(): the drive reported a fault, went off by
+    //            itself (STO, mains) or did not come on in time. Quick stop
+    //            until request_reset().
+    bool     enable          = false;
+    bool     parked          = false;
+    bool     tripped         = false;
+    bool     reset_requested = false;
+
+    void request_power(bool on) noexcept { __atomic_store_n(&enable, on, __ATOMIC_RELEASE); }
+    bool power_requested() const noexcept { return __atomic_load_n(&enable, __ATOMIC_ACQUIRE); }
+    bool is_tripped() const noexcept { return __atomic_load_n(&tripped, __ATOMIC_ACQUIRE); }
+    // Operator only: forget the trip and, if the drive is in Fault, reset it.
+    void request_reset() noexcept { __atomic_store_n(&reset_requested, true, __ATOMIC_RELEASE); }
+    // On, and following target_position.
+    bool live() const noexcept {
+        return __atomic_load_n(&state, __ATOMIC_RELAXED) == State::OperationEnabled &&
+               !is_tripped() && !__atomic_load_n(&parked, __ATOMIC_RELAXED);
+    }
+
+    // step() runs twice per bus cycle (frame out, reply in).
+    static constexpr uint16_t RESET_STEPS  = 40;     // length of the reset pulse
+    static constexpr uint16_t POWERED      = 8;      // steps in OE before a drop counts
+    static constexpr uint16_t STILL_STEPS  = 80;     // 10 ms at 250 us
+    static constexpr uint32_t ENABLE_STEPS = 40'000; // 5 s at 250 us
+    uint16_t reset_steps   = 0;
+    uint16_t powered_steps = 0;
+    uint16_t still_steps   = 0;
+    uint32_t enable_steps  = 0;
+    int32_t  last_position = 0;
+
     // Decode the current statusword and emit the next controlword.
     void step() noexcept {
-        state = decode_state(statusword);
-        controlword = controlword_for_transition(state, target_state);
+        const State now = decode_state(statusword);
+        __atomic_store_n(&state, now, __ATOMIC_RELAXED);
+        const bool fault = now == State::Fault || now == State::FaultReactionActive;
+        if (__atomic_exchange_n(&reset_requested, false, __ATOMIC_ACQ_REL)) {
+            __atomic_store_n(&tripped, false, __ATOMIC_RELEASE);
+            reset_steps   = fault ? RESET_STEPS : 0;
+            powered_steps = 0;
+            enable_steps  = 0;
+        }
+        if (!fault) reset_steps = 0;
+
+        const bool wanted = power_requested() && !parked && !tripped;
+        if (fault) {
+            if (reset_steps == 0) __atomic_store_n(&tripped, true, __ATOMIC_RELEASE);
+        } else if (!wanted) {
+            powered_steps = 0;
+            enable_steps  = 0;
+        } else if (now == State::OperationEnabled) {
+            if (powered_steps < POWERED) ++powered_steps;
+            enable_steps = 0;
+        } else if (powered_steps >= POWERED || ++enable_steps > ENABLE_STEPS) {
+            __atomic_store_n(&tripped, true, __ATOMIC_RELEASE);
+        } else {
+            powered_steps = 0;
+        }
+
+        // Off means the target follows the axis, so it never jumps when it is
+        // switched on, whoever else forgets to set one.
+        if (now != State::OperationEnabled) {
+            __atomic_store_n(&target_position, actual_position, __ATOMIC_RELAXED);
+        }
+
+        const int64_t moved = static_cast<int64_t>(actual_position) - last_position;
+        last_position = actual_position;
+        if (now != State::QuickStopActive || moved > 2 || moved < -2) still_steps = 0;
+        else if (still_steps < STILL_STEPS) ++still_steps;
+
+        target_state = parked || tripped ? State::QuickStopActive
+                     : power_requested() ? State::OperationEnabled
+                                         : State::SwitchOnDisabled;
+        if (now == State::Fault && reset_steps != 0) {
+            --reset_steps;
+            controlword = CW_CMD_FAULT_RESET;
+        } else if (now == State::QuickStopActive && still_steps < STILL_STEPS) {
+            controlword = CW_CMD_QUICK_STOP;       // let it finish stopping
+        } else {
+            controlword = controlword_for_transition(now, target_state);
+        }
+        // Only on an enabled drive that is to stay enabled, so a fault or a
+        // quick stop takes the start bit away by itself.
+        if (homing_start && now == State::OperationEnabled &&
+            controlword == CW_CMD_ENABLE_OPERATION) {
+            controlword |= CW_OP_MODE_SPECIFIC4;
+        }
     }
 };
 

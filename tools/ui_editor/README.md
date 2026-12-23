@@ -142,6 +142,12 @@ Grouped exactly as in the inspector:
 - `goto:<page_id>` (auto-completed from current document)
 - `page:{position,program,offsets,ethercat,alarms,setup}`
 - `demo:{cycle,hold,reset,home,jog+,jog-,estop}`
+  - `demo:estop` stops all motion, quick-stops the drives and latches until
+    `demo:reset`. It acts when the button is pressed, not on release.
+  - `demo:hold` holds on press; when already held it resumes on release.
+  - `demo:reset` stops all motion, drops everything queued, ends programs,
+    MDI, macros and probing, and clears faults. It never resumes motion and
+    is refused while the E-stop input is on.
 - `program:{prev,next,simulate}`
 - `program:select:<n>` (n=0..7) — load program from row N of the file
   browser
@@ -167,11 +173,11 @@ Grouped exactly as in the inspector:
 - `offset:work:<n>` (0..5), `offset:tool:<n>` (0..7), `offset:nudge:<axis><delta>`
 - `mdi:{submit,clear,abort}`
 - `jog:axis:<n>` (0..3 = X/Y/Z/A), `jog:inc:<counts>` (1/10/100/1000 = 0.001..1 mm)
-- `jog:hold:<axis>:<sign>` or `jog:hold:sel:<sign>` — press-to-toggle
-  continuous jog (first tap starts axis motion at jog_feed_cps in the
-  given direction, second tap stops). The `sel` form resolves to
-  selected_axis at click time.
-- `jog:stop:<axis>` — explicit stop (drives axis velocity to 0)
+- `jog:hold:<axis>:<sign>` or `jog:hold:sel:<sign>` — hold-to-run jog at
+  jog_feed_cps. The axis moves only while the button is pressed: release,
+  sliding off, a page or dialog change, or any stop ends it. Buttons only,
+  as `event=click`. The `sel` form resolves to selected_axis at the press.
+- `jog:stop:<axis>` — explicit stop, on press
 - `spindle:{start,stop,rev}` — spindle control. `rev` negates the
   current commanded RPM and re-issues start.
 - `mode:{auto,mdi,jog,setup}` — set the operator's declared mode
@@ -240,8 +246,11 @@ Grouped exactly as in the inspector:
 - `hold=<ms>` (D18) — buttons only. The user must keep the button pressed
   continuously for `<ms>` milliseconds before the action fires; release
   before that cancels. The kernel paints a red "keep holding" overlay
-  while the timer counts up. Used on destructive actions (E-STOP, ABORT,
-  clear-fault). 0 or unset = instant tap.
+  while the timer counts up. Used on actions that start or discard
+  something (CONFIRM RESTART, ABORT). 0 or unset = instant tap. Ignored for
+  targets that stop motion (`demo:estop`, `ec:estop`, `spindle:stop`,
+  `jog:stop:*`, engaging `demo:hold`) and for `jog:hold:*`: those act the
+  moment the button is pressed.
 - `cols=<n>`, `rows=<n>`, `spacing=<px>` (alias `gap=`), `pad=<px>` (B8) —
   panel / container layout overrides. With layout=grid, `cols` × `rows`
   defines the cell matrix (defaults to ceil(sqrt(child_count))). `spacing`

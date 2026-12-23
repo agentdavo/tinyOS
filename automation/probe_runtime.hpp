@@ -22,6 +22,9 @@ public:
 
     bool start_reference_sphere() noexcept;
     void tick() noexcept;
+    // End a running cycle without a fault. Does not stop the axes itself:
+    // operator stops go through operator_api::stop_motion.
+    void abort() noexcept;
     bool active() const noexcept { return active_; }
     bool done() const noexcept { return done_; }
     bool fault() const noexcept { return fault_; }

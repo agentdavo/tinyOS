@@ -8,14 +8,13 @@
 #include "mdi.hpp"
 #include "programs.hpp"
 #include "interpreter.hpp"
+#include "../motion/motion.hpp"
 
 namespace cnc::mdi {
 
 Service g_service;
 
 namespace {
-
-constexpr const char* kMdiProgramName = "__mdi__";
 
 void copy_clamped(char* dst, size_t dst_size, const char* src) {
     if (!dst || dst_size == 0) return;
@@ -79,6 +78,11 @@ bool Service::submit(const char* line) {
         status_ = Status::Error;
         return false;
     }
+    if (motion::g_motion.estop_latched()) {
+        copy_clamped(message_, sizeof(message_), "E-STOP - press RESET");
+        status_ = Status::Error;
+        return false;
+    }
     if (pending_count_ >= PENDING_SIZE) {
         copy_clamped(message_, sizeof(message_), "mdi queue full");
         status_ = Status::Error;
@@ -107,13 +111,14 @@ bool Service::clear() {
 
 bool Service::abort() {
     kernel::core::ScopedLock lock(lock_);
+    const bool had_work = running_ || pending_count_ > 0;
     pending_head_ = 0;
     pending_tail_ = 0;
     pending_count_ = 0;
     (void)cnc::interp::g_runtime.stop(MDI_CHANNEL);
     running_ = false;
     status_ = Status::Idle;
-    copy_clamped(message_, sizeof(message_), "aborted");
+    copy_clamped(message_, sizeof(message_), had_work ? "aborted" : "ready");
     return true;
 }
 
@@ -139,7 +144,7 @@ bool Service::start_next_locked() {
     char program_text[MAX_LINE + 8];
     build_program_text(pending_[pending_head_], program_text, sizeof(program_text));
 
-    if (!cnc::programs::g_store.write_program(kMdiProgramName, program_text)) {
+    if (!cnc::programs::g_store.write_program(kProgramName, program_text)) {
         copy_clamped(message_, sizeof(message_), "program slot full");
         status_ = Status::Error;
         pending_head_ = (pending_head_ + 1u) % PENDING_SIZE;
@@ -148,7 +153,7 @@ bool Service::start_next_locked() {
     }
 
     size_t idx = 0;
-    if (!cnc::programs::g_store.find_by_name(kMdiProgramName, idx)) {
+    if (!cnc::programs::g_store.find_by_name(kProgramName, idx)) {
         copy_clamped(message_, sizeof(message_), "mdi program not found");
         status_ = Status::Error;
         pending_head_ = (pending_head_ + 1u) % PENDING_SIZE;
@@ -180,6 +185,19 @@ bool Service::start_next_locked() {
 
 void Service::tick() {
     kernel::core::ScopedLock lock(lock_);
+
+    // The interpreter halts itself; drop what was queued behind the line.
+    if (motion::g_motion.estop_latched()) {
+        if (running_ || pending_count_ > 0) {
+            pending_head_ = 0;
+            pending_tail_ = 0;
+            pending_count_ = 0;
+            running_ = false;
+            status_ = Status::Error;
+            copy_clamped(message_, sizeof(message_), "E-STOP - press RESET");
+        }
+        return;
+    }
 
     if (running_) {
         if (channel_idle_for_mdi()) {

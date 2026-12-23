@@ -334,24 +334,40 @@ public:
                                             uint32_t sync0_cycle_time_ns,
                                             uint32_t shift_time_ns) noexcept;
 
-    // Task 2.3 — full homing sequence orchestration. Performs:
-    //   1. Save current mode of operation (0x6060) for restore.
-    //   2. Write mode = Homing (0x06).
-    //   3. `push_homing_params` for the plan.
-    //   4. Walk the CiA-402 FSA to OperationEnabled via the normal
-    //      servo-on handshake (delegated to motion kernel step).
-    //   5. Pulse controlword bit 4 (CW_HOMING_START) for one cycle.
-    //   6. Poll 0x6041 for bit 12 (Homing Attained) or bit 13 (Error).
-    //   7. Restore prior mode.
-    // Returns true on success, false on fault/timeout. `timeout_ms`
-    // bounds the whole sequence.
+    // Drive-side homing (CiA-402 mode 6), one drive at a time per master.
     //
-    // Today this helper only issues the SDO writes and controlword
-    // pulses — the operator is responsible for ensuring the drive is
-    // already in OperationEnabled before calling (same constraint as
-    // `push_homing_params`). A full motion-kernel integration (the
-    // `motion::homing::run(plan)` wrapper described in the plan) will
-    // own the FSA walk and mode restore.
+    // homing_start() only takes the request; service_homing() on the cyclic
+    // thread does the work: claim the drive (cia402::Drive::homing), write the
+    // plan and wait for the drive to confirm every value, switch to Homing
+    // mode, hold the start bit in the cyclic controlword until the drive
+    // reports the result, wait for standstill, switch back to CSP, and give the
+    // drive back once it confirms CSP with the target at its actual position.
+    // Every way out goes through the last three steps. The drive must already
+    // be enabled.
+    //
+    // homing_poll() returns the result, which is Attained only when the drive is
+    // back in CSP. homing_cancel() may be called from any thread; the start bit
+    // is gone from the next frame. homing_busy() stays true until the drive has
+    // been given back. A bus trip, a drive fault, the door interlock and
+    // `timeout_ms` end the sequence without the caller's help.
+    // `hardstop_torque_permille` 0 keeps the drive's own setting.
+    enum class HomingState : uint8_t { Idle, Running, Attained, Failed, Cancelled };
+    [[nodiscard]] bool homing_start(uint16_t station_addr, int8_t method,
+                                    uint32_t fast_speed_cps, uint32_t slow_speed_cps,
+                                    uint32_t accel_cps2, int32_t offset_counts,
+                                    uint16_t hardstop_torque_permille,
+                                    uint32_t timeout_ms) noexcept;
+    HomingState homing_poll() const noexcept {
+        return homing_state_.load(std::memory_order_acquire);
+    }
+    void homing_cancel() noexcept;
+    bool homing_busy() const noexcept { return homing_busy_.load(std::memory_order_acquire); }
+    // Why the last homing_start() was refused or how the last run ended.
+    const char* homing_message() const noexcept {
+        return homing_message_.load(std::memory_order_acquire);
+    }
+
+    // The same, blocking the calling thread (CLI use).
     [[nodiscard]] bool run_homing_sequence(uint16_t station_addr,
                                            int8_t   method,
                                            uint32_t fast_speed_cps,
@@ -360,6 +376,12 @@ public:
                                            int32_t  offset_counts,
                                            uint16_t hardstop_torque_permille,
                                            uint32_t timeout_ms) noexcept;
+
+#if MINIOS_FAKE_SLAVE
+    // One bus cycle over `net` without the run_loop() thread, for tests that
+    // must not depend on the emulator's timing.
+    void test_cycle(kernel::hal::net::NetworkDriverOps& net) noexcept;
+#endif
 
     // Task 2.4 — apply the software position limits 0x607D:1/2 *after*
     // homing completes. `neg_limit` and `pos_limit` are in axis counts.
@@ -424,6 +446,13 @@ public:
         deadline_fault_logged_ = false;
         consecutive_misses_ = 0;
     }
+    // Undo the QuickStop that trip_fault() commanded. Clearing the latches
+    // does not do this, so only an operator RESET lets the drives back on,
+    // and then only those motion asks for (cia402::Drive::enable).
+    void rearm_drives() noexcept { drives_parked_.store(false, std::memory_order_release); }
+    bool drives_parked() const noexcept {
+        return drives_parked_.load(std::memory_order_acquire) || is_deadline_faulted();
+    }
     // Operator-initiated trip — broadcast QuickStop to every CiA-402 servo
     // and latch the same fault as a deadline miss. Reason string is logged
     // via early_uart_puts. Idempotent: a second call while latched re-logs
@@ -441,6 +470,9 @@ public:
     // absorb single-cycle scheduler jitter on the master side.
     static constexpr uint32_t CONSECUTIVE_DRIFT_THRESHOLD = 3;
     static constexpr uint32_t CONSECUTIVE_WKC_MISS_THRESHOLD = 5;
+    // Process-data frames in a row without any reply (cable pulled, bus dead)
+    // that trip the same latch. 2 ms at 250 us.
+    static constexpr uint32_t LRW_SILENCE_THRESHOLD = 8;
     bool is_dc_sync_faulted() const noexcept {
         return dc_sync_fault_.load(std::memory_order_acquire);
     }
@@ -493,6 +525,50 @@ private:
     // Never acquired from IRQ context.
     mutable kernel::core::Spinlock tx_lock_;
 
+    // Homing. A caller fills the plan and sets homing_busy_; from then on the
+    // cyclic thread owns everything that is not atomic, until it clears it.
+    enum class HomingStep : uint8_t {
+        Claim, Params, EnterMode, ConfirmMode, Search, Standstill, LeaveMode, ConfirmCsp
+    };
+    struct HomingRequest {
+        size_t   slot = 0;
+        int8_t   method = 0;
+        uint32_t fast_cps = 0, slow_cps = 0, accel_cps2 = 0;
+        int32_t  offset_counts = 0;
+        uint16_t torque_permille = 0;
+    };
+    kernel::core::Spinlock   homing_lock_;            // between callers of homing_start()
+    std::atomic<HomingState> homing_state_{HomingState::Idle};
+    std::atomic<bool>        homing_busy_{false};
+    std::atomic<bool>        homing_cancel_{false};
+    std::atomic<bool>        homing_reported_{false}; // the run has its result
+    std::atomic<const char*> homing_message_{""};
+    HomingRequest homing_req_{};
+    HomingStep    homing_step_          = HomingStep::Claim;
+    bool          homing_ok_            = false;      // the drive reported success
+    uint8_t       homing_param_         = 0;
+    uint64_t      homing_deadline_us_   = 0;          // whole sequence
+    uint64_t      homing_step_us_       = 0;          // when this step began
+    uint32_t      homing_step_cycles_   = 0;
+    int32_t       homing_rest_pos_      = 0;
+    uint64_t      homing_rest_us_       = 0;
+    int32_t       homing_hold_          = 0;          // target after the search
+    bool          homing_done_low_      = false;      // status bits 12 / 13 seen
+    bool          homing_error_low_     = false;      //   clear since the start bit
+    bool          homing_write_sent_    = false;
+    uint8_t       homing_write_tries_   = 0;
+    bool          homing_read_sent_     = false;
+    std::atomic<uint8_t> homing_write_state_{0};
+    uint32_t      homing_write_abort_   = 0;
+
+    void service_homing() noexcept;
+    void homing_enter(HomingStep step) noexcept;
+    void homing_leave(HomingState result, const char* message) noexcept;
+    void homing_publish(HomingState result, const char* message) noexcept;
+    int  homing_write(uint16_t index, uint8_t sub, uint32_t value, uint8_t bytes) noexcept;
+    int  homing_mode_is(cia402::Mode mode) noexcept;
+    bool homing_still(int32_t pos, int32_t tolerance) noexcept;
+
     std::array<SlaveInfo, MAX_SLAVES> slaves_{};
     size_t slave_count_ = 0;
 
@@ -520,6 +596,10 @@ private:
     // Deadline-trip & WKC-mismatch latch state.
     uint32_t consecutive_misses_ = 0;
     uint32_t consecutive_wkc_misses_ = 0;
+    uint32_t lrw_unanswered_ = 0;             // cyclic thread
+    // Quick stop for every drive, including ones discovered later.
+    std::atomic<bool> drives_parked_{false};
+    void check_bus_silence() noexcept;
     std::atomic<bool> deadline_fault_{false};
     bool deadline_fault_logged_ = false;
 
@@ -651,7 +731,7 @@ private:
     mutable diag::LatencyHistogram hist_wait_;
 
     void run_loop();
-    void send_probe();
+    void cycle_bus() noexcept;   // everything one cycle puts on the wire
     void advance_state();
     void step_esm();
     void discover_slaves();

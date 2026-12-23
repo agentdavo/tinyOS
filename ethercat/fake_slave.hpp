@@ -123,6 +123,16 @@ public:
     void cia_inject_mode_op(int8_t m)         noexcept { mode_op_.store(static_cast<uint8_t>(m), std::memory_order_relaxed); pending_cw_.store(1, std::memory_order_release); }
     void cia_inject_target_pos(int32_t p)     noexcept { target_pos_.store(static_cast<uint32_t>(p), std::memory_order_relaxed); pending_cw_.store(1, std::memory_order_release); }
 
+    bool     homing_running() const noexcept { return homing_running_.load(std::memory_order_relaxed) != 0; }
+    uint32_t homing_starts()  const noexcept { return homing_starts_.load(std::memory_order_relaxed); }
+    uint32_t peak_csp_step()  const noexcept { return peak_csp_step_.load(std::memory_order_relaxed); }
+    void     clear_peak_csp_step()  noexcept { peak_csp_step_.store(0, std::memory_order_relaxed); }
+
+    // The drive goes off without being told to and without a fault (STO, mains).
+    void     cia_drop_power() noexcept { drop_power_.store(1, std::memory_order_release); }
+    // A load pulls the axis this far below its target in CSP.
+    void     cia_set_sag(int32_t counts) noexcept { sag_.store(counts, std::memory_order_relaxed); }
+
     // Force the FSA into Fault for `cycles` consecutive ticks (each tick is
     // the fake_slave period, ~100 µs). Clears on the usual CW_FAULT_RESET
     // edge via tick_cia402() once the counter reaches zero. Default of 20
@@ -211,7 +221,21 @@ private:
     std::atomic<uint32_t> csp_pending_{0};
     std::atomic<uint8_t>  pending_cw_{1}; // wake FSA on first cycle
     std::atomic<uint16_t> force_fault_ticks_{0}; // test-hook: hold Fault for N ticks
+    // Drive-side homing: from the rising edge of controlword bit 4 in Homing
+    // mode the drive moves by itself to a switch kHomeTravel counts away; the
+    // position there becomes 0x607C. Clearing the bit breaks it off.
+    static constexpr int32_t kHomeTravel = 2000;
     std::atomic<uint8_t>  homing_attained_{0};
+    std::atomic<uint8_t>  homing_running_{0};
+    std::atomic<uint32_t> homing_starts_{0};
+    std::atomic<uint32_t> peak_csp_step_{0};   // largest target step seen in CSP
+    std::atomic<uint8_t>  drop_power_{0};
+    std::atomic<int32_t>  sag_{0};
+    int32_t  homing_switch_   = 0;
+    int64_t  homing_frac_     = 0;             // sub-count travel, 1e-6 counts
+    uint16_t homing_last_cw_  = 0;
+    std::atomic<uint32_t> homing_fast_cps_{50'000}; // 0x6099:01
+    std::atomic<int32_t>  home_offset_{0};          // 0x607C
 
     // Writable CiA-402 / ClearPath-EC OD parameters updated via CoE SDO downloads
     // and read back via CoE SDO uploads.
@@ -258,6 +282,7 @@ private:
     void record_sdo_download(uint16_t index, uint8_t sub,
                              const uint8_t* data, uint8_t bytes) noexcept;
     void tick_cia402() noexcept;
+    void tick_homing(bool enabled, uint16_t cw) noexcept;
 
     // --- CoE SDO mailbox emulation (task 1.2) ------------------------------
     // When the master writes an SDO upload request into SM0 (FPWR to 0x1000,

@@ -11,6 +11,8 @@ constexpr size_t MAX_LINE = 96;
 constexpr size_t HISTORY_SIZE = 32;
 constexpr size_t PENDING_SIZE = 8;
 constexpr size_t MDI_CHANNEL = 1;  // channel reserved for MDI execution
+// Scratch program each line runs from. CYCLE START must never run it.
+constexpr const char* kProgramName = "__mdi__";
 
 enum class Status : uint8_t {
     Idle = 0,

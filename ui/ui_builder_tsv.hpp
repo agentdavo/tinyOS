@@ -168,9 +168,10 @@ struct WidgetSpec {
     // D18: hold-to-confirm. 0 = single-tap fires the action (default,
     // unchanged). Non-zero = the operator must keep the touch on the
     // button for >= hold_ms milliseconds before lifting; a release
-    // before then suppresses the action. Used for destructive verbs
-    // (E-STOP / ABORT / restart). The button paints an amber overlay
-    // while held to signal "keep holding".
+    // before then suppresses the action. Used for verbs that start or
+    // discard something (restart, abort). Ignored for stop and jog targets,
+    // which act on press. The button paints an amber overlay while held to
+    // signal "keep holding".
     int32_t hold_ms = 0;
 };
 
@@ -258,6 +259,10 @@ void     set_text_scale_boost(uint32_t boost);
 uint32_t    page_count();
 const char* page_id_at(uint32_t idx);
 bool        page_is_dialog(uint32_t idx);
+
+// Screen centre of a widget, so `test stop` can press the real buttons
+// through root_widget()->on_event().
+bool        widget_center(const char* id, int32_t& x, int32_t& y);
 
 }
 

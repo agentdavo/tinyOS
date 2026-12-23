@@ -213,6 +213,40 @@ struct StateGuard {
     StateGuard& operator=(const StateGuard&) = delete;
 };
 
+// ---- Hold-to-run jog ----
+// One jog button can be held at a time. The jog ends on release anywhere,
+// sliding off the button, a second touch, losing keyboard focus, a page or
+// dialog change, a UI reload, or any stop. Containers stop offering an event
+// at the first child that takes it, so the button may never see its own
+// release: BuilderRoot and tick() watch this record instead. If this UI stops
+// ticking, the motion thread's deadman stops the axis after kJogHoldUs.
+struct HeldJog {
+    std::atomic<bool> active{false};
+    std::atomic<bool> cancel{false};   // page change, possibly on another thread
+    const Widget* owner = nullptr;
+    uint32_t axis = 0;
+    int32_t  sign = 1;
+    uint32_t key = 0;                  // keycode holding it; 0 = touch
+    uint32_t epoch = 0;                // motion stop_epoch() at the press
+    bool     started = false;
+};
+static HeldJog g_held_jog;
+static constexpr uint32_t kJogHoldUs = 500'000;   // 5 UI ticks
+
+void end_held_jog() {
+    if (!g_held_jog.active.load(std::memory_order_acquire)) return;
+    g_held_jog.active.store(false, std::memory_order_release);
+    if (g_held_jog.started) kernel::ui::operator_api::stop_continuous_jog(g_held_jog.axis);
+}
+
+// For threads that don't own the record: stop the axis now and let the UI
+// thread drop the record.
+void cancel_held_jog() {
+    if (!g_held_jog.active.load(std::memory_order_acquire)) return;
+    g_held_jog.cancel.store(true, std::memory_order_release);
+    kernel::ui::operator_api::stop_continuous_jog(g_held_jog.axis);
+}
+
 
 // ---- Per-tick operator snapshot cache ---------------------------------------
 // Every bound label used to take ~3 locked operator_api snapshots per poll
@@ -2801,6 +2835,7 @@ void set_active_page_locked(int idx) {
     // `goto:<dialog_id>` from teleporting the operator into a modal with
     // no way out.
     if (g_pages[idx].is_dialog) return;
+    cancel_held_jog();
     g_active_page = idx;
     for (uint32_t i = 0; i < g_page_count; ++i) {
         if (!g_pages[i].root) continue;
@@ -2885,6 +2920,83 @@ bool is_focused(const Widget* widget) {
     return g_focus_index >= 0 &&
            static_cast<uint32_t>(g_focus_index) < g_focusable_count &&
            g_focusables[g_focus_index] == widget;
+}
+
+// target = jog:hold:<axis>:<sign> or jog:hold:sel:<sign>
+void begin_held_jog(const Widget* owner, const char* target, uint32_t key) {
+    namespace op = kernel::ui::operator_api;
+    end_held_jog();
+    const char* p = target + 9;
+    if (strncmp(p, "sel:", 4) == 0) {
+        g_held_jog.axis = op::machine_snapshot().selected_axis % 5u;
+        p += 4;
+    } else {
+        const int raw = simple_atoi(p);
+        g_held_jog.axis = raw >= 0 ? static_cast<uint32_t>(raw) % 5u : 0u;
+        while (*p && *p != ':') ++p;
+        if (*p == ':') ++p;
+    }
+    g_held_jog.sign  = simple_atoi(p);
+    g_held_jog.owner = owner;
+    g_held_jog.key   = key;
+    g_held_jog.epoch = motion::g_motion.stop_epoch();
+    g_held_jog.cancel.store(false, std::memory_order_relaxed);
+    const auto result = op::start_continuous_jog(g_held_jog.axis, g_held_jog.sign, kJogHoldUs);
+    g_held_jog.started = result == op::JogStart::Started;
+    // Busy: the axis is still slowing from the last jog; service_held_jog()
+    // retries while the button stays down.
+    if (result != op::JogStart::Refused) g_held_jog.active.store(true, std::memory_order_release);
+}
+
+// Every UI tick and before every event.
+void service_held_jog() {
+    namespace op = kernel::ui::operator_api;
+    if (!g_held_jog.active.load(std::memory_order_acquire)) return;
+    if (g_held_jog.cancel.load(std::memory_order_acquire) ||
+        g_held_jog.epoch != motion::g_motion.stop_epoch() ||
+        (g_held_jog.key != 0 && !is_focused(g_held_jog.owner))) {
+        end_held_jog();
+        return;
+    }
+    if (g_held_jog.started) {
+        // Ended by something else (deadman, move command): needs a new press.
+        if (!op::keep_continuous_jog(g_held_jog.axis, kJogHoldUs)) {
+            g_held_jog.active.store(false, std::memory_order_release);
+        }
+        return;
+    }
+    const auto result = op::start_continuous_jog(g_held_jog.axis, g_held_jog.sign, kJogHoldUs);
+    g_held_jog.started = result == op::JogStart::Started;
+    if (result == op::JogStart::Refused) g_held_jog.active.store(false, std::memory_order_release);
+}
+
+void track_held_jog(const UIEvent& event) {
+    using kernel::ui::EventType;
+    service_held_jog();
+    if (!g_held_jog.active.load(std::memory_order_acquire)) return;
+    const bool touch = g_held_jog.key == 0;
+    if (event.type == EventType::TouchDown ||
+        (touch && event.type == EventType::TouchUp) ||
+        (touch && event.type == EventType::TouchMove &&
+         !g_held_jog.owner->contains(event.touch.x, event.touch.y)) ||
+        (!touch && event.type == EventType::KeyUp && event.key.keycode == g_held_jog.key)) {
+        end_held_jog();
+    }
+}
+
+bool is_jog_hold_target(const char* target) {
+    return target && strncmp(target, "jog:hold:", 9) == 0;
+}
+
+// Targets that stop something act the moment they are pressed, whatever the
+// button's hold= says: a stop must not wait for a release or a hold time.
+// demo:hold is handled apart, as only engaging the hold is a stop.
+bool is_stop_target(const char* target) {
+    return target && (strcmp(target, "demo:estop") == 0 ||
+                      strcmp(target, "ec:estop") == 0 ||
+                      strcmp(target, "spindle:stop") == 0 ||
+                      strcmp(target, "homing:abort") == 0 ||
+                      strncmp(target, "jog:stop:", 9) == 0);
 }
 
 void advance_focus(int step) {
@@ -3010,11 +3122,11 @@ void run_action_target(const char* target) {
     // ground-truth state).
     if (strncmp(target, "jobs:", 5) == 0) {
         const char* command = target + 5;
-        if      (strcmp(command, "run")    == 0) (void)cnc::jobs::g_runtime.start_scheduler();
+        if      (strcmp(command, "run")    == 0) { if (!homing_active()) (void)cnc::jobs::g_runtime.start_scheduler(); }
         else if (strcmp(command, "pause")  == 0) (void)cnc::jobs::g_runtime.pause_scheduler();
-        else if (strcmp(command, "resume") == 0) (void)cnc::jobs::g_runtime.resume_scheduler();
+        else if (strcmp(command, "resume") == 0) { if (!homing_active()) (void)cnc::jobs::g_runtime.resume_scheduler(); }
         else if (strcmp(command, "skip")   == 0) (void)cnc::jobs::g_runtime.skip_current();
-        else if (strcmp(command, "abort")  == 0) (void)cnc::jobs::g_runtime.abort_current();
+        else if (strcmp(command, "abort")  == 0) (void)abort_job();
         return;
     }
     if (strncmp(target, "offset:work:", 12) == 0) {
@@ -3055,37 +3167,8 @@ void run_action_target(const char* target) {
     else if (strncmp(target, "jog:inc:", 8) == 0) {
         set_jog_increment(simple_atoi(target + 8));
     }
-    else if (strncmp(target, "jog:hold:", 9) == 0) {
-        // Press-to-toggle continuous jog: button widgets only fire on
-        // TouchUp, so a true hold event is not available. First tap
-        // starts motion in the requested direction; tapping the same
-        // axis (any direction) stops it. Formats:
-        //   jog:hold:<axis>:<sign>   explicit axis (0..3)
-        //   jog:hold:sel:<sign>      use machine_snapshot().selected_axis
-        // A 4-bit bitfield tracks which axes the UI started so a second
-        // tap reliably stops them without depending on motion telemetry.
-        static uint8_t jogging_axes = 0;
-        const char* p = target + 9;
-        uint32_t a = 0;
-        if (strncmp(p, "sel:", 4) == 0) {
-            a = machine_snapshot().selected_axis % 5u;
-            p += 4;
-        } else {
-            const int raw = simple_atoi(p);
-            a = (raw >= 0) ? (static_cast<uint32_t>(raw) % 5u) : 0u;
-            while (*p && *p != ':') ++p;
-            if (*p == ':') ++p;
-        }
-        const int32_t sign = simple_atoi(p);
-        const uint8_t mask = static_cast<uint8_t>(1u << a);
-        if (jogging_axes & mask) {
-            stop_continuous_jog(a);
-            jogging_axes = static_cast<uint8_t>(jogging_axes & ~mask);
-        } else {
-            start_continuous_jog(a, sign);
-            jogging_axes = static_cast<uint8_t>(jogging_axes | mask);
-        }
-    }
+    // jog:hold:* is not here: it needs the release as well as the press, so
+    // the button drives it (begin_held_jog).
     else if (strncmp(target, "jog:stop:", 9) == 0) {
         const int raw = simple_atoi(target + 9);
         stop_continuous_jog((raw >= 0) ? (static_cast<uint32_t>(raw) % 5u) : 0u);
@@ -3107,7 +3190,7 @@ void run_action_target(const char* target) {
     else if (strcmp(target, "view:reset") == 0) view_reset_all_cameras();
     else if (strcmp(target, "view:zoom:in") == 0) view_zoom_all(0.85f);
     else if (strcmp(target, "view:zoom:out") == 0) view_zoom_all(1.18f);
-    else if (strcmp(target, "ec:estop") == 0) request_ec_estop();
+    else if (strcmp(target, "ec:estop") == 0) emergency_stop("ethercat page");
     else if (strcmp(target, "ec:clear_fault") == 0) clear_ec_fault();
     else if (strcmp(target, "restart:confirm") == 0) confirm_restart();
     else if (strcmp(target, "restart:cancel") == 0) cancel_restart();
@@ -3121,13 +3204,7 @@ void run_action_target(const char* target) {
             }
         }
     }
-    else if (strcmp(target, "demo:estop") == 0) {
-        // Stop all interpreter channels + latch alarm. Full drive-level quickstop
-        // belongs in the motion layer; this mirrors the reset path plus an
-        // explicit hold so the operator sees immediate motion suspension.
-        reset_alarm();
-        toggle_hold();
-    }
+    else if (strcmp(target, "demo:estop") == 0) emergency_stop("panel");
     else if (strncmp(target, "cal:", 4) == 0) {
         // Compensation page actions. Routes to operator_api wrappers
         // which apply the master deadline-fault gate before calling
@@ -3158,7 +3235,7 @@ void run_action_target(const char* target) {
         cnc::mdi::g_service.submit(s.input);
     }
     else if (strcmp(target, "mdi:clear") == 0) cnc::mdi::g_service.clear();
-    else if (strcmp(target, "mdi:abort") == 0) cnc::mdi::g_service.abort();
+    else if (strcmp(target, "mdi:abort") == 0) stop_motion("mdi aborted");
     // Network setup actions. dhcp:on/off flips hmi config; commit_static
     // pushes the operator's pending IP/gateway live; ping fires async at
     // the pending target. All gated on master deadline-fault inside
@@ -3853,7 +3930,8 @@ public:
             fb.draw_rounded_rect(x_, y_, width_, height_, radius, outline, 1);
         }
 
-        if (spec_.hold_ms > 0 && width_ > 32 && height_ >= 64) {
+        if (spec_.hold_ms > 0 && width_ > 32 && height_ >= 64 &&
+            !is_stop_target(target) && !is_jog_hold_target(target)) {
             const int32_t bar_x = x_ + 16;
             const uint32_t bar_w = width_ - 32;
             const int32_t bar_y = y_ + static_cast<int32_t>(height_) - 10;
@@ -3927,7 +4005,15 @@ public:
             } else {
                 hold_start_ns_ = 0;
             }
+            press_fired_ = act_on_press(0);
             mark_dirty();
+        }
+        if (event.type == kernel::ui::EventType::TouchUp && press_fired_) {
+            // Done at the press; the release must not act a second time.
+            press_fired_ = false;
+            hold_start_ns_ = 0;
+            mark_dirty();
+            return kernel::ui::Button::on_event(event);
         }
         if (event.type == kernel::ui::EventType::TouchMove && hold_start_ns_ != 0 &&
             !contains(event.touch.x, event.touch.y)) {
@@ -3978,6 +4064,7 @@ public:
             if (hold_start_ns_ != 0) { hold_start_ns_ = 0; mark_dirty(); }
         } else if (event.type == kernel::ui::EventType::KeyDown && is_focused(this) &&
                    (event.key.keycode == '\r' || event.key.keycode == ' ')) {
+            if (act_on_press(event.key.keycode)) return true;
             // Keyboard "click". A hold_ms button (CONFIRM RESTART, E-STOP)
             // needs Enter/Space held for hold_ms, as a touch does; the
             // keyboard used to bypass the gate, so one stray Enter on a
@@ -4016,6 +4103,28 @@ public:
     }
 
 private:
+    // Stops and jogs act when the button goes down. Returns true if this
+    // press was one of them. `key` is the keycode pressed, 0 for a touch.
+    bool act_on_press(uint32_t key) {
+        const char* target = action_target_for_widget(spec_.id, BuilderEvent::Click, spec_.action);
+        if (is_jog_hold_target(target)) {
+            begin_held_jog(this, target, key);
+        } else if (is_stop_target(target)) {
+            run_action_target(target);
+        } else if (target && strcmp(target, "demo:hold") == 0) {
+            // Already in hold: this is a RESUME, which waits for the release.
+            if (!kernel::ui::operator_api::engage_hold()) return false;
+            snapcache::invalidate();
+        } else {
+            return false;
+        }
+        if (auto* timer = kernel::g_platform ? kernel::g_platform->get_timer_ops() : nullptr) {
+            flash_deadline_ns_ = timer->get_system_time_ns() + 200'000'000ULL;
+        }
+        mark_dirty();
+        return true;
+    }
+
     WidgetSpec spec_;
     Color base_bg_;
     Color dim_bg_;
@@ -4032,6 +4141,8 @@ private:
     // TouchDown inside the button, cleared on TouchUp / TouchMove-off /
     // boot. Compared against spec_.hold_ms at release.
     uint64_t hold_start_ns_ = 0;
+    // This touch already acted at the press (see act_on_press).
+    bool press_fired_ = false;
     // Keycode ('\r' / ' ') holding a keyboard hold-to-confirm; 0 = none.
     uint32_t key_hold_ = 0;
     // C12: post-click flash deadline (ns since boot). When non-zero the
@@ -5705,6 +5816,7 @@ public:
     void render_dirty_children(Framebuffer& fb) override { render(fb); }
 
     bool on_event(const UIEvent& event) override {
+        track_held_jog(event);
         // Dialog active: dispatch to the dialog root first; if it doesn't
         // handle the event, stop (don't fall through to page widgets).
         // Modal semantics.
@@ -5942,6 +6054,7 @@ void transfer_tables(bool save) {
 #undef UI_TABLE_STATE
 
 void reset_state() {
+    cancel_held_jog();
     g_widget_count = 0;
     g_page_count = 0;
     g_action_count = 0;
@@ -6006,6 +6119,7 @@ void show_dialog(const char* id) {
     int idx = find_page_index_by_id(id);
     if (idx < 0 || !g_pages[idx].is_dialog) return;
     StateGuard guard;
+    cancel_held_jog();
     // Hide any other dialog that might still be shown (defensive — caller
     // shouldn't normally stack).
     for (uint32_t i = 0; i < g_page_count; ++i) {
@@ -6468,8 +6582,19 @@ void machine_view_dump(kernel::hal::UARTDriverOps* uart) {
     BuilderImage::dump(uart);
 }
 
+bool widget_center(const char* id, int32_t& x, int32_t& y) {
+    StateGuard guard;
+    const int idx = id ? find_widget_index_by_id(id) : -1;
+    if (idx < 0 || !g_widgets[idx].widget) return false;
+    const Widget& w = *g_widgets[idx].widget;
+    x = w.x() + static_cast<int32_t>(w.width() / 2);
+    y = w.y() + static_cast<int32_t>(w.height() / 2);
+    return true;
+}
+
 void tick() {
     cnc::mdi::g_service.tick();
+    service_held_jog();
     // Same lock as render: tick walks the widget tree, which a CLI / HMI
     // render_ui_once on another thread may be walking too. (Nothing below
     // runs actions, so the non-recursive lock can't self-deadlock.)

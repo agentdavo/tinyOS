@@ -4,6 +4,8 @@
 
 #include "../cnc/offsets.hpp"
 #include "../cnc/interpreter.hpp"
+#include "../cnc/jobs.hpp"
+#include "../cnc/mdi.hpp"
 #include "../cnc/programs.hpp"
 #include "../cnc/setup.hpp"
 #include "../core.hpp"
@@ -38,6 +40,11 @@ struct SpindleState {
 SpindleState g_spindle{};
 
 HomingSnapshot g_homing{};
+// A drive-side homing sequence started from the panel is running; step_demo_tick
+// drives it. Written under g_lock.
+std::atomic<bool> g_homing_run{false};
+ethercat::Master* g_homing_master = &ethercat::g_master_a;   // the drive's bus
+uint32_t g_homing_epoch = 0;     // motion stop_epoch() it started under
 ProbeWizardSnapshot g_probe_wiz{};
 
 // Calibration page state held in operator_api so a single-tap on either
@@ -147,6 +154,59 @@ bool axis_homing_active_locked() {
     return false;
 }
 
+// Ends the panel's homing sequence, if one runs, and says why.
+void cancel_homing_locked(HomingSnapshot::State state, const char* message) {
+    if (!g_homing_run.load(std::memory_order_relaxed)) return;
+    g_homing_master->homing_cancel();
+    g_homing_run.store(false, std::memory_order_release);
+    g_homing.state = state;
+    g_homing.status_message = message;
+}
+
+// One step of the panel's homing sequence. Never blocks: this runs on the
+// thread that also handles touches, and E-STOP is one of them.
+void service_homing_locked() {
+    using Run = ethercat::Master::HomingState;
+    if (!g_homing_run.load(std::memory_order_relaxed)) return;
+    const Run run = g_homing_master->homing_poll();
+    if (run == Run::Running) {
+        // Stops that do not come through this file: safety inputs, the CLI, a
+        // fault on the other bus.
+        if (any_master_deadline_faulted()) {
+            cancel_homing_locked(HomingSnapshot::State::Faulted, "Bus fault during homing");
+        } else if (motion::g_motion.stop_epoch() != g_homing_epoch) {
+            cancel_homing_locked(HomingSnapshot::State::Idle, "Homing stopped");
+        }
+        return;
+    }
+    g_homing_run.store(false, std::memory_order_release);
+    const bool ok = run == Run::Attained;
+    g_homing.state = ok ? HomingSnapshot::State::Done : HomingSnapshot::State::Faulted;
+    g_homing.status_message = g_homing_master->homing_message();
+}
+
+// The drive that moves `axis`, from the machine's topology: slaves are numbered
+// by their place on the bus, not by axis.
+ethercat::Master* homing_drive(size_t axis, uint16_t& station) {
+    const auto* b = machine::topology::g_service.servo_binding_for_axis(axis);
+    if (b) {
+        auto& m = b->master_id == 1 ? ethercat::g_master_b : ethercat::g_master_a;
+        if (b->slave_index < m.slave_count()) {
+            station = m.slave(b->slave_index).station_addr;
+            return &m;
+        }
+    }
+#if MINIOS_FAKE_SLAVE
+    // The emulated bus has a single drive, which no topology row names.
+    if (ethercat::g_master_a.slave_count() == 1) {
+        ethercat::g_master_a.slave(0).drive.request_power(true);   // no axis does
+        station = ethercat::g_master_a.slave(0).station_addr;
+        return &ethercat::g_master_a;
+    }
+#endif
+    return nullptr;
+}
+
 bool motion_busy_locked() {
     for (size_t i = 0; i < kNumDisplayAxes; ++i) {
         const auto& axis = motion::g_motion.axis(i);
@@ -190,12 +250,26 @@ const char* interpreter_state_text(cnc::interp::State state) {
     return "unknown";
 }
 
+// Nothing may start moving: bus fault, or E-stop waiting for RESET.
+bool motion_locked_out() {
+    return any_master_deadline_faulted() || motion::g_motion.estop_latched();
+}
+
+// A manual move must not mix with a running program, and one made in HOLD
+// would be stored and run on RESUME.
+bool manual_move_blocked_locked() {
+    const auto* ch = primary_channel();
+    return g_machine.mode == Mode::Alarm || interpreter_running_locked() ||
+           g_homing_run.load(std::memory_order_relaxed) ||
+           (ch && ch->state == motion::ChannelState::FeedHold);
+}
+
 Mode current_mode_locked() {
     // A latched EtherCAT deadline fault has already QuickStopped every
     // drive on the bus; report it as an alarm like a drive fault instead
     // of "READY" (the status strips used to say ALARMS CLEAR through it).
-    if (axis_faulted_locked() || any_master_deadline_faulted()) return Mode::Alarm;
-    if (axis_homing_active_locked()) return Mode::Homing;
+    if (motion_locked_out() || axis_faulted_locked()) return Mode::Alarm;
+    if (g_homing_run.load(std::memory_order_relaxed) || axis_homing_active_locked()) return Mode::Homing;
     const auto* ch = primary_channel();
     if (ch && ch->state == motion::ChannelState::FeedHold) return Mode::Hold;
     if (interpreter_running_locked() || motion_busy_locked()) return Mode::Running;
@@ -345,7 +419,7 @@ void jog_selected(int32_t delta) {
     core::ScopedLock lock(g_lock);
     refresh_machine_snapshot_locked();
     if (!mode_allows_jog_locked()) return;
-    if (g_machine.mode == Mode::Alarm) return;
+    if (manual_move_blocked_locked()) return;
     stop_preview_cycle_locked(false);
     const uint32_t axis_idx = clamp_display_axis(g_machine.selected_axis);
     const int32_t base = motion::g_motion.axis(axis_idx).actual_pos.load(std::memory_order_relaxed);
@@ -358,7 +432,7 @@ void jog_axis_step(int32_t sign) {
     core::ScopedLock lock(g_lock);
     refresh_machine_snapshot_locked();
     if (!mode_allows_jog_locked()) return;
-    if (g_machine.mode == Mode::Alarm) return;
+    if (manual_move_blocked_locked()) return;
     stop_preview_cycle_locked(false);
     const uint32_t axis_idx = clamp_display_axis(g_machine.selected_axis);
     const float cpu = axis_counts_per_unit(axis_idx);
@@ -394,38 +468,45 @@ void set_operator_mode(OperatorMode mode) {
     g_machine.operator_mode = mode;
 }
 
-bool mode_allows_mdi() {
-    core::ScopedLock lock(g_lock);
-    return mode_allows_mdi_locked();
+bool homing_active() {
+    return g_homing_run.load(std::memory_order_acquire);
 }
 
-void start_continuous_jog(uint32_t axis, int32_t sign) {
+bool mode_allows_mdi() {
+    core::ScopedLock lock(g_lock);
+    return mode_allows_mdi_locked() && !homing_active();
+}
+
+JogStart start_continuous_jog(uint32_t axis, int32_t sign, uint32_t hold_us) {
     core::ScopedLock lock(g_lock);
     refresh_machine_snapshot_locked();
     // Mode gate: jog is only permitted in Jog or Setup mode. The operator
     // explicitly picks one of those modes before the machine will move under
     // a hold-to-move button — matches the lockout semantics of the
     // dashboard mode buttons.
-    if (!mode_allows_jog_locked()) return;
-    // Reject motion when any axis fault is latched, the channel is in Fault,
-    // or either EtherCAT master is sitting on a deadline trip — hold-to-move
-    // must never override an active safety latch.
-    if (g_machine.mode == Mode::Alarm) return;
-    if (ethercat::g_master_a.is_deadline_faulted() ||
-        ethercat::g_master_b.is_deadline_faulted()) return;
+    if (!mode_allows_jog_locked()) return JogStart::Refused;
+    // Mode::Alarm covers a latched axis fault, bus fault or E-stop —
+    // hold-to-move must never override an active safety latch.
+    if (manual_move_blocked_locked()) return JogStart::Refused;
     const uint32_t axis_idx = clamp_display_axis(axis);
-    if (motion::g_motion.axis(axis_idx).fault_latched) return;
+    if (motion::g_motion.axis_stopping(axis_idx)) return JogStart::Busy;
     stop_preview_cycle_locked(false);
     const int32_t velocity = (sign >= 0 ? 1 : -1) * g_machine.jog_feed_cps;
-    motion::g_motion.set_axis_velocity(axis_idx, velocity);
+    if (!motion::g_motion.jog(axis_idx, velocity, hold_us)) return JogStart::Refused;
     g_machine.selected_axis = axis_idx;
     refresh_machine_snapshot_locked();
+    return JogStart::Started;
+}
+
+bool keep_continuous_jog(uint32_t axis, uint32_t hold_us) {
+    return motion::g_motion.jog_keepalive(clamp_display_axis(axis), hold_us);
 }
 
 void stop_continuous_jog(uint32_t axis) {
     core::ScopedLock lock(g_lock);
     const uint32_t axis_idx = clamp_display_axis(axis);
-    motion::g_motion.set_axis_velocity(axis_idx, 0);
+    const auto& ax = motion::g_motion.axis(axis_idx);
+    if (ax.mode == motion::Mode::CSV && ax.jog_limited) motion::g_motion.stop_axis(axis_idx);
     refresh_machine_snapshot_locked();
 }
 
@@ -442,7 +523,7 @@ void toggle_view_toolpods() {
 void home_selected() {
     core::ScopedLock lock(g_lock);
     refresh_machine_snapshot_locked();
-    if (g_machine.mode == Mode::Alarm) return;
+    if (manual_move_blocked_locked()) return;
     stop_preview_cycle_locked(false);
     motion::HomingPlan plan{};
     plan.trigger = motion::TriggerSource::LimitSwitch;
@@ -450,7 +531,7 @@ void home_selected() {
     plan.creep_speed_cps = 1000;
     plan.backoff_counts = 1000;
     plan.timeout_ms = 5000;
-    motion::g_motion.start_homing(clamp_display_axis(g_machine.selected_axis), plan);
+    (void)motion::g_motion.start_homing(clamp_display_axis(g_machine.selected_axis), plan);
     refresh_machine_snapshot_locked();
 }
 
@@ -482,11 +563,26 @@ void toggle_cycle() {
 void toggle_hold() {
     core::ScopedLock lock(g_lock);
     refresh_machine_snapshot_locked();
+    // The drive homes by itself, so holding the channel would not stop it.
+    if (homing_active()) {
+        cancel_homing_locked(HomingSnapshot::State::Idle, "Homing stopped by HOLD");
+        return;
+    }
     const auto* ch = primary_channel();
     if (!ch) return;
     const bool hold = ch->state == motion::ChannelState::FeedHold;
     (void)motion::g_motion.feedhold(0, !hold);
     refresh_machine_snapshot_locked();
+}
+
+bool engage_hold() {
+    core::ScopedLock lock(g_lock);
+    cancel_homing_locked(HomingSnapshot::State::Idle, "Homing stopped by HOLD");
+    const auto* ch = primary_channel();
+    if (!ch || ch->state == motion::ChannelState::FeedHold) return false;
+    const bool ok = motion::g_motion.feedhold(0, true);
+    refresh_machine_snapshot_locked();
+    return ok;
 }
 
 // Forward decl — defined alongside the alarm helpers further down.
@@ -540,10 +636,55 @@ bool audit_log_entry(size_t idx, AuditLogEntry& out) {
     return true;
 }
 
-void request_ec_estop() {
-    audit("ESTOP", "ec");
-    ethercat::g_master_a.trip_fault("operator E-stop (UI)");
-    ethercat::g_master_b.trip_fault("operator E-stop (UI)");
+// End everything that issues motion commands, so nothing restarts it.
+static void halt_motion_sources(const char* why) {
+    // The job queue first: it would count a stopped program as a finished part.
+    (void)cnc::jobs::g_runtime.halt(why);
+    (void)cnc::mdi::g_service.abort();
+    for (size_t ch = 0; ch < cnc::programs::MAX_CHANNELS; ++ch) {
+        (void)cnc::interp::g_runtime.stop(ch);
+        (void)macros::g_runtime.stop(ch);
+    }
+    probe::g_runtime.abort();
+    core::ScopedLock lock(g_lock);
+    cancel_homing_locked(HomingSnapshot::State::Idle, "Homing stopped");
+    g_spindle.running = false;
+    stop_preview_cycle_locked(false);
+}
+
+void emergency_stop(const char* source) {
+    motion::g_motion.trip_estop();   // first: nothing below may delay it
+    ethercat::g_master_a.trip_fault("operator E-stop");
+    ethercat::g_master_b.trip_fault("operator E-stop");
+    halt_motion_sources("E-STOP");
+    core::ScopedLock lock(g_lock);
+    audit_locked("ESTOP", source);
+    refresh_machine_snapshot_locked();
+}
+
+void stop_motion(const char* why) {
+    motion::g_motion.stop_all();
+    halt_motion_sources(why);
+    // Again, for a move a macro or probe step issued before it was halted.
+    motion::g_motion.stop_all();
+    core::ScopedLock lock(g_lock);
+    refresh_machine_snapshot_locked();
+}
+
+bool reset_alarm() {
+    motion::g_motion.stop_all();
+    halt_motion_sources("reset by operator");
+    const bool ok = motion::g_motion.reset_motion();
+    core::ScopedLock lock(g_lock);
+    audit_locked("RESET", ok ? "" : "estop input on");
+    refresh_machine_snapshot_locked();
+    return ok;
+}
+
+bool abort_job() {
+    if (cnc::jobs::g_runtime.active_job() == SIZE_MAX) return false;
+    stop_motion("aborted by operator");
+    return true;
 }
 
 void clear_ec_fault() {
@@ -568,28 +709,32 @@ int spindle_axis_index() noexcept {
 }
 
 void spindle_set_rpm(int32_t rpm) {
-    if (any_master_deadline_faulted()) return;
+    if (motion_locked_out()) return;
     core::ScopedLock lock(g_lock);
     g_spindle.requested_rpm = rpm;
     if (g_spindle.running) {
-        motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis_index()), rpm);
+        (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis_index()), rpm);
     }
 }
 
 void spindle_start() {
-    if (any_master_deadline_faulted()) return;
+    if (motion_locked_out() || homing_active()) return;
     core::ScopedLock lock(g_lock);
     if (g_spindle.requested_rpm == 0) return;
-    g_spindle.running = true;
-    motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis_index()),
-                                       g_spindle.requested_rpm);
+    // Refused while the spindle is still stopping; don't show it as running.
+    g_spindle.running = motion::g_motion.set_axis_velocity(
+        static_cast<size_t>(spindle_axis_index()), g_spindle.requested_rpm);
 }
 
 void spindle_stop() {
-    if (any_master_deadline_faulted()) return;
     core::ScopedLock lock(g_lock);
     g_spindle.running = false;
-    motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis_index()), 0);
+    // The spindle may share an axis with positioning moves (axis 3 when the
+    // topology names none); only end velocity mode.
+    const size_t axis_idx = static_cast<size_t>(spindle_axis_index());
+    if (motion::g_motion.axis(axis_idx).mode == motion::Mode::CSV) {
+        motion::g_motion.stop_axis(axis_idx);
+    }
 }
 
 SpindleStatus spindle_status() {
@@ -605,25 +750,6 @@ SpindleStatus spindle_status() {
     s.actual_rpm = ax.target_velocity;
     s.load_permille = ax.actual_torque_permille.load(std::memory_order_relaxed);
     return s;
-}
-
-void reset_alarm() {
-    core::ScopedLock lock(g_lock);
-    for (size_t ch = 0; ch < cnc::programs::MAX_CHANNELS; ++ch) {
-        (void)cnc::interp::g_runtime.stop(ch);
-        (void)macros::g_runtime.stop(ch);
-    }
-    for (size_t i = 0; i < kNumDisplayAxes; ++i) {
-        if (motion::g_motion.axis(i).fault_latched) {
-            (void)motion::g_motion.fault_reset(i);
-        }
-    }
-    if (const auto* ch = primary_channel();
-        ch && ch->state == motion::ChannelState::FeedHold) {
-        (void)motion::g_motion.feedhold(0, false);
-    }
-    stop_preview_cycle_locked(false);
-    refresh_machine_snapshot_locked();
 }
 
 bool select_work_offset(size_t idx) { return cnc::offsets::g_service.select_work(idx); }
@@ -794,15 +920,18 @@ bool select_next_macro() {
 }
 
 bool run_selected_macro() {
+    if (homing_active()) return false;
     return macros::g_runtime.start(0, macros::g_runtime.selected());
 }
 
 bool run_macro_by_name(const char* id) {
+    if (homing_active()) return false;
     return macros::g_runtime.start_by_id(0, id);
 }
 
 bool abort_macro() {
-    return macros::g_runtime.stop(0);
+    stop_motion("macro aborted");
+    return true;
 }
 
 void set_feed_override(int32_t feed) {
@@ -839,6 +968,7 @@ void set_spindle_override(int32_t pct) {
 void step_demo_tick() {
     core::ScopedLock lock(g_lock);
     ++g_machine.tick;
+    service_homing_locked();
     const auto ch0 = cnc::interp::g_runtime.snapshot(0);
     const auto* program = selected_program_entry(0);
     if (program && program->preview.point_count > 1 &&
@@ -1150,6 +1280,28 @@ static void refresh_alarm_journal_locked() {
             deassert_alarm_locked(id);
         }
     }
+    // E-stop latch: motion stays refused until RESET, so say how to clear it.
+    if (motion::g_motion.estop_latched()) {
+        const bool pressed = (machine::g_registry.safety_mask() &
+                              machine::Registry::SAFETY_ESTOP) != 0;
+        raise_alarm_locked(90u, pressed ? "E-STOP INPUT ON - RELEASE, THEN RESET"
+                                        : "E-STOP ACTIVE - PRESS RESET",
+                           "ALL", AlarmsSnapshot::Severity::Critical, now_ns);
+    } else {
+        deassert_alarm_locked(90u);
+    }
+    // Drives stay off after power-up, so say how to switch them on.
+    bool off = false;
+    for (size_t i = 0; i < kNumDisplayAxes; ++i) {
+        const auto& axis = motion::g_motion.axis(i);
+        off = off || (axis.drive && !axis.enabled && !axis.kept_off);
+    }
+    if (off) {
+        raise_alarm_locked(91u, "DRIVES OFF - PRESS RESET", "ALL",
+                           AlarmsSnapshot::Severity::Warning, now_ns);
+    } else {
+        deassert_alarm_locked(91u);
+    }
     // EtherCAT master deadline fault: the master has broadcast QuickStop to
     // every slave and latched until the operator clears it. It gates jog,
     // homing, probing and compensation, so it must be on the alarm board.
@@ -1424,42 +1576,29 @@ const char* homing_state_text(HomingSnapshot::State s) {
 HomingSnapshot homing_snapshot() {
     core::ScopedLock lock(g_lock);
     for (size_t i = 0; i < kNumDisplayAxes; ++i) g_homing.homed_axes[i] = axis_homed_locked(i);
+    HomingSnapshot snap = g_homing;
     if (any_master_deadline_faulted()) {
-        g_homing.state = HomingSnapshot::State::Faulted;
-        g_homing.status_message = "EtherCAT deadline-fault latched";
-    } else if (g_homing.state == HomingSnapshot::State::Searching ||
-               g_homing.state == HomingSnapshot::State::Approaching) {
-        const auto& ax = motion::g_motion.axis(static_cast<size_t>(clamp_display_axis(static_cast<uint32_t>(g_homing.selected_axis))));
-        const auto phase = ax.homing.phase();
-        if (phase == motion::HomingEngine::Phase::Done) {
-            g_homing.state = HomingSnapshot::State::Done;
-            g_homing.status_message = "Homing attained";
-        } else if (phase == motion::HomingEngine::Phase::Idle) {
-            g_homing.state = HomingSnapshot::State::Idle;
-            g_homing.status_message = "Idle";
-        } else {
-            g_homing.status_message = homing_state_text(g_homing.state);
-        }
-    } else {
-        g_homing.status_message = homing_state_text(g_homing.state);
+        snap.state = HomingSnapshot::State::Faulted;
+        snap.status_message = "EtherCAT deadline-fault latched";
     }
-    return g_homing;
+    return snap;
 }
 
 void set_homing_axis(uint32_t axis) {
     core::ScopedLock lock(g_lock);
+    if (homing_active()) return;     // the axis shown is the one moving
     g_homing.selected_axis = static_cast<int32_t>(clamp_display_axis(axis));
-    if (g_homing.state == HomingSnapshot::State::Idle ||
-        g_homing.state == HomingSnapshot::State::Done) {
-        g_homing.state = HomingSnapshot::State::Configuring;
-    }
+    g_homing.state = HomingSnapshot::State::Configuring;
+    g_homing.status_message = homing_state_text(g_homing.state);
 }
 
 void set_homing_method(int32_t method_id, const char* name) {
     core::ScopedLock lock(g_lock);
+    if (homing_active()) return;
     g_homing.method_id = method_id;
     g_homing.method_name = name ? name : "(none)";
     g_homing.state = HomingSnapshot::State::Configuring;
+    g_homing.status_message = homing_state_text(g_homing.state);
 }
 
 void set_homing_speeds(int32_t fast_cps, int32_t slow_cps) {
@@ -1469,52 +1608,52 @@ void set_homing_speeds(int32_t fast_cps, int32_t slow_cps) {
 }
 
 void start_homing() {
-    if (any_master_deadline_faulted()) return;
-    int8_t  method = 0;
-    uint16_t station = 0;
-    uint32_t fast = 0, slow = 0, accel = 0;
-    int32_t  off = 0;
-    uint16_t torque = 0;
-    {
-        core::ScopedLock lock(g_lock);
-        if (g_homing.method_id == 0) {
-            g_homing.status_message = "Pick a homing strategy first";
-            return;
-        }
-        const size_t axis_idx = static_cast<size_t>(clamp_display_axis(static_cast<uint32_t>(g_homing.selected_axis)));
-        if (axis_idx >= ethercat::MAX_SLAVES) return;
-        const auto& slave = ethercat::g_master_a.slave(axis_idx);
-        if (slave.station_addr == 0) {
-            g_homing.state = HomingSnapshot::State::Faulted;
-            g_homing.status_message = "Slave not discovered";
-            return;
-        }
-        station = slave.station_addr;
-        method  = static_cast<int8_t>(g_homing.method_id);
-        fast    = static_cast<uint32_t>(g_homing.fast_cps);
-        slow    = static_cast<uint32_t>(g_homing.slow_cps);
-        accel   = static_cast<uint32_t>(g_homing.accel_cps2);
-        off     = g_homing.offset_counts;
-        torque  = static_cast<uint16_t>(g_homing.torque_permille);
-        g_homing.state = HomingSnapshot::State::Searching;
-        g_homing.status_message = "Searching";
-    }
-    const bool ok = ethercat::g_master_a.run_homing_sequence(
-        station, method, fast, slow, accel, off, torque, /*timeout_ms*/5000);
     core::ScopedLock lock(g_lock);
-    if (ok) {
-        g_homing.state = HomingSnapshot::State::Done;
-        g_homing.status_message = "Homing attained";
-    } else {
-        g_homing.state = HomingSnapshot::State::Faulted;
-        g_homing.status_message = "Homing failed or timed out";
+    refresh_machine_snapshot_locked();
+    if (homing_active()) return;
+    if (motion_locked_out()) {
+        g_homing.status_message = "Clear the alarm first";
+        return;
     }
+    if (manual_move_blocked_locked() || motion_busy_locked()) {
+        g_homing.status_message = "Stop the machine first";
+        return;
+    }
+    if (g_homing.method_id == 0) {
+        g_homing.status_message = "Pick a homing strategy first";
+        return;
+    }
+    const size_t axis_idx = static_cast<size_t>(clamp_display_axis(static_cast<uint32_t>(g_homing.selected_axis)));
+    uint16_t station = 0;
+    ethercat::Master* master = homing_drive(axis_idx, station);
+    if (!master) {
+        g_homing.state = HomingSnapshot::State::Faulted;
+        g_homing.status_message = "No drive found for this axis";
+        return;
+    }
+    // Captured first: a stop that lands during the start still ends it.
+    g_homing_epoch = motion::g_motion.stop_epoch();
+    if (!master->homing_start(
+            station, static_cast<int8_t>(g_homing.method_id),
+            static_cast<uint32_t>(g_homing.fast_cps),
+            static_cast<uint32_t>(g_homing.slow_cps),
+            static_cast<uint32_t>(g_homing.accel_cps2),
+            g_homing.offset_counts,
+            static_cast<uint16_t>(g_homing.torque_permille), /*timeout_ms*/60000)) {
+        g_homing.state = HomingSnapshot::State::Faulted;
+        g_homing.status_message = master->homing_message();
+        return;
+    }
+    g_homing_master = master;
+    g_homing.state = HomingSnapshot::State::Searching;
+    g_homing.status_message = homing_state_text(g_homing.state);
+    g_homing_run.store(true, std::memory_order_release);
+    refresh_machine_snapshot_locked();
 }
 
 void abort_homing() {
+    stop_motion("homing aborted");
     core::ScopedLock lock(g_lock);
-    const size_t axis_idx = static_cast<size_t>(clamp_display_axis(static_cast<uint32_t>(g_homing.selected_axis)));
-    motion::g_motion.set_axis_velocity(axis_idx, 0);
     g_homing.state = HomingSnapshot::State::Idle;
     g_homing.status_message = "Aborted";
 }
@@ -1639,6 +1778,14 @@ void probe_wizard_start() {
         return;
     }
     core::ScopedLock lock(g_lock);
+    if (motion::g_motion.estop_latched()) {
+        g_probe_wiz.status_message = "E-stop active - press RESET";
+        return;
+    }
+    if (homing_active()) {
+        g_probe_wiz.status_message = "Wait for homing to finish";
+        return;
+    }
     if (g_probe_wiz.state != ProbeWizardState::Confirming &&
         g_probe_wiz.state != ProbeWizardState::Inspecting) {
         g_probe_wiz.status_message = "Pick a cycle first";
@@ -1665,14 +1812,8 @@ void probe_wizard_start() {
 }
 
 void probe_wizard_abort() {
+    stop_motion("probe aborted");
     core::ScopedLock lock(g_lock);
-    const auto& spec = probe_cycle_spec(g_probe_wiz.cycle);
-    if (spec.macro_id) (void)macros::g_runtime.stop(0);
-    // probe::Runtime has no explicit abort hook; zero the active axes so
-    // motion stops. The next start_reference_sphere() resets the runtime.
-    motion::g_motion.set_axis_velocity(0, 0);
-    motion::g_motion.set_axis_velocity(1, 0);
-    motion::g_motion.set_axis_velocity(2, 0);
     g_probe_wiz.state = ProbeWizardState::Idle;
     g_probe_wiz.status_message = "Aborted";
     g_probe_wiz.result_valid = false;
@@ -2074,7 +2215,7 @@ AxisStatusSnapshot axis_status_snapshot() {
 }
 
 void axis_detail_enable() {
-    if (any_master_deadline_faulted()) return;
+    if (motion_locked_out()) return;
     uint32_t sel = 0;
     {
         core::ScopedLock lock(g_lock);
@@ -2178,7 +2319,7 @@ void tool_change_set_pending_target(uint32_t tool) {
 }
 
 void tool_change_start() {
-    if (any_master_deadline_faulted()) return;
+    if (any_master_deadline_faulted() || homing_active()) return;
     uint32_t target = 0;
     {
         core::ScopedLock lock(g_lock);

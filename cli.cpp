@@ -39,6 +39,8 @@
 #include "hmi/hmi_service.hpp"
 #include "ui/fb.hpp"
 #include "ui/operator_api.hpp"
+#include "ui/ui.hpp"
+#include "cnc/mdi.hpp"
 #include "ui/splash.hpp"
 #include "ui/ui_builder_tsv.hpp"
 #include "kernel/usb/usb.hpp"
@@ -358,17 +360,16 @@ static int cmd_ec_abort(const char*, kernel::hal::UARTDriverOps* uart) {
     return n ? 0 : 1;
 }
 static int cmd_estop(const char*, kernel::hal::UARTDriverOps* uart) {
-    ethercat::g_master_a.trip_fault("operator E-stop");
-    ethercat::g_master_b.trip_fault("operator E-stop");
-    uart->puts("ESTOP: QuickStop broadcast on both masters; fault latched. "
-               "Use ec_clear_fault to acknowledge.\n");
+    kernel::ui::operator_api::emergency_stop("cli");
+    uart->puts("ESTOP: motion stopped, QuickStop broadcast on both masters; latched. "
+               "Press RESET or use `safety clear`.\n");
     return 0;
 }
 static int cmd_safety(const char* args, kernel::hal::UARTDriverOps* uart) {
     // `safety`              dump status
     // `safety estop`        manually assert the estop signal (bench testing)
-    // `safety clear`        clear master deadline fault + every axis fault_latched
-    //                       that isn't currently sitting on a tripped limit
+    // `safety clear`        release the estop signal, then the same RESET as the
+    //                       panel button: clears faults, never resumes motion
     const char* p = args ? args : "";
     while (*p == ' ' || *p == '\t') ++p;
     if (!*p) {
@@ -386,29 +387,12 @@ static int cmd_safety(const char* args, kernel::hal::UARTDriverOps* uart) {
         return 0;
     }
     if (std::strncmp(p, "clear", 5) == 0) {
-        ethercat::g_master_a.clear_deadline_fault();
-        ethercat::g_master_b.clear_deadline_fault();
         machine::g_registry.set_bool("estop", false);
-        // Clear axis fault_latched, but only on axes whose limit isn't
-        // currently asserted — otherwise the next cycle_safety pass would
-        // immediately re-latch us and the operator would see no progress.
-        const auto s = motion::g_motion.safety_status();
-        unsigned cleared = 0;
-        for (size_t i = 0; i < motion::MAX_AXES; ++i) {
-            const bool blocked = s.limit_neg[i] || s.limit_pos[i];
-            if (blocked) continue;
-            auto& a = motion::g_motion.axis(i);
-            if (a.fault_latched) {
-                a.fault_latched = false;
-                ++cleared;
-            }
-        }
-        char buf[96];
-        kernel::util::k_snprintf(buf, sizeof(buf),
-            "safety: masters cleared, %u axis fault(s) cleared "
-            "(axes still on a limit were skipped)\n", cleared);
-        uart->puts(buf);
-        return 0;
+        const bool ok = kernel::ui::operator_api::reset_alarm();
+        // An axis still sitting on a tripped limit latches again next cycle.
+        uart->puts(ok ? "safety: reset; faults cleared, motion stopped (nothing resumes)\n"
+                      : "safety: reset refused, estop input still asserted\n");
+        return ok ? 0 : 1;
     }
     uart->puts("usage: safety | safety estop | safety clear\n");
     return 1;
@@ -435,6 +419,9 @@ static int cmd_ec_clear_fault(const char*, kernel::hal::UARTDriverOps* uart) {
         status(a_dl, a_dc),
         status(b_dl, b_dc));
     uart->puts(buf);
+    if (motion::g_motion.estop_latched()) {
+        uart->puts("ec_clear_fault: E-stop still latched; press RESET or use `safety clear`\n");
+    }
     return 0;
 }
 static int cmd_ec_watchdog(const char* args, kernel::hal::UARTDriverOps* uart) {
@@ -1010,7 +997,7 @@ static int cmd_macro_run(const char* args, kernel::hal::UARTDriverOps* uart) {
 }
 
 static int cmd_macro_stop(const char*, kernel::hal::UARTDriverOps* uart) {
-    const bool ok = macros::g_runtime.stop(0);
+    const bool ok = kernel::ui::operator_api::abort_macro();
     uart->puts(ok ? "macro_stop: stopped\n" : "macro_stop: stop failed\n");
     return ok ? 0 : 1;
 }
@@ -1408,7 +1395,7 @@ static int cmd_job_skip(const char*, kernel::hal::UARTDriverOps* uart) {
 }
 
 static int cmd_job_abort(const char*, kernel::hal::UARTDriverOps* uart) {
-    const bool ok = cnc::jobs::g_runtime.abort_current();
+    const bool ok = kernel::ui::operator_api::abort_job();
     uart->puts(ok ? "scheduler: current job aborted; queue holding\n"
                   : "scheduler: no active job\n");
     return ok ? 0 : 1;
@@ -2013,6 +2000,530 @@ int run(kernel::hal::UARTDriverOps* uart) {
 
 } // namespace kin_test
 
+// Stop, reset and jog, pressed through the real panel buttons: each check
+// drives the widget tree with the events the input pump would send.
+namespace stop_test {
+
+namespace op = kernel::ui::operator_api;
+using kernel::ui::EventType;
+
+constexpr size_t kJogAxis  = 0;   // X
+constexpr size_t kMoveAxis = 1;   // Y
+
+struct Ctx {
+    kernel::hal::UARTDriverOps* uart;
+    int fails   = 0;
+    int checks  = 0;
+    int repeats = 0;     // attempts repeated: bus fault or stalled panel
+};
+
+void sleep_ms(uint32_t ms) {
+    auto* t = kernel::g_platform ? kernel::g_platform->get_timer_ops() : nullptr;
+    if (t) t->wait_until_ns(t->get_system_time_ns() + ms * 1'000'000ULL);
+}
+
+// Motion advances one 250 us step per cycle, and an emulated core runs far
+// fewer than 4000 cycles a second. Waits are therefore counted in cycles;
+// a wait in milliseconds would end before a ramp does.
+void sleep_cycles(uint32_t n) {
+    const auto& cycles = motion::g_motion.stats().cycles;
+    const uint64_t until = cycles.load(std::memory_order_relaxed) + n;
+    for (int i = 0; i < 5000 && cycles.load(std::memory_order_relaxed) < until; ++i) sleep_ms(2);
+}
+
+bool wait_rest() {
+    sleep_cycles(2);
+    for (int i = 0; i < 1000 && motion::g_motion.stop_active(); ++i) sleep_ms(5);
+    return !motion::g_motion.stop_active();
+}
+
+void touch(EventType type, const char* id, int32_t dx = 0) {
+    int32_t x = 0, y = 0;
+    auto* root = ui_builder::root_widget();
+    if (!root || !ui_builder::widget_center(id, x, y)) return;
+    kernel::ui::UIEvent e{};
+    e.type  = type;
+    e.touch = {x + dx, y, type != EventType::TouchUp};
+    (void)root->on_event(e);
+}
+void press(const char* id)   { touch(EventType::TouchDown, id); }
+void release(const char* id) { touch(EventType::TouchUp, id); }
+void tap(const char* id)     { press(id); sleep_ms(20); release(id); }
+
+int32_t pos(size_t axis) { return motion::g_motion.axis(axis).commanded_position; }
+
+// Distance travelled over `cycles`.
+int32_t travel(size_t axis, uint32_t cycles) {
+    const int32_t a = pos(axis);
+    sleep_cycles(cycles);
+    const int32_t d = pos(axis) - a;
+    return d < 0 ? -d : d;
+}
+
+// Ramps to rest within `cycles`?
+bool wait_still(size_t axis, uint32_t cycles) {
+    for (uint32_t n = 0; n < cycles; n += 6) if (travel(axis, 6) == 0) return true;
+    return false;
+}
+
+// A ramped setpoint changes by whole counts only through rounding.
+constexpr int32_t kSmooth = 2;
+void watch_steps(size_t axis) {
+    motion::g_motion.axis(axis).peak_step_change.store(0, std::memory_order_relaxed);
+}
+bool smooth(size_t axis) {
+    return motion::g_motion.axis(axis).peak_step_change.load(std::memory_order_relaxed) <= kSmooth;
+}
+
+bool held() {
+    return motion::g_motion.channel(0).state == motion::ChannelState::FeedHold;
+}
+
+bool bus_faulted() {
+    return ethercat::g_master_a.is_deadline_faulted() ||
+           ethercat::g_master_b.is_deadline_faulted();
+}
+
+bool ready() {
+    return op::reset_alarm() && wait_rest() &&
+           !motion::g_motion.axis(kJogAxis).fault_latched &&
+           !motion::g_motion.axis(kMoveAxis).fault_latched;
+}
+
+// Emulated masters miss deadlines by themselves within milliseconds of being
+// cleared, and a latched bus fault refuses jog and spindle. Clear it right
+// before each start; if it still got there first, repeat the case.
+constexpr const char* kNotStarted = "motion did not start";
+
+// The panel renews a held jog on every pass of its loop, and the axis stops by
+// itself if that takes longer than 500 ms. An emulated panel can stall for
+// longer, which says nothing about the button, so that is repeated too.
+constexpr const char* kPanelStalled = "panel too slow to hold a jog";
+
+// Waits, and tells whether one pass of the panel's loop came near the deadman.
+bool panel_stalls(uint64_t wait_us) {
+    auto* t = kernel::g_platform->get_timer_ops();
+    const uint64_t begin = t->get_system_time_us();
+    uint64_t pass = begin, now = begin, longest = 0;
+    unsigned loops = kernel::ui::ui_loop_iterations();
+    while (now - begin < wait_us) {
+        sleep_ms(5);
+        now = t->get_system_time_us();
+        if (now - pass > longest) longest = now - pass;
+        const unsigned n = kernel::ui::ui_loop_iterations();
+        if (n != loops) { loops = n; pass = now; }
+    }
+    return longest > 400'000;
+}
+
+using Case = const char* (*)();   // nullptr = passed, else what went wrong
+
+void run(Ctx& c, const char* name, Case fn) {
+    const char* why = "machine never became ready";
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        if (!ready()) { ++c.repeats; continue; }
+        op::clear_ec_fault();
+        why = fn();
+        if (why != kPanelStalled && (why != kNotStarted || !bus_faulted())) break;
+        ++c.repeats;
+    }
+    ++c.checks;
+    if (why) ++c.fails;
+    char buf[160];
+    kernel::util::k_snprintf(buf, sizeof(buf), "  stop %s: %s%s\n", name,
+                             why ? "FAIL - " : "ok", why ? why : "");
+    c.uart->puts(buf);
+}
+
+bool start_long_move() {
+    const int32_t dir = pos(kMoveAxis) > 0 ? -1 : 1;
+    return motion::g_motion.move_to(kMoveAxis, pos(kMoveAxis) + dir * 2'000'000) &&
+           travel(kMoveAxis, 60) > 0;
+}
+
+const char* estop_case(const char* id) {
+    const size_t sp = static_cast<size_t>(op::spindle_axis_index());
+    op::spindle_set_rpm(1000);
+    op::spindle_start();
+    if (!op::spindle_status().running || !start_long_move()) return kNotStarted;
+    press(id);
+    const bool latched = motion::g_motion.estop_latched();
+    const char* why = nullptr;           // finger still down
+    if (!latched) why = "did not act on press";
+    else if (!wait_rest()) why = "stop never finished";
+    else if (travel(kMoveAxis, 40) != 0) why = "axis still moving";
+    else if (travel(sp, 40) != 0) why = "spindle still turning";
+    else if (op::spindle_status().running) why = "spindle still shown running";
+    else if (motion::g_motion.move_to(kMoveAxis, 0)) why = "accepted a move while latched";
+    release(id);
+    if (!why && !motion::g_motion.estop_latched()) why = "release cleared the latch";
+    (void)ui_builder::set_page("dashboard");
+    tap("cyc_reset");
+    if (!why && motion::g_motion.estop_latched()) why = "RESET did not clear the latch";
+    if (!why && !wait_rest()) why = "reset never finished";
+    if (!why && (travel(kMoveAxis, 100) != 0 || travel(sp, 40) != 0)) why = "RESET resumed motion";
+    return why;
+}
+
+const char* case_estop()    { return estop_case("cyc_estop"); }
+const char* case_ec_estop() {
+    (void)ui_builder::set_page("ethercat");
+    return estop_case("ec_estop_btn");
+}
+
+// The I/O sync overwrites a hand-written input within milliseconds, so the
+// refusal is tried until one RESET runs while the input is still on.
+const char* case_estop_input() {
+    auto& reg = machine::g_registry;
+    bool refused = false, latched = false;
+    for (int attempt = 0; attempt < 20 && !refused; ++attempt) {
+        for (int i = 0; i < 100 && !motion::g_motion.estop_latched(); ++i) {
+            (void)reg.set_bool("estop", true);
+            sleep_ms(2);
+        }
+        if (!motion::g_motion.estop_latched()) return "input did not latch";
+        (void)reg.set_bool("estop", true);
+        refused = !op::reset_alarm();
+        latched = motion::g_motion.estop_latched();
+    }
+    (void)reg.set_bool("estop", false);
+    if (!refused) return "RESET succeeded with the input still on";
+    if (!latched) return "latch dropped with the input still on";
+    return op::reset_alarm() ? nullptr : "RESET refused after the input was released";
+}
+
+const char* case_hold_reset() {
+    if (!start_long_move()) return kNotStarted;
+    press("cyc_hold");
+    const bool on_press = held();
+    release("cyc_hold");
+    if (!on_press) return "HOLD did not act on press";
+    if (!held()) return "releasing HOLD resumed";
+    if (!wait_still(kMoveAxis, 600)) return "HOLD did not hold";
+    tap("cyc_reset");
+    if (!wait_rest()) return "reset never finished";
+    if (held()) return "still in HOLD after RESET";
+    return travel(kMoveAxis, 100) == 0 ? nullptr : "RESET resumed the held move";
+}
+
+const char* case_hold_resume() {
+    if (!start_long_move()) return kNotStarted;
+    tap("cyc_hold");
+    if (!wait_still(kMoveAxis, 600) || travel(kMoveAxis, 40) != 0) return "HOLD did not hold";
+    press("cyc_hold");
+    if (!held()) return "resumed on press, before release";
+    release("cyc_hold");
+    return travel(kMoveAxis, 60) > 0 ? nullptr : "second HOLD press did not resume";
+}
+
+// X travels twice as far as Y, fast enough (5 and 2.5 counts a cycle) that
+// stopping dead shows. Once both cruise, X - 2Y stays constant on the path;
+// axes slowing down each at their own rate would shift it by 100 counts.
+constexpr int32_t kPathX = 6000, kPathY = 3000;
+struct PathMove { int32_t x0, y0, dx, dy; };
+
+int32_t path_error(const PathMove& m) {
+    return (pos(kJogAxis) - m.x0) * m.dx - 2 * (pos(kMoveAxis) - m.y0) * m.dy;
+}
+
+bool start_path_move(PathMove& m) {
+    m = {pos(kJogAxis), pos(kMoveAxis), pos(kJogAxis) > 0 ? -1 : 1, pos(kMoveAxis) > 0 ? -1 : 1};
+    int32_t targets[motion::MAX_AXES]{};
+    targets[kJogAxis]  = m.x0 + m.dx * kPathX;
+    targets[kMoveAxis] = m.y0 + m.dy * kPathY;
+    if (!motion::g_motion.sync_move((1ull << kJogAxis) | (1ull << kMoveAxis), targets,
+                                    0, 20, 3, 20000, false, 300'000)) return false;
+    const auto& x = motion::g_motion.axis(kJogAxis);
+    const auto& y = motion::g_motion.axis(kMoveAxis);
+    for (int i = 0; i < 100; ++i) {
+        sleep_cycles(5);
+        if (x.traj_state == motion::TrajState::ConstantVel &&
+            y.traj_state == motion::TrajState::ConstantVel) return true;
+    }
+    return false;
+}
+
+const char* case_hold_path() {
+    PathMove m{};
+    if (!start_path_move(m)) return kNotStarted;
+    int32_t cruise[5];
+    for (int32_t& e : cruise) { sleep_cycles(1); e = path_error(m); }
+    watch_steps(kJogAxis);
+    watch_steps(kMoveAxis);
+    press("cyc_hold");
+    const int32_t from = pos(kJogAxis);
+    release("cyc_hold");
+    if (!wait_still(kJogAxis, 600) || !wait_still(kMoveAxis, 30)) return "HOLD did not hold";
+    const int32_t slide = (pos(kJogAxis) - from) * m.dx;
+    if (slide < 50) return "stopped dead instead of slowing down";
+    if (pos(kJogAxis) == m.x0 + m.dx * kPathX) return "finished the move instead of holding";
+    // A sample can fall between the two axes' updates, so take the best.
+    int32_t off = INT32_MAX;
+    for (int32_t e : cruise) {
+        const int32_t d = path_error(m) - e;
+        if ((d < 0 ? -d : d) < off) off = d < 0 ? -d : d;
+    }
+    const bool smooth_down = smooth(kJogAxis) && smooth(kMoveAxis);
+    tap("cyc_hold");
+    if (travel(kJogAxis, 60) == 0) return "did not resume";
+    for (int i = 0; i < 400 && pos(kJogAxis) != m.x0 + m.dx * kPathX; ++i) sleep_cycles(10);
+    sleep_cycles(20);
+    if (off > 8) return "left the path while slowing down";
+    if (!smooth_down) return "speed jumped on HOLD";
+    if (!smooth(kJogAxis) || !smooth(kMoveAxis)) return "speed jumped on resume";
+    if (pos(kJogAxis) != m.x0 + m.dx * kPathX || pos(kMoveAxis) != m.y0 + m.dy * kPathY)
+        return "did not finish on target after resume";
+    return nullptr;
+}
+
+const char* case_hold_ramp_reset() {
+    PathMove m{};
+    if (!start_path_move(m)) return kNotStarted;
+    watch_steps(kJogAxis);
+    press("cyc_hold");
+    release("cyc_hold");
+    sleep_cycles(15);                    // about a fifth of the way down
+    tap("cyc_reset");
+    if (!wait_rest()) return "reset never finished";
+    if (held()) return "still in HOLD after RESET";
+    if (!smooth(kJogAxis)) return "speed jumped";
+    if (travel(kJogAxis, 100) != 0) return "RESET resumed the held move";
+    return motion::g_motion.channel(0).path_scale == motion::Channel::kPathScaleOne
+        ? nullptr : "channel left slowed down";
+}
+
+// Starts homing through the panel button. It has to come back while the
+// sequence is still running; it used to keep the panel busy until the end.
+bool start_homing() {
+    for (int i = 0; i < 300 && ethercat::g_master_a.homing_busy(); ++i) sleep_ms(10);
+    op::set_homing_axis(0);
+    op::set_homing_method(33, "Index Mark");
+    press("homing_btn_home");
+    op::clear_ec_fault();                // the emulated bus trips all the time
+    ethercat::g_master_a.rearm_drives();
+    release("homing_btn_home");
+    return op::homing_active();
+}
+
+// The start bit is gone from the cyclic controlword.
+bool homing_bit_cleared() {
+#if MINIOS_FAKE_SLAVE
+    for (int i = 0; i < 100; ++i) {
+        if (!ethercat::g_master_a.slave(0).drive.homing_start &&
+            (ethercat::g_fake_slave.cia_controlword() & cia402::CW_OP_MODE_SPECIFIC4) == 0) {
+            return true;
+        }
+        sleep_ms(5);
+    }
+    return false;
+#else
+    return true;
+#endif
+}
+
+const char* case_homing_estop() {
+    if (!start_homing()) return kNotStarted;
+    op::emergency_stop("test");
+    if (op::homing_active()) return "homing went on";
+    if (!motion::g_motion.estop_latched()) return "E-STOP did not latch";
+    if (!homing_bit_cleared()) return "drive still told to home";
+    (void)op::start_homing();
+    return op::homing_active() ? "homing started while latched" : nullptr;
+}
+
+const char* case_homing_abort() {
+    if (!start_homing()) return kNotStarted;
+    const bool jogged = op::start_continuous_jog(kMoveAxis, 1, 300'000) == op::JogStart::Started;
+    press("homing_btn_abort");
+    const bool ended = !op::homing_active();
+    release("homing_btn_abort");
+    if (!ended) return "ABORT did not act on press";
+    if (jogged) return "jog accepted while homing";
+    return homing_bit_cleared() ? nullptr : "drive still told to home";
+}
+
+const char* case_spindle() {
+    const size_t sp = static_cast<size_t>(op::spindle_axis_index());
+    op::spindle_set_rpm(1000);
+    op::spindle_start();
+    if (travel(sp, 40) == 0) return kNotStarted;
+    press("jog_sp_stop");
+    const bool stopped = wait_rest() && travel(sp, 40) == 0;
+    release("jog_sp_stop");
+    return stopped ? nullptr : "STOP did not act on press";
+}
+
+const char* jog_until(void (*end)()) {
+    press("jog_hold_pos");
+    if (travel(kJogAxis, 30) == 0) { release("jog_hold_pos"); return kNotStarted; }
+    const bool stalled = panel_stalls(1'200'000);       // well past the deadman
+    const bool kept = travel(kJogAxis, 30) > 0;
+    end();
+    const bool stopped = wait_rest() && travel(kJogAxis, 60) == 0;
+    release("jog_hold_pos");
+    if (!kept) return stalled ? kPanelStalled : "jog ended while still pressed";
+    return stopped ? nullptr : "axis kept moving";
+}
+
+const char* case_jog_release() { return jog_until([] { release("jog_hold_pos"); }); }
+const char* case_jog_slide()   { return jog_until([] { touch(EventType::TouchMove, "jog_hold_pos", 600); }); }
+const char* case_jog_elsewhere() { return jog_until([] { touch(EventType::TouchUp, "jog_hold_neg"); }); }
+const char* case_jog_page() {
+    const char* why = jog_until([] { (void)ui_builder::set_page("offsets"); });
+    (void)ui_builder::set_page("jog");
+    return why;
+}
+
+// At 40000 counts/s, 10 counts a cycle, starting at full speed would show.
+const char* case_jog_ramp() {
+    watch_steps(kJogAxis);
+    press("jog_hold_pos");
+    const bool started = travel(kJogAxis, 30) > 0;
+    sleep_cycles(200);
+    const int32_t fast = travel(kJogAxis, 20);
+    release("jog_hold_pos");
+    if (!started) return kNotStarted;
+    if (!wait_rest()) return "jog never stopped";
+    if (fast < 100) return "never reached the jog speed";
+    return smooth(kJogAxis) ? nullptr : "speed jumped";
+}
+
+const char* case_jog_limit() {
+    auto& ax = motion::g_motion.axis(kJogAxis);
+    const bool    active = ax.sw_limits_active;
+    const int32_t neg = ax.sw_limit_neg_counts, plus = ax.sw_limit_pos_counts;
+    const int32_t limit = pos(kJogAxis) + 3000;
+    ax.sw_limit_neg_counts = limit - 100'000;
+    ax.sw_limit_pos_counts = limit;
+    ax.sw_limits_active    = true;
+    watch_steps(kJogAxis);
+    press("jog_hold_pos");
+    const bool started = travel(kJogAxis, 30) > 0;
+    const bool stalled = panel_stalls(1'000'000);
+    const bool still   = wait_still(kJogAxis, 1500);
+    const int32_t end  = pos(kJogAxis);
+    const bool tripped = bus_faulted();
+    release("jog_hold_pos");
+    (void)wait_rest();
+    ax.sw_limits_active    = active;
+    ax.sw_limit_neg_counts = neg;
+    ax.sw_limit_pos_counts = plus;
+    if (!started) return kNotStarted;
+    if (!still || end > limit) return "ran past the soft limit";
+    if (end < limit - 5) {
+        return tripped ? kNotStarted : stalled ? kPanelStalled : "stopped short of the soft limit";
+    }
+    return smooth(kJogAxis) ? nullptr : "hit the soft limit at speed";
+}
+
+const char* case_jog_deadman() {
+    if (op::start_continuous_jog(kJogAxis, 1, 300'000) != op::JogStart::Started ||
+        travel(kJogAxis, 10) == 0) return kNotStarted;
+    sleep_ms(400);
+    return wait_rest() && travel(kJogAxis, 60) == 0 ? nullptr : "axis outlived the deadman";
+}
+
+// A step after a jog used to run back to the axis's previous target first.
+const char* case_jog_step() {
+    press("jog_hold_pos");
+    const bool started = travel(kJogAxis, 60) > 0;
+    release("jog_hold_pos");
+    if (!started) return kNotStarted;
+    if (!wait_rest()) return "jog never stopped";
+    const int32_t from = pos(kJogAxis);
+    op::set_jog_increment(1000);
+    press("jog_plus");
+    op::clear_ec_fault();
+    release("jog_plus");
+    int32_t low = from;
+    for (int i = 0; i < 40; ++i) { sleep_cycles(5); if (pos(kJogAxis) < low) low = pos(kJogAxis); }
+    if (low < from) return "axis moved backwards first";
+    // The step is taken from the measured position; allow following error.
+    const int32_t moved = pos(kJogAxis) - from;
+    if (moved == 0) return kNotStarted;
+    const int32_t want  = static_cast<int32_t>(op::axis_counts_per_unit(kJogAxis) + 0.5f);
+    if (moved > want / 2 && moved < want * 2) return nullptr;
+    static char why[64];
+    kernel::util::k_snprintf(why, sizeof(why), "stepped %ld counts, expected %ld",
+                             static_cast<long>(moved), static_cast<long>(want));
+    return why;
+}
+
+const char* case_mdi_reset() {
+    if (!cnc::mdi::g_service.submit("G1 X900 Y900 F6000")) return "MDI refused the line";
+    size_t moving = motion::MAX_AXES;
+    for (int i = 0; i < 400 && moving == motion::MAX_AXES; ++i) {
+        for (size_t a = 0; a < motion::MAX_AXES; ++a) if (motion::g_motion.axis(a).target_velocity != 0) moving = a;
+        sleep_ms(10);
+    }
+    if (moving == motion::MAX_AXES) return "MDI line did not move";
+    tap("cyc_reset");
+    if (!wait_rest()) return "reset never finished";
+    if (travel(moving, 100) != 0) return "motion continued after RESET";
+    const auto s = cnc::interp::g_runtime.snapshot(cnc::mdi::MDI_CHANNEL);
+    return s.state == cnc::interp::State::Running ? "program still running" : nullptr;
+}
+
+int run_all(kernel::hal::UARTDriverOps* uart) {
+    Ctx c{uart};
+    const auto before = op::machine_snapshot();
+    const int32_t rpm = op::spindle_status().requested_rpm;
+    const int32_t home[2] = {pos(kJogAxis), pos(kMoveAxis)};
+    op::set_operator_mode(op::OperatorMode::Jog);
+    op::set_selected_axis(kJogAxis);
+
+    (void)ui_builder::set_page("dashboard");
+    run(c, "estop on press, reset does not resume", case_estop);
+    run(c, "ethercat page estop", case_ec_estop);
+    run(c, "reset refused while estop input is on", case_estop_input);
+    run(c, "reset in hold does not resume", case_hold_reset);
+    run(c, "hold then resume", case_hold_resume);
+    run(c, "hold slows down on the path, resume finishes", case_hold_path);
+    run(c, "reset while hold is slowing down", case_hold_ramp_reset);
+    run(c, "reset ends an mdi move", case_mdi_reset);
+    (void)ui_builder::set_page("homing");
+    kernel::ui::render_ui_once();
+    run(c, "estop during homing", case_homing_estop);
+    run(c, "abort during homing", case_homing_abort);
+    (void)ui_builder::set_page("jog");
+    kernel::ui::render_ui_once();
+    run(c, "spindle stop on press", case_spindle);
+    run(c, "jog stops on release", case_jog_release);
+    run(c, "jog stops when the finger slides off", case_jog_slide);
+    run(c, "jog stops on release over another button", case_jog_elsewhere);
+    run(c, "jog stops on page change", case_jog_page);
+    run(c, "jog deadman", case_jog_deadman);
+    run(c, "step after jog", case_jog_step);
+    op::set_jog_feed_cps(40'000);
+    run(c, "jog ramps up and down", case_jog_ramp);
+    run(c, "jog slows for the soft limit", case_jog_limit);
+    op::set_jog_feed_cps(before.jog_feed_cps);
+
+    // Put the machine back as found.
+    const size_t axes[2] = {kJogAxis, kMoveAxis};
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        if (!ready()) continue;
+        for (int i = 0; i < 2; ++i) (void)motion::g_motion.move_to(axes[i], home[i]);
+        for (int i = 0; i < 400 && (pos(kJogAxis) != home[0] || pos(kMoveAxis) != home[1]); ++i) sleep_ms(50);
+        if (pos(kJogAxis) == home[0] && pos(kMoveAxis) == home[1]) break;
+    }
+    op::spindle_set_rpm(rpm);
+    op::set_operator_mode(before.operator_mode);
+    op::set_selected_axis(before.selected_axis);
+    op::set_jog_increment(before.jog_increment);
+    ui_builder::clear_keyboard_focus();
+    (void)ui_builder::set_page("dashboard");
+
+    char buf[120];
+    kernel::util::k_snprintf(buf, sizeof(buf),
+        "stop test: %d checks, %d failed, %d attempts repeated => %s\n",
+        c.checks, c.fails, c.repeats, c.fails == 0 ? "PASSED" : "FAILED");
+    uart->puts(buf);
+    return c.fails == 0 ? 0 : 1;
+}
+
+} // namespace stop_test
+
 static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
     if (!args || !*args) {
         uart->puts("Usage: test <subtest>\n");
@@ -2035,6 +2546,7 @@ static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
         uart->puts("  mem      - memcpy/memmove/memset vs byte reference\n");
         uart->puts("  kin      - matrix math, chain TSV checks, FK/IK round trips\n");
         uart->puts("  cnc      - G-code parser, 5-axis TCP, closed-loop sim & 3D renderer\n");
+        uart->puts("  stop     - E-STOP, RESET, HOLD and jog through the panel buttons (moves axes)\n");
         uart->puts("  all      - run every subtest and emit a summary\n");
         return 1;
     }
@@ -2459,6 +2971,9 @@ static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
     if (kernel::util::kstrcmp(args, "cnc") == 0) {
         return cnc::interp::run_cnc_sim_selftest(uart);
     }
+    if (kernel::util::kstrcmp(args, "stop") == 0) {
+        return stop_test::run_all(uart);
+    }
     if (kernel::util::kstrcmp(args, "all") == 0) {
         // CI-grep target. Runs every subtest and emits a consolidated
         // summary "Tests completed: <total>, <failed> failed".
@@ -2467,6 +2982,7 @@ static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
             "chain", "mtl", "fake_sdo", "ec_synth",
             "tcp", "pallet", "jobs",
             "ui", "fp", "rvv", "gles", "fb", "mem", "kin", "cnc",
+            "stop",
         };
         size_t failed = 0;
         for (const char* s : subtests) {
@@ -2727,13 +3243,15 @@ static int cmd_jog_hold(const char* args, kernel::hal::UARTDriverOps* uart) {
     if (!cli_parse_long(p, ax) || !cli_parse_long(p, sign)) {
         uart->puts("jog_hold: bad args\n"); return 1;
     }
-    kernel::ui::operator_api::start_continuous_jog(
-        static_cast<uint32_t>(ax), static_cast<int32_t>(sign));
-    char buf[64];
+    // No deadman here: a serial line has no key-up. Runs until jog_stop.
+    namespace op = kernel::ui::operator_api;
+    const bool ok = op::start_continuous_jog(static_cast<uint32_t>(ax),
+                                             static_cast<int32_t>(sign)) == op::JogStart::Started;
+    char buf[80];
     kernel::util::k_snprintf(buf, sizeof(buf),
-        "jog_hold ax%ld sign=%ld\n", ax, sign);
+        "jog_hold ax%ld sign=%ld%s\n", ax, sign, ok ? "" : " => refused");
     uart->puts(buf);
-    return 0;
+    return ok ? 0 : 1;
 }
 static int cmd_jog_stop(const char* args, kernel::hal::UARTDriverOps* uart) {
     if (!args || !*args) {
@@ -3545,13 +4063,20 @@ static int cmd_skiving_engage(const char* args, kernel::hal::UARTDriverOps* uart
     int32_t c1_cps = (int32_t)(c1_rpm * C1_CPR / 60);  // counts per second
     int32_t ts1_cps = (int32_t)((ts1_rpm * C1_CPR) / 60);
 
+    bool ok = true;
     // Configure C1 in CSV velocity mode
     if (c1_rpm != 0) {
-        motion::g_motion.set_axis_velocity(0, c1_cps);  // C1 on axis 0
+        ok &= motion::g_motion.set_axis_velocity(0, c1_cps);  // C1 on axis 0
     }
     // Configure TS1 in CSV velocity mode  
     if (ts1_rpm != 0) {
-        motion::g_motion.set_axis_velocity(1, ts1_cps); // TS1 on axis 1
+        ok &= motion::g_motion.set_axis_velocity(1, ts1_cps); // TS1 on axis 1
+    }
+    if (!ok) {
+        motion::g_motion.stop_axis(0);
+        motion::g_motion.stop_axis(1);
+        uart->puts("skiving_engage: refused (E-stop latched or axis still stopping)\n");
+        return 1;
     }
 
     char buf[128];
@@ -4499,10 +5024,11 @@ static int cmd_ec_home_run(const char* args, kernel::hal::UARTDriverOps* uart) {
         static_cast<int32_t>(off),
         static_cast<uint16_t>(torque),
         static_cast<uint32_t>(timeout));
-    char buf[128];
+    char buf[160];
     kernel::util::k_snprintf(buf, sizeof(buf),
-        "ec_home_run @ 0x%04lx method=%ld timeout=%ld ms => %s\n",
-        station, method, timeout, ok ? "attained" : "FAIL/TIMEOUT");
+        "ec_home_run @ 0x%04lx method=%ld timeout=%ld ms => %s (%s)\n",
+        station, method, timeout, ok ? "attained" : "FAIL",
+        ethercat::g_master_a.homing_message());
     uart->puts(buf);
     return ok ? 0 : 1;
 }
@@ -5009,7 +5535,7 @@ static int cmd_cia402(const char*, kernel::hal::UARTDriverOps* uart) {
         {0x0033}, // Dominant OE+voltage combination (spec example)
     };
     cia402::Drive d;
-    d.target_state = cia402::State::OperationEnabled;
+    d.request_power(true);
     d.mode_op      = cia402::Mode::CyclicSyncPosition;
 
     char line[96];

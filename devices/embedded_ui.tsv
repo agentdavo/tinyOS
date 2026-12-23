@@ -196,7 +196,7 @@ button	id=cyc_start	parent=dash_root	x=772	y=184	w=268	h=152	text=START	bg=#1580
 button	id=cyc_hold	parent=dash_root	x=772	y=352	w=268	h=124	text=HOLD	bg=#B45309	color=#F8FAFC	scale=2	focus=30
 button	id=cyc_reset	parent=dash_root	x=772	y=492	w=268	h=108	text=RESET	bg=#334155	color=#F8FAFC	scale=2	focus=40
 button	id=cyc_home	parent=dash_root	x=772	y=616	w=268	h=108	text=HOME	bg=#0F766E	color=#F8FAFC	scale=2	focus=50
-button	id=cyc_estop	parent=dash_root	x=772	y=740	w=268	h=276	text=E-STOP	bg=#B91C1C	color=#F8FAFC	border=#FCA5A5	scale=3	hold=1500	focus=60
+button	id=cyc_estop	parent=dash_root	x=772	y=740	w=268	h=276	text=E-STOP	bg=#B91C1C	color=#F8FAFC	border=#FCA5A5	scale=3	focus=60
 
 # --- program info (y=1052, h=210) ---
 panel	id=dash_prog	parent=dash_root	x=20	y=1052	w=1040	h=210	bg=#111827	border=#2D3B50
@@ -910,7 +910,7 @@ button	id=homing_m_touch_neg	parent=homing_root	x=380	y=422	w=320	h=140	text=TOU
 button	id=homing_m_index	parent=homing_root	x=720	y=422	w=320	h=140	text=INDEX MARK	bg=#0F766E	color=#F8FAFC	active_if=homing:method:33	scale=2	focus=412
 button	id=homing_m_hard_pos	parent=homing_root	x=40	y=580	w=320	h=140	text=HARDSTOP +	bg=#B45309	color=#F8FAFC	active_if=homing:method:-2	scale=2	focus=413
 button	id=homing_m_hard_neg	parent=homing_root	x=380	y=580	w=320	h=140	text=HARDSTOP -	bg=#B45309	color=#F8FAFC	active_if=homing:method:-1	scale=2	focus=414
-button	id=homing_m_here	parent=homing_root	x=720	y=580	w=320	h=140	text=SET HERE	bg=#5B21B6	color=#F8FAFC	active_if=homing:method:35	scale=2	focus=415
+button	id=homing_m_here	parent=homing_root	x=720	y=580	w=320	h=140	text=SET HERE	bg=#5B21B6	color=#F8FAFC	active_if=homing:method:37	scale=2	focus=415
 
 # --- speeds panel (y=756, h=156) ---
 panel	id=homing_speed_panel	parent=homing_root	x=20	y=756	w=1040	h=156	bg=#111827	border=#2D3B50
@@ -964,7 +964,7 @@ action	widget=homing_m_touch_neg	event=click	target=homing:method:2:Touch-
 action	widget=homing_m_index	event=click	target=homing:method:33:Index Mark
 action	widget=homing_m_hard_pos	event=click	target=homing:method:-2:Hardstop+
 action	widget=homing_m_hard_neg	event=click	target=homing:method:-1:Hardstop-
-action	widget=homing_m_here	event=click	target=homing:method:35:Set Here
+action	widget=homing_m_here	event=click	target=homing:method:37:Set Here
 action	widget=homing_btn_home	event=click	target=homing:start
 action	widget=homing_btn_abort	event=click	target=homing:abort
 action	widget=homing_btn_back	event=click	target=goto:service

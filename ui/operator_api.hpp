@@ -289,8 +289,12 @@ HomingSnapshot homing_snapshot();
 void set_homing_axis(uint32_t axis);
 void set_homing_method(int32_t method_id, const char* name);
 void set_homing_speeds(int32_t fast_cps, int32_t slow_cps);
+// start_homing() returns at once; step_demo_tick() carries the sequence on and
+// homing_snapshot() reports it. abort_homing(), emergency_stop(), stop_motion()
+// and reset_alarm() end it. Nothing else can be started while it is active.
 void start_homing();
 void abort_homing();
+bool homing_active();
 
 // Guided probing wizard. Walks the operator through select-cycle ->
 // confirm setup -> start -> live progress -> accept / reject. Only the
@@ -428,8 +432,13 @@ float axis_counts_per_unit(size_t axis_idx) noexcept;
 
 void jog_selected(int32_t delta);        // raw-counts delta (backward-compat path)
 void jog_axis_step(int32_t sign);        // sign in {-1,+1}; uses current axis + jog_increment
-void start_continuous_jog(uint32_t axis, int32_t sign);  // hold-to-move; sign in {-1,+1}
-void stop_continuous_jog(uint32_t axis);                  // release: drives axis velocity to 0
+// Hold-to-run jog; sign in {-1,+1}. With `hold_us` set the jog stops by itself
+// unless keep_continuous_jog() is called at least that often; 0 = runs until
+// stopped (CLI). Busy means the axis is still slowing down: try again.
+enum class JogStart : uint8_t { Started, Busy, Refused };
+JogStart start_continuous_jog(uint32_t axis, int32_t sign, uint32_t hold_us = 0);
+bool keep_continuous_jog(uint32_t axis, uint32_t hold_us);  // false once the jog has ended
+void stop_continuous_jog(uint32_t axis);                    // ramps to rest; no-op unless jogging
 void set_selected_axis(uint32_t idx);    // explicit axis pick (X=0..C=4), no rotation
 void set_jog_increment(int32_t counts);  // clamps to [1, 1_000_000]
 void set_jog_feed_cps(int32_t cps);      // clamps to [1, 10_000_000]
@@ -445,7 +454,22 @@ void toggle_view_toolpods();             // machine-view overlay: toolpod marker
 void home_selected();
 void toggle_cycle();
 void toggle_hold();
-void reset_alarm();
+bool engage_hold();                      // hold only, never resumes; false if already held
+
+// ---- Stopping ----
+// Every stop on the panel, the CLI and the abort buttons uses one of these.
+//
+// emergency_stop  latch: motion stops, both EtherCAT masters QuickStop their
+//                 drives, and jobs, programs, MDI, macros and probing end.
+//                 Every motion command is refused until reset_alarm().
+// stop_motion     the same controlled stop without the latch or QuickStop.
+// reset_alarm     stop_motion, then clear faults and the E-stop latch and
+//                 re-arm the drives. Never resumes anything. Returns false
+//                 (still latched) while the E-stop input is pressed.
+void emergency_stop(const char* source);
+void stop_motion(const char* why);
+bool reset_alarm();
+bool abort_job();                        // stop_motion if a scheduled job is active
 bool select_work_offset(size_t idx);
 bool select_tool_offset(size_t idx);
 bool set_work_offset_axis(size_t idx, size_t axis, float value);
@@ -533,19 +557,17 @@ size_t selected_program_preview(size_t channel, const render::gles1::Vec3f*& poi
 void acknowledge_alarm(uint32_t alarm_id);
 void clear_alarm_history();
 
-// Operator-initiated EtherCAT actions. Both call into ethercat::Master
-// (g_master_a + g_master_b). request_ec_estop broadcasts CW_CMD_QUICK_STOP
-// to every CiA-402 servo and latches the deadline-fault flag; clear_ec_fault
-// drops both the deadline-fault latch and the DC-sync-drift latch (the
-// latter has no other operator-accessible clear path; see master.cpp).
-void request_ec_estop();
+// Drop the deadline-fault and DC-sync-drift latches on both EtherCAT masters.
+// Bus diagnosis only: it neither releases the E-stop latch nor re-enables
+// drives that were quick-stopped — reset_alarm() does.
 void clear_ec_fault();
 bool save_setup();
 bool load_setup();
 
 // Spindle control. Sign of `rpm` selects direction (positive = forward,
-// negative = reverse). All three calls are no-ops while either EtherCAT
-// master has its deadline-fault latch set.
+// negative = reverse). Setting and starting are refused while either EtherCAT
+// master has its deadline-fault latch set or an E-stop is latched; stopping
+// always works.
 void spindle_set_rpm(int32_t rpm);
 void spindle_start();
 void spindle_stop();

@@ -2,6 +2,7 @@
 
 #include "interpreter.hpp"
 
+#include "../cnc/mdi.hpp"
 #include "../cnc/offsets.hpp"
 #include "../automation/macro_runtime.hpp"
 #include "../automation/signals.hpp"
@@ -254,7 +255,9 @@ bool Runtime::load_selected(size_t channel) noexcept {
 bool Runtime::start(size_t channel) noexcept {
     if (channel >= programs::MAX_CHANNELS) return false;
     auto& ch = channels_[channel];
+    if (motion::g_motion.estop_latched()) return false;
     if (!ch.loaded && !load_selected(channel)) return false;
+    ch.run_epoch = motion::g_motion.stop_epoch();
     ch.state = State::Running;
     return true;
 }
@@ -262,18 +265,43 @@ bool Runtime::start(size_t channel) noexcept {
 bool Runtime::start_all_loaded() noexcept {
     bool any = false;
     for (size_t ch = 0; ch < programs::MAX_CHANNELS; ++ch) {
-        if (programs::g_store.selected_program(ch) || channels_[ch].loaded) {
+        // The last MDI line stays selected on its channel. CYCLE START must not
+        // run it again, least of all one the operator just aborted.
+        const auto* program = programs::g_store.selected_program(ch);
+        if (program && kernel::util::kstrcmp(program->name, mdi::kProgramName) == 0) continue;
+        if (program || channels_[ch].loaded) {
             any |= start(ch);
         }
     }
     return any;
 }
 
+// Forget the interrupted run. `loaded` is dropped so the next start() reloads
+// the program: it used to continue mid-program from targets the machine had
+// never reached.
+void Runtime::rewind(size_t channel) noexcept {
+    auto& ch = channels_[channel];
+    ch.arc = ChannelState::ArcState{};
+    ch.cycle = ChannelState::CycleState{};
+    for (auto& out : ch.pending_outputs) out = ChannelState::PendingOutput{};
+    ch.pending_outputs_count = 0;
+    ch.loaded = false;
+}
+
 bool Runtime::stop(size_t channel) noexcept {
     if (channel >= programs::MAX_CHANNELS) return false;
     channels_[channel].state = State::Complete;
-    channels_[channel].arc = ChannelState::ArcState{};
-    channels_[channel].cycle = ChannelState::CycleState{};
+    rewind(channel);
+    return true;
+}
+
+bool Runtime::halt_if_stopped(size_t channel) noexcept {
+    auto& ch = channels_[channel];
+    const bool estop = motion::g_motion.estop_latched();
+    if (!estop && ch.run_epoch == motion::g_motion.stop_epoch()) return false;
+    // Fault, not Complete: the job scheduler counts Complete as a finished part.
+    set_fault(ch, estop ? "E-STOP" : "stopped by operator");
+    rewind(channel);
     return true;
 }
 
@@ -1190,7 +1218,7 @@ static bool execute_axes(Runtime::ChannelState& state,
 
     uint16_t block_id = 0;
     const bool ok = motion::g_motion.sync_move(
-        axis_mask, targets, 0, 1, 3, 20000, false, min_t_final_us, &block_id);
+        axis_mask, targets, 0, 1, 3, 20000, false, min_t_final_us, &block_id, state.run_epoch);
     if (!ok) {
         set_fault(state, "sync_move failed");
         return false;
@@ -1397,7 +1425,7 @@ static bool advance_arc(Runtime::ChannelState& state, size_t channel) {
 
     uint16_t arc_block_id = 0;
     const bool ok = motion::g_motion.sync_move(
-        arc.axis_mask, targets, 0, 1, 3, 20000, false, min_t_final_us, &arc_block_id);
+        arc.axis_mask, targets, 0, 1, 3, 20000, false, min_t_final_us, &arc_block_id, state.run_epoch);
     if (!ok) {
         set_fault(state, "arc sync_move failed");
         return false;
@@ -1505,7 +1533,7 @@ static bool advance_canned_cycle(Runtime::ChannelState& state, size_t channel, u
             }
         }
         uint16_t bid = 0;
-        if (!motion::g_motion.sync_move(mask, tgt, 0, 1, 3, 20000, false, min_t, &bid)) {
+        if (!motion::g_motion.sync_move(mask, tgt, 0, 1, 3, 20000, false, min_t, &bid, state.run_epoch)) {
             set_fault(state, "cycle sync_move failed");
             return false;
         }
@@ -1604,7 +1632,7 @@ static bool execute_home(Runtime::ChannelState& state,
         }
         if (!included) continue;
         const uint8_t ax = ch.axis_indices[i];
-        motion::g_motion.start_homing(ax, plan);
+        if (!motion::g_motion.start_homing(ax, plan, state.run_epoch)) return false;
         state.targets[ax] = 0;
         for (size_t w = 0; w < 3; ++w) {
             uint8_t resolved = 0;
@@ -1876,7 +1904,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
                     commanded = static_cast<int32_t>(
                         (static_cast<int64_t>(commanded) * permille) / 1000);
                 }
-                motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis), commanded);
+                motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis), commanded, state.run_epoch);
             }
             continue;
         }
@@ -1888,7 +1916,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             const uint16_t token = static_cast<uint16_t>(
                 parsed.p_word >= 0 ? parsed.p_word : default_token);
             const uint8_t mask = static_cast<uint8_t>(parsed.q_word >= 0 ? parsed.q_word : 0x3);
-            const bool ok = motion::g_motion.arrive_at_barrier(channel, token, mask, 1, 3, 20000);
+            const bool ok = motion::g_motion.arrive_at_barrier(channel, token, mask, 1, 3, 20000, state.run_epoch);
             if (!ok) {
                 set_fault(state, "barrier arrive failed");
                 return false;
@@ -1952,7 +1980,16 @@ bool Runtime::tick_channel(size_t channel) noexcept {
 
 void Runtime::tick() noexcept {
     for (size_t channel = 0; channel < programs::MAX_CHANNELS; ++channel) {
+        const State before = channels_[channel].state;
+        const bool executing = before == State::Running || before == State::WaitingBarrier ||
+                               before == State::WaitingMacro || before == State::Dwell;
+        if (executing && halt_if_stopped(channel)) continue;
+        // Let a stop finish ramping before dispatching (a program started
+        // right after RESET, or while a released jog slows down).
+        if (executing && motion::g_motion.stop_active()) continue;
         (void)tick_channel(channel);
+        // The stop may have landed while the line above was dispatched.
+        if (executing) (void)halt_if_stopped(channel);
     }
 }
 

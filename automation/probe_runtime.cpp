@@ -158,6 +158,8 @@ bool Runtime::move_settled(const Vec3& target, int32_t tolerance) const noexcept
 bool Runtime::start_reference_sphere() noexcept {
     kernel::core::ScopedLock lock(lock_);
     if (active_) return false;
+    // Refused moves would fault the first stage.
+    if (motion::g_motion.estop_latched() || motion::g_motion.stop_active()) return false;
     reset_state();
     if (!load_config()) {
         set_fault("bad sphere config");
@@ -174,13 +176,27 @@ bool Runtime::start_reference_sphere() noexcept {
     return true;
 }
 
+void Runtime::abort() noexcept {
+    kernel::core::ScopedLock lock(lock_);
+    if (!active_) return;
+    active_ = false;
+    command_issued_ = false;
+    stage_ = Stage::Idle;
+    (void)machine::g_registry.set_bool("probe_arm_request", false);
+    kernel::util::k_snprintf(message_, sizeof(message_), "aborted");
+    publish_status();
+}
+
 void Runtime::capture_hit() noexcept {
     sum_x_[point_idx_] += motion::g_motion.axis(0).actual_pos.load(std::memory_order_relaxed);
     sum_y_[point_idx_] += motion::g_motion.axis(1).actual_pos.load(std::memory_order_relaxed);
     sum_z_[point_idx_] += motion::g_motion.axis(2).actual_pos.load(std::memory_order_relaxed);
     captured_this_pass_ = true;
     (void)machine::g_registry.set_bool("probe_arm_request", false);
-    (void)motion::g_motion.feedhold(0, true);
+    // Stop short instead of finishing the infeed into the sphere. This was a
+    // feedhold, which kept the rest of the infeed and ran it before the
+    // retract; releasing it also released a HOLD the operator had pressed.
+    for (size_t axis = 0; axis < 3; ++axis) motion::g_motion.stop_axis(axis);
 }
 
 void Runtime::commit_points() noexcept {
@@ -244,11 +260,15 @@ void Runtime::tick() noexcept {
         publish_status();
         return;
     }
+    if (motion::g_motion.estop_latched()) {
+        (void)machine::g_registry.set_bool("probe_arm_request", false);
+        set_fault("E-STOP");
+        return;
+    }
     publish_status();
     switch (stage_) {
         case Stage::Approach:
             if (!command_issued_) {
-                (void)motion::g_motion.feedhold(0, false);
                 if (!issue_sync_move(approach_[point_idx_])) {
                     set_fault("approach move failed");
                     return;
@@ -294,7 +314,10 @@ void Runtime::tick() noexcept {
             break;
         case Stage::Retract:
             if (!command_issued_) {
-                (void)motion::g_motion.feedhold(0, false);
+                // Moves are refused until the axes have come to rest.
+                for (size_t axis = 0; axis < 3; ++axis) {
+                    if (motion::g_motion.axis_stopping(axis)) return;
+                }
                 if (!issue_sync_move(retract_[point_idx_])) {
                     set_fault("retract move failed");
                     return;

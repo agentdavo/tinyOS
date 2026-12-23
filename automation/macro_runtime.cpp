@@ -317,8 +317,8 @@ bool Runtime::apply_step(size_t channel, const Step& step) noexcept {
         case StepKind::Move: {
             const int axis = resolve_axis(step.axis);
             if (axis < 0) return false;
-            motion::g_motion.move_to(static_cast<size_t>(axis), step.alt_value.int_value);
-            return true;
+            // False while the axis is still stopping: the step is retried.
+            return motion::g_motion.move_to(static_cast<size_t>(axis), step.alt_value.int_value);
         }
         case StepKind::PodSelect:
             return machine::toolpods::g_service.select_station(step.pod_id, static_cast<size_t>(step.value.int_value));
@@ -404,6 +404,7 @@ bool Runtime::apply_step(size_t channel, const Step& step) noexcept {
 bool Runtime::start(size_t channel, size_t idx) noexcept {
     kernel::core::ScopedLock lock(lock_);
     if (channel >= MAX_CHANNELS || idx >= macro_count_) return false;
+    if (motion::g_motion.estop_latched()) return false;
     auto& st = channels_[channel];
     st = ChannelState{};
     st.active = true;
@@ -514,7 +515,15 @@ void Runtime::tick() noexcept {
     kernel::core::ScopedLock lock(lock_);
     machine::g_registry.sync_from_runtime();
     bool any_active = false;
+    const bool estop = motion::g_motion.estop_latched();
     for (size_t channel = 0; channel < MAX_CHANNELS; ++channel) {
+        if (estop && channels_[channel].active) {
+            auto& st = channels_[channel];
+            st.active = false;
+            st.fault = true;
+            st.wait_deadline_us = 0;
+            kernel::util::k_snprintf(st.message, sizeof(st.message), "E-STOP");
+        }
         (void)tick_channel(channel);
         any_active |= channels_[channel].active;
     }

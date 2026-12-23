@@ -30,7 +30,7 @@ Kernel g_motion;
 // equivalent to the pre-9.3 single-channel kernel for any workload that
 // only touches axes 0..15 — ch1 simply sits idle.
 // -----------------------------------------------------------------------------
-Kernel::Kernel() noexcept {
+Kernel::Kernel() noexcept : masters_{&ethercat::g_master_a, &ethercat::g_master_b} {
     static_assert(MAX_AXES <= 255, "axis_indices is uint8_t");
     static_assert(MAX_AXES % 2 == 0, "split assumes an even MAX_AXES");
     constexpr size_t half = MAX_AXES / 2;
@@ -306,7 +306,16 @@ bool Axis::tick_brake(uint64_t t_now) noexcept {
     }
 }
 
+void Axis::brake_follows_power(bool on, uint64_t t_now) noexcept {
+    const bool opening = brake_phase == BrakePhase::Released ||
+                         brake_phase == BrakePhase::Releasing;
+    if (on == opening) return;
+    brake_phase      = on ? BrakePhase::Releasing : BrakePhase::Engaging;
+    brake_t_start_us = t_now;
+}
+
 void Axis::request_stop(StopAction action, uint64_t t_now) noexcept {
+    if (drive) return;   // its brake follows the drive, see brake_follows_power()
     const StopKind kind = stops.for_action(action);
     // Coast and DynamicBrake disable the amplifier immediately but we still
     // honour Delay Disable Time if an external brake needs to latch first.
@@ -551,17 +560,143 @@ void Axis::step_trajectory(uint32_t dt_us) noexcept {
 // CSV (Cyclic Synchronous Velocity) trajectory step
 // For spindle velocity control: commanded_position += target_velocity * dt
 // -----------------------------------------------------------------------------
-void Axis::step_csv_trajectory(uint32_t dt_us) noexcept {
-    // CSV mode: target_velocity is the velocity setpoint (counts/s)
+// One velocity step from `from` to `to`, halted at a soft limit it would
+// cross. An axis already outside the envelope is not pulled back in, and may
+// always move toward it.
+static int32_t halt_at_soft_limit(const Axis& a, int32_t from, int32_t to) noexcept {
+    if (!a.sw_limits_active) return to;
+    if (to > from && to > a.sw_limit_pos_counts) {
+        return from > a.sw_limit_pos_counts ? from : a.sw_limit_pos_counts;
+    }
+    if (to < from && to < a.sw_limit_neg_counts) {
+        return from < a.sw_limit_neg_counts ? from : a.sw_limit_neg_counts;
+    }
+    return to;
+}
+
+// Most an axis may change speed in one step of `dt_us`.
+static int32_t max_speed_step(const Axis& a, uint32_t dt_us) noexcept {
+    if (a.accel_cps2 <= 0) return INT32_MAX;
+    const int64_t dv = static_cast<int64_t>(a.accel_cps2) * dt_us / 1'000'000LL;
+    return dv < 1 ? 1 : static_cast<int32_t>(dv);
+}
+
+void Axis::step_csv_trajectory(uint32_t dt_us, bool hold) noexcept {
+    // CSV mode: velocity_goal is the velocity setpoint (counts/s)
     // commanded_position accumulates based on velocity (no position target)
+    int64_t goal = hold ? 0 : velocity_goal;
+    const int64_t v = target_velocity;
+    if (jog_limited && sw_limits_active && v != 0 && accel_cps2 > 0) {
+        // Brake in time for the soft limit ahead.
+        const int64_t room = v > 0
+            ? static_cast<int64_t>(sw_limit_pos_counts) - commanded_position
+            : static_cast<int64_t>(commanded_position) - sw_limit_neg_counts;
+        if (room >= 0 && v * v >= 2LL * accel_cps2 * room) goal = 0;
+    }
+    const int64_t dv = max_speed_step(*this, dt_us);
+    if (goal > v + dv) goal = v + dv;
+    if (goal < v - dv) goal = v - dv;
+    target_velocity = static_cast<int32_t>(goal);
+
     pos_frac_num += (int64_t)target_velocity * (int64_t)dt_us;
     const int32_t dp = (int32_t)(pos_frac_num / 1'000'000LL);
     pos_frac_num -= (int64_t)dp * 1'000'000LL;
 
-    commanded_position += dp;
+    const int32_t next = commanded_position + dp;
+    const int32_t allowed = jog_limited
+        ? halt_at_soft_limit(*this, commanded_position, next) : next;
+    if (allowed != next) {
+        velocity_goal   = 0;
+        target_velocity = 0;
+        pos_frac_num    = 0;
+    }
+    commanded_position = allowed;
 
     // Update target_pos mirror for CLI
     target_pos.store(commanded_position, std::memory_order_relaxed);
+    end_velocity_mode_at_rest();
+}
+
+void Axis::end_velocity_mode_at_rest() noexcept {
+    // Decel = set_axis_velocity(0) asked for it. A jog halted by a soft limit
+    // stays in velocity mode until its button is released.
+    if (traj_state != TrajState::Decel || target_velocity != 0) return;
+    kernel::core::ScopedLock lock(chain_lock);
+    if (mode == Mode::CSV && velocity_goal == 0) settle_locked();
+}
+
+int32_t Axis::braking_step(uint32_t dt_us) const noexcept {
+    int64_t accel = accel_cps2;
+    if (jerk_cps3 > 0) {
+        const int64_t reached = current_accel_cps2 +
+            static_cast<int64_t>(jerk_cps3) * dt_us / 1'000'000LL;
+        if (reached < accel) accel = reached;
+    }
+    if (accel < 1) accel = 1;
+    const int64_t v = target_velocity < 0 ? -static_cast<int64_t>(target_velocity) : target_velocity;
+    int64_t dist = static_cast<int64_t>(target) - commanded_position;
+    if (dist < 0) dist = -dist;
+    // One step early: calling it braking too soon only delays a hold by it.
+    if (v * v / (2 * accel) < dist - v * dt_us / 1'000'000LL - 1) return 0;
+    return static_cast<int32_t>(accel * dt_us / 1'000'000LL);
+}
+
+void Axis::flush_chain_locked() noexcept {
+    for (auto& e : chain) e = ChainEntry{};
+    chain_head  = 0;
+    chain_count = 0;
+}
+
+void Axis::begin_stop(int32_t velocity) noexcept {
+    kernel::core::ScopedLock lock(chain_lock);
+    flush_chain_locked();
+    if (mode == Mode::Homing) homing.abort();
+    jog_deadline_us.store(0, std::memory_order_relaxed);
+    current_accel_cps2 = 0;
+    velocity_goal      = 0;
+    target_velocity    = velocity;
+}
+
+bool Axis::step_stop(uint32_t dt_us) noexcept {
+    int32_t v = target_velocity;
+    if (v != 0) {
+        const int32_t mag = v > 0 ? v : -v;
+        const int32_t dv  = max_speed_step(*this, dt_us);
+        const int32_t left = dv >= mag ? 0 : mag - dv;
+        v = v > 0 ? left : -left;
+        target_velocity = v;
+
+        pos_frac_num += static_cast<int64_t>(v) * dt_us;
+        const int32_t dp = static_cast<int32_t>(pos_frac_num / 1'000'000LL);
+        pos_frac_num -= static_cast<int64_t>(dp) * 1'000'000LL;
+        commanded_position = halt_at_soft_limit(*this, commanded_position,
+                                                commanded_position + dp);
+        if (v != 0) {
+            traj_state = TrajState::Decel;
+            return false;
+        }
+    }
+    kernel::core::ScopedLock lock(chain_lock);
+    settle_locked();
+    return true;
+}
+
+void Axis::settle_locked() noexcept {
+    if (mode == Mode::CSV || mode == Mode::Homing) mode = Mode::CSP;
+    target               = commanded_position;
+    velocity_goal        = 0;
+    target_velocity      = 0;
+    prev_target_velocity = 0;
+    current_accel_cps2   = 0;
+    pos_frac_num         = 0;
+    // The interrupted block did not complete, so it is not reported as
+    // completed: outputs gated on it (M62/M63) must not fire.
+    active_block_id      = 0;
+    restore_vmax_cps     = 0;
+    jog_limited          = false;
+    jog_deadline_us.store(0, std::memory_order_relaxed);
+    if (natural_vmax_cps > 0) vmax_cps = natural_vmax_cps;
+    if (traj_state != TrajState::Idle) traj_state = TrajState::Holding;
 }
 
 // -----------------------------------------------------------------------------
@@ -598,11 +733,228 @@ void Kernel::request_mode(size_t i, Mode mode) noexcept {
     axes_[i].mode = mode;
 }
 
-void Kernel::start_homing(size_t i, const HomingPlan& plan) noexcept {
-    if (i >= MAX_AXES) return;
+bool Kernel::start_homing(size_t i, const HomingPlan& plan, uint32_t epoch) noexcept {
+    if (i >= MAX_AXES) return false;
+    kernel::core::ScopedLock lock(axes_[i].chain_lock);
+    if (command_refused(i, epoch)) return false;
     axes_[i].mode = Mode::Homing;
     axes_[i].homing.start(plan);
     stats_.homings_started.fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+// Stopping — see motion.hpp "Stopping" for the contract.
+// -----------------------------------------------------------------------------
+
+bool Kernel::axis_stopping(size_t i) const noexcept {
+    return i < MAX_AXES && (stop_bits() & (kStopAll | (1ull << i))) != 0;
+}
+
+bool Kernel::command_refused(size_t i, uint32_t epoch) const noexcept {
+    if ((stop_bits() & (kStopAll | (1ull << i))) != 0) return true;
+    if (estop_latched_.load(std::memory_order_acquire)) return true;
+    // The drive is moving the axis by itself.
+    const auto* drive = axes_[i].drive;
+    if (drive && drive->in_homing()) return true;
+    // Nothing may wait for a drive or a fault: it would start by itself later.
+    if (axes_[i].fault_latched) return true;
+    if (drive && (!axes_[i].enabled || !drive->live())) return true;
+    return epoch != 0 && epoch != stop_epoch_.load(std::memory_order_acquire);
+}
+
+void Kernel::bump_stop_epoch() noexcept {
+    if (stop_epoch_.fetch_add(1, std::memory_order_acq_rel) + 1u == 0u) {
+        stop_epoch_.fetch_add(1, std::memory_order_acq_rel);   // skip 0
+    }
+}
+
+void Kernel::stop_axis(size_t i) noexcept {
+    if (i < MAX_AXES) stop_request_.fetch_or(1ull << i, std::memory_order_acq_rel);
+}
+
+void Kernel::stop_all() noexcept {
+    bump_stop_epoch();
+    stop_request_.fetch_or(kStopAll | kStopAxes, std::memory_order_acq_rel);
+}
+
+void Kernel::trip_estop() noexcept {
+    estop_latched_.store(true, std::memory_order_release);
+    stop_all();
+}
+
+bool Kernel::reset_motion() noexcept {
+    stop_all();   // refuses new commands until the reset below has finished
+    if ((machine::g_registry.safety_mask() & machine::Registry::SAFETY_ESTOP) != 0) {
+        return false;
+    }
+    // Masters first: a latched master re-faults every axis on the next cycle.
+    for (auto* m : masters_) {
+        m->clear_deadline_fault();
+        m->clear_dc_sync_fault();
+        m->rearm_drives();
+    }
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        Axis& a = axes_[i];
+        if (a.fault_latched || (a.drive && a.drive->is_tripped())) (void)fault_reset(i);
+        if (a.drive && !a.kept_off) a.enabled = true;
+    }
+    estop_latched_.store(false, std::memory_order_release);
+    // The motion thread un-faults the channels once the latches are clear.
+    stop_request_.fetch_or(kStopReset | kStopAll | kStopAxes, std::memory_order_acq_rel);
+    return true;
+}
+
+void Kernel::axis_at_rest(size_t i) noexcept {
+    stopping_.fetch_and(~(1ull << i), std::memory_order_acq_rel);
+}
+
+void Kernel::cycle_stop(uint64_t t_now) noexcept {
+    // Hold-to-run deadman.
+    const uint32_t jogged = jog_axes_.load(std::memory_order_acquire);
+    for (size_t i = 0; jogged != 0 && i < MAX_AXES; ++i) {
+        if ((jogged & (1u << i)) == 0) continue;
+        const uint64_t deadline = axes_[i].jog_deadline_us.load(std::memory_order_relaxed);
+        if (deadline != 0 && t_now > deadline) stop_axis(i);
+    }
+
+    const uint64_t requested = stop_request_.load(std::memory_order_acquire);
+    if (requested != 0) {
+        stopping_.fetch_or(requested, std::memory_order_acq_rel);
+        stop_request_.fetch_and(~requested, std::memory_order_acq_rel);
+        if (requested & kStopAll) gear_settle_ = 0;
+        const bool estop = estop_latched_.load(std::memory_order_acquire);
+        for (size_t i = 0; i < MAX_AXES; ++i) {
+            if ((requested & (1ull << i)) == 0) continue;
+            Axis& a = axes_[i];
+            if (estop) a.spin_velocity_cps = 0;
+            a.begin_stop(moving_velocity(i));
+            // An axis no channel owns is never cycled, so finish it here.
+            if (!owner_of(i) && a.step_stop(DEFAULT_PERIOD_US)) axis_at_rest(i);
+        }
+    }
+
+    const uint64_t active = stopping_.load(std::memory_order_acquire);
+    if ((active & kStopAll) == 0 || (active & kStopAxes) != 0) return;
+    if (stop_request_.load(std::memory_order_acquire) != 0) return;
+    for (const auto& g : gears_) {
+        if (!g.in_use) continue;
+        if (++gear_settle_ < kGearSettleCycles) return;
+        break;
+    }
+    finish_stop_all((active & kStopReset) != 0);
+    stopping_.fetch_and(~(kStopAll | kStopReset), std::memory_order_acq_rel);
+}
+
+const Channel* Kernel::owner_of(size_t i) const noexcept {
+    for (size_t c = 0; c < channel_count_; ++c) {
+        for (uint8_t k = 0; k < channels_[c].axis_count; ++k) {
+            if (channels_[c].axis_indices[k] == i) return &channels_[c];
+        }
+    }
+    return nullptr;
+}
+
+int32_t Kernel::moving_velocity(size_t i) const noexcept {
+    const Channel* ch = owner_of(i);
+    if (!ch || ch->state == ChannelState::WaitingBarrier ||
+        ch->state == ChannelState::Gearing) return 0;
+    const Axis& a = axes_[i];
+    if (a.mode == Mode::CSV) return a.target_velocity;   // ramped itself
+    return static_cast<int32_t>(static_cast<int64_t>(a.target_velocity) *
+                                ch->path_scale / Channel::kPathScaleOne);
+}
+
+uint32_t Kernel::next_path_scale(const Channel& ch) const noexcept {
+    // An axis moves at scale * its stepper's velocity v. Pick the lowest
+    // (hold) or highest (resume) scale that changes no axis's real speed by
+    // more than its accel limit. The stepper's own change of v counts toward
+    // that limit, so a move already braking for its target is left to it.
+    constexpr int64_t kOne = Channel::kPathScaleOne;
+    const int64_t now = ch.path_scale;
+    if (now == (ch.holding ? 0 : kOne)) return ch.path_scale;
+    const uint64_t stopping = stopping_.load(std::memory_order_relaxed);
+    int64_t next = ch.holding ? 0 : kOne;
+    for (uint8_t k = 0; k < ch.axis_count; ++k) {
+        const uint8_t ai = ch.axis_indices[k];
+        if (ai >= MAX_AXES || (stopping & (1ull << ai)) != 0) continue;
+        const Axis& a = axes_[ai];
+        if (a.mode == Mode::CSV || a.accel_cps2 <= 0) continue;
+        if (a.traj_state != TrajState::Accel && a.traj_state != TrajState::ConstantVel &&
+            a.traj_state != TrajState::Decel) continue;
+        const int64_t v  = a.target_velocity < 0 ? -static_cast<int64_t>(a.target_velocity)
+                                                 : a.target_velocity;
+        const int64_t dv = max_speed_step(a, DEFAULT_PERIOD_US);
+        const int64_t speed = v * now;            // real speed * kOne
+        if (v == 0) continue;
+        if (ch.holding) {
+            if (speed <= dv * kOne) continue;     // can be at rest next cycle
+            const int64_t after = v - a.braking_step(DEFAULT_PERIOD_US);
+            int64_t need = (speed - dv * kOne + after - 1) / after;
+            if (need > now) need = now;
+            if (need > next) next = need;
+        } else {
+            int64_t allow = (speed + dv * kOne) / (v + (v < a.vmax_cps ? dv : 0));
+            if (allow < now) allow = now;
+            if (allow < next) next = allow;
+        }
+    }
+    return static_cast<uint32_t>(next);
+}
+
+void Kernel::finish_stop_all(bool reset) noexcept {
+    kernel::core::ScopedLock lock(sync_lock_);
+    for (auto& b : barriers_) b.in_use = false;
+    for (auto& g : gears_) {
+        if (!g.in_use) continue;
+        g.in_use = false;
+        if (g.follower_axis >= MAX_AXES) continue;
+        Axis& f = axes_[g.follower_axis];
+        kernel::core::ScopedLock axis_lock(f.chain_lock);
+        f.target          = f.commanded_position;
+        f.target_velocity = 0;
+    }
+    for (size_t c = 0; c < channel_count_; ++c) {
+        Channel& ch = channels_[c];
+        ch.barrier_token = 0;
+        switch (ch.state) {
+            case ChannelState::WaitingBarrier:
+            case ChannelState::Gearing:
+                ch.state = ChannelState::Running;
+                break;
+            case ChannelState::FeedHold:
+                // An open door keeps its hold; the operator's own hold has
+                // nothing left to hold.
+                if (!safety_.door_was_asserted) ch.state = ChannelState::Running;
+                break;
+            case ChannelState::Fault:
+                // cycle_channel faults it again if an axis is still latched.
+                if (reset) ch.state = ChannelState::Running;
+                break;
+            default:
+                break;
+        }
+    }
+}
+
+bool Kernel::jog(size_t i, int32_t velocity_cps, uint32_t hold_us) noexcept {
+    if (i >= MAX_AXES || velocity_cps == 0) return false;
+    if (!set_axis_velocity(i, velocity_cps)) return false;
+    auto& a = axes_[i];
+    a.jog_limited = true;
+    a.jog_deadline_us.store(hold_us ? now_us() + hold_us : 0, std::memory_order_relaxed);
+    jog_axes_.fetch_or(1u << i, std::memory_order_release);
+    return true;
+}
+
+bool Kernel::jog_keepalive(size_t i, uint32_t hold_us) noexcept {
+    if (i >= MAX_AXES) return false;
+    // Only extends a live deadline: an expired or stopped jog stays stopped.
+    auto& deadline = axes_[i].jog_deadline_us;
+    uint64_t seen = deadline.load(std::memory_order_relaxed);
+    const uint64_t t = now_us();
+    if (seen == 0 || t > seen) return false;
+    return deadline.compare_exchange_strong(seen, t + hold_us, std::memory_order_relaxed);
 }
 
 void Kernel::request_stop(size_t i, StopAction action) noexcept {
@@ -616,18 +968,17 @@ void Kernel::on_connection_lost(size_t i) noexcept {
     stats_.connection_losses.fetch_add(1, std::memory_order_relaxed);
 }
 
-void Kernel::move_to(size_t i, int32_t position) noexcept {
-    if (i >= MAX_AXES) return;
-    queue_move(i, position, axes_[i].vmax_cps, /*block_id=*/0);
+bool Kernel::move_to(size_t i, int32_t position) noexcept {
+    if (i >= MAX_AXES) return false;
+    return queue_move(i, position, axes_[i].vmax_cps, /*block_id=*/0);
 }
 
-void Kernel::queue_move(size_t i, int32_t position,
+bool Kernel::queue_move(size_t i, int32_t position,
                         int32_t vmax_for_block,
-                        uint16_t block_id) noexcept {
-    if (i >= MAX_AXES) return;
+                        uint16_t block_id,
+                        uint32_t epoch) noexcept {
+    if (i >= MAX_AXES) return false;
     auto& a = axes_[i];
-    a.mode    = Mode::CSP;
-    a.enabled = true;
     if (vmax_for_block <= 0) vmax_for_block = a.vmax_cps;
     // Software travel-limit enforcement. Without this the only thing stopping
     // an out-of-range target (a G-code/MDI/jog typo like X9999999) was the
@@ -649,11 +1000,24 @@ void Kernel::queue_move(size_t i, int32_t position,
     // motion thread race on chain_head/chain_count and can drop or
     // double-execute a block.
     kernel::core::ScopedLock lock(a.chain_lock);
+    if (command_refused(i, epoch)) return false;
+    // An axis in velocity mode has no position target: `a.target` is left
+    // over from its last positioning move. Queueing behind it sent a step jog
+    // back to that old target first, so latch the new target directly.
+    const bool was_velocity = a.mode == Mode::CSV;
+    if (was_velocity) {
+        a.flush_chain_locked();
+        a.velocity_goal = 0;
+    }
+    a.jog_limited = false;
+    a.jog_deadline_us.store(0, std::memory_order_relaxed);
+    a.mode    = Mode::CSP;
+    if (!a.drive) a.enabled = true;
     // Mid-flight: push into the chain ring (caller has already verified
     // there's room via axis_chain_room — overflow drops the OLDEST
     // pending entry rather than the freshest, so a runaway interpreter
     // loses look-ahead but never the immediately-next block).
-    const bool mid_flight =
+    const bool mid_flight = !was_velocity &&
         a.traj_state != TrajState::Idle && a.traj_state != TrajState::Holding;
     if (mid_flight) {
         if (a.chain_count >= Axis::CHAIN_DEPTH) {
@@ -668,13 +1032,14 @@ void Kernel::queue_move(size_t i, int32_t position,
         a.chain[slot].block_id = block_id;
         a.chain[slot].valid    = true;
         ++a.chain_count;
-        return;
+        return true;
     }
     // Idle or Holding: latch the target directly.
     a.target          = position;
     a.vmax_cps        = vmax_for_block;
     a.active_block_id = block_id;
     a.traj_state      = TrajState::MoveReady;
+    return true;
 }
 
 bool Kernel::axis_chain_room(size_t i) const noexcept {
@@ -709,13 +1074,40 @@ int32_t Kernel::junction_deviation(size_t c) const noexcept {
     return channels_[c].overrides.junction_deviation_counts;
 }
 
-void Kernel::set_axis_velocity(size_t i, int32_t velocity_cps) noexcept {
-    if (i >= MAX_AXES) return;
+bool Kernel::set_axis_velocity(size_t i, int32_t velocity_cps, uint32_t epoch) noexcept {
+    return command_velocity(i, velocity_cps, epoch, /*ramp=*/true);
+}
+
+bool Kernel::command_velocity(size_t i, int32_t velocity_cps, uint32_t epoch,
+                              bool ramp) noexcept {
+    if (i >= MAX_AXES) return false;
     auto& a = axes_[i];
-    a.target_velocity = velocity_cps;
+    kernel::core::ScopedLock lock(a.chain_lock);
+    if (velocity_cps == 0) {
+        // Nothing to end unless the axis is in velocity mode, and a stop in
+        // progress already ends it more gently.
+        if (a.mode != Mode::CSV || axis_stopping(i)) return true;
+        a.velocity_goal = 0;
+        a.traj_state    = TrajState::Decel;
+        if (!ramp || a.target_velocity == 0) a.settle_locked();
+        return true;
+    }
+    if (command_refused(i, epoch)) return false;
+    a.flush_chain_locked();
+    a.jog_limited = false;
+    a.jog_deadline_us.store(0, std::memory_order_relaxed);
+    // Ramp from the speed the axis has now, whatever was moving it.
+    if (a.mode != Mode::CSV) {
+        a.target_velocity = moving_velocity(i);
+        a.pos_frac_num    = 0;
+        a.active_block_id = 0;   // an interrupted block did not complete
+    }
+    a.velocity_goal = velocity_cps;
+    if (!ramp) a.target_velocity = velocity_cps;
     a.mode = Mode::CSV;
-    a.enabled = true;
+    if (!a.drive) a.enabled = true;
     a.traj_state = TrajState::Accel;
+    return true;
 }
 
 void Kernel::set_encoder_resolution(size_t i, uint32_t cpr) noexcept {
@@ -811,24 +1203,38 @@ bool Kernel::set_torque_limit(size_t i, uint16_t permille) noexcept {
 bool Kernel::fault_reset(size_t i) noexcept {
     if (i >= MAX_AXES) return false;
     auto& a = axes_[i];
-    if (!a.drive) return false;
+    if (!a.drive) {
+        // No drive to reset, but the kernel latches faults of its own on
+        // these axes (E-stop input, limit switches).
+        const bool was_latched = a.fault_latched;
+        a.fault_latched = false;
+        return was_latched;
+    }
 
-    // CiA-402 §6.3: Fault → SwitchOnDisabled requires a 0→1 edge on bit 7.
-    // The drive's own step() machinery will re-assert the normal controlword
-    // on the next cycle once statusword reports SwitchOnDisabled, so we only
-    // need to set the bit here — the drive clears it on state transition.
-    uint16_t cw = a.drive->controlword;
-    cw |= cia402::CW_FAULT_RESET;
-    __atomic_store_n(&a.drive->controlword, cw, __ATOMIC_RELAXED);
-
-    // Drop our own latch so the trajectory can run once the drive walks
-    // back to OperationEnabled. Don't touch `enabled` — the operator's
-    // `move` (or equivalent) latched that, and we preserve intent.
+    // The master's next cycle drops the drive's latch and pulses the reset
+    // bit. `enabled` is left alone: an axis that was on comes back on.
+    a.drive->request_reset();
+    a.fault_reset_grace = 400;   // 100 ms for the pulse to reach the drive
     a.fault_latched = false;
     return true;
 }
 
-void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcept {
+void Kernel::advance_axis(Axis& a, const ChannelStep& gate) noexcept {
+    // Jog and spindle run in velocity mode on a hooked drive too; the
+    // position stepper used to run instead and chased the last target.
+    if (a.mode == Mode::CSV) {
+        if (!gate.frozen) a.step_csv_trajectory(DEFAULT_PERIOD_US, gate.hold);
+    } else if (gate.path_us != 0) {
+        a.step_trajectory(gate.path_us);
+    }
+}
+
+void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexcept {
+    const size_t self = static_cast<size_t>(&a - axes_.data());
+    const int32_t from = a.commanded_position;
+    // A stop overrides the trajectory, including in a frozen channel.
+    const bool stopping =
+        (stopping_.load(std::memory_order_relaxed) & (1ull << self)) != 0;
     a.tick_brake(t_now);
     const uint16_t status = a.status_word.load(std::memory_order_relaxed);
     a.state = fsa_.decode(status);
@@ -837,9 +1243,11 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
         stats_.faults.fetch_add(1, std::memory_order_relaxed);
     }
 
-    // Walk the CiA-402 FSA toward Operation-Enabled, but only while enabled
-    // and not in an active stop / connection-loss state.
-    if (a.enabled && !a.connection_lost && a.brake_phase != BrakePhase::Engaged) {
+    // What the drive is told comes from cia402::Drive::step(); an axis without
+    // one shows what it would be told.
+    if (a.drive) {
+        a.control_word.store(a.drive->controlword, std::memory_order_relaxed);
+    } else if (a.enabled && !a.connection_lost && a.brake_phase != BrakePhase::Engaged) {
         const uint16_t cw = fsa_.next_control_word(status, a.mode);
         a.control_word.store(cw, std::memory_order_relaxed);
     } else {
@@ -870,18 +1278,22 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
     // subsequent cycles don't spam SDO writes. Statusword is the fresh
     // one this cycle (status variable above).
     if (a.sw_limits_pending && (status & (1u << 8)) && a.drive && a.station_addr != 0) {
+        // Station addresses repeat across the two buses.
+        const auto* binding = machine::topology::g_service.servo_binding_for_axis(self);
+        auto& master = binding && binding->master_id == 1 ? ethercat::g_master_b
+                                                          : ethercat::g_master_a;
         const uint16_t station = a.station_addr;
         uint8_t data[4] = {};
         data[0] = static_cast<uint8_t>(a.sw_limit_neg_counts);
         data[1] = static_cast<uint8_t>(a.sw_limit_neg_counts >> 8);
         data[2] = static_cast<uint8_t>(a.sw_limit_neg_counts >> 16);
         data[3] = static_cast<uint8_t>(a.sw_limit_neg_counts >> 24);
-        (void)ethercat::g_master_a.send_sdo_download(station, 0x607D, 0x01, data, 4);
+        (void)master.send_sdo_download(station, 0x607D, 0x01, data, 4);
         data[0] = static_cast<uint8_t>(a.sw_limit_pos_counts);
         data[1] = static_cast<uint8_t>(a.sw_limit_pos_counts >> 8);
         data[2] = static_cast<uint8_t>(a.sw_limit_pos_counts >> 16);
         data[3] = static_cast<uint8_t>(a.sw_limit_pos_counts >> 24);
-        (void)ethercat::g_master_a.send_sdo_download(station, 0x607D, 0x02, data, 4);
+        (void)master.send_sdo_download(station, 0x607D, 0x02, data, 4);
         a.sw_limits_pending = false;
     }
 
@@ -914,23 +1326,22 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
         (void)a.hall.decode(din);
 
         // Fault propagation: if the drive reports Fault or FaultReactionActive,
-        // latch the condition and drive the axis through its FaultReaction
-        // stop. We stop advancing the trajectory (gate below) and stop
-        // publishing target_position. Clear via Kernel::fault_reset which
-        // pulses CW_FAULT_RESET on the controlword PDO.
+        // or goes off without being told to, latch the condition and stop the
+        // axis. Clear via Kernel::fault_reset.
         // A latched master-side deadline fault forces every axis into the
         // same fault-reaction stop the drive itself would trigger — needed
         // because the slave may not have ack'd QuickStopActive yet on the
         // cycle we trip, and the drive->state read is one cycle stale.
-        const bool master_dl_fault =
-            ethercat::g_master_a.is_deadline_faulted() ||
-            ethercat::g_master_b.is_deadline_faulted();
-        const bool drive_fault =
-            a.drive->state == cia402::State::Fault ||
-            a.drive->state == cia402::State::FaultReactionActive ||
-            master_dl_fault;
+        const bool master_dl_fault = any_bus_faulted();
+        const bool drive_reports_fault = a.drive->is_tripped();
+        const bool drive_fault = master_dl_fault ||
+            (drive_reports_fault && a.fault_reset_grace == 0);
+        if (a.fault_reset_grace > 0) --a.fault_reset_grace;
         if (drive_fault && !a.fault_latched) {
             a.fault_latched = true;
+            // Forget the interrupted move, or it would replay by itself when
+            // the drive is enabled again.
+            stop_axis(self);
             // Task 1.5 — latch 0x603F at the instant we decide this is a fault
             // so CLI dumps can print a meaningful reason even after
             // fault_reset clears the drive-side state.
@@ -952,7 +1363,9 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
                 static_cast<unsigned>(a.station_addr),
                 master_dl_fault ? "master-deadline"
                                 : (a.drive->state == cia402::State::FaultReactionActive
-                                    ? "drive-reaction" : "drive-fault"));
+                                    ? "drive-reaction"
+                                : (a.drive->state == cia402::State::Fault
+                                    ? "drive-fault" : "drive-went-off")));
             early_uart_puts(msg);
         }
         // NB: we do NOT auto-clear fault_latched on drive recovery. The
@@ -961,22 +1374,42 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
         // single `mpos` cycle would silently resume commanding motion
         // without anyone knowing there was a fault.
 
-        // Safety gate: only run the trapezoidal generator and publish
-        // setpoints when the drive reports OperationEnabled *and* we haven't
-        // latched a fault. Before enable (ReadyToSwitchOn/SwitchedOn/
+        // Safety gate: only run the trapezoidal generator while the drive is on
+        // and its bus has not tripped. An axis that is faulted for any other
+        // reason (limit switch, load encoder, the other bus) ramps down and is
+        // then held where it stopped: a target that follows the feedback has
+        // no holding torque, and a vertical axis would sink. Before enable (ReadyToSwitchOn/SwitchedOn/
         // NotReadyToSwitchOn/...) we mirror commanded_position to
         // actual_position so the first tick after enable doesn't
         // step-command a large delta.
-        const bool drive_live =
-            a.drive->state == cia402::State::OperationEnabled &&
-            !a.fault_latched;
+        const bool drive_live = a.drive->live();
+        a.brake_follows_power(a.drive->state == cia402::State::OperationEnabled, t_now);
 
-        if (drive_live) {
-            // Task 9.4 — freeze commanded_position while the owning channel
-            // is stalled at a barrier/gearing primitive. Trajectory state
-            // (target, target_velocity, traj_state) is preserved so the
-            // move resumes cleanly on release.
-            if (!freeze_trajectory) a.step_trajectory(DEFAULT_PERIOD_US);
+        // While the drive homes itself the master owns its mode and target; the
+        // axis only follows, so it carries on from there without a step.
+        const bool homing_itself = a.drive->in_homing();
+
+        if (homing_itself) {
+            a.commanded_position =
+                __atomic_load_n(&a.drive->target_position, __ATOMIC_RELAXED) - a.outer_trim;
+            {
+                kernel::core::ScopedLock lock(a.chain_lock);
+                a.flush_chain_locked();
+                a.settle_locked();
+            }
+            if (stopping) axis_at_rest(self);
+        } else if (drive_live) {
+            // Task 9.4 — `gate` keeps commanded_position still while the
+            // owning channel is stalled at a barrier/gearing primitive or on
+            // hold. Trajectory state (target, target_velocity, traj_state)
+            // is preserved so the move resumes cleanly on release.
+            if (stopping) {
+                if (a.step_stop(DEFAULT_PERIOD_US)) axis_at_rest(self);
+            } else if (a.brake_phase == BrakePhase::Released &&
+                       (!a.fault_latched || axis_stopping(self))) {
+                // A fault's own stop starts next cycle; until then keep moving.
+                advance_axis(a, gate);
+            }
             const int32_t ferr  = a.commanded_position - fb;
             const int32_t aferr = ferr >= 0 ? ferr : -ferr;
             if (aferr > a.max_following_error) a.max_following_error = aferr;
@@ -1020,6 +1453,7 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
                 if ((stale || a.load.error_latched) && !a.fault_latched) {
                     a.fault_latched  = true;
                     a.last_error_code = 0xFFDA; // vendor-internal ~ load-side
+                    stop_axis(self);
                     a.request_stop(StopAction::FaultReaction, t_now);
                     stats_.faults.fetch_add(1, std::memory_order_relaxed);
                     const size_t axis_idx =
@@ -1094,11 +1528,23 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
                 a.outer_trim = 0;
             }
         } else {
-            // Hold at feedback position. Any pending `move` target stays
-            // latched in `a.target`; traj will replay it on re-enable.
+            // Off or quick-stopping: follow the feedback, and forget whatever
+            // was still queued so that nothing runs when the drive comes on.
             a.commanded_position = fb;
-            a.target_velocity    = 0;
+            a.outer_trim         = 0;
+            a.load.last_trim     = 0;
+            {
+                kernel::core::ScopedLock lock(a.chain_lock);
+                a.flush_chain_locked();
+                a.settle_locked();
+            }
+            if (stopping) axis_at_rest(self);
         }
+
+        // Power follows the operator's intent, but a moving axis is brought to
+        // rest before it is switched off.
+        a.drive->request_power(!a.connection_lost &&
+                               (a.enabled || (drive_live && axis_stopping(self))));
 
         // Task 7.5 — final setpoint = inner-loop commanded + outer-loop trim.
         // `outer_trim` is zero unless the load pipeline is configured AND
@@ -1107,17 +1553,18 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
         // on this summed value; the motor shaft chases it, and the load
         // encoder tells the outer loop how well it's keeping up.
         const int32_t final_target = a.commanded_position + a.outer_trim;
-        __atomic_store_n(&a.drive->target_position, final_target, __ATOMIC_RELAXED);
         a.target_pos.store(final_target, std::memory_order_relaxed);
-
-        if (a.drive->mode_op != cia402::Mode::CyclicSyncPosition) {
-            a.drive->mode_op = cia402::Mode::CyclicSyncPosition;
+        if (!homing_itself) {
+            __atomic_store_n(&a.drive->target_position, final_target, __ATOMIC_RELAXED);
+            if (a.drive->mode_op != cia402::Mode::CyclicSyncPosition) {
+                a.drive->mode_op = cia402::Mode::CyclicSyncPosition;
+            }
         }
     } else {
         // No hardware drive hooked.
         const bool sim = sim_mode_.load(std::memory_order_relaxed);
-        if (a.mode == Mode::CSV) {
-            if (!freeze_trajectory) a.step_csv_trajectory(DEFAULT_PERIOD_US);
+        if (stopping) {
+            if (a.step_stop(DEFAULT_PERIOD_US)) axis_at_rest(self);
         } else if (a.mode == Mode::Homing && sim &&
                    a.homing.phase() != HomingEngine::Phase::Idle &&
                    a.homing.phase() != HomingEngine::Phase::Done &&
@@ -1149,8 +1596,8 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
                                     std::memory_order_relaxed);
             }
         } else {
-            // CSP / dry-run trajectory step (honours barrier/feedhold freeze).
-            if (!freeze_trajectory) a.step_trajectory(DEFAULT_PERIOD_US);
+            // CSV / CSP / dry-run trajectory step.
+            advance_axis(a, gate);
             if (a.traj_state == TrajState::Holding && a.chain_count == 0 &&
                 a.natural_vmax_cps > 0 && a.vmax_cps != a.natural_vmax_cps) {
                 a.vmax_cps         = a.natural_vmax_cps;
@@ -1186,16 +1633,37 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, bool freeze_trajectory) noexcep
             a.actual_pos.store(a.actual_position_feedback, std::memory_order_relaxed);
         }
     }
+    note_step(a, from);
+}
+
+void Kernel::note_step(Axis& a, int32_t from) noexcept {
+    const int32_t moved  = a.commanded_position - from;
+    const int32_t change = moved > a.last_step ? moved - a.last_step : a.last_step - moved;
+    a.last_step = moved;
+    if (change > a.peak_step_change.load(std::memory_order_relaxed)) {
+        a.peak_step_change.store(change, std::memory_order_relaxed);
+    }
 }
 
 void Kernel::cycle_channel(Channel& ch, uint64_t t_now) noexcept {
-    // Task 9.4 / 9.5 / 9.7 — a channel that's waiting at a barrier, geared
-    // to a leader, or in operator-initiated feedhold must hold its axes'
-    // commanded positions while the motion FSA and drive I/O keep
-    // pumping. Trajectory advancement is the only thing suppressed.
-    const bool freeze = (ch.state == ChannelState::WaitingBarrier) ||
-                        (ch.state == ChannelState::Gearing)       ||
-                        (ch.state == ChannelState::FeedHold);
+    // Task 9.4 / 9.5 / 9.7 — a channel that's waiting at a barrier or geared
+    // to a leader must hold its axes' commanded positions while the motion
+    // FSA and drive I/O keep pumping. Trajectory advancement is the only
+    // thing suppressed. Operator-initiated feedhold slows it to a standstill.
+    // A fault during a hold must not set the other axes moving again.
+    if (ch.state != ChannelState::Fault) ch.holding = ch.state == ChannelState::FeedHold;
+    ChannelStep gate{};
+    gate.hold = ch.holding;
+    if (ch.state == ChannelState::WaitingBarrier || ch.state == ChannelState::Gearing) {
+        gate.frozen  = true;
+        gate.path_us = 0;
+    } else {
+        ch.path_scale = next_path_scale(ch);
+        const uint32_t us = ch.path_scale * DEFAULT_PERIOD_US + ch.path_frac;
+        gate.path_us = us / Channel::kPathScaleOne;
+        ch.path_frac = us % Channel::kPathScaleOne;
+        if (ch.path_scale == 0) gate.path_us = 0;
+    }
     // Task 9.7 — per-channel fault domain. If any owned axis has its
     // fault_latched flag set, the channel goes to Fault *but only this
     // channel* — the other channels are untouched unless an active sync
@@ -1207,7 +1675,7 @@ void Kernel::cycle_channel(Channel& ch, uint64_t t_now) noexcept {
     for (uint8_t k = 0; k < ch.axis_count; ++k) {
         const uint8_t ai = ch.axis_indices[k];
         if (ai >= MAX_AXES) continue;
-        cycle_axis(axes_[ai], t_now, freeze);
+        cycle_axis(axes_[ai], t_now, gate);
         if (axes_[ai].fault_latched) any_fault = true;
         // Block ids are monotonic (per-channel sync_move counter), so
         // "max" is well-defined as long as no axis has been re-armed
@@ -1250,10 +1718,17 @@ bool Kernel::arrive_at_barrier(size_t channel_idx,
                                uint8_t participants_mask,
                                int32_t tolerance_counts,
                                uint16_t stable_cycles_required,
-                               uint16_t max_wait_cycles) noexcept {
+                               uint16_t max_wait_cycles,
+                               uint32_t epoch) noexcept {
     if (channel_idx >= channel_count_) return false;
     const uint8_t my_bit = static_cast<uint8_t>(1u << channel_idx);
     if ((participants_mask & my_bit) == 0) return false;
+
+    // finish_stop_all() clears the table under this lock, so an arrival is
+    // either cancelled by the stop or refused here.
+    kernel::core::ScopedLock lock(sync_lock_);
+    if ((stop_bits() & kStopAll) != 0 || estop_latched() ||
+        (epoch != 0 && epoch != stop_epoch())) return false;
 
     // Find existing slot with this token, or allocate a fresh one.
     Barrier* slot = nullptr;
@@ -1342,14 +1817,17 @@ bool Kernel::push_load_sample(size_t axis_idx, int64_t raw_position,
 
 bool Kernel::enable_axis(size_t axis_idx) noexcept {
     if (axis_idx >= MAX_AXES) return false;
-    axes_[axis_idx].enabled = true;
+    axes_[axis_idx].kept_off = false;
+    axes_[axis_idx].enabled  = true;
     return true;
 }
 
 bool Kernel::disable_axis(size_t axis_idx) noexcept {
     if (axis_idx >= MAX_AXES) return false;
     auto& a = axes_[axis_idx];
-    a.enabled = false;
+    if (a.drive) stop_axis(axis_idx);   // before `enabled`, which cuts the power at rest
+    a.kept_off = true;
+    a.enabled  = false;
     a.request_stop(StopAction::Disable, now_us());
     return true;
 }
@@ -1478,9 +1956,14 @@ bool Kernel::sync_move(uint64_t axis_mask,
                        uint16_t max_wait_cycles,
                        bool     register_barrier,
                        uint64_t min_t_final_us,
-                       uint16_t* out_block_id) noexcept {
+                       uint16_t* out_block_id,
+                       uint32_t epoch) noexcept {
     if (out_block_id) *out_block_id = 0;
     if (axis_mask == 0 || !targets) return false;
+    // All or nothing: don't queue some axes of a move another axis refuses.
+    for (size_t i = 0; i < MAX_AXES; ++i) {
+        if ((axis_mask & (1ull << i)) != 0 && command_refused(i, epoch)) return false;
+    }
 
     // Pass 1 — snapshot each participating axis's end-of-queue start position
     // (so chained blocks coordinate velocities from the previous block's target
@@ -1492,7 +1975,9 @@ bool Kernel::sync_move(uint64_t axis_mask,
         auto& a = axes_[i];
         {
             kernel::core::ScopedLock lock(a.chain_lock);
-            if (a.chain_count > 0) {
+            if (a.mode == Mode::CSV) {
+                start_pos[i] = a.commanded_position;   // `target` is stale
+            } else if (a.chain_count > 0) {
                 const uint8_t tail = static_cast<uint8_t>(
                     (a.chain_head + a.chain_count - 1) % Axis::CHAIN_DEPTH);
                 start_pos[i] = a.chain[tail].target;
@@ -1545,9 +2030,14 @@ bool Kernel::sync_move(uint64_t axis_mask,
         if (required_vmax > static_cast<uint64_t>(a.natural_vmax_cps)) {
             required_vmax = static_cast<uint64_t>(a.natural_vmax_cps);
         }
-        queue_move(i, targets[i],
-                   static_cast<int32_t>(required_vmax),
-                   block_id);
+        if (!queue_move(i, targets[i],
+                        static_cast<int32_t>(required_vmax),
+                        block_id, epoch)) {
+            // A stop landed after the check above; it also flushes the axes
+            // already queued here.
+            if (out_block_id) *out_block_id = 0;
+            return false;
+        }
 
         // Track which channels own a participating axis, for the barrier.
         for (size_t c = 0; c < channel_count_; ++c) {
@@ -1584,7 +2074,7 @@ bool Kernel::sync_move(uint64_t axis_mask,
         if (!arrive_at_barrier(c, barrier_token, participants_mask,
                                tolerance_counts,
                                stable_cycles_required,
-                               max_wait_cycles)) {
+                               max_wait_cycles, epoch)) {
             barrier_ok = false;
         }
     }
@@ -1600,6 +2090,8 @@ bool Kernel::engage_gear(uint8_t leader_axis,
     if (k_den == 0) return false;
     if (leader_axis >= MAX_AXES || follower_axis >= MAX_AXES) return false;
     if (follower_channel >= channel_count_) return false;
+    kernel::core::ScopedLock lock(sync_lock_);
+    if ((stop_bits() & kStopAll) != 0 || estop_latched()) return false;
 
     // Reject if the follower axis is already being driven by another link.
     for (const auto& g : gears_) {
@@ -1748,6 +2240,17 @@ void Kernel::run_sync_arbiter(uint64_t /*t_now*/) noexcept {
         }
         if (g.k_den == 0) { g.in_use = false; continue; }
 
+        // A follower that has faulted or gone off stops on its own; its target
+        // is no longer the leader's to set.
+        const Axis& follower = axes_[g.follower_axis];
+        if (follower.fault_latched || (follower.drive && !follower.drive->live())) {
+            if (g.follower_channel < channel_count_) {
+                channels_[g.follower_channel].state = ChannelState::Fault;
+            }
+            g.in_use = false;
+            continue;
+        }
+
         // Advance ramp. A step engage (ramp_total=0) jumps straight to k.
         if (g.ramp_total > 0 && g.ramp_done < g.ramp_total) {
             ++g.ramp_done;
@@ -1802,6 +2305,19 @@ void Kernel::run_sync_arbiter(uint64_t /*t_now*/) noexcept {
             g.in_use = false; continue;
         }
 
+        // Both sides of a gantry stop together. The secondary keeps tracking
+        // the primary through the stop, but only while its own drive is on.
+        Axis& primary   = axes_[g.primary_axis];
+        Axis& secondary = axes_[g.secondary_axis];
+        if (primary.fault_latched != secondary.fault_latched &&
+            (primary.drive || secondary.drive)) {
+            primary.fault_latched   = true;
+            secondary.fault_latched = true;
+            stop_axis(g.primary_axis);
+            stop_axis(g.secondary_axis);
+        }
+        if (secondary.drive && !secondary.drive->live()) continue;
+
         const int32_t primary_now = axes_[g.primary_axis].actual_position_feedback;
         const int32_t total_offset = g.offset_counts + g.offset_adjust;
         const int64_t delta = static_cast<int64_t>(primary_now) - g.primary_base;
@@ -1847,6 +2363,9 @@ void Kernel::run_loop() {
         // feedhold) is observed by cycle_channel inside the SAME cycle —
         // no one-cycle latency window between detection and reaction.
         cycle_safety(t_now);
+        // Stops requested by any thread (or by the two calls above) take
+        // effect before this cycle's setpoints are computed.
+        cycle_stop(t_now);
 
         for (size_t c = 0; c < channel_count_; ++c) {
             cycle_channel(channels_[c], t_now);
@@ -1863,6 +2382,22 @@ void Kernel::run_loop() {
         }
     }
 }
+
+bool Kernel::any_bus_faulted() const noexcept {
+    return masters_[0]->is_deadline_faulted() || masters_[1]->is_deadline_faulted();
+}
+
+#if MINIOS_FAKE_SLAVE
+void Kernel::test_cycle(ethercat::Master& a, ethercat::Master& b) noexcept {
+    masters_[0] = &a;
+    masters_[1] = &b;
+    const uint64_t t_now = now_us();
+    cycle_safety(t_now);
+    cycle_stop(t_now);
+    for (size_t c = 0; c < channel_count_; ++c) cycle_channel(channels_[c], t_now);
+    run_sync_arbiter(t_now);
+}
+#endif
 
 void Kernel::thread_entry(void* arg) {
     (void)arg;
@@ -2704,6 +3239,14 @@ Kernel::MpgStatus Kernel::mpg_status() const noexcept {
     return s;
 }
 
+// End the wheel's own velocity command. Without this the axis kept running at
+// the last pulse's speed after the wheel stopped.
+void Kernel::release_mpg_axis() noexcept {
+    if (mpg_.driving_axis < 0) return;
+    (void)command_velocity(static_cast<size_t>(mpg_.driving_axis), 0, 0, /*ramp=*/false);
+    mpg_.driving_axis = -1;
+}
+
 void Kernel::cycle_mpg(uint64_t /*t_now*/) noexcept {
     // Hot path — runs every 250 µs whether bound or not. Front-load the
     // cheapest exit so an unconfigured kernel pays only one atomic read.
@@ -2712,9 +3255,9 @@ void Kernel::cycle_mpg(uint64_t /*t_now*/) noexcept {
     // Master deadline faults inhibit handwheel motion the same way they
     // inhibit autonomous motion — the operator must clear the fault
     // before the wheel reanimates the axis.
-    if (ethercat::g_master_a.is_deadline_faulted() ||
-        ethercat::g_master_b.is_deadline_faulted()) {
+    if (any_bus_faulted()) {
         mpg_.have_baseline = false;
+        release_mpg_axis();
         return;
     }
 
@@ -2760,8 +3303,10 @@ void Kernel::cycle_mpg(uint64_t /*t_now*/) noexcept {
     mpg_.last_counter_pub.store(counter, std::memory_order_release);
     mpg_.last_delta_pub.store(delta_counter, std::memory_order_release);
 
-    if (delta_counter == 0) return;
-    if (!mpg_.active.load(std::memory_order_acquire)) return;
+    if (delta_counter == 0 || !mpg_.active.load(std::memory_order_acquire)) {
+        release_mpg_axis();
+        return;
+    }
 
     const uint8_t cpd = mpg_.counts_per_detent.load(std::memory_order_relaxed);
     const int32_t scale = mpg_.velocity_scale_cps_per_detent.load(std::memory_order_relaxed);
@@ -2780,9 +3325,20 @@ void Kernel::cycle_mpg(uint64_t /*t_now*/) noexcept {
     // Refuse to drive a faulted axis — operator must clear the fault
     // before the handwheel reanimates motion. Same gating as autonomous
     // moves.
+    if (mpg_.driving_axis != static_cast<int32_t>(axis_idx)) release_mpg_axis();
     if (a.fault_latched) return;
 
-    set_axis_velocity(axis_idx, velocity_cps);
+    // Leave an axis alone while something else moves it: a program or step
+    // jog in progress, homing, a held jog button or the spindle.
+    if (mpg_.driving_axis < 0 &&
+        (a.mode == Mode::Homing || a.mode == Mode::CSV ||
+         (a.traj_state != TrajState::Idle && a.traj_state != TrajState::Holding))) {
+        return;
+    }
+    // Not ramped: a detent is a pulse one cycle long, and a ramp would lose
+    // most of its travel.
+    mpg_.driving_axis = command_velocity(axis_idx, velocity_cps, 0, /*ramp=*/false)
+        ? static_cast<int32_t>(axis_idx) : -1;
 }
 
 // -----------------------------------------------------------------------------
@@ -2837,9 +3393,11 @@ void Kernel::cycle_safety(uint64_t now_us) noexcept {
             }
             a.request_stop(StopAction::FaultReaction, now_us);
         }
+        // Drop everything queued and refuse new motion until RESET. Axes
+        // without a drive have no other gate: they used to carry on.
+        if (!estop_latched()) trip_estop();
         // Then trip both masters (idempotent — one log line on the first edge).
-        ethercat::g_master_a.trip_fault("hardware estop");
-        ethercat::g_master_b.trip_fault("hardware estop");
+        for (auto* m : masters_) m->trip_fault("hardware estop");
     }
 
     // Per-axis limits. Only fault when the operator is driving INTO the
@@ -2855,6 +3413,7 @@ void Kernel::cycle_safety(uint64_t now_us) noexcept {
         if (driving_into && !a.fault_latched) {
             a.fault_latched = true;
             a.request_stop(StopAction::FaultReaction, now_us);
+            stop_axis(lb.axis_index);
             stats_.faults.fetch_add(1, std::memory_order_relaxed);
         }
     }
@@ -2876,6 +3435,8 @@ Kernel::SafetyStatus Kernel::safety_status() const noexcept {
     s.door_interlock   = (mask & machine::Registry::SAFETY_DOOR_INTERLOCK) != 0;
     s.master_a_faulted = ethercat::g_master_a.is_deadline_faulted();
     s.master_b_faulted = ethercat::g_master_b.is_deadline_faulted();
+    s.estop_latched    = estop_latched();
+    s.stopping         = stop_active();
     for (const auto& lb : kLimitBindings) {
         if (lb.axis_index >= MAX_AXES) continue;
         const bool v = (mask & lb.safety_bit) != 0;
@@ -2895,6 +3456,11 @@ void Kernel::dump_safety(kernel::hal::UARTDriverOps* uart) const {
         s.door_interlock ? "ASSERTED" : "ok",
         s.master_a_faulted ? "FAULT" : "ok",
         s.master_b_faulted ? "FAULT" : "ok");
+    uart->puts(buf);
+    kernel::util::k_snprintf(buf, sizeof(buf),
+        "  motion: %s%s\n",
+        s.estop_latched ? "E-STOP LATCHED, press RESET" : "ready",
+        s.stopping      ? " (stopping)" : "");
     uart->puts(buf);
     for (const auto& lb : kLimitBindings) {
         if (lb.axis_index >= MAX_AXES) continue;
@@ -2944,6 +3510,7 @@ void Kernel::dump_mpg(kernel::hal::UARTDriverOps* uart) const {
 // Kept dependency-light and idempotent so it's safe to call from a failing
 // allocator context.
 extern "C" void minios_emergency_safe_stop() {
+    motion::g_motion.trip_estop();
     for (size_t ai = 0; ai < motion::MAX_AXES; ++ai) {
         motion::g_motion.request_stop(ai, motion::StopAction::FaultReaction);
     }

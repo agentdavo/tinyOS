@@ -69,7 +69,10 @@ public:
     bool stop_scheduler() noexcept;      // -> Stopped (current keeps running)
 
     bool skip_current() noexcept;        // marks active job Skipped, clears active
-    bool abort_current() noexcept;       // same but stops the interpreter immediately
+    // Fail the active job (not counted as a part) and hold the queue so the
+    // next job does not start by itself. Returns true if a job was active.
+    // Operator stops go through operator_api::stop_motion, which calls this.
+    bool halt(const char* why) noexcept;
 
     // Add a job at runtime. Returns the slot's index, or SIZE_MAX on full
     // queue. Used by `job_add` CLI verb and the persistence layer.

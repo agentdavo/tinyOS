@@ -832,7 +832,7 @@ button	id=cyc_start	parent=dash_root	x=772	y=184	w=268	h=152	text=START	bg=#1580
 button	id=cyc_hold	parent=dash_root	x=772	y=352	w=268	h=124	text=HOLD	bg=#B45309	color=#F8FAFC	scale=2	focus=30
 button	id=cyc_reset	parent=dash_root	x=772	y=492	w=268	h=108	text=RESET	bg=#334155	color=#F8FAFC	scale=2	focus=40
 button	id=cyc_home	parent=dash_root	x=772	y=616	w=268	h=108	text=HOME	bg=#0F766E	color=#F8FAFC	scale=2	focus=50
-button	id=cyc_estop	parent=dash_root	x=772	y=740	w=268	h=276	text=E-STOP	bg=#B91C1C	color=#F8FAFC	border=#FCA5A5	scale=3	hold=1500	focus=60
+button	id=cyc_estop	parent=dash_root	x=772	y=740	w=268	h=276	text=E-STOP	bg=#B91C1C	color=#F8FAFC	border=#FCA5A5	scale=3	focus=60
 
 # --- program info (y=1052, h=210) ---
 panel	id=dash_prog	parent=dash_root	x=20	y=1052	w=1040	h=210	bg=#111827	border=#2D3B50
@@ -2750,12 +2750,13 @@ function renderInspector() {
   }
 
   // D18: hold-to-confirm on buttons. The button must be held continuously
-  // for `hold_ms` before the action fires (E-STOP / ABORT safety pattern).
+  // for `hold_ms` before the action fires. The kernel ignores it for stop and jog
+  // targets, which act on press.
   // 0 / unset = instant click. The kernel paints a red "keep holding"
   // overlay while the timer counts up.
   if (rec.kind === "button") {
     addRow("hold", mkInput("hold", "number", {
-      min: 0, title: "D18 hold-to-confirm: ms the user must keep the button pressed before the action fires. 0 or empty = instant tap."
+      min: 0, title: "D18 hold-to-confirm: ms the user must keep the button pressed before the action fires. 0 or empty = instant tap. Ignored for E-STOP, stop and jog targets, which act on press."
     }));
   }
 

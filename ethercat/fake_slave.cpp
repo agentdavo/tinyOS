@@ -35,6 +35,8 @@
 #include "master.hpp"
 #include "pdo.hpp"
 #include "devices/device_db.hpp"
+#include "machine/machine_registry.hpp"
+#include "motion/motion.hpp"
 #include "miniOS.hpp"
 #include "util.hpp"
 #include "diag/jitter.hpp"
@@ -64,6 +66,14 @@ inline uint16_t offset_of (uint32_t a) noexcept { return static_cast<uint16_t>(a
 
 constexpr uint32_t LOG_BASE        = 0x00000000u; // first slave's logical slot
 constexpr uint32_t LOG_SLOT_BYTES  = 16;          // mirrors master's PDO_SLOT_BYTES
+
+// 0x60E3, as on a ClearPath-EC. Any other method is refused.
+constexpr int8_t kHomingMethods[] = { -2, -1, 17, 18, 19, 20, 21, 22, 33, 34, 37 };
+
+constexpr bool homing_method_supported(int8_t method) noexcept {
+    for (int8_t m : kHomingMethods) if (m == method) return true;
+    return false;
+}
 
 } // namespace
 
@@ -212,12 +222,10 @@ bool FakeSlave::build_sdo_upload_response(uint16_t index, uint8_t sub,
     else if (index == 0x231A && sub == 0) { value = overspeed_ms_.load(std::memory_order_relaxed); bytes = 2; }
     else if (index == 0x2170 && sub == 0) { value = brake_delay_ms_.load(std::memory_order_relaxed); bytes = 2; }
     // 0x60E3 Supported Homing Methods (task 2.1). Sub 0 is the count,
-    // subs 1..N each publish one CiA-402 method number. Advertise a
-    // reasonable ClearPath-inspired set: standard 1, 2, 17, 18, 33, 34,
-    // 37 plus Teknic's hardstop -1 and -2. Exactly 9 entries.
+    // subs 1..N each publish one CiA-402 method number.
     else if (index == 0x60E3) {
-        static const int8_t methods[] = { 1, 2, 17, 18, 33, 34, 37, -1, -2 };
-        constexpr uint8_t count = sizeof(methods) / sizeof(methods[0]);
+        const auto& methods = kHomingMethods;
+        constexpr uint8_t count = sizeof(kHomingMethods) / sizeof(kHomingMethods[0]);
         if (sub == 0) { value = count; bytes = 1; }
         else if (sub >= 1 && sub <= count) {
             value = static_cast<uint32_t>(static_cast<uint8_t>(methods[sub - 1]));
@@ -427,6 +435,10 @@ void FakeSlave::apply_sdo_download(uint16_t index, uint8_t sub,
         sw_limit_pos_.store(static_cast<int32_t>(u32), std::memory_order_relaxed);
     } else if (index == 0x6098 && sub == 0x00) {
         homing_method_.store(static_cast<int8_t>(u8), std::memory_order_relaxed);
+    } else if (index == 0x6099 && sub == 0x01 && bytes >= 4) {
+        homing_fast_cps_.store(u32, std::memory_order_relaxed);
+    } else if (index == 0x607C && sub == 0x00 && bytes >= 4) {
+        home_offset_.store(static_cast<int32_t>(u32), std::memory_order_relaxed);
     }
 }
 
@@ -488,6 +500,42 @@ FakeSlave::SdoWriteRecord FakeSlave::sdo_write_at(size_t newest_first_idx) const
 
 // latched (either from LRW or from cia_inject_controlword). Pure function of
 // the latched inputs — no frame/IO side effects.
+void FakeSlave::tick_homing(bool enabled, uint16_t cw) noexcept {
+    const uint16_t bit   = cw & cia402::CW_OP_MODE_SPECIFIC4;
+    const bool     edge  = bit != 0 && (homing_last_cw_ & cia402::CW_OP_MODE_SPECIFIC4) == 0;
+    const bool     homing = enabled && static_cast<int8_t>(mode_op_.load(std::memory_order_relaxed))
+                                       == static_cast<int8_t>(cia402::Mode::Homing);
+    homing_last_cw_ = homing ? cw : 0;
+    if (!homing || bit == 0) {
+        homing_running_.store(0, std::memory_order_relaxed);
+        return;
+    }
+    int32_t pos = static_cast<int32_t>(actual_pos_.load(std::memory_order_relaxed));
+    if (edge) {
+        homing_attained_.store(0, std::memory_order_relaxed);
+        homing_running_.store(1, std::memory_order_relaxed);
+        homing_starts_.fetch_add(1, std::memory_order_relaxed);
+        homing_switch_ = homing_method_.load(std::memory_order_relaxed) == 37
+            ? pos : pos + kHomeTravel;
+        homing_frac_ = 0;
+    } else if (homing_running_.load(std::memory_order_relaxed) == 0) {
+        return;
+    }
+    homing_frac_ += static_cast<int64_t>(homing_fast_cps_.load(std::memory_order_relaxed)) *
+                    cia_itp_period_us();
+    const int64_t whole = homing_frac_ / 1'000'000LL;
+    homing_frac_ -= whole * 1'000'000LL;
+    if (pos + whole >= homing_switch_) {
+        pos = home_offset_.load(std::memory_order_relaxed);
+        homing_running_.store(0, std::memory_order_relaxed);
+        homing_attained_.store(1, std::memory_order_relaxed);
+    } else {
+        pos += static_cast<int32_t>(whole);
+    }
+    actual_pos_.store(static_cast<uint32_t>(pos), std::memory_order_relaxed);
+    csp_pending_.store(static_cast<uint32_t>(pos), std::memory_order_relaxed);
+}
+
 void FakeSlave::tick_cia402() noexcept {
     using cia402::State;
 
@@ -509,6 +557,10 @@ void FakeSlave::tick_cia402() noexcept {
 
     // Auto NotReadyToSwitchOn → SwitchOnDisabled on first cycle.
     if (st == State::NotReadyToSwitchOn) {
+        st = State::SwitchOnDisabled;
+    }
+
+    if (drop_power_.exchange(0, std::memory_order_acq_rel) != 0 && st != State::Fault) {
         st = State::SwitchOnDisabled;
     }
 
@@ -557,12 +609,7 @@ void FakeSlave::tick_cia402() noexcept {
     }
     cia_state_.store(static_cast<uint8_t>(st), std::memory_order_relaxed);
 
-    if (st == State::OperationEnabled
-        && static_cast<int8_t>(mode_op_.load(std::memory_order_relaxed))
-               == static_cast<int8_t>(cia402::Mode::Homing)
-        && (cw & cia402::CW_OP_MODE_SPECIFIC4)) {
-        homing_attained_.store(1, std::memory_order_relaxed);
-    }
+    tick_homing(st == State::OperationEnabled, cw);
 
     // Build the statusword that reflects this state.
     // VOLTAGE_ENABLED is always 1 in the simulator — there's no physical DC
@@ -598,7 +645,13 @@ void FakeSlave::tick_cia402() noexcept {
             sw |= cia402::SW_FAULT;
             break;
     }
-    if (homing_attained_.load(std::memory_order_relaxed)) {
+    // Bits 10 and 12 mean "standing" and "homed" in Homing mode; in CSP bit 12
+    // is "follows the target", so it is set without any homing.
+    const int8_t sw_mode = static_cast<int8_t>(mode_op_.load(std::memory_order_relaxed));
+    if (sw_mode == static_cast<int8_t>(cia402::Mode::Homing)) {
+        if (!homing_running()) sw |= cia402::SW_TARGET_REACHED;
+        if (homing_attained_.load(std::memory_order_relaxed)) sw |= cia402::SW_OP_MODE_SPECIFIC12;
+    } else if (st == State::OperationEnabled) {
         sw |= cia402::SW_OP_MODE_SPECIFIC12;
     }
     statusword_.store(sw, std::memory_order_relaxed);
@@ -613,11 +666,21 @@ void FakeSlave::tick_cia402() noexcept {
     if (dt_us < 250u) dt_us = 250u;
     if (dt_us > 10000u) dt_us = 10000u;
 
+    // Nothing is in the pipeline of a drive that is off.
+    if (st != State::OperationEnabled) {
+        csp_pending_.store(actual_pos_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    }
     if (st == State::OperationEnabled && mode == 8 /* MODE_CSP */) {
         const int32_t old_apos = static_cast<int32_t>(actual_pos_.load(std::memory_order_relaxed));
         const int32_t pending  = static_cast<int32_t>(csp_pending_.load(std::memory_order_relaxed));
         const int32_t tpos     = static_cast<int32_t>(target_pos_.load(std::memory_order_relaxed));
-        actual_pos_.store(static_cast<uint32_t>(pending), std::memory_order_relaxed);
+        const int64_t jump = static_cast<int64_t>(tpos) - pending;
+        const uint32_t ajump = static_cast<uint32_t>(jump < 0 ? -jump : jump);
+        if (ajump > peak_csp_step_.load(std::memory_order_relaxed)) {
+            peak_csp_step_.store(ajump, std::memory_order_relaxed);
+        }
+        actual_pos_.store(static_cast<uint32_t>(
+            pending - sag_.load(std::memory_order_relaxed)), std::memory_order_relaxed);
         csp_pending_.store(static_cast<uint32_t>(tpos), std::memory_order_relaxed);
 
         const int64_t delta = static_cast<int64_t>(pending) - static_cast<int64_t>(old_apos);
@@ -796,6 +859,14 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
                     const uint8_t  sub = mb[11];
                     const uint8_t  size_code = (cmd >> 2) & 0x03;
                     const uint8_t  bytes = static_cast<uint8_t>(4 - size_code);
+                    if (idx == 0x6098 && !homing_method_supported(static_cast<int8_t>(mb[12]))) {
+                        // 0x06090030: value outside the parameter's range.
+                        build_sdo_abort_response(idx, sub, cnt, 0x06090030u, sdo_response_buf_);
+                        sdo_response_ready_ = true;
+                        MutableFrameParser::inc_wkc(dg.wkc_ptr, 1);
+                        any_serviced = true;
+                        break;
+                    }
                     record_sdo_download(idx, sub, &mb[12], bytes);
                     apply_sdo_download(idx, sub, &mb[12], bytes);
                     // Stage CoE download confirm (0x60) so tracked SDO
@@ -1070,6 +1141,7 @@ void FakeSlave::reset_for_test() noexcept {
     pending_cw_.store(1, std::memory_order_relaxed);
     force_fault_ticks_.store(0, std::memory_order_relaxed);
     homing_attained_.store(0, std::memory_order_relaxed);
+    homing_running_.store(0, std::memory_order_relaxed);
     itp_value_.store(25, std::memory_order_relaxed);
     itp_index_.store(-5, std::memory_order_relaxed);
     assigned_rx_pdo_.store(0, std::memory_order_relaxed);
@@ -1723,6 +1795,358 @@ size_t synth_sdo_segmented(SyntheticBus& bus, uint16_t station, uint16_t sm1,
 
 } // namespace
 
+// A Master wired straight to one FakeSlave: no NIC, no threads and no deadline,
+// so a whole homing run is the same however slow the emulator is.
+struct LoopNet final : kernel::hal::net::NetworkDriverOps {
+    static constexpr size_t FRAMES = 16;
+    static constexpr size_t BYTES  = 1514;
+    FakeSlave& drive;
+    uint8_t    data[FRAMES][BYTES]{};
+    size_t     len[FRAMES]{};
+    size_t     count = 0;
+    bool       unplugged = false;
+
+    explicit LoopNet(FakeSlave& d) noexcept : drive(d) {}
+    bool init_interface(int) override { return true; }
+    void register_packet_receiver(kernel::hal::net::PacketReceivedCallback, void*) override {}
+    bool send_packet(int, const uint8_t* buf, size_t n) override {
+        if (count >= FRAMES || n > BYTES) return false;
+        if (unplugged) return true;
+        std::memcpy(data[count], buf, n);
+        if (drive.process_frame_in_place(data[count], n)) len[count++] = n;
+        return true;
+    }
+    size_t poll_rx(kernel::hal::net::PacketReceivedCallback cb, void* ctx, size_t) override {
+        const size_t n = count;
+        for (size_t i = 0; i < n; ++i) cb(0, data[i], len[i], ctx);
+        count = 0;
+        return n;
+    }
+};
+
+struct HomingRig {
+    static constexpr uint16_t STATION = FakeSlave::STATION_ADDR;
+    static constexpr int32_t  OFFSET  = 123;
+    FakeSlave drive{2};
+    LoopNet   net{drive};
+    Master    master{9, DEFAULT_CYCLE_US};
+
+    cia402::Drive& state() noexcept { return master.slave(0).drive; }
+
+    template <typename Done> bool run(Done done, uint32_t limit_ms = 3000) noexcept {
+        auto* t = kernel::g_platform->get_timer_ops();
+        const uint64_t end = t->get_system_time_us() + limit_ms * 1000ULL;
+        do {
+            master.test_cycle(net);
+            if (done()) return true;
+        } while (t->get_system_time_us() < end);
+        return false;
+    }
+    void cycles(int n) noexcept { while (n-- > 0) master.test_cycle(net); }
+
+    // Bus up with the ClearPath CSP mapping (0x1601), which carries neither the
+    // mode nor its display, and the axis standing at `pos`.
+    bool bring_up(int32_t pos) noexcept {
+        // The rigs outlive one run of the tests, which may have left a trip.
+        master.clear_deadline_fault();
+        master.rearm_drives();
+        if (!bus_up()) return false;
+        state().request_reset();
+        state().request_power(true);
+        if (!on()) return false;
+        state().target_position = pos;
+        const bool there = run([&] { return state().actual_position == pos; });
+        cycles(2);
+        drive.clear_peak_csp_step();
+        return there;
+    }
+    bool on() noexcept { return run([&] { return state().live(); }); }
+    bool is_on() const noexcept { return drive.cia_state() == cia402::State::OperationEnabled; }
+    bool bus_up() noexcept {
+        master.allow_safeop(true);
+        const bool up = run([&] { return master.state() == State::Op; });
+        if (!up) return false;
+        PdoLayout lay{};
+        if (!compute_pdo_layout({0x0C96, 1}, cia402::Mode::CyclicSyncPosition, lay)) return false;
+        master.slave(0).pdo_layout = lay;
+        const uint8_t rx[2] = {0x01, 0x16}, tx[2] = {0x01, 0x1A}, csp = 8;
+        if (!master.send_sdo_download(STATION, 0x1C12, 1, rx, 2) ||
+            !master.send_sdo_download(STATION, 0x1C13, 1, tx, 2) ||
+            !master.send_sdo_download(STATION, 0x6060, 0, &csp, 1)) return false;
+        cycles(5);
+        return true;
+    }
+    bool start(int8_t method) noexcept {
+        drive.clear_peak_csp_step();
+        return master.homing_start(STATION, method, 50'000, 5'000, 100'000, OFFSET, 0, 3000);
+    }
+    bool released() noexcept { return run([&] { return !master.homing_busy(); }); }
+    // Back in position mode, standing still, and never told to jump.
+    bool handed_back() noexcept {
+        cycles(20);
+        return !state().in_homing() && drive.cia_mode_op() == 8 && !drive.homing_running() &&
+               (drive.cia_controlword() & cia402::CW_OP_MODE_SPECIFIC4) == 0 &&
+               state().target_position == drive.cia_actual_pos() &&
+               drive.peak_csp_step() <= 5;
+    }
+};
+
+const char* homing_selftest() noexcept {
+    using Result = Master::HomingState;
+    static HomingRig rig;
+    auto& m = rig.master;
+    auto& d = rig.drive;
+    if (!rig.bring_up(5000)) return "bus did not come up";
+
+    // Twice: the second run starts with the first one's result bits still set.
+    for (int i = 0; i < 2; ++i) {
+        const uint32_t before = d.homing_starts();
+        if (!rig.start(33)) return m.homing_message();
+        if (!rig.run([&] { return d.homing_running(); })) return "drive never started";
+        rig.cycles(40);
+        if (!d.homing_running()) return "search did not last";
+        if (!rig.released()) return "drive not given back";
+        if (m.homing_poll() != Result::Attained) return m.homing_message();
+        if (d.homing_starts() != before + 1) return "started more than once";
+        if (!rig.handed_back() || d.cia_actual_pos() != HomingRig::OFFSET) return "bad hand-over";
+    }
+    if (!rig.start(37) || !rig.released() || m.homing_poll() != Result::Attained)
+        return "set-here failed";
+    if (!rig.handed_back()) return "bad hand-over after set-here";
+
+    // A method the drive does not have must not run the previous one.
+    const uint32_t starts = d.homing_starts();
+    if (!rig.start(1) || !rig.released()) return "refused method hung";
+    if (m.homing_poll() != Result::Failed || d.homing_starts() != starts)
+        return "homed with a refused method";
+    if (!rig.handed_back()) return "bad hand-over after a refusal";
+    return nullptr;
+}
+
+const char* homing_stop_selftest() noexcept {
+    using Result = Master::HomingState;
+    static HomingRig rig;
+    auto& m = rig.master;
+    auto& d = rig.drive;
+    if (!rig.bring_up(-700)) return "bus did not come up";
+    auto searching = [&] {
+        return rig.start(33) && rig.run([&] { return d.homing_running(); });
+    };
+
+    if (!searching()) return "did not start";
+    if (m.homing_start(HomingRig::STATION, 33, 1, 1, 1, 0, 0, 1000)) return "started twice";
+    m.homing_cancel();
+    rig.cycles(1);
+    if (d.homing_running()) return "cancel left the drive searching";
+    if (!rig.released() || m.homing_poll() != Result::Cancelled) return "cancel not reported";
+    if (!rig.handed_back()) return "bad hand-over after cancel";
+
+    if (!searching()) return "did not start again";
+    m.trip_fault("homing self-test");
+    rig.cycles(1);
+    if (d.homing_running() || d.cia_state() == cia402::State::OperationEnabled)
+        return "trip left the drive searching";
+    if (!rig.released() || m.homing_poll() != Result::Failed) return "trip not reported";
+    if (rig.start(33)) return "started on a tripped bus";
+    m.clear_deadline_fault();
+    if (rig.start(33)) return "started before the drive was re-armed";
+    rig.cycles(20);
+    if (d.cia_state() == cia402::State::OperationEnabled) return "drive enabled without RESET";
+    m.rearm_drives();                    // as RESET does
+    if (!rig.on()) return "drive did not come back";
+    if (!rig.handed_back()) return "bad hand-over after a trip";
+
+    if (!searching()) return "did not start after a trip";
+    d.cia_inject_fault(3);
+    if (!rig.released() || m.homing_poll() != Result::Failed) return "drive fault not reported";
+    if (d.homing_running()) return "drive searching after its fault";
+    return nullptr;
+}
+
+// When a drive may be on, seen from the bus.
+const char* drive_power_selftest() noexcept {
+    using cia402::State;
+    {   // No axis asks for this drive: it stays off, wherever it stands.
+        static HomingRig rig;
+        if (!rig.bring_up(5000)) return "bus did not come up";
+        rig.state() = cia402::Drive{};   // as after a restart of the controller
+        rig.state().mode_op = cia402::Mode::CyclicSyncPosition;
+        rig.cycles(60);
+        if (rig.is_on()) return "drive on without an axis";
+        if (rig.drive.peak_csp_step() > 5) return "drive without an axis was moved";
+    }
+    {   // A fault stays until somebody resets it, and so does a drop-out.
+        static HomingRig rig;
+        if (!rig.bring_up(100)) return "bus did not come up";
+        rig.drive.cia_inject_fault(3);
+        rig.cycles(200);
+        if (rig.drive.cia_state() != State::Fault) return "fault reset itself";
+        rig.state().request_reset();
+        if (!rig.on()) return "reset did not clear the fault";
+        rig.cycles(20);
+        rig.drive.cia_drop_power();
+        rig.cycles(200);
+        if (rig.is_on() || !rig.state().is_tripped()) return "drive came back by itself";
+        rig.state().request_reset();
+        if (!rig.on()) return "reset did not clear the drop-out";
+        if (rig.drive.peak_csp_step() > 5) return "jump after a reset";
+    }
+    {   // Tripped before the drives are found.
+        static HomingRig rig;
+        rig.master.trip_fault("drive power self-test");
+        if (!rig.bus_up()) return "tripped bus did not come up";
+        rig.state().request_reset();
+        rig.state().request_power(true);
+        rig.cycles(60);
+        if (rig.is_on()) return "drive found after a trip was switched on";
+        rig.master.clear_deadline_fault();
+        rig.cycles(60);
+        if (rig.is_on()) return "drive on without RESET";
+        rig.master.rearm_drives();
+        if (!rig.on()) return "RESET did not switch the drive on";
+    }
+    {   // RESET out of a quick stop the drive stays in.
+        static HomingRig rig;
+        if (!rig.bring_up(700)) return "bus did not come up";
+        rig.master.trip_fault("drive power self-test");
+        rig.cycles(5);
+        if (rig.drive.cia_state() != State::QuickStopActive) return "trip did not quick-stop";
+        rig.master.clear_deadline_fault();
+        rig.master.rearm_drives();
+        if (!rig.on()) return "stuck in quick stop after RESET";
+        rig.cycles(20);
+        if (rig.drive.peak_csp_step() > 5) return "jump after a quick stop";
+    }
+    {   // Cable pulled and put back.
+        static HomingRig rig;
+        if (!rig.bring_up(100)) return "bus did not come up";
+        rig.net.unplugged = true;
+        rig.cycles(static_cast<int>(Master::LRW_SILENCE_THRESHOLD) + 2);
+        if (!rig.master.is_deadline_faulted()) return "pulled cable not noticed";
+        if (rig.state().live()) return "silent drive still counts as on";
+        rig.state().target_position = 9000;
+        rig.net.unplugged = false;
+        rig.cycles(60);
+        if (rig.is_on()) return "drive on after reconnection";
+        rig.master.clear_deadline_fault();
+        rig.master.rearm_drives();
+        if (!rig.on()) return "RESET after reconnection failed";
+        rig.cycles(20);
+        if (rig.drive.peak_csp_step() > 5) return "jump after reconnection";
+    }
+    return nullptr;
+}
+
+// The same with a motion kernel on top: X on one bus, Y on the other.
+const char* axis_power_selftest() noexcept {
+    using cia402::State;
+    static HomingRig x, y;
+    static motion::Kernel k;
+    constexpr int32_t FAR = 10'000'000;
+    auto cycle = [&] {
+        k.test_cycle(x.master, y.master);
+        x.master.test_cycle(x.net);
+        y.master.test_cycle(y.net);
+    };
+    auto cycles = [&](int n) { while (n-- > 0) cycle(); };
+    auto until = [&](auto done) {
+        auto* t = kernel::g_platform->get_timer_ops();
+        const uint64_t end = t->get_system_time_us() + 3'000'000;
+        do { cycle(); if (done()) return true; } while (t->get_system_time_us() < end);
+        return false;
+    };
+    auto both_on  = [&] { return x.state().live() && y.state().live(); };
+    auto moving_x = [&] {
+        const int32_t from = x.drive.cia_actual_pos();
+        return k.move_to(0, FAR) &&
+               until([&] { return x.drive.cia_actual_pos() > from + 500; });
+    };
+    // X has come to rest under power and holds its place against a load.
+    auto x_holds = [&] {
+        if (!until([&] { return !k.stop_active(); })) return false;
+        cycles(5);
+        const int32_t at = x.state().target_position;
+        x.drive.cia_set_sag(3);
+        cycles(100);
+        const bool held = x.is_on() && x.state().target_position == at;
+        x.drive.cia_set_sag(0);
+        cycles(5);
+        return held && x.drive.peak_csp_step() < 2000;
+    };
+
+    // The rigs outlive one run of the tests: start with the drives off.
+    k.axis(0).hook_drive(nullptr, 0);
+    k.axis(1).hook_drive(nullptr, 0);
+    x.master.clear_deadline_fault();
+    y.master.clear_deadline_fault();
+    cycles(2);
+    if (!k.reset_motion() || !until([&] { return !k.stop_active(); })) return "no clean start";
+    if (!x.bus_up() || !y.bus_up()) return "bus did not come up";
+    x.state().request_reset();
+    y.state().request_reset();
+    x.drive.clear_peak_csp_step();
+    const int32_t home = x.drive.cia_actual_pos();
+    k.axis(0).hook_drive(&x.state(), HomingRig::STATION, 500'000, 5'000'000);
+    k.axis(1).hook_drive(&y.state(), HomingRig::STATION, 500'000, 5'000'000);
+    cycles(100);
+    if (x.is_on() || y.is_on()) return "drives on without RESET";
+    if (k.move_to(0, 1000)) return "accepted a move with the drive off";
+
+    if (!k.reset_motion() || !until(both_on)) return "RESET did not switch the drives on";
+    if (!until([&] { return !k.stop_active(); })) return "RESET did not finish";
+    if (x.drive.cia_actual_pos() != home) return "axis moved when it was switched on";
+
+    // Limit switch, driving into it. The I/O sync rewrites the signal, so it
+    // is set until it is seen.
+    if (!moving_x()) return "axis did not move";
+    if (!until([&] {
+            (void)machine::g_registry.set_bool("limit_x_pos", true);
+            return k.axis(0).fault_latched;
+        })) return "limit switch not seen";
+    (void)machine::g_registry.set_bool("limit_x_pos", false);
+    if (!x_holds()) return "axis not held at the limit switch";
+    if (k.move_to(0, 0)) return "accepted a move while faulted";
+    cycles(20);
+    if (!k.reset_motion() || !until([&] { return !k.stop_active(); })) return "no reset after the limit";
+
+    // The other bus trips: Y quick-stops, X ramps down and holds.
+    if (!moving_x()) return "axis did not move again";
+    y.master.trip_fault("axis power self-test");
+    if (!until([&] { return k.axis(0).fault_latched; })) return "X missed the other bus's trip";
+    if (!x_holds()) return "axis not held after the other bus tripped";
+    if (y.is_on()) return "tripped bus left its drive on";
+    if (!k.reset_motion() || !until(both_on)) return "drives not back after RESET";
+    if (!until([&] { return !k.stop_active(); })) return "second RESET did not finish";
+
+    // Switching an axis off: at rest first, and RESET leaves it off.
+    if (!moving_x()) return "axis did not move a third time";
+    const int32_t start = x.drive.cia_actual_pos();
+    (void)k.disable_axis(0);
+    cycles(3);
+    if (!x.is_on()) return "power cut while moving";
+    if (!until([&] { return !x.is_on(); })) return "motion_disable left the drive on";
+    if (x.drive.cia_actual_pos() <= start + 10) return "stopped dead on disable";
+    if (!until([&] { return k.axis(0).brake_phase == motion::BrakePhase::Engaged; }))
+        return "brake not closed";
+    if (!k.reset_motion()) return "RESET refused";
+    cycles(200);
+    if (x.is_on()) return "RESET switched on an axis that was disabled";
+    (void)k.enable_axis(0);
+    if (!until(both_on)) return "motion_enable left the drive off";
+    if (!until([&] { return !k.stop_active(); })) return "third RESET did not finish";
+
+    // The drive goes off by itself in a move: nothing resumes.
+    if (!moving_x()) return "axis did not move a fourth time";
+    x.drive.cia_drop_power();
+    cycles(200);
+    if (x.is_on() || !k.axis(0).fault_latched) return "drop-out not latched";
+    if (!k.reset_motion() || !until(both_on)) return "no recovery from the drop-out";
+    const int32_t rest = x.drive.cia_actual_pos();
+    cycles(200);
+    if (x.drive.cia_actual_pos() != rest) return "old move resumed after RESET";
+    return x.drive.peak_csp_step() < 2000 ? nullptr : "target jumped";
+}
+
 int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
     static const uint8_t kDst[6] = {0xff,0xff,0xff,0xff,0xff,0xff};
     static const uint8_t kSrc[6] = {0x02,0,0,0,0,1};
@@ -2142,8 +2566,7 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
                     if (g_master_a.state() == State::Op &&
                         g_master_a.stats().lrw_last_wkc.load(std::memory_order_relaxed) >=
                         g_master_a.stats().lrw_expected_wkc.load(std::memory_order_relaxed) &&
-                        g_master_a.stats().lrw_expected_wkc.load(std::memory_order_relaxed) > 0 &&
-                        g_fake_slave.cia_state() == cia402::State::OperationEnabled) {
+                        g_master_a.stats().lrw_expected_wkc.load(std::memory_order_relaxed) > 0) {
                         break;
                     }
                     yield_wait();
@@ -2286,6 +2709,21 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
         report("dc_frmw_pi_servo", frmw_ok && diff_ok && fs_ok &&
                                    pi_250_pos && pi_250_neg && pi_500_pos && pi_500_neg);
     }
+
+    // 13./14. Drive-side homing through the cyclic data, and every way to stop it.
+    // 15./16. When a drive may be switched on, and how a faulted axis is held.
+    auto run_test = [&](const char* name, const char* why) noexcept {
+        if (why && uart) {
+            char b[96];
+            kernel::util::k_snprintf(b, sizeof(b), "  ec_synth/%s: %s\n", name, why);
+            uart->puts(b);
+        }
+        report(name, why == nullptr);
+    };
+    run_test("homing_cyclic", homing_selftest());
+    run_test("homing_stop", homing_stop_selftest());
+    run_test("drive_power", drive_power_selftest());
+    run_test("axis_power", axis_power_selftest());
 
     if (uart) {
         char buf[96];

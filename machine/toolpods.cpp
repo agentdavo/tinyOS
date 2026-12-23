@@ -181,11 +181,14 @@ bool Service::select_station(size_t pod_idx, size_t station_idx) noexcept {
     if (pod_idx >= count_) return false;   // range-check under the lock (count_ is mutated by load_tsv)
     auto& pod = pods_[pod_idx];
     if (station_idx >= pod.station_count) return false;
-    pod.active_station = station_idx;
     const auto& station = pod.stations[station_idx];
-    if (pod.motion_axis >= 0 && static_cast<size_t>(pod.motion_axis) < motion::MAX_AXES) {
-        motion::g_motion.move_to(static_cast<size_t>(pod.motion_axis), station.position_counts);
+    // Don't record a station the pod was refused permission to move to
+    // (E-stop latched, axis still stopping).
+    if (pod.motion_axis >= 0 && static_cast<size_t>(pod.motion_axis) < motion::MAX_AXES &&
+        !motion::g_motion.move_to(static_cast<size_t>(pod.motion_axis), station.position_counts)) {
+        return false;
     }
+    pod.active_station = station_idx;
     if (station.virtual_tool > 0 && station.virtual_tool <= cnc::offsets::TOOL_OFFSET_COUNT) {
         (void)cnc::offsets::g_service.select_tool(static_cast<size_t>(station.virtual_tool - 1));
     }

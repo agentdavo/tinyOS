@@ -6,6 +6,7 @@
 #include "miniOS.hpp"
 #include "util.hpp"
 #include "diag/jitter.hpp"
+#include "machine/machine_registry.hpp"
 
 #include <cstring>
 
@@ -167,16 +168,17 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
                     slaves_[i].target_state   = AL_INIT;
                     slaves_[i].vendor_id      = 0;
                     slaves_[i].product_code   = 0;
-                    // Default drive config: CSP mode, target OperationEnabled.
+                    // CSP mode, and off until motion asks for power.
                     slaves_[i].drive = cia402::Drive{};
                     slaves_[i].drive.mode_op      = cia402::Mode::CyclicSyncPosition;
-                    slaves_[i].drive.target_state = cia402::State::OperationEnabled;
                     slaves_[i].pdo_layout         = default_csp_layout();
                     slaves_[i].rx_process_data.fill(0);
                     slaves_[i].tx_process_data.fill(0);
                     slaves_[i].present            = true;
                     slaves_[i].last_seen_cycle    = epoch_now;
                 }
+                // An empty bus only mirrors the state walk; start the real one.
+                if (slave_count_ == 0) state_.store(State::Init, std::memory_order_release);
                 slave_count_ = dg.wkc;
             }
         }
@@ -357,6 +359,7 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
         // short WKC indicates a dropped/faulted slave or corrupt transit frame;
         // unpacking it would feed stale or zeroed positions to motion.
         if (dg.cmd == Cmd::LRW && dg.address == 0 && dg.data != nullptr) {
+            lrw_unanswered_ = 0;
             const uint16_t expected_wkc = compute_expected_lrw_wkc();
             stats_.lrw_last_wkc.store(dg.wkc, std::memory_order_relaxed);
             stats_.lrw_expected_wkc.store(expected_wkc, std::memory_order_relaxed);
@@ -427,17 +430,6 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
         }
         if (!dg.more) break;
     }
-}
-
-void Master::send_probe() {
-    // Legacy probe — a BRD on DL status (0x0000), used as a keep-alive during
-    // Init only. Also serves as the discovery datagram.
-    uint8_t frame[64];
-    FrameBuilder fb(frame, sizeof(frame), BROADCAST_MAC, SRC_MAC);
-    uint8_t pad[2] = {0, 0};
-    (void)fb.add_datagram(Cmd::BRD, next_dgram_idx(), 0x00000000, pad, 2);
-    size_t n = fb.finalize();
-    send_frame(frame, n);
 }
 
 void Master::discover_slaves() {
@@ -566,12 +558,14 @@ void Master::cycle_lrw() {
     // (those don't appear in LRW at all).
     if (slave_count_ == 0) return;
 
+    check_bus_silence();
+    const bool parked = drives_parked();
     size_t byte_offset = 0;
     for (size_t i = 0; i < slave_count_; ++i) {
         auto& d = slaves_[i].drive;
         // Before the slave has ever spoken to us the statusword is 0, which
-        // decodes to NotReadyToSwitchOn; step() then emits the correct first
-        // controlword (CW_CMD_SHUTDOWN) targeting OperationEnabled.
+        // decodes to NotReadyToSwitchOn, and the drive is kept off.
+        __atomic_store_n(&d.parked, parked, __ATOMIC_RELAXED);
         d.step();
 
         const auto& lay = slaves_[i].pdo_layout;
@@ -606,6 +600,7 @@ void Master::cycle_lrw() {
     }
 
     if (byte_offset == 0) return; // nothing to ship — every slave is unsized
+    ++lrw_unanswered_;
     stats_.lrw_expected_wkc.store(compute_expected_lrw_wkc(), std::memory_order_relaxed);
     const uint16_t len = static_cast<uint16_t>(byte_offset);
     FrameBuilder fb(tx_scratch_.data(), tx_scratch_.size(), BROADCAST_MAC, SRC_MAC);
@@ -617,6 +612,21 @@ void Master::cycle_lrw() {
         (void)fb.add_frmw(next_dgram_idx(), ref_st, REG_DC_SYS_TIME, 8);
     }
     send_frame(tx_scratch_.data(), fb.finalize());
+}
+
+// The working counter is only checked when a frame comes back, so a bus that
+// has gone silent needs its own check: without it motion would keep moving the
+// targets and the axes would jump to them on reconnection.
+void Master::check_bus_silence() noexcept {
+    if (lrw_unanswered_ < LRW_SILENCE_THRESHOLD) return;
+    if (!is_deadline_faulted()) {
+        char reason[48];
+        kernel::util::k_snprintf(reason, sizeof(reason), "no reply from the bus x%u",
+                                 (unsigned)lrw_unanswered_);
+        trip_fault(reason);
+    }
+    // Nothing is known about the drives until they answer again.
+    for (size_t i = 0; i < slave_count_; ++i) slaves_[i].drive.statusword = 0;
 }
 
 // Task 1.2 — SDO upload support.
@@ -1065,6 +1075,298 @@ size_t Master::push_software_limits(uint16_t station_addr,
     return sent;
 }
 
+// -----------------------------------------------------------------------------
+// Drive-side homing — see master.hpp for the contract.
+// -----------------------------------------------------------------------------
+
+namespace {
+constexpr uint16_t SW_HOMING_ATTAINED = cia402::SW_OP_MODE_SPECIFIC12;
+constexpr uint16_t SW_HOMING_ERROR    = cia402::SW_OP_MODE_SPECIFIC13;
+constexpr uint64_t HOMING_STEP_TIMEOUT_US  = 2'000'000;
+constexpr uint64_t HOMING_STILL_US         = 20'000;
+constexpr uint64_t HOMING_START_TIMEOUT_US = 1'000'000;
+
+// The drive takes its present position as home, without a search.
+constexpr bool homing_is_instant(int8_t method) noexcept {
+    return method == 35 || method == 37;
+}
+} // namespace
+
+bool Master::homing_start(uint16_t station_addr,
+                          int8_t   method,
+                          uint32_t fast_speed_cps,
+                          uint32_t slow_speed_cps,
+                          uint32_t accel_cps2,
+                          int32_t  offset_counts,
+                          uint16_t hardstop_torque_permille,
+                          uint32_t timeout_ms) noexcept {
+    kernel::core::ScopedLock lock(homing_lock_);
+    auto refuse = [this](const char* why) noexcept {
+        homing_message_.store(why, std::memory_order_release);
+        return false;
+    };
+    if (homing_busy()) return refuse("Drive still busy, try again");
+    if (is_deadline_faulted()) return refuse("Clear the alarm first");
+    size_t slot = 0;
+    while (slot < slave_count_ && slaves_[slot].station_addr != station_addr) ++slot;
+    if (slot >= slave_count_ || slaves_[slot].pdo_layout.rx_controlword_off == 0xFF) {
+        return refuse("No servo drive at that address");
+    }
+    // A drive parked by a trip needs a RESET first, not a homing command.
+    const auto& drive = slaves_[slot].drive;
+    if (state() != State::Op || drives_parked() || !drive.power_requested() ||
+        drive.is_tripped()) {
+        return refuse("Drives are not enabled, press RESET");
+    }
+
+    homing_req_ = HomingRequest{slot, method, fast_speed_cps, slow_speed_cps, accel_cps2,
+                                offset_counts, hardstop_torque_permille};
+    homing_ok_          = false;
+    homing_param_       = 0;
+    homing_deadline_us_ = now_us() + static_cast<uint64_t>(timeout_ms) * 1000ULL;
+    homing_enter(HomingStep::Claim);
+    homing_cancel_.store(false, std::memory_order_relaxed);
+    homing_message_.store("Homing", std::memory_order_relaxed);
+    homing_state_.store(HomingState::Running, std::memory_order_release);
+    homing_reported_.store(false, std::memory_order_release);
+    homing_busy_.store(true, std::memory_order_release);
+    return true;
+}
+
+void Master::homing_cancel() noexcept {
+    homing_cancel_.store(true, std::memory_order_release);
+    homing_publish(HomingState::Cancelled, "Homing stopped");
+}
+
+// Only the first result of a run counts.
+void Master::homing_publish(HomingState result, const char* message) noexcept {
+    if (homing_reported_.exchange(true, std::memory_order_acq_rel)) return;
+    homing_message_.store(message, std::memory_order_release);
+    homing_state_.store(result, std::memory_order_release);
+}
+
+void Master::homing_enter(HomingStep step) noexcept {
+    homing_step_        = step;
+    homing_step_us_     = now_us();
+    homing_step_cycles_ = 0;
+    homing_rest_us_     = 0;
+}
+
+// Ends the search. The drive still has to stop and go back to CSP, so success
+// is not reported yet; anything else is.
+void Master::homing_leave(HomingState result, const char* message) noexcept {
+    slaves_[homing_req_.slot].drive.homing_start = false;
+    homing_ok_ = result == HomingState::Attained;
+    if (!homing_ok_) homing_publish(result, message);
+    homing_enter(HomingStep::Standstill);
+}
+
+// One acknowledged SDO write: 0 = in progress, 1 = accepted, -1 = refused or no
+// answer. The mailbox holds one request, so plain back-to-back writes can be
+// lost without a trace, and the drive would home with its old settings.
+int Master::homing_write(uint16_t index, uint8_t sub, uint32_t value, uint8_t bytes) noexcept {
+    if (!homing_write_sent_) {
+        uint8_t data[4] = {};
+        put_u32_le(data, value);
+        homing_write_sent_ = send_sdo_download_tracked(
+            slaves_[homing_req_.slot].station_addr, index, sub, data, bytes,
+            &homing_write_state_, &homing_write_abort_, 100'000);
+        return 0;                       // not sent = slot in use, try again
+    }
+    const uint8_t st = homing_write_state_.load(std::memory_order_acquire);
+    if (st == 0) return 0;
+    homing_write_sent_ = false;
+    if (st == 1) { homing_write_tries_ = 0; return 1; }
+    if (homing_write_abort_ == 0 && ++homing_write_tries_ < 3) return 0;   // no answer
+    homing_write_tries_ = 0;
+    return -1;
+}
+
+// Is the drive in `mode`? 0 = not known yet, 1 = yes, -1 = no or no answer.
+int Master::homing_mode_is(cia402::Mode mode) noexcept {
+    const auto& s = slaves_[homing_req_.slot];
+    if (s.pdo_layout.tx_mode_op_display_off != 0xFF) {
+        return s.drive.mode_op_display == mode ? 1 : -1;
+    }
+    if (!homing_read_sent_) {
+        homing_read_sent_ = upload_sdo_start(s.station_addr, 0x6061, 0x00, 100'000);
+        return 0;
+    }
+    uint8_t buf[4] = {};
+    uint8_t bytes  = 0;
+    const int r = upload_sdo_poll(buf, &bytes);
+    if (r == 0) return 0;
+    homing_read_sent_ = false;
+    return r > 0 && bytes >= 1 &&
+           static_cast<int8_t>(buf[0]) == static_cast<int8_t>(mode) ? 1 : -1;
+}
+
+bool Master::homing_still(int32_t pos, int32_t tolerance) noexcept {
+    const uint64_t now = now_us();
+    const int64_t  off = static_cast<int64_t>(pos) - homing_rest_pos_;
+    if (homing_rest_us_ == 0 || off > tolerance || off < -tolerance) {
+        homing_rest_pos_ = pos;
+        homing_rest_us_  = now;
+        return false;
+    }
+    return now - homing_rest_us_ >= HOMING_STILL_US;
+}
+
+void Master::service_homing() noexcept {
+    if (!homing_busy()) return;
+    auto&       s    = slaves_[homing_req_.slot];
+    auto&       d    = s.drive;
+    const auto& req  = homing_req_;
+    const bool  live = d.state == cia402::State::OperationEnabled;
+    const uint64_t now = now_us();
+    const uint64_t in_step = now - homing_step_us_;
+    ++homing_step_cycles_;
+
+    if (homing_step_ < HomingStep::Standstill) {
+        const char* why = nullptr;
+        if (homing_cancel_.load(std::memory_order_acquire)) why = "Homing stopped";
+        else if (is_deadline_faulted()) why = "Bus fault during homing";
+        else if (!s.present || state() != State::Op) why = "Drive lost during homing";
+        else if ((machine::g_registry.safety_mask() &
+                  (machine::Registry::SAFETY_ESTOP |
+                   machine::Registry::SAFETY_DOOR_INTERLOCK)) != 0)
+            why = "Door or E-stop opened";
+        else if (homing_step_ != HomingStep::Claim && !live) why = "Drive stopped during homing";
+        else if (now > homing_deadline_us_) why = "Homing timed out";
+        if (why) {
+            if (homing_step_ == HomingStep::Claim) {   // nothing sent or claimed yet
+                homing_publish(HomingState::Failed, why);
+                homing_busy_.store(false, std::memory_order_release);
+                return;
+            }
+            homing_leave(HomingState::Failed, why);
+        }
+    }
+
+    switch (homing_step_) {
+    case HomingStep::Claim:
+        // Freezing the target of a moving axis would stop it dead.
+        if (live && homing_still(d.target_position, 0)) {
+            d.set_homing(true);
+            homing_enter(HomingStep::Params);
+        } else if (in_step > HOMING_STEP_TIMEOUT_US) {
+            homing_publish(HomingState::Failed,
+                           live ? "Axis is moving" : "Drive is not enabled");
+            homing_busy_.store(false, std::memory_order_release);
+        }
+        return;
+    case HomingStep::Params: {
+        const struct { uint16_t index; uint8_t sub; uint32_t value; uint8_t bytes; } plan[] = {
+            {0x6098, 0, static_cast<uint8_t>(req.method), 1},
+            {0x6099, 1, req.fast_cps, 4},
+            {0x6099, 2, req.slow_cps, 4},
+            {0x609A, 0, req.accel_cps2, 4},
+            {0x607C, 0, static_cast<uint32_t>(req.offset_counts), 4},
+            {0x216B, 0, req.torque_permille, 2},       // ClearPath hard-stop torque
+        };
+        const bool hardstop = req.method == -1 || req.method == -2;
+        const uint8_t count = hardstop && req.torque_permille != 0 ? 6 : 5;
+        const auto& p = plan[homing_param_];
+        const int r = homing_write(p.index, p.sub, p.value, p.bytes);
+        if (r < 0) {
+            homing_leave(HomingState::Failed,
+                         p.index == 0x6098 && homing_write_abort_ != 0
+                             ? "Drive does not support this method"
+                             : "Drive refused the homing settings");
+        } else if (r > 0 && ++homing_param_ >= count) {
+            homing_enter(HomingStep::EnterMode);
+        }
+        break;
+    }
+    case HomingStep::EnterMode: {
+        // 0x6060 is in the cyclic data of some PDO sets (ClearPath 0x1600) but
+        // not of others (0x1601, the CSP set), which need the SDO.
+        d.mode_op = cia402::Mode::Homing;
+        const int r = s.pdo_layout.rx_mode_op_off != 0xFF ? 1 :
+            homing_write(0x6060, 0, static_cast<uint8_t>(cia402::Mode::Homing), 1);
+        if (r < 0) homing_leave(HomingState::Failed, "Drive refused homing mode");
+        else if (r > 0) homing_enter(HomingStep::ConfirmMode);
+        break;
+    }
+    case HomingStep::ConfirmMode:
+        if (homing_mode_is(cia402::Mode::Homing) > 0) {
+            homing_done_low_  = false;
+            homing_error_low_ = false;
+            d.homing_start    = true;
+            homing_enter(HomingStep::Search);
+        } else if (in_step > HOMING_STEP_TIMEOUT_US) {
+            homing_leave(HomingState::Failed, "Drive did not enter homing mode");
+        }
+        break;
+    case HomingStep::Search: {
+        d.target_position = d.actual_position;
+        // The result bits can still be set from an earlier homing, so one counts
+        // only after it has been seen clear. An instant method may clear and set
+        // it between two frames; there a short wait has to do.
+        const uint16_t sw = d.statusword;
+        const bool settled = in_step > 50'000 && homing_step_cycles_ > 10;
+        if ((sw & SW_HOMING_ATTAINED) == 0) homing_done_low_  = true;
+        if ((sw & SW_HOMING_ERROR) == 0)    homing_error_low_ = true;
+        if ((sw & SW_HOMING_ERROR) != 0) {
+            if (homing_error_low_ || settled)
+                homing_leave(HomingState::Failed, "Drive reported a homing error");
+        } else if ((sw & SW_HOMING_ATTAINED) != 0 && (sw & cia402::SW_TARGET_REACHED) != 0 &&
+                   (homing_done_low_ || (settled && homing_is_instant(req.method)))) {
+            homing_leave(HomingState::Attained, nullptr);
+        } else if (!homing_done_low_ && in_step > HOMING_START_TIMEOUT_US) {
+            homing_leave(HomingState::Failed, "Drive did not start homing");
+        }
+        break;
+    }
+    case HomingStep::Standstill: {
+        d.homing_start    = false;
+        // Until the drive has left CSP its target must stay where it is.
+        if (homing_write_sent_) {
+            homing_write_sent_ = homing_write_state_.load(std::memory_order_acquire) == 0;
+            break;
+        }
+        homing_write_tries_ = 0;
+        if (homing_still(d.actual_position, 5) || in_step > HOMING_STEP_TIMEOUT_US) {
+            homing_hold_ = d.mode_op == cia402::Mode::Homing ? d.actual_position
+                                                             : d.target_position;
+            homing_enter(HomingStep::LeaveMode);
+        }
+        break;
+    }
+    case HomingStep::LeaveMode: {
+        d.mode_op = cia402::Mode::CyclicSyncPosition;
+        const int r = s.pdo_layout.rx_mode_op_off != 0xFF ? 1 :
+            homing_write(0x6060, 0, static_cast<uint8_t>(cia402::Mode::CyclicSyncPosition), 1);
+        if (r != 0) homing_enter(HomingStep::ConfirmCsp);   // refused: the check below repeats it
+        break;
+    }
+    case HomingStep::ConfirmCsp:
+        if (homing_mode_is(cia402::Mode::CyclicSyncPosition) > 0) {
+            if (homing_ok_ && live) homing_publish(HomingState::Attained, "Homing attained");
+            else homing_publish(HomingState::Failed, "Drive stopped during homing");
+            if (!live) homing_hold_ = d.actual_position;
+            __atomic_store_n(&d.target_position, homing_hold_, __ATOMIC_RELAXED);
+            d.set_homing(false);
+            homing_busy_.store(false, std::memory_order_release);
+            return;
+        }
+        if (in_step > HOMING_STEP_TIMEOUT_US) {
+            // Motion never gets a drive back that is not in CSP; keep trying.
+            homing_publish(HomingState::Failed, "Drive did not return to position mode");
+            homing_enter(HomingStep::LeaveMode);
+        }
+        break;
+    }
+
+    // Follow the drive while it moves by itself or is off; hold it otherwise.
+    if (!live) homing_hold_ = d.actual_position;
+    if (homing_step_ >= HomingStep::LeaveMode || !live) {
+        __atomic_store_n(&d.target_position, homing_hold_, __ATOMIC_RELAXED);
+    } else if (homing_step_ == HomingStep::Standstill && d.mode_op == cia402::Mode::Homing) {
+        __atomic_store_n(&d.target_position, d.actual_position, __ATOMIC_RELAXED);
+    }
+}
+
 bool Master::run_homing_sequence(uint16_t station_addr,
                                  int8_t   method,
                                  uint32_t fast_speed_cps,
@@ -1073,47 +1375,13 @@ bool Master::run_homing_sequence(uint16_t station_addr,
                                  int32_t  offset_counts,
                                  uint16_t hardstop_torque_permille,
                                  uint32_t timeout_ms) noexcept {
-    // Stage 1 — write mode = Homing (0x06). Drive will accept controlword
-    // bit 4 (start) only in this mode.
-    uint8_t mode_bytes[1] = { 0x06 };
-    if (!send_sdo_download(station_addr, 0x6060, 0x00, mode_bytes, 1)) return false;
-
-    // Stage 2 — push the plan parameters.
-    const size_t pushed = push_homing_params(station_addr,
-        method, fast_speed_cps, slow_speed_cps, accel_cps2,
-        offset_counts, hardstop_torque_permille);
-    if (pushed == 0) return false;
-
-    // Stage 3 — pulse controlword bit 4. We write 0x001F (enable-operation
-    // + start_homing bit) directly; in a full motion-kernel integration
-    // this would be a synchronised pulse next to the CiA-402 state
-    // walker. One-shot write for now — the drive latches the rising
-    // edge of bit 4 and proceeds.
-    uint8_t cw[2] = {};
-    put_u16_le(cw, 0x001F);
-    if (!send_sdo_download(station_addr, 0x6040, 0x00, cw, 2)) return false;
-
-    // Stage 4 — poll statusword (0x6041) for bit 12 (Homing Attained) or
-    // bit 13 (Homing Error). Runs via upload_sdo in 10 ms intervals up
-    // to `timeout_ms`. This is a blocking CLI-compatible call; a
-    // production interpreter would hook the poll into its cycle tick.
-    const uint64_t deadline = now_us() + static_cast<uint64_t>(timeout_ms) * 1000ULL;
-    while (now_us() < deadline) {
-        uint16_t sw = 0;
-        if (upload_u16(*this, station_addr, 0x6041, 0x00, &sw)) {
-            if (sw & (1u << 13)) return false; // Homing Error
-            if (sw & (1u << 12)) break;        // Homing Attained
-        }
+    if (!homing_start(station_addr, method, fast_speed_cps, slow_speed_cps, accel_cps2,
+                      offset_counts, hardstop_torque_permille, timeout_ms)) return false;
+    while (homing_poll() == HomingState::Running) {
         if (kernel::g_scheduler_ptr && kernel::g_platform)
             kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
     }
-    if (now_us() >= deadline) return false;
-
-    // Stage 5 — clear controlword bit 4 so a subsequent homing cycle can
-    // re-edge. Leave drive in Homing mode; caller restores as needed.
-    put_u16_le(cw, 0x000F);
-    (void)send_sdo_download(station_addr, 0x6040, 0x00, cw, 2);
-    return true;
+    return homing_poll() == HomingState::Attained;
 }
 
 bool Master::probe_homing_methods(uint16_t station_addr,
@@ -1523,6 +1791,56 @@ void Master::service_dc_drift() noexcept {
     }
 }
 
+void Master::cycle_bus() noexcept {
+    auto* t = kernel::g_platform->get_timer_ops();
+    if (slave_count_ == 0) {
+        const uint64_t t0 = t->get_system_time_us();
+        discover_slaves();   // until something answers, however late
+        hist_probe_.record(t->get_system_time_us() - t0);
+    }
+
+    {
+        const uint64_t t0 = t->get_system_time_us();
+        step_esm();
+        hist_esm_.record(t->get_system_time_us() - t0);
+    }
+
+    service_homing();   // before the frame that carries its start bit
+    if (state_.load(std::memory_order_acquire) == State::Op) {
+        const uint64_t t0 = t->get_system_time_us();
+        cycle_lrw();
+        hist_lrw_.record(t->get_system_time_us() - t0);
+    }
+
+    // Task 1.2 — if the master has a pending SDO upload, emit one FPRD
+    // to SM1 (mailbox-in) this cycle. handle_rx_frame picks up the
+    // response and flips upload_state_ to Done / Error. Kept outside
+    // the OP gate because SDO mailbox traffic is valid in PREOP and
+    // SafeOp too — that's where 1.3/1.4 need it.
+    service_sdo_upload();
+    service_sdo_download();
+    service_esc_read();
+    service_sdo_queue();
+
+    // Periodic DC-sync drift sampler. Self-rate-limits to
+    // dc_drift_check_period_us_ and only reads one slave per tick, so
+    // the cycle budget here is dominated by a single FPRD round-trip
+    // when a sample is due (well under POLL_RX_SAFETY_MARGIN_US slack).
+    if (state_.load(std::memory_order_acquire) == State::Op) {
+        service_dc_drift();
+    }
+}
+
+#if MINIOS_FAKE_SLAVE
+void Master::test_cycle(kernel::hal::net::NetworkDriverOps& net) noexcept {
+    net_ = &net;
+    snapshot_epoch_.fetch_add(1, std::memory_order_release);
+    if (slave_count_ == 0) discover_slaves();
+    cycle_bus();
+    while (net.poll_rx(&Master::rx_trampoline, this, POLL_RX_BATCH) != 0) {}
+}
+#endif
+
 void Master::run_loop() {
     auto* t = kernel::g_platform->get_timer_ops();
     uint64_t next_wakeup_ns = t->get_system_time_ns();
@@ -1615,41 +1933,7 @@ void Master::run_loop() {
             }
         }
 
-        if (slave_count_ == 0) {
-            const uint64_t t0 = t->get_system_time_us();
-            send_probe(); // Keep the link lit during Init-on-empty-bus.
-            hist_probe_.record(t->get_system_time_us() - t0);
-        }
-
-        {
-            const uint64_t t0 = t->get_system_time_us();
-            step_esm();
-            hist_esm_.record(t->get_system_time_us() - t0);
-        }
-
-        if (state_.load(std::memory_order_acquire) == State::Op) {
-            const uint64_t t0 = t->get_system_time_us();
-            cycle_lrw();
-            hist_lrw_.record(t->get_system_time_us() - t0);
-        }
-
-        // Task 1.2 — if the master has a pending SDO upload, emit one FPRD
-        // to SM1 (mailbox-in) this cycle. handle_rx_frame picks up the
-        // response and flips upload_state_ to Done / Error. Kept outside
-        // the OP gate because SDO mailbox traffic is valid in PREOP and
-        // SafeOp too — that's where 1.3/1.4 need it.
-        service_sdo_upload();
-        service_sdo_download();
-        service_esc_read();
-        service_sdo_queue();
-
-        // Periodic DC-sync drift sampler. Self-rate-limits to
-        // dc_drift_check_period_us_ and only reads one slave per tick, so
-        // the cycle budget here is dominated by a single FPRD round-trip
-        // when a sample is due (well under POLL_RX_SAFETY_MARGIN_US slack).
-        if (state_.load(std::memory_order_acquire) == State::Op) {
-            service_dc_drift();
-        }
+        cycle_bus();
 
         // Drain whatever the NIC queued, but stop early if we're about to
         // overshoot the cycle deadline — undrained frames stay in the NIC
@@ -1712,19 +1996,12 @@ void Master::on_deadline_fault() noexcept {
 }
 
 void Master::trip_fault(const char* reason) noexcept {
+    // Read by every cycle_lrw(), which then sends CW_CMD_QUICK_STOP to every
+    // CiA-402 drive on the bus until rearm_drives().
+    drives_parked_.store(true, std::memory_order_release);
     const bool was_already = deadline_fault_.exchange(true, std::memory_order_acq_rel);
     if (!was_already) {
         stats_.deadline_trips.fetch_add(1, std::memory_order_relaxed);
-        // Command every CiA-402 servo to QuickStopActive. The next cycle_lrw()
-        // pack lifts target_state through Drive::step() into the controlword
-        // PDO, so the slaves see CW_CMD_QUICK_STOP without any extra mailbox
-        // traffic. Slaves without a CiA-402 PDO layout (rx_controlword_off ==
-        // 0xFF — couplers, raw I/O) are left alone.
-        for (size_t i = 0; i < slave_count_; ++i) {
-            if (slaves_[i].pdo_layout.rx_controlword_off != 0xFF) {
-                slaves_[i].drive.target_state = cia402::State::QuickStopActive;
-            }
-        }
     }
     if (!deadline_fault_logged_) {
         deadline_fault_logged_ = true;

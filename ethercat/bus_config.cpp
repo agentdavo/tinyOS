@@ -128,7 +128,13 @@ bool configure_bus_at_preop(Master& m) noexcept {
         return false;
     }
 
+    // An empty bus also walks to PreOp. Opening the gate for it would let a
+    // slave that is powered up later run without identity check or settings.
     const size_t n = m.slave_count();
+    if (n == 0) {
+        log_line(m, "no slaves found; gate stays closed");
+        return false;
+    }
     char buf[192];
     kernel::util::k_snprintf(buf, sizeof(buf),
         "%smaster at PreOp, configuring %zu slave(s) (heterogeneous, cycle=%uus)\n",
@@ -582,16 +588,16 @@ bool configure_bus_at_preop(Master& m) noexcept {
 void bus_config_entry(void* arg) {
     auto& m = arg ? *static_cast<Master*>(arg) : g_master_a;
 
-    // Wait for master to reach PreOp. Guard against never-reaching-PreOp by
-    // capping total wait — on a bus with zero slaves the master keeps state
-    // at Init forever, which is fine, we just never arm the gate.
-    const uint64_t deadline_us = now_us() + 5'000'000ULL;   // 5 s
-    while (m.state() != State::PreOp && now_us() < deadline_us) {
+    // Wait for slaves, however late they are powered up; the gate stays closed
+    // until then. Low priority, so an empty bus costs nothing but the wait.
+    const uint64_t report_us = now_us() + 5'000'000ULL;   // 5 s
+    bool reported = false;
+    while (m.slave_count() == 0 || m.state() != State::PreOp) {
+        if (!reported && now_us() >= report_us) {
+            reported = true;
+            log_line(m, "no slaves at PreOp yet; gate stays closed");
+        }
         sleep_ms(10);
-    }
-    if (m.state() != State::PreOp) {
-        log_line(m, "master never reached PreOp; gate stays closed");
-        return;
     }
     (void)configure_bus_at_preop(m);
 }

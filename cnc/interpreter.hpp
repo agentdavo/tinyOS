@@ -174,6 +174,9 @@ public:
         // this channel. Captured from sync_move's out_block_id so M62/M63
         // can tag their pending output with "predecessor block done".
         uint16_t last_dispatched_block_id = 0;
+        // motion stop_epoch() when the program was started. Every motion
+        // command carries it, so none issued late can outlive a stop.
+        uint32_t run_epoch = 0;
     };
 
     Runtime() noexcept;
@@ -292,6 +295,9 @@ private:
     bool channel_motion_complete(size_t channel) const noexcept;
     int spindle_axis_for_channel(size_t channel) const noexcept;
     uint64_t now_us() const noexcept;
+    // End an executing program if motion was stopped since it started.
+    bool halt_if_stopped(size_t channel) noexcept;
+    void rewind(size_t channel) noexcept;
 
     ChannelState channels_[programs::MAX_CHANNELS]{};
     TcpOrder     tcp_order_ = TcpOrder::CB;

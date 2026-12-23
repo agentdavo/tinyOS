@@ -6,6 +6,7 @@
 #include "programs.hpp"
 #include "offsets.hpp"
 #include "../machine/pallet.hpp"
+#include "../motion/motion.hpp"
 #include "../util.hpp"
 #include "../miniOS.hpp"
 
@@ -135,6 +136,7 @@ SchedulerState Runtime::state() const noexcept {
 bool Runtime::start_scheduler() noexcept {
     kernel::core::ScopedLock lock(lock_);
     if (state_ == SchedulerState::Stopped) return false;
+    if (motion::g_motion.estop_latched()) return false;
     state_ = SchedulerState::Running;
     return true;
 }
@@ -149,6 +151,7 @@ bool Runtime::pause_scheduler() noexcept {
 bool Runtime::resume_scheduler() noexcept {
     kernel::core::ScopedLock lock(lock_);
     if (state_ != SchedulerState::Holding) return false;
+    if (motion::g_motion.estop_latched()) return false;
     state_ = SchedulerState::Running;
     return true;
 }
@@ -168,15 +171,13 @@ bool Runtime::skip_current() noexcept {
     return true;
 }
 
-bool Runtime::abort_current() noexcept {
+bool Runtime::halt(const char* why) noexcept {
     kernel::core::ScopedLock lock(lock_);
+    if (state_ == SchedulerState::Running) state_ = SchedulerState::Holding;
     if (active_ >= job_count_) return false;
-    // Stop the interpreter on channel 0 so the program halts mid-flight.
-    // The underlying motion is left to settle naturally; callers wanting
-    // an instant stop should hit the operator E-stop.
     (void)cnc::interp::g_runtime.stop(0);
     jobs_[active_].state = JobState::Faulted;
-    copy_message(active_, "aborted by operator");
+    copy_message(active_, why);
     active_ = SIZE_MAX;
     state_  = SchedulerState::Holding;
     return true;
@@ -367,6 +368,12 @@ void Runtime::tick() noexcept {
             // to Idle so the operator sees the queue is paused.
             state_ = SchedulerState::Idle;
         }
+        return;
+    }
+    // Hold rather than try: every start would be refused, and each refusal
+    // marks another pending job Faulted.
+    if (motion::g_motion.estop_latched()) {
+        state_ = SchedulerState::Holding;
         return;
     }
 

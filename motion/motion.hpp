@@ -24,12 +24,13 @@
 #define MOTION_MOTION_HPP
 
 #include "hal.hpp"
+#include "ethercat/cia402.hpp"
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 
-namespace cia402 { struct Drive; }
+namespace ethercat { class Master; }
 
 namespace motion {
 
@@ -357,7 +358,11 @@ struct Axis {
     uint64_t    brake_t_start_us   = 0;
     StopMatrix  stops              = {};
     bool        connection_lost    = false;
+    // Operator's intent. An axis with a drive gets it from RESET or
+    // enable_axis() only, never from a move; `kept_off` is a disable_axis()
+    // that RESET must not undo.
     bool        enabled            = false;
+    bool        kept_off           = false;
 
     HomingEngine homing            = {};
 
@@ -408,6 +413,25 @@ struct Axis {
     // values cause `cycle_axis` to advance `actual_position_feedback` by
     // the per-cycle increment. Ignored when a drive is hooked.
     int32_t   spin_velocity_cps         = 0;
+
+    // Operator jog. `jog_limited` marks a velocity move that must halt at the
+    // soft limits (a spindle in CSV must not). `jog_deadline_us` is the
+    // hold-to-run deadman: the motion thread stops the axis once that time
+    // passes, so a jog dies with the UI that started it. 0 = no deadman.
+    bool      jog_limited               = false;
+    std::atomic<uint64_t> jog_deadline_us{0};
+    // Velocity mode: the speed set_axis_velocity asked for. target_velocity
+    // ramps toward it.
+    int32_t   velocity_goal             = 0;
+    // Smoothness of the setpoint actually produced: largest change between
+    // two consecutive per-cycle moves, in counts, since last set to 0. A
+    // ramp stays within rounding (2); `v` stopped dead shows v * 250 us.
+    int32_t   last_step                 = 0;
+    std::atomic<int32_t> peak_step_change{0};
+
+    // Cycles left in which a drive still reporting Fault does not re-latch
+    // `fault_latched`: the reset pulse needs a bus round trip to land.
+    uint16_t  fault_reset_grace         = 0;
 
     // Fault propagation from the backing CiA-402 drive. Set when the drive
     // reports Fault / FaultReactionActive; cleared by Kernel::fault_reset
@@ -534,6 +558,9 @@ struct Axis {
     // Advance the brake state machine by the current time; returns true iff
     // the axis is currently commanded live (brake released, servo on).
     bool tick_brake(uint64_t now_us) noexcept;
+    // An axis with a drive: the drive works the brake, opening it when it is
+    // switched on and closing it (holding for 0x2170) when it is switched off.
+    void brake_follows_power(bool on, uint64_t now_us) noexcept;
 
     // Request a stop action. Picks the StopKind from the matrix and primes
     // the brake FSA. Does not touch control_word directly.
@@ -550,6 +577,12 @@ struct Axis {
     void hook_drive(cia402::Drive* d, uint16_t station,
                     int32_t vmax_override  = 0,
                     int32_t accel_override = 0) noexcept {
+        if (drive != d) {
+            if (drive) drive->request_power(false);
+            enabled     = false;
+            kept_off    = false;
+            brake_phase = BrakePhase::Engaged;
+        }
         drive = d;
         station_addr = station;
         if (vmax_override  > 0) {
@@ -576,8 +609,29 @@ struct Axis {
     // `commanded_position` + `traj_state`. Emits one new setpoint per call.
     void step_trajectory(uint32_t dt_us) noexcept;
 
-    // CSV (Cyclic Synchronous Velocity) trajectory step for spindle control.
-    void step_csv_trajectory(uint32_t dt_us) noexcept;
+    // CSV (Cyclic Synchronous Velocity) step for spindle and jog. Ramps
+    // `target_velocity` toward `velocity_goal` at accel_cps2, or toward zero
+    // while the channel is on hold.
+    void step_csv_trajectory(uint32_t dt_us, bool hold) noexcept;
+    // Leave velocity mode once a commanded zero has been reached.
+    void end_velocity_mode_at_rest() noexcept;
+    // At rest in CSP with the target at the commanded position. Caller holds
+    // chain_lock.
+    void settle_locked() noexcept;
+    // Speed the position stepper may take off in its next step of `dt_us`;
+    // 0 while it is not braking for its target.
+    int32_t braking_step(uint32_t dt_us) const noexcept;
+
+    // Drop every queued move. Caller holds chain_lock.
+    void flush_chain_locked() noexcept;
+
+    // Controlled stop, whatever mode the axis was in. begin_stop() forgets
+    // everything queued; `velocity` is how fast the axis really moves now,
+    // which is less than target_velocity while its channel is on hold.
+    // step_stop() then ramps to zero and returns true once the axis is at
+    // rest, in CSP, with its target equal to its commanded position.
+    void begin_stop(int32_t velocity) noexcept;
+    bool step_stop(uint32_t dt_us) noexcept;
 
     // Compute spindle gear position from leader spindle position.
     int32_t compute_spindle_gear_position(int32_t leader_actual_pos,
@@ -781,6 +835,15 @@ struct Channel {
     // sync drain can wait until "predecessor block done" without per-
     // axis polling.
     uint16_t     completed_block_id = 0;
+
+    // Feedhold runs the channel's position moves on a slowed clock: every
+    // axis is stepped with path_scale / kPathScaleOne of the real period, so
+    // the tool slows down, stops and picks up again on the path it would have
+    // taken anyway. Owned by the motion thread.
+    static constexpr uint32_t kPathScaleOne = 1u << 20;
+    uint32_t     path_scale = kPathScaleOne;
+    uint32_t     path_frac  = 0;       // part of a microsecond carried over
+    bool         holding    = false;   // on hold, also if a fault came after
 };
 
 // Task 9.4 — cross-channel rendezvous (G10.1-style).
@@ -872,22 +935,70 @@ public:
 
     // Command helpers - higher-level than poking control_word.
     void request_mode(size_t axis_idx, Mode mode) noexcept;
-    void start_homing(size_t axis_idx, const HomingPlan& plan) noexcept;
+    bool start_homing(size_t axis_idx, const HomingPlan& plan,
+                      uint32_t epoch = 0) noexcept;
     void request_stop(size_t axis_idx, StopAction action) noexcept;
     void on_connection_lost(size_t axis_idx) noexcept;
 
+    // ---- Stopping ----------------------------------------------------------
+    //
+    // The one place motion is stopped from. Every STOP / RESET / abort button,
+    // CLI verb and safety input ends up in one of these calls. All of them
+    // are lock-free, safe from any thread, and act on the next motion cycle:
+    // queued moves are dropped, the axis ramps to rest at accel_cps2 (even in
+    // a frozen channel) and nothing that was queued ever runs again.
+    //
+    // While an axis is stopping, new commands for it are refused (the command
+    // helpers return false) instead of queueing behind the stop.
+    //
+    //   stop_axis    one axis (jog released, spindle stop)
+    //   stop_all     every axis; also cancels barriers and gear links and
+    //                releases FeedHold, since nothing is left to hold
+    //   trip_estop   stop_all + latch: every motion command is refused until
+    //                reset_motion()
+    //   reset_motion stop_all, then clear master / axis / channel faults and
+    //                the E-stop latch and re-arm quick-stopped drives. Never
+    //                resumes motion. Switches on every axis drive that was not
+    //                switched off by disable_axis(). Returns false, and leaves
+    //                the latch and
+    //                faults alone, while the E-stop input is still asserted.
+    void stop_axis(size_t axis_idx) noexcept;
+    void stop_all() noexcept;
+    void trip_estop() noexcept;
+    [[nodiscard]] bool reset_motion() noexcept;
+    [[nodiscard]] bool estop_latched() const noexcept {
+        return estop_latched_.load(std::memory_order_acquire);
+    }
+    // Any stop requested or still ramping / this axis only.
+    [[nodiscard]] bool stop_active() const noexcept { return stop_bits() != 0; }
+    [[nodiscard]] bool axis_stopping(size_t axis_idx) const noexcept;
+    // Bumped by stop_all / trip_estop / reset_motion. A program captures it at
+    // start and passes it with every command: one computed before a stop but
+    // issued after it is refused. Never 0, which means "don't check".
+    [[nodiscard]] uint32_t stop_epoch() const noexcept {
+        return stop_epoch_.load(std::memory_order_acquire);
+    }
+
+    // Hold-to-run jog: constant velocity until stop_axis(), a soft limit, or
+    // `hold_us` without a jog_keepalive() (0 = no deadman, CLI use).
+    bool jog(size_t axis_idx, int32_t velocity_cps, uint32_t hold_us) noexcept;
+    // Returns false once the jog has ended, however it ended.
+    bool jog_keepalive(size_t axis_idx, uint32_t hold_us) noexcept;
+
     // Commands a "move to position" on axis `axis_idx`. Sets the target,
     // transitions the axis to MoveReady, and the motion kernel begins
-    // executing the trajectory next cycle.
-    void move_to(size_t axis_idx, int32_t position) noexcept;
+    // executing the trajectory next cycle. False if the move was refused
+    // (axis stopping, E-stop latched).
+    bool move_to(size_t axis_idx, int32_t position) noexcept;
 
     // Look-ahead variant: queues a move with a specific vmax (the
     // pre-coordinated value sync_move computed for this block) and a
     // block id (for M62/M63 motion-end-sync drains). When the axis is
     // mid-flight, the queued entry rides the chain ring; when it's
     // Idle/Holding, the entry latches as the active target.
-    void queue_move(size_t axis_idx, int32_t position,
-                    int32_t vmax_for_block, uint16_t block_id) noexcept;
+    bool queue_move(size_t axis_idx, int32_t position,
+                    int32_t vmax_for_block, uint16_t block_id,
+                    uint32_t epoch = 0) noexcept;
 
     // Chain occupancy accessors. axis_chain_room returns true when the
     // chain ring has room for at least one more queued move; the
@@ -917,15 +1028,16 @@ public:
     [[nodiscard]] int32_t junction_deviation(size_t channel_idx) const noexcept;
 
     // Set axis velocity directly (for CSV spindle mode). Velocity is in
-    // counts per second - axis will rotate at this rate continuously.
-    void set_axis_velocity(size_t axis_idx, int32_t velocity_cps) noexcept;
+    // counts per second - the axis ramps to it at accel_cps2 and then rotates
+    // at this rate continuously. Zero ramps down and then ends velocity mode;
+    // it does not touch an axis that is running a positioning move (use
+    // stop_axis for that).
+    bool set_axis_velocity(size_t axis_idx, int32_t velocity_cps,
+                           uint32_t epoch = 0) noexcept;
 
-    // Operator-initiated fault clear. Drops the axis's latched fault flag
-    // and pulses CW_FAULT_RESET (bit 7) on the drive's controlword so the
-    // CiA-402 FSA transitions Fault → SwitchOnDisabled. Caller is then
-    // responsible for re-enabling the axis through a normal Shutdown →
-    // SwitchOn → EnableOperation sequence (the drive FSA's own step()
-    // handles that once statusword is refreshed).
+    // Operator-initiated fault clear. Drops the axis's latched fault flag and
+    // the drive's own latch, which resets the drive and switches it back on if
+    // the axis was on. Nothing else resets a drive.
     [[nodiscard]] bool fault_reset(size_t axis_idx) noexcept;
 
     // Set the per-axis torque limit (CiA-402 0x6072 "Max torque"). Units are
@@ -1081,7 +1193,8 @@ public:
                                          uint8_t participants_mask,
                                          int32_t tolerance_counts = 1,
                                          uint16_t stable_cycles_required = 3,
-                                         uint16_t max_wait_cycles = 20000) noexcept;
+                                         uint16_t max_wait_cycles = 20000,
+                                         uint32_t epoch = 0) noexcept;
 
     // CLI helper — dump active barriers (slot, token, participants, arrivals,
     // per-channel stable-cycle counters).
@@ -1126,12 +1239,14 @@ public:
                    uint16_t max_wait_cycles = 20000,
                    bool     register_barrier = true,
                    uint64_t min_t_final_us = 0,
-                   uint16_t* out_block_id  = nullptr) noexcept;
+                   uint16_t* out_block_id  = nullptr,
+                   uint32_t epoch = 0) noexcept;
 
     // Task 9.7 — per-channel feedhold. `on=true` flips the channel into
-    // FeedHold state; cycle_channel will freeze its axes' trajectories
-    // (same mechanism as WaitingBarrier / Gearing). `on=false` returns
-    // the channel to Running. Other channels are untouched — operators
+    // FeedHold state at once; cycle_channel then slows its axes to rest along
+    // their path, no axis changing speed faster than its accel_cps2. Axes in
+    // velocity mode (spindle, jog) ramp down too. `on=false` returns the
+    // channel to Running and ramps everything up again. Other channels are untouched — operators
     // can halt the mill channel without stalling the lathe channel.
     bool feedhold(size_t channel_idx, bool on) noexcept;
 
@@ -1349,8 +1464,8 @@ public:
     // Runs once per master cycle from `run_loop` (immediately after
     // `cycle_mpg`). Reads the named DI signals defined in
     // devices/embedded_signals.tsv and reacts:
-    //   - estop asserted: trip_fault on both EtherCAT masters (same path as
-    //     the software `estop` CLI verb).
+    //   - estop asserted: trip_estop() plus trip_fault on both EtherCAT
+    //     masters, the same latch as the on-screen E-STOP.
     //   - limit_<axis>_<dir> asserted AND the axis is being driven INTO the
     //     limit (commanded velocity sign matches the limit direction): latch
     //     axis fault and request StopAction::FaultReaction. Motion AWAY
@@ -1373,11 +1488,20 @@ public:
         bool limit_pos[MAX_AXES]    = {};
         bool master_a_faulted       = false;
         bool master_b_faulted       = false;
+        bool estop_latched          = false;   // motion refused until RESET
+        bool stopping               = false;   // a stop is still ramping down
     };
     SafetyStatus safety_status() const noexcept;
     void dump_safety(kernel::hal::UARTDriverOps* uart) const;
 
+#if MINIOS_FAKE_SLAVE
+public:
+    // One servo cycle of a kernel of its own, wired to test masters.
+    void test_cycle(ethercat::Master& a, ethercat::Master& b) noexcept;
+#endif
 private:
+    ethercat::Master*                    masters_[2];
+    [[nodiscard]] bool any_bus_faulted() const noexcept;
     std::array<Axis, MAX_AXES>           axes_{};
     std::array<Channel, MAX_CHANNELS>    channels_{};
     size_t                               channel_count_ = 0;
@@ -1430,7 +1554,50 @@ private:
         std::atomic<int32_t>  last_delta_pub{0};
         bool                  have_baseline = false;
         int32_t               baseline_counter = 0;
+        int32_t               driving_axis = -1;   // axis the wheel is moving
     } mpg_;
+    void release_mpg_axis() noexcept;
+
+    // Stop state. Bits 0-31 are axes. A bit is raised in stop_request_ by any
+    // thread; the motion thread moves it to stopping_ (set there before it is
+    // cleared here, so a reader that loads the request first never sees
+    // neither) and clears it once the axis is at rest.
+    static constexpr uint64_t kStopAxes  = 0xFFFFFFFFull;
+    static constexpr uint64_t kStopAll   = 1ull << 32;   // + barriers, gears, holds
+    static constexpr uint64_t kStopReset = 1ull << 33;   // + channel Fault -> Running
+    static_assert(MAX_AXES == 32, "stop masks assume one bit per axis");
+    // Geared followers trail the leader's feedback; keep their link this long
+    // after the last axis is at rest (20 ms).
+    static constexpr uint32_t kGearSettleCycles = 80;
+    std::atomic<uint64_t> stop_request_{0};
+    std::atomic<uint64_t> stopping_{0};
+    std::atomic<bool>     estop_latched_{false};
+    std::atomic<uint32_t> stop_epoch_{1};
+    std::atomic<uint32_t> jog_axes_{0};    // axes ever jogged: deadman scan set
+    uint32_t              gear_settle_ = 0;
+    // Barrier / gear tables + the channel states they own: written by command
+    // threads (arrive_at_barrier, engage_gear) and cleared by a stop.
+    kernel::core::Spinlock sync_lock_;
+
+    [[nodiscard]] uint64_t stop_bits() const noexcept {
+        const uint64_t requested = stop_request_.load(std::memory_order_acquire);
+        return requested | stopping_.load(std::memory_order_acquire);
+    }
+    // True when a command for `axis_idx` must be refused. Call it with the
+    // axis's chain_lock held: begin_stop() takes the same lock, so a command
+    // is either flushed by the stop or refused because of it.
+    [[nodiscard]] bool command_refused(size_t axis_idx, uint32_t epoch) const noexcept;
+    void bump_stop_epoch() noexcept;
+    void cycle_stop(uint64_t now_us) noexcept;
+    void finish_stop_all(bool reset) noexcept;
+    void axis_at_rest(size_t axis_idx) noexcept;
+    bool command_velocity(size_t axis_idx, int32_t velocity_cps, uint32_t epoch,
+                          bool ramp) noexcept;
+    const Channel* owner_of(size_t axis_idx) const noexcept;
+    // How fast the axis moves now, which is not target_velocity while its
+    // channel is slowed, held or waiting.
+    int32_t moving_velocity(size_t axis_idx) const noexcept;
+    uint32_t next_path_scale(const Channel& ch) const noexcept;
 
     void cycle_mpg(uint64_t now_us) noexcept;
 
@@ -1444,11 +1611,16 @@ private:
 
     void run_loop();
     void cycle_channel(Channel& ch, uint64_t now_us) noexcept;
-    // `freeze_trajectory` = true holds commanded_position at its current
-    // value (no step_trajectory call) while still pumping the CiA-402
-    // FSA + drive I/O. Set when the owning channel is stalled at a
-    // barrier / gearing primitive (task 9.4+).
-    void cycle_axis(Axis& a, uint64_t now_us, bool freeze_trajectory = false) noexcept;
+    // How far the owning channel lets its axes advance this cycle. The
+    // CiA-402 FSA and drive I/O are pumped whatever it says.
+    struct ChannelStep {
+        uint32_t path_us = DEFAULT_PERIOD_US;  // time step for position moves
+        bool     hold    = false;              // velocity mode ramps to zero
+        bool     frozen  = false;              // barrier / gearing: nothing moves
+    };
+    void cycle_axis(Axis& a, uint64_t now_us, const ChannelStep& gate) noexcept;
+    static void advance_axis(Axis& a, const ChannelStep& gate) noexcept;
+    static void note_step(Axis& a, int32_t from) noexcept;
 
     // Phase 9.2: after every channel has advanced for this cycle, the sync
     // arbiter runs once to apply cross-channel rules (barrier release,

@@ -280,7 +280,9 @@ sub-count phase-lock:
   participating axis.
 
 Per-channel feedhold and override (feed / rapid / spindle permille) are
-isolated by default. Cross-channel fault propagation is **explicit**, only
+isolated by default. Feedhold slows every axis of the channel together, so the
+tool stays on its path, within each axis's acceleration limit; releasing it
+ramps back up and finishes the move. Cross-channel fault propagation is **explicit**, only
 via an active sync primitive.
 
 ### Mid-program restart
@@ -511,7 +513,8 @@ Motion:
 - `channels` — list channels + axis ownership
 - `topology <name>=<ax,ax,...> [...]` — rewrite axis-to-channel binding
 - `move <axis> <pos>` / `mpos` — single-axis move + per-axis dump
-- `motion_enable <axis>` / `motion_disable <axis>`
+- `motion_enable <axis>` / `motion_disable <axis>` — drives stay off after
+  power-up until RESET or `motion_enable`; RESET leaves a disabled axis off
 - `sync_move <mask> <ax> <tgt> [...]` — cross-channel coordinated move
 - `fault_reset <axis>` / `fault_inject` — recovery / fake-slave injection
 - `feedhold <ch> <0|1>` / `override <ch> <feed|rapid|spindle> <permille>`
