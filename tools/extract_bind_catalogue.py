@@ -51,8 +51,10 @@ BIND_RE = re.compile(
 # We capture exact (strcmp) matches; prefix (strncmp) matches are surfaced
 # separately as "families" so the catalogue records the prefix without
 # pretending it's an exhaustive list.
+# A family may also be tested by a helper ("return target && strncmp(...) == 0;"),
+# so nothing is required after the 0.
 ACTION_EXACT_RE = re.compile(r'\bstrcmp\(target,\s*"([^"]+)"\)\s*==\s*0\)')
-ACTION_PREFIX_RE = re.compile(r'\bstrncmp\(target,\s*"([^"]+)",\s*\d+\)\s*==\s*0\)')
+ACTION_PREFIX_RE = re.compile(r'\bstrncmp\(target,\s*"([^"]+)",\s*\d+\)\s*==\s*0\b')
 
 # Widget type — parse_type's strcmp returns.
 WIDGET_TYPE_RE = re.compile(
