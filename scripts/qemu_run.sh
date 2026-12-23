@@ -165,6 +165,12 @@ fi
 EC_PORT="${QEMU_EC_PORT:-${AUTO_PORTS[0]}}"
 HMI_HOST_PORT="${QEMU_HMI_HOST_PORT:-${AUTO_PORTS[1]:-$HMI_GUEST_PORT}}"
 
+# Reachable from this computer only: the HMI port has no password.
+HMI_NETDEV="user,id=n0"
+if [[ "$HMI_FORWARD" -eq 1 ]]; then
+    HMI_NETDEV+=",hostfwd=udp:127.0.0.1:$HMI_HOST_PORT-:$HMI_GUEST_PORT"
+fi
+
 case "$PLATFORM" in
     riscv64)
         ELF="$ROOT/build/riscv64/miniOS_kernel_riscv64.elf"
@@ -172,7 +178,7 @@ case "$PLATFORM" in
         QEMU_ARGS=(
             -M virt -cpu rv64,b=true,v=true,vlen=128 -smp 4 -m 128M -bios none
             -global virtio-mmio.force-legacy=false
-            -netdev user,id=n0
+            -netdev "$HMI_NETDEV"
             -device virtio-net-device,netdev=n0
             -device virtio-gpu-device
             -device virtio-keyboard-device
@@ -187,10 +193,6 @@ case "$PLATFORM" in
         exit 2
         ;;
 esac
-
-if [[ "$HMI_FORWARD" -eq 1 ]]; then
-    QEMU_ARGS=("${QEMU_ARGS[@]/-netdev user,id=n0/-netdev user,id=n0,hostfwd=udp::"$HMI_HOST_PORT"-:"$HMI_GUEST_PORT"}")
-fi
 
 if [[ "$EC_LOOPBACK" -eq 1 ]]; then
     EC_ARGS=(

@@ -17,17 +17,23 @@ cleanup() {
 trap cleanup EXIT
 
 QEMU_EC_PORT="$EC_PORT" QEMU_HMI_HOST_PORT="$HMI_PORT" \
-    bash "$ROOT/scripts/qemu_run.sh" riscv64 16 "hmi" >"$LOG" 2>&1 &
+    bash "$ROOT/scripts/qemu_run.sh" riscv64 25 "hmi" >"$LOG" 2>&1 &
 QEMU_WRAPPER_PID=$!
 
 for _ in $(seq 1 20); do
-    if grep -q "hmi: eth0 service" "$LOG"; then
+    if grep -q "service online on eth0" "$LOG"; then
         break
     fi
     sleep 1
 done
 
-grep -q "hmi: eth0 service" "$LOG"
+fail() {
+    echo "FAILED: $1" >&2
+    tail -n 40 "$LOG" >&2
+    exit 1
+}
+
+grep -q "service online on eth0" "$LOG" || fail "the HMI service did not start"
 sleep 2
 
 DISCOVER_OK=0
@@ -38,8 +44,8 @@ for _ in $(seq 1 8); do
     fi
     sleep 1
 done
-[[ "$DISCOVER_OK" -eq 1 ]]
-python3 "$ROOT/scripts/hmi_udp_probe.py" --host 127.0.0.1 --port "$HMI_PORT" --timeout 2.0 status >"$STATUS_LOG"
+[[ "$DISCOVER_OK" -eq 1 ]] || fail "no answer to discover on UDP port $HMI_PORT"
+python3 "$ROOT/scripts/hmi_udp_probe.py" --host 127.0.0.1 --port "$HMI_PORT" --timeout 2.0 status >"$STATUS_LOG" || fail "no answer to status"
 
 grep -q "miniOS hmi ip nic=eth0" "$DISCOVER_LOG"
 grep -Eq "status .*ip=.*mask=.*gw=.*page=" "$STATUS_LOG"

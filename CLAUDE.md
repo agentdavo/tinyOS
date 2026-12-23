@@ -44,15 +44,15 @@ make                       # build build/riscv64/miniOS_kernel_riscv64.elf (RVV=
 make RVV=0                 # scalar RV64GCB build (no vector extension)
 make FAKE_SLAVE=0          # physical-NIC / FPGA production build (no fake slave)
 make clean
-make run                   # boot in qemu-system-riscv64, serial goes to serial_core0.log
-make debug                 # launches QEMU paused on :1234, then gdb-multiarch with gdb_init.gdb
+make run                   # boot in qemu-system-riscv64 with the CLI in this terminal (Ctrl+A X quits)
+make debug                 # QEMU paused on :1234 + gdb-multiarch (gdb_init.gdb); serial goes to serial_core0.log
 make docs                  # doxygen -> docs/
 make ENABLE_TRACE=0        # boot with tracing disabled (sets TRACE_DEFAULT_ENABLED; code stays linked)
 ```
 
 The build emits `build/riscv64/miniOS_kernel_riscv64.elf`. Always pass the build-dir ELF to QEMU manually, or use `make run` / `scripts/qemu_run.sh`.
 
-`make run` is non-interactive — kernel stdout/stdin is redirected via `-chardev file` to `serial_core0.log`. To interact with the CLI:
+`make run` is interactive: the serial CLI is on the terminal. To run one command from a script:
 
 ```bash
 echo -e "test all\n" | qemu-system-riscv64 -M virt -cpu rv64,b=true,v=true,vlen=128 -smp 4 -m 128M -bios none -nographic -kernel build/riscv64/miniOS_kernel_riscv64.elf

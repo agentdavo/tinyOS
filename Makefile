@@ -356,18 +356,21 @@ $(OBJDIR)/embedded_esi.o: devices/embedded_esi.S $(ESI_PAYLOAD) | $(OBJDIR)
 	$(AS) $(ASFLAGS) -I. -x assembler-with-cpp -c -o $@ $<
 
 clean:
-	rm -rf $(BUILD_DIR) miniOS_kernel_*.elf miniOS_kernel_*.elf.map qemu.pid serial_core0.log
+	rm -rf $(BUILD_DIR) miniOS_kernel_*.elf miniOS_kernel_*.elf.map serial_core0.log
 
 run: $(ELF)
 	$(QEMU_SYS) $(QEMU_ARGS) -nographic -kernel $(ELF)
 
+GDB ?= gdb-multiarch
+
 debug: $(ELF)
-	@rm -f qemu.pid
-	$(QEMU_SYS) $(QEMU_ARGS) -nographic -kernel $(ELF) -S -gdb tcp::1234 &
-	@echo $$! > qemu.pid
-	@sleep 2
-	gdb-multiarch $(ELF) -x gdb_init.gdb || true
-	@if [ -f qemu.pid ]; then kill `cat qemu.pid` 2>/dev/null; rm -f qemu.pid; fi
+	@command -v $(GDB) >/dev/null || { echo "$(GDB) not found: install gdb-multiarch, or set GDB="; exit 1; }
+	@echo "Kernel output goes to serial_core0.log"
+	@# setsid: Ctrl+C in gdb must pause the kernel, not stop QEMU.
+	@setsid $(QEMU_SYS) $(QEMU_ARGS) -display none -monitor none -serial file:serial_core0.log \
+	    -kernel $(ELF) -S -gdb tcp:127.0.0.1:1234 & \
+	qemu=$$!; trap 'kill $$qemu 2>/dev/null' EXIT; trap : INT; sleep 1; \
+	$(GDB) $(ELF) -x gdb_init.gdb
 
 docs:
 	doxygen Doxyfile
