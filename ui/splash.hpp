@@ -16,6 +16,11 @@ void render_ui_once();
 // on the boot path.
 void boot_ui_thread_entry(void* arg);
 
+#if defined(__wasm__)
+// One pass of that loop; the browser build has no threads.
+void sim_ui_pass(bool services);
+#endif
+
 // Completed UI main-loop iterations (tick + input + render + present).
 // Diagnostic for `kin`: should climb at ~10 Hz while the UI thread runs.
 unsigned ui_loop_iterations();

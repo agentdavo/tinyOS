@@ -4,6 +4,7 @@
 
 #include "../cnc/mdi.hpp"
 #include "../cnc/offsets.hpp"
+#include "../cnc/program_stream.hpp"
 #include "../automation/macro_runtime.hpp"
 #include "../automation/probe_runtime.hpp"
 #include "../automation/signals.hpp"
@@ -21,14 +22,11 @@ namespace cnc::interp {
 namespace {
 
 using kernel::util::math::absf;
-using kernel::util::math::sqrt_approx;
-using kernel::util::math::sin_approx;
-using kernel::util::math::cos_approx;
-using kernel::util::math::atan2_approx;
-using kernel::util::math::acos_approx;
-using kernel::util::math::clampf;
-using kernel::util::math::kPi;
-using kernel::util::math::kTwoPi;
+using motion::um;
+using kernel::util::math::atan2_d;
+using kernel::util::math::sincos_d;
+using kernel::util::math::sqrt_d;
+using kernel::util::math::kPiD;
 
 struct ParsedLine {
     bool set_absolute = false;
@@ -62,29 +60,33 @@ struct ParsedLine {
     long m_codes[MAX_MCODES_PER_LINE]{-1, -1, -1, -1};
     uint8_t m_code_count = 0;
     long p_word = -1;
-    float p_float = 0.0f;
+    double p_float = 0.0;
     bool has_p = false;
     long q_word = -1;
-    float q_float = 0.0f;
+    double q_float = 0.0;
     bool has_q = false;
     uint32_t feed = 0;
+    double feed_rate = 0.0;
     bool set_feed = false;
+    int contour_code = 0;           // 50 = G05, 51 = G05.1, -1 = another G05.x
     int32_t spindle = 0;
     bool set_spindle = false;
     bool axis_words[6]{};
-    float axis_values[6]{};
-    float i_word = 0.0f;
-    float j_word = 0.0f;
-    float k_word = 0.0f;
-    float r_word = 0.0f;
+    double axis_values[6]{};
+    double i_word = 0.0;
+    double j_word = 0.0;
+    double k_word = 0.0;
+    double r_word = 0.0;
     bool has_i = false;
     bool has_j = false;
     bool has_k = false;
     bool has_r = false;
 };
 
-inline int32_t round_to_i32(float v) noexcept {
-    return v >= 0.0f ? static_cast<int32_t>(v + 0.5f) : static_cast<int32_t>(v - 0.5f);
+inline int32_t round_to_i32(double v) noexcept {
+    if (v >  2147483000.0) return  2147483000;
+    if (v < -2147483000.0) return -2147483000;
+    return static_cast<int32_t>(v >= 0.0 ? v + 0.5 : v - 0.5);
 }
 
 inline char to_upper_ascii(char c) noexcept {
@@ -106,70 +108,42 @@ bool is_space(char c) {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
-float arc_delta_for_mode(float start_angle, float end_angle, MotionMode mode) {
-    float delta = end_angle - start_angle;
+double arc_delta_for_mode(double start_angle, double end_angle, MotionMode mode) {
+    double delta = end_angle - start_angle;
+    // Start and end on the same point is a full turn, whatever the last bit says.
+    constexpr double kSame = 1e-9;
     if (mode == MotionMode::ArcCW) {
-        if (delta >= 0.0f) delta -= kTwoPi;
+        if (delta >= -kSame) delta -= 2.0 * kPiD;
     } else {
-        if (delta <= 0.0f) delta += kTwoPi;
+        if (delta <= kSame) delta += 2.0 * kPiD;
     }
     return delta;
 }
 
-bool solve_arc_center_from_radius(float start_u, float start_v,
-                                  float end_u, float end_v,
-                                  float radius_word,
+bool solve_arc_center_from_radius(double start_u, double start_v,
+                                  double end_u, double end_v,
+                                  double radius_word,
                                   MotionMode mode,
-                                  float& center_u, float& center_v) {
-    const float chord_u = end_u - start_u;
-    const float chord_v = end_v - start_v;
-    const float chord = sqrt_approx(chord_u * chord_u + chord_v * chord_v);
-    const float radius = absf(radius_word);
-    if (chord <= 0.0f || radius < (chord * 0.5f)) return false;
+                                  double& center_u, double& center_v) {
+    const double chord_u = end_u - start_u;
+    const double chord_v = end_v - start_v;
+    const double chord = sqrt_d(chord_u * chord_u + chord_v * chord_v);
+    const double half = chord * 0.5;
+    double radius = radius_word < 0.0 ? -radius_word : radius_word;
+    // A half circle whose R was rounded down.
+    if (radius < half && radius > half - um(5)) radius = half;
+    if (chord <= 0.0 || radius < half) return false;
 
-    const float mid_u = (start_u + end_u) * 0.5f;
-    const float mid_v = (start_v + end_v) * 0.5f;
-    const float half = chord * 0.5f;
-    const float height = sqrt_approx(radius * radius - half * half);
-    const float perp_u = -chord_v / chord;
-    const float perp_v = chord_u / chord;
-
-    const float cand_u[2] = {mid_u + perp_u * height, mid_u - perp_u * height};
-    const float cand_v[2] = {mid_v + perp_v * height, mid_v - perp_v * height};
-    int best = 0;
-    float best_score = -1.0f;
-    const bool want_long = radius_word < 0.0f;
-    for (int idx = 0; idx < 2; ++idx) {
-        const float start_angle = atan2_approx(start_v - cand_v[idx], start_u - cand_u[idx]);
-        const float end_angle = atan2_approx(end_v - cand_v[idx], end_u - cand_u[idx]);
-        const float delta = arc_delta_for_mode(start_angle, end_angle, mode);
-        const bool long_arc = absf(delta) > kPi;
-        const float score = long_arc == want_long ? absf(delta) : -absf(delta);
-        if (score > best_score) {
-            best_score = score;
-            best = idx;
-        }
-    }
-    center_u = cand_u[best];
-    center_v = cand_v[best];
+    // Going clockwise by less than half a turn the centre is on the right.
+    const double height = sqrt_d(radius * radius - half * half);
+    const double side = ((mode == MotionMode::ArcCW) != (radius_word < 0.0)) ? -height : height;
+    center_u = (start_u + end_u) * 0.5 - chord_v / chord * side;
+    center_v = (start_v + end_v) * 0.5 + chord_u / chord * side;
     return true;
 }
 
-float parse_float_token(const char* s, size_t& idx) {
-    return kernel::util::parse_float_at(s, idx);
-}
-
-void copy_line(const char* text, size_t text_size, size_t offset, char* out, size_t out_size, size_t& next_offset) {
-    size_t i = 0;
-    next_offset = offset;
-    while (next_offset < text_size && (text[next_offset] == '\n' || text[next_offset] == '\r')) ++next_offset;
-    while (next_offset < text_size && text[next_offset] != '\n' && text[next_offset] != '\r' &&
-           i + 1 < out_size) {
-        out[i++] = text[next_offset++];
-    }
-    out[i] = '\0';
-    while (next_offset < text_size && text[next_offset] != '\n' && text[next_offset] != '\r') ++next_offset;
-    while (next_offset < text_size && (text[next_offset] == '\n' || text[next_offset] == '\r')) ++next_offset;
+double parse_number(const char* s, size_t& idx) {
+    return kernel::util::parse_double_at(s, idx);
 }
 
 size_t axis_letter_index(char word) {
@@ -191,6 +165,41 @@ size_t axis_letter_index(char word) {
 // functions above that point — specifically Runtime::restart_at_line — can
 // call it.
 static bool parse_line(const char* s, ParsedLine& parsed);
+static bool resolve_targets(Runtime::ChannelState& state, Runtime& runtime, size_t channel,
+                            const ParsedLine& parsed, int32_t targets[motion::MAX_AXES],
+                            uint64_t& axis_mask, int32_t out_tip_targets[3] = nullptr);
+
+static void set_feed(Runtime::ChannelState& state, const ParsedLine& parsed) noexcept {
+    if (!parsed.set_feed) return;
+    state.feed = parsed.feed;
+    state.feed_rate = parsed.feed_rate;
+    state.feed_default = false;
+}
+
+// G05.1 Q1 [R1..R10] / G05 P10000 switch high-speed contouring on, G05.1 Q0 /
+// G05 P0 off. Returns what is wrong with the line, or nullptr.
+static const char* set_contour(Runtime::ChannelState& state, const ParsedLine& parsed) noexcept {
+    for (const bool word : parsed.axis_words) if (word) return "G05 / G05.1 needs a line of its own";
+    bool on = false;
+    double level = 5.0;
+    if (parsed.contour_code == 51) {
+        if (!parsed.has_q) return "G05.1 needs Q1 or Q0";
+        if (parsed.q_float != 0.0 && parsed.q_float != 1.0) return "G05.1: only Q1 and Q0 are supported";
+        on = parsed.q_float == 1.0;
+        if (on && parsed.has_r) level = parsed.r_word;
+        if (level < 1.0 || level > 10.0) return "G05.1 Q1: R must be 1 to 10";
+    } else if (parsed.contour_code == 50) {
+        if (!parsed.has_p || (parsed.p_float != 0.0 && parsed.p_float != 10000.0)) {
+            return "G05: only P10000 and P0 are supported";
+        }
+        on = parsed.p_float != 0.0;
+    } else {
+        return "unknown G05 code";
+    }
+    state.contour_on = on;
+    state.contour = static_cast<uint8_t>(level + 0.5);
+    return nullptr;
+}
 
 Runtime g_runtime;
 
@@ -204,8 +213,13 @@ uint64_t Runtime::now_us() const noexcept {
 bool Runtime::load_selected(size_t channel) noexcept {
     if (channel >= programs::MAX_CHANNELS || executing(channel)) return false;
     if (!programs::g_store.open_selected(channel)) return false;
+    kernel::core::ScopedLock scan_lock(scan_lock_);
     auto& ch = channels_[channel];
     ch.program_index = programs::g_store.loaded(channel);
+    if (const auto* p = programs::g_store.loaded_program(channel)) {
+        stream::g_readers[channel].open(ch.program_index, p->text_size, p->text.data(), p->head_size);
+    }
+    ch.scan_target = 0;
     ch.text_offset = 0;
     ch.line = 0;
     ch.block = 0;
@@ -215,6 +229,13 @@ bool Runtime::load_selected(size_t channel) noexcept {
     ch.barrier_mask = 0;
     ch.dwell_until_us = 0;
     ch.feed = 1000;
+    ch.feed_rate = 1000.0;
+    ch.feed_default = true;
+    ch.contour_on = true;
+    ch.contour = 5;
+    ch.cut_line = 0;
+    ch.fault_pending = false;
+    if (ch.tcp_by_program) ch.tcp_active = ch.tcp_by_program = false;
     ch.spindle = 0;
     ch.absolute = true;
     ch.motion_mode = MotionMode::Rapid;
@@ -239,16 +260,13 @@ bool Runtime::load_selected(size_t channel) noexcept {
     ch.tool_length_y_counts = 0;
     ch.coolant_mist = false;
     ch.coolant_flood = false;
-    ch.arc = Runtime::ChannelState::ArcState{};
+    ch.sweep = Runtime::ChannelState::SweepState{};
     ch.cycle = Runtime::ChannelState::CycleState{};
     ch.spindle_off_after = ch.coolant_off_after = ch.ending = false;
     for (size_t i = 0; i < motion::MAX_AXES; ++i) {
         ch.targets[i] = motion::g_motion.axis(i).actual_pos.load(std::memory_order_relaxed);
     }
-    uint8_t x_idx = 0, y_idx = 0, z_idx = 0;
-    ch.tool_tip_pos[0] = resolve_axis_word(channel, 'X', x_idx) ? ch.targets[x_idx] : 0;
-    ch.tool_tip_pos[1] = resolve_axis_word(channel, 'Y', y_idx) ? ch.targets[y_idx] : 0;
-    ch.tool_tip_pos[2] = resolve_axis_word(channel, 'Z', z_idx) ? ch.targets[z_idx] : 0;
+    refresh_tip(channel);
     ch.loaded = true;
     ch.state = State::Ready;
     return true;
@@ -261,6 +279,7 @@ bool Runtime::start(size_t channel) noexcept {
     if (executing(channel)) return false;
     // Another program may have been opened since: never go on in its middle.
     if (ch.program_index != programs::g_store.loaded(channel)) ch.loaded = false;
+    if (scanning(channel)) return false;
     if (!ch.loaded && !load_selected(channel)) return false;
     ch.run_epoch = motion::g_motion.stop_epoch();
     ch.state = State::Running;
@@ -286,7 +305,9 @@ bool Runtime::start_all_loaded() noexcept {
 // never reached.
 void Runtime::rewind(size_t channel) noexcept {
     auto& ch = channels_[channel];
-    ch.arc = ChannelState::ArcState{};
+    ch.sweep = ChannelState::SweepState{};
+    ch.scan_target = 0;
+    ch.fault_pending = false;
     ch.cycle = ChannelState::CycleState{};
     for (auto& out : ch.pending_outputs) out = ChannelState::PendingOutput{};
     ch.pending_outputs_count = 0;
@@ -309,6 +330,9 @@ void Runtime::program_changed(size_t idx) noexcept {
 
 bool Runtime::stop(size_t channel) noexcept {
     if (channel >= programs::MAX_CHANNELS) return false;
+    kernel::core::ScopedLock scan_lock(scan_lock_);
+    // Where the machine was, not where it was reading.
+    if (executing(channel)) channels_[channel].line = channels_[channel].cut_line;
     channels_[channel].state = State::Complete;
     rewind(channel);
     return true;
@@ -318,6 +342,7 @@ bool Runtime::halt_if_stopped(size_t channel) noexcept {
     auto& ch = channels_[channel];
     const bool estop = motion::g_motion.estop_latched();
     if (!estop && ch.run_epoch == motion::g_motion.stop_epoch()) return false;
+    ch.line = ch.cut_line;       // where the machine was, not where it was reading
     // Fault, not Complete: the job scheduler counts Complete as a finished part.
     set_fault(ch, estop ? "E-STOP" : "stopped by operator");
     rewind(channel);
@@ -327,16 +352,8 @@ bool Runtime::halt_if_stopped(size_t channel) noexcept {
 bool Runtime::set_tcp_active(size_t channel, bool active) noexcept {
     if (channel >= programs::MAX_CHANNELS) return false;
     auto& st = channels_[channel];
-    if (active && !st.tcp_active) {
-        uint8_t x_idx = 0, y_idx = 0, z_idx = 0;
-        const int32_t sx = resolve_axis_word(channel, 'X', x_idx) ? st.targets[x_idx] : 0;
-        const int32_t sy = resolve_axis_word(channel, 'Y', y_idx) ? st.targets[y_idx] : 0;
-        const int32_t sz = resolve_axis_word(channel, 'Z', z_idx) ? st.targets[z_idx] : 0;
-        st.tool_tip_pos[0] = sx - (st.tool_length_active ? st.tool_length_x_counts : 0);
-        st.tool_tip_pos[1] = sy - (st.tool_length_active ? st.tool_length_y_counts : 0);
-        st.tool_tip_pos[2] = sz - (st.tool_length_active ? st.tool_length_counts   : 0);
-    }
     st.tcp_active = active;
+    refresh_tip(channel);
     return true;
 }
 
@@ -383,16 +400,40 @@ bool Runtime::restart_at_line(size_t channel, size_t target_line) noexcept {
     }
 
     // target_line == 0 means "start from the top" — load_selected already did it.
+    kernel::core::ScopedLock scan_lock(scan_lock_);
+    if (!scan_to(channel, target_line, static_cast<size_t>(-1))) {
+        state.scan_target = target_line;       // tick() goes on with it
+        return true;
+    }
+    return state.state == State::Ready;
+}
+
+bool Runtime::scanning(size_t channel) const noexcept {
+    return channel < programs::MAX_CHANNELS && channels_[channel].scan_target != 0;
+}
+
+bool Runtime::scan_to(size_t channel, size_t target_line, size_t max_lines) noexcept {
+    auto& state = channels_[channel];
+    const auto* program = programs::g_store.loaded_program(channel);
+    if (!program) { set_fault(state, "no program loaded"); rewind(channel); return true; }
     while (state.line < target_line && state.text_offset < program->text_size) {
+        if (max_lines-- == 0) return false;
         char line[256];
         size_t next_offset = state.text_offset;
-        copy_line(program->text.data(), program->text_size, state.text_offset,
-                  line, sizeof(line), next_offset);
+        switch (stream::g_readers[channel].line(state.text_offset, line, sizeof(line), next_offset)) {
+            case stream::Got::Line: break;
+            case stream::Got::Wait: return false;
+            case stream::Got::Failed:
+                set_fault(state, "the program file cannot be read");
+                rewind(channel);
+                return true;
+        }
         state.text_offset = next_offset;
         ++state.line;
 
         ParsedLine parsed{};
         if (!parse_line(line, parsed)) continue;
+        if (parsed.contour_code != 0) { (void)set_contour(state, parsed); continue; }
 
         // Modal-only application. Mirrors tick_channel's state updates but
         // skips anything that would command motion or external peripherals:
@@ -417,7 +458,7 @@ bool Runtime::restart_at_line(size_t channel, size_t target_line) noexcept {
         }
         if (parsed.set_canned_cycle >= 0) state.canned_cycle = static_cast<uint8_t>(parsed.set_canned_cycle);
         if (parsed.set_retract_mode) state.retract_r_plane = parsed.retract_r_plane;
-        if (parsed.set_feed) state.feed = parsed.feed;
+        set_feed(state, parsed);
         if (parsed.set_spindle) state.spindle = parsed.spindle;
 
         if (parsed.select_work >= 0) {
@@ -451,8 +492,11 @@ bool Runtime::restart_at_line(size_t channel, size_t target_line) noexcept {
             state.tool_length_x_counts = round_to_i32(tos.length_x * cx);
             state.tool_length_y_counts = round_to_i32(tos.length_y * cy);
         }
-        if (parsed.tcp_cancel) (void)set_tcp_active(channel, false);
-        if (parsed.tcp_enable) (void)set_tcp_active(channel, true);
+        if (parsed.tcp_cancel) state.tcp_active = state.tcp_by_program = false;
+        if (parsed.tcp_enable) state.tcp_active = state.tcp_by_program = true;
+        if (parsed.tcp_cancel || parsed.tcp_enable || parsed.tool_length_enable || parsed.tool_length_cancel) {
+            refresh_tip(channel);
+        }
 
         for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) {
             const long mc = parsed.m_codes[mi];
@@ -467,6 +511,7 @@ bool Runtime::restart_at_line(size_t channel, size_t target_line) noexcept {
                     state.tool_length_counts   = round_to_i32(tos.length   * cz);
                     state.tool_length_x_counts = round_to_i32(tos.length_x * cx);
                     state.tool_length_y_counts = round_to_i32(tos.length_y * cy);
+                    refresh_tip(channel);
                 }
             } else if (mc == 7) {
                 state.coolant_mist = true;
@@ -511,47 +556,14 @@ bool Runtime::restart_at_line(size_t channel, size_t target_line) noexcept {
 
         // Track axis targets so "where the program thinks we are" reflects
         // everything up to target_line (including WCS, G92, and tool length).
-        if (parsed.axis_words[0] || parsed.axis_words[1] || parsed.axis_words[2] ||
-            parsed.axis_words[3] || parsed.axis_words[4] || parsed.axis_words[5]) {
-            static constexpr char kAxisLetters[6] = {'X', 'Y', 'Z', 'A', 'B', 'C'};
-            for (size_t word_idx = 0; word_idx < 6; ++word_idx) {
-                if (!parsed.axis_words[word_idx]) continue;
-                uint8_t axis_idx = 0;
-                if (!resolve_axis_word(channel, kAxisLetters[word_idx], axis_idx)) continue;
-                if (axis_idx >= motion::MAX_AXES) continue;
-                const float cpu = motion::g_motion.counts_per_unit(axis_idx);
-                const float scale = (!is_rotary_letter(kAxisLetters[word_idx]) && state.inch_mode)
-                    ? (cpu * 25.4f) : cpu;
-                const int32_t counts = round_to_i32(parsed.axis_values[word_idx] * scale);
-                if (state.absolute) {
-                    int32_t target = counts;
-                    if (!parsed.machine_coordinates) {
-                        if (word_idx < offsets::AXIS_COUNT) {
-                            target += round_to_i32(
-                                offsets::g_service.work_offsets()[state.active_work].value.axis[word_idx] * cpu);
-                        }
-                        target += state.g92_offset[word_idx];
-                        if (state.tool_length_active) {
-                            if (word_idx == 0) target += state.tool_length_x_counts;
-                            else if (word_idx == 1) target += state.tool_length_y_counts;
-                            else if (word_idx == 2) target += state.tool_length_counts;
-                        }
-                    }
-                    state.targets[axis_idx] = target;
-                    if (word_idx < 3) {
-                        int32_t tip = target;
-                        if (state.tool_length_active && !parsed.machine_coordinates) {
-                            if (word_idx == 0) tip -= state.tool_length_x_counts;
-                            else if (word_idx == 1) tip -= state.tool_length_y_counts;
-                            else if (word_idx == 2) tip -= state.tool_length_counts;
-                        }
-                        state.tool_tip_pos[word_idx] = tip;
-                    }
-                } else {
-                    state.targets[axis_idx] += counts;
-                    if (word_idx < 3) state.tool_tip_pos[word_idx] += counts;
-                }
-            }
+        if (state.canned_cycle != 0) parsed.axis_words[2] = false;   // Z is the bottom of the hole
+        int32_t targets[motion::MAX_AXES]{};
+        int32_t tip[3]{};
+        uint64_t mask = 0;
+        if (resolve_targets(state, *this, channel, parsed, targets, mask, tip)) {
+            for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) state.targets[ax] = targets[ax];
+            for (size_t i = 0; i < 3; ++i) state.tool_tip_pos[i] = tip[i];
+            if (parsed.machine_coordinates) refresh_tip(channel);
         }
     }
 
@@ -559,11 +571,13 @@ bool Runtime::restart_at_line(size_t channel, size_t target_line) noexcept {
         // Target line beyond program end — leave at EOF but signal Complete
         // so the operator sees that they asked for a line past the program.
         state.state = State::Complete;
-        return false;
+        state.scan_target = 0;
+        return true;
     }
 
     // text_offset now points at target_line; next tick_channel will execute it.
     state.block = state.line;  // resync block counter to match
+    state.scan_target = 0;
     state.state = State::Ready;
     return true;
 }
@@ -580,6 +594,9 @@ uint64_t Runtime::program_axes(size_t channel) const noexcept {
     return mask;
 }
 
+// Moves read ahead with high-speed contouring off (G05.1 Q0).
+static constexpr uint16_t kPlainLookahead = 40;
+
 bool Runtime::channel_settled(size_t channel) const noexcept {
     // Look-ahead-aware "ready to dispatch the next block": the path queue has
     // room for one more move.
@@ -589,6 +606,8 @@ bool Runtime::channel_settled(size_t channel) const noexcept {
     for (uint8_t i = 0; i < ch.axis_count; ++i) {
         if (motion::g_motion.axis(ch.axis_indices[i]).mode == motion::Mode::Homing) return false;
     }
+    if (channel < programs::MAX_CHANNELS && !channels_[channel].contour_on &&
+        motion::g_motion.path_waiting(channel) >= kPlainLookahead) return false;
     return motion::g_motion.path_room(program_axes(channel));
 }
 
@@ -677,49 +696,92 @@ int Runtime::spindle_axis_for_channel(size_t channel) const noexcept {
 
 static int32_t units_to_counts_for_axis(const Runtime::ChannelState& state,
                                         uint8_t axis_idx,
-                                        float value,
+                                        double value,
                                         bool is_rotary = false) {
-    const float cpu = motion::g_motion.counts_per_unit(axis_idx);
     // Per RS-274, G20 (inch mode) scales linear axes by 25.4 mm/in; rotary
     // axes (A/B/C) are always in degrees regardless of G20/G21.
-    const float scale = (!is_rotary && state.inch_mode) ? (cpu * 25.4f) : cpu;
+    double scale = motion::g_motion.counts_per_unit(axis_idx);
+    if (!is_rotary && state.inch_mode) scale *= 25.4;
     return round_to_i32(value * scale);
 }
 
-static uint32_t feed_cps_for_state(const Runtime::ChannelState& state,
-                                   size_t channel) noexcept {
-    if (state.feed == 0) return 0;
-    const float cpu = motion::DEFAULT_COUNTS_PER_UNIT;
-    const double scale = state.inch_mode ? (static_cast<double>(cpu) * 25.4) : static_cast<double>(cpu);
-    uint64_t cps = static_cast<uint64_t>((static_cast<double>(state.feed) * scale) / 60.0 + 0.5);
-    if (state.override_active && channel < motion::g_motion.channel_count()) {
-        const uint16_t permille = motion::g_motion.channel(channel).overrides.feed_permille;
-        cps = (cps * permille) / 1000u;
-    }
-    return static_cast<uint32_t>(cps);
+// Programmed feed in counts per second. The override is not in it: that acts
+// on the moves in the queue, at the moment it is turned.
+static double feed_cps(const Runtime::ChannelState& state) noexcept {
+    const double scale = motion::COUNTS_PER_UNIT * (state.inch_mode && !state.feed_default ? 25.4 : 1.0);
+    return state.feed_rate * scale / 60.0;
 }
 
 // Combined-axis Euclidean distance in counts for the participating axes.
-// Used to derive min_t_final_us = path / feed_cps so sync_move stretches
-// the move to honour the F-word when an axis-aligned move would otherwise
-// run at axis-vmax (faster than F when the move has multiple axis words).
-static uint32_t combined_path_counts(const int32_t start[motion::MAX_AXES],
-                                     const int32_t targets[motion::MAX_AXES],
-                                     uint64_t axis_mask) noexcept {
-    // Accumulate the squared deltas in double. A single full-range axis
-    // delta (~4.3e9 counts) squared is ~1.8e19, which overflows int64 (the
-    // original code's signed-UB bug) and, summed over axes, uint64. double
-    // holds each square to ~1e-16 relative error — far finer than the float
-    // sqrt the result goes through — without the 128-bit arithmetic that
-    // pulled libgcc's __floatuntidf in.
+static double combined_path_counts(const int32_t start[motion::MAX_AXES],
+                                   const int32_t targets[motion::MAX_AXES],
+                                   uint64_t axis_mask) noexcept {
     double sum_sq = 0.0;
     for (size_t i = 0; i < motion::MAX_AXES; ++i) {
         if ((axis_mask & (1ull << i)) == 0) continue;
-        const int64_t d = static_cast<int64_t>(targets[i]) - start[i];
-        const double ad = static_cast<double>(d < 0 ? -d : d);
-        sum_sq += ad * ad;
+        const double d = static_cast<double>(targets[i]) - start[i];
+        sum_sq += d * d;
     }
-    return static_cast<uint32_t>(sqrt_approx(static_cast<float>(sum_sq)));
+    return sqrt_d(sum_sq);
+}
+
+static double distance3(const int32_t a[3], const int32_t b[3]) noexcept {
+    double sum_sq = 0.0;
+    for (size_t i = 0; i < 3; ++i) {
+        const double d = static_cast<double>(b[i]) - a[i];
+        sum_sq += d * d;
+    }
+    return sqrt_d(sum_sq);
+}
+
+// A program must not leave the travel. Cutting the move short would leave a
+// wrong part and nobody told, so it is an alarm.
+static bool within_travel(Runtime::ChannelState& state, size_t channel, uint64_t mask,
+                          const int32_t targets[motion::MAX_AXES]) noexcept {
+    for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) {
+        if ((mask & (1ull << ax)) == 0 || targets[ax] == state.targets[ax]) continue;
+        const auto& a = motion::g_motion.axis(ax);
+        if (!a.sw_limits_active ||
+            (targets[ax] >= a.sw_limit_neg_counts && targets[ax] <= a.sw_limit_pos_counts)) continue;
+        char name[8];
+        kernel::util::k_snprintf(name, sizeof(name), "axis %u", static_cast<unsigned>(ax));
+        static constexpr char kLetters[6] = {'X', 'Y', 'Z', 'A', 'B', 'C'};
+        for (const char letter : kLetters) {
+            uint8_t idx = 0;
+            if (!g_runtime.resolve_axis_word(channel, letter, idx) || idx != ax) continue;
+            name[0] = letter; name[1] = '\0';
+            break;
+        }
+        char why[48];
+        kernel::util::k_snprintf(why, sizeof(why), "soft limit: %s goes past its %s end", name,
+                                 targets[ax] > a.sw_limit_pos_counts ? "+" : "-");
+        set_fault(state, why);
+        return false;
+    }
+    return true;
+}
+
+// Every move of a program goes to the path through here.
+static bool queue_move(Runtime::ChannelState& state, size_t channel, uint64_t mask,
+                       const int32_t targets[motion::MAX_AXES], bool rapid, double seconds) noexcept {
+    if (!within_travel(state, channel, mask, targets)) return false;
+    motion::MoveInfo info{};
+    info.seconds = seconds;
+    info.rate    = !state.override_active ? motion::MoveRate::Fixed
+                 : rapid ? motion::MoveRate::Rapid : motion::MoveRate::Feed;
+    info.contour = state.contour;
+    info.line    = static_cast<uint32_t>(state.line);
+    uint16_t block_id = 0;
+    if (!motion::g_motion.sync_move(mask, targets, 0, um(10), 3, 20000, false, 0, &block_id,
+                                    state.run_epoch, &info)) {
+        set_fault(state, "move refused");
+        return false;
+    }
+    if (block_id != 0) state.last_dispatched_block_id = block_id;
+    for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) {
+        if ((mask & (1ull << ax)) != 0) state.targets[ax] = targets[ax];
+    }
+    return true;
 }
 
 static int axis_offset_slot(char word) {
@@ -735,9 +797,9 @@ static int axis_offset_slot(char word) {
 static motion::HomingPlan default_homing_plan() {
     motion::HomingPlan plan{};
     plan.trigger = motion::TriggerSource::LimitSwitch;
-    plan.fast_speed_cps = 10000;
-    plan.creep_speed_cps = 1000;
-    plan.backoff_counts = 1000;
+    plan.fast_speed_cps = motion::um(100'000);
+    plan.creep_speed_cps = motion::um(10'000);
+    plan.backoff_counts = motion::um(10'000);
     plan.timeout_ms = 5000;
     return plan;
 }
@@ -747,7 +809,9 @@ static motion::HomingPlan default_homing_plan() {
 // runs unchanged. Decimal cases (G43.4 / G49.1) route into separate
 // ParsedLine flags so executor logic stays a flat set of if-statements.
 static void parse_g_word(int code, int frac, ParsedLine& parsed) {
-    if (code == 0) {
+    if (code == 5) {
+        parsed.contour_code = frac == 0 ? 50 : frac == 1 ? 51 : -1;
+    } else if (code == 0) {
         parsed.set_motion_mode = true;
         parsed.motion_mode = MotionMode::Rapid;
     } else if (code == 1) {
@@ -845,72 +909,72 @@ static bool parse_line(const char* s, ParsedLine& parsed) {
         }
         const char word = to_upper_ascii(s[i++]);
         if (word == 'N') {
-            (void)parse_float_token(s, i);
+            (void)parse_number(s, i);
         } else if (word == 'G') {
             saw_any_word = true;
-            const float gv = parse_float_token(s, i);
+            const double gv = parse_number(s, i);
             const int   gi = static_cast<int>(gv);
-            const float gf = gv - static_cast<float>(gi);
-            int frac = static_cast<int>(gf * 10.0f + 0.5f);
+            int frac = static_cast<int>((gv - gi) * 10.0 + 0.5);
             if (frac >= 10) frac = 9;
             if (frac < 0)   frac = 0;
             parse_g_word(gi, frac, parsed);
         } else if (word == 'M') {
             saw_any_word = true;
-            const long mc = static_cast<long>(parse_float_token(s, i));
+            const long mc = static_cast<long>(parse_number(s, i));
             if (parsed.m_code_count < ParsedLine::MAX_MCODES_PER_LINE) {
                 parsed.m_codes[parsed.m_code_count++] = mc;
             }
         } else if (word == 'F') {
             saw_any_word = true;
-            const float fv = parse_float_token(s, i);
-            parsed.feed = fv > 0.0f ? static_cast<uint32_t>(fv + 0.5f) : 0u;
+            const double fv = parse_number(s, i);
+            parsed.feed_rate = fv > 0.0 && fv < 1e9 ? fv : 0.0;
+            parsed.feed = static_cast<uint32_t>(parsed.feed_rate + 0.5);
             parsed.set_feed = true;
         } else if (word == 'S') {
             saw_any_word = true;
-            parsed.spindle = round_to_i32(parse_float_token(s, i));
+            parsed.spindle = round_to_i32(parse_number(s, i));
             parsed.set_spindle = true;
         } else if (word == 'P') {
             saw_any_word = true;
-            parsed.p_float = parse_float_token(s, i);
+            parsed.p_float = parse_number(s, i);
             parsed.p_word = static_cast<long>(parsed.p_float);
             parsed.has_p = true;
         } else if (word == 'Q') {
             saw_any_word = true;
-            parsed.q_float = parse_float_token(s, i);
+            parsed.q_float = parse_number(s, i);
             parsed.q_word = static_cast<long>(parsed.q_float);
             parsed.has_q = true;
         } else if (word == 'T') {
             saw_any_word = true;
-            parsed.tool_word = static_cast<long>(parse_float_token(s, i));
+            parsed.tool_word = static_cast<long>(parse_number(s, i));
         } else if (word == 'H') {
             saw_any_word = true;
-            parsed.h_word = static_cast<long>(parse_float_token(s, i));
+            parsed.h_word = static_cast<long>(parse_number(s, i));
         } else if (word == 'D') {
             saw_any_word = true;
-            parsed.d_word = static_cast<long>(parse_float_token(s, i));
+            parsed.d_word = static_cast<long>(parse_number(s, i));
         } else if (word == 'I') {
             saw_any_word = true;
-            parsed.i_word = parse_float_token(s, i);
+            parsed.i_word = parse_number(s, i);
             parsed.has_i = true;
         } else if (word == 'J') {
             saw_any_word = true;
-            parsed.j_word = parse_float_token(s, i);
+            parsed.j_word = parse_number(s, i);
             parsed.has_j = true;
         } else if (word == 'K') {
             saw_any_word = true;
-            parsed.k_word = parse_float_token(s, i);
+            parsed.k_word = parse_number(s, i);
             parsed.has_k = true;
         } else if (word == 'R') {
             saw_any_word = true;
-            parsed.r_word = parse_float_token(s, i);
+            parsed.r_word = parse_number(s, i);
             parsed.has_r = true;
         } else {
             const size_t axis = axis_letter_index(word);
             if (axis < 6) {
                 saw_any_word = true;
                 parsed.axis_words[axis] = true;
-                parsed.axis_values[axis] = parse_float_token(s, i);
+                parsed.axis_values[axis] = parse_number(s, i);
             } else {
                 while (s[i] && !is_space(s[i]) && s[i] != ';' && s[i] != '(') ++i;
             }
@@ -944,35 +1008,35 @@ static int32_t tool_length_counts(const Runtime::ChannelState& state, char word)
 //     x' =  x * cb + z * sb,  z' = -x * sb + z * cb
 //   R_C (about +Z / yaw   — C axis word):
 //     x' =  x * cc - y * sc,  y' =  x * sc + y * cc
-static inline void rot_a(float& x, float& y, float& z, float ca, float sa) {
+static inline void rot_a(double& x, double& y, double& z, double ca, double sa) {
     (void)x;
-    const float ny = y * ca - z * sa;
-    const float nz = y * sa + z * ca;
+    const double ny = y * ca - z * sa;
+    const double nz = y * sa + z * ca;
     y = ny; z = nz;
 }
-static inline void rot_b(float& x, float& y, float& z, float cb, float sb) {
+static inline void rot_b(double& x, double& y, double& z, double cb, double sb) {
     (void)y;
-    const float nx =  x * cb + z * sb;
-    const float nz = -x * sb + z * cb;
+    const double nx =  x * cb + z * sb;
+    const double nz = -x * sb + z * cb;
     x = nx; z = nz;
 }
-static inline void rot_c(float& x, float& y, float& z, float cc, float sc) {
+static inline void rot_c(double& x, double& y, double& z, double cc, double sc) {
     (void)z;
-    const float nx = x * cc - y * sc;
-    const float ny = x * sc + y * cc;
+    const double nx = x * cc - y * sc;
+    const double ny = x * sc + y * cc;
     x = nx; y = ny;
 }
 
 // Apply the composed rotation R to (vx, vy, vz) and write to (ox, oy, oz).
 // Convention: token "XY" composes R = R_X · R_Y, i.e. apply Y FIRST then
 // X. So CB applies B first, then C — same as the previous behaviour.
-static void rotate_axes(float vx, float vy, float vz,
-                        float ca, float sa,
-                        float cb, float sb,
-                        float cc, float sc,
+static void rotate_axes(double vx, double vy, double vz,
+                        double ca, double sa,
+                        double cb, double sb,
+                        double cc, double sc,
                         Runtime::TcpOrder order,
-                        float& ox, float& oy, float& oz) {
-    float x = vx, y = vy, z = vz;
+                        double& ox, double& oy, double& oz) {
+    double x = vx, y = vy, z = vz;
     switch (order) {
         case Runtime::TcpOrder::CB: rot_b(x, y, z, cb, sb); rot_c(x, y, z, cc, sc); break;
         case Runtime::TcpOrder::BC: rot_c(x, y, z, cc, sc); rot_b(x, y, z, cb, sb); break;
@@ -1039,18 +1103,17 @@ void Runtime::compute_tcp_target(const int32_t tip_counts[3],
         }
     }
 
-    const float alpha_rad = (static_cast<float>(a_counts) / cpu) * kernel::util::math::kDegToRad;
-    const float beta_rad  = (static_cast<float>(b_counts) / cpu) * kernel::util::math::kDegToRad;
-    const float gamma_rad = (static_cast<float>(c_counts) / cpu) * kernel::util::math::kDegToRad;
-    const float ca = cos_approx(alpha_rad), sa = sin_approx(alpha_rad);
-    const float cb = cos_approx(beta_rad),  sb = sin_approx(beta_rad);
-    const float cc = cos_approx(gamma_rad), sc = sin_approx(gamma_rad);
+    constexpr double kRad = kPiD / 180.0 / motion::COUNTS_PER_UNIT;
+    double ca = 1.0, sa = 0.0, cb = 1.0, sb = 0.0, cc = 1.0, sc = 0.0;
+    sincos_d(a_counts * kRad, sa, ca);
+    sincos_d(b_counts * kRad, sb, cb);
+    sincos_d(c_counts * kRad, sc, cc);
 
     if (tcp_mode_ == TcpMode::Head) {
-        const float lx = static_cast<float>(tool_vec_counts[0]);
-        const float ly = static_cast<float>(tool_vec_counts[1]);
-        const float lz = static_cast<float>(tool_vec_counts[2]);
-        float xw = 0.0f, yw = 0.0f, zw = 0.0f;
+        const double lx = static_cast<double>(tool_vec_counts[0]);
+        const double ly = static_cast<double>(tool_vec_counts[1]);
+        const double lz = static_cast<double>(tool_vec_counts[2]);
+        double xw = 0.0, yw = 0.0, zw = 0.0;
         rotate_axes(lx, ly, lz, ca, sa, cb, sb, cc, sc, tcp_order_, xw, yw, zw);
         out_spindle_counts[0] = tip_counts[0] + round_to_i32(xw);
         out_spindle_counts[1] = tip_counts[1] + round_to_i32(yw);
@@ -1059,14 +1122,58 @@ void Runtime::compute_tcp_target(const int32_t tip_counts[3],
     }
 
     // Tail mode: rotate workpiece-frame tip around pivot, then add fixed spindle G43 length.
-    const float dx = static_cast<float>(tip_counts[0] - tcp_pivot_x_);
-    const float dy = static_cast<float>(tip_counts[1] - tcp_pivot_y_);
-    const float dz = static_cast<float>(tip_counts[2] - tcp_pivot_z_);
-    float rx = 0.0f, ry = 0.0f, rz = 0.0f;
+    const double dx = static_cast<double>(tip_counts[0] - tcp_pivot_x_);
+    const double dy = static_cast<double>(tip_counts[1] - tcp_pivot_y_);
+    const double dz = static_cast<double>(tip_counts[2] - tcp_pivot_z_);
+    double rx = 0.0, ry = 0.0, rz = 0.0;
     rotate_axes(dx, dy, dz, ca, sa, cb, sb, cc, sc, tcp_order_, rx, ry, rz);
     out_spindle_counts[0] = tcp_pivot_x_ + round_to_i32(rx) + tool_vec_counts[0];
     out_spindle_counts[1] = tcp_pivot_y_ + round_to_i32(ry) + tool_vec_counts[1];
     out_spindle_counts[2] = tcp_pivot_z_ + round_to_i32(rz) + tool_vec_counts[2];
+}
+
+// The other way round. For given rotary angles compute_tcp_target() turns the tip
+// and shifts it, so three unit steps give the turn; undo it, then once more to
+// take out the rounding.
+void Runtime::refresh_tip(size_t channel) noexcept {
+    if (channel >= programs::MAX_CHANNELS) return;
+    auto& st = channels_[channel];
+    static constexpr char kLetters[6] = {'X', 'Y', 'Z', 'A', 'B', 'C'};
+    int32_t at[6]{};
+    for (size_t i = 0; i < 6; ++i) {
+        uint8_t ax = 0;
+        if (resolve_axis_word(channel, kLetters[i], ax)) at[i] = st.targets[ax];
+    }
+    const int32_t tool[3] = {st.tool_length_active ? st.tool_length_x_counts : 0,
+                             st.tool_length_active ? st.tool_length_y_counts : 0,
+                             st.tool_length_active ? st.tool_length_counts : 0};
+    if (!st.tcp_active) {
+        for (size_t i = 0; i < 3; ++i) st.tool_tip_pos[i] = at[i] - tool[i];
+        return;
+    }
+    constexpr int32_t kStep = um(100'000);
+    int32_t zero[3]{};
+    int32_t origin[3]{};
+    compute_tcp_target(zero, tool, at[3], at[4], at[5], origin);
+    double turn[3][3]{};
+    for (size_t k = 0; k < 3; ++k) {
+        int32_t unit[3]{};
+        int32_t image[3]{};
+        unit[k] = kStep;
+        compute_tcp_target(unit, tool, at[3], at[4], at[5], image);
+        for (size_t i = 0; i < 3; ++i) turn[i][k] = static_cast<double>(image[i] - origin[i]) / kStep;
+    }
+    int32_t tip[3]{};
+    for (int round = 0; round < 3; ++round) {
+        int32_t image[3]{};
+        compute_tcp_target(tip, tool, at[3], at[4], at[5], image);
+        for (size_t k = 0; k < 3; ++k) {
+            double d = 0.0;
+            for (size_t i = 0; i < 3; ++i) d += turn[i][k] * (static_cast<double>(at[i]) - image[i]);
+            tip[k] += round_to_i32(d);
+        }
+    }
+    for (size_t i = 0; i < 3; ++i) st.tool_tip_pos[i] = tip[i];
 }
 
 static bool resolve_targets(Runtime::ChannelState& state,
@@ -1075,7 +1182,7 @@ static bool resolve_targets(Runtime::ChannelState& state,
                             const ParsedLine& parsed,
                             int32_t targets[motion::MAX_AXES],
                             uint64_t& axis_mask,
-                            int32_t out_tip_targets[3] = nullptr) {
+                            int32_t out_tip_targets[3]) {
     axis_mask = 0;
     for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) targets[ax] = state.targets[ax];
     int32_t tip[3] = {state.tool_tip_pos[0], state.tool_tip_pos[1], state.tool_tip_pos[2]};
@@ -1178,6 +1285,137 @@ static bool resolve_targets(Runtime::ChannelState& state,
     return saw_axis;
 }
 
+// Is the tool or the table turned while G43.4 is on? What works in the machine's
+// own planes is not possible then.
+static bool tilted_tcp(const Runtime::ChannelState& state, const Runtime& runtime, size_t channel) noexcept {
+    if (!state.tcp_active) return false;
+    for (const char letter : {'A', 'B', 'C'}) {
+        uint8_t ax = 0;
+        if (runtime.resolve_axis_word(channel, letter, ax) && state.targets[ax] != 0) return true;
+    }
+    return false;
+}
+
+// Where every axis is after the share `t` (0..1) of a sweep.
+static void sweep_point(const Runtime::ChannelState& state, const Runtime& runtime, double t,
+                        int32_t targets[motion::MAX_AXES]) noexcept {
+    const auto& sw = state.sweep;
+    for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) targets[ax] = state.targets[ax];
+    const auto between = [t](int32_t from, int32_t to) noexcept {
+        return round_to_i32(from + (static_cast<double>(to) - from) * t);
+    };
+    int32_t p[3]{};
+    for (size_t i = 0; i < 3; ++i) p[i] = between(sw.from[i], sw.to[i]);
+    if (sw.arc && t < 1.0) {
+        double s = 0.0, c = 1.0;
+        sincos_d(sw.start_angle + sw.delta_angle * t, s, c);
+        const double r = sw.radius + (sw.end_radius - sw.radius) * t;
+        p[sw.u] = round_to_i32(sw.center_u + r * c);
+        p[sw.v] = round_to_i32(sw.center_v + r * s);
+    }
+    int32_t turn[3]{};
+    for (size_t i = 0; i < 3; ++i) {
+        if (!sw.has_rot[i]) continue;
+        turn[i] = between(sw.rot_from[i], sw.rot_to[i]);
+        targets[sw.rot_axis[i]] = turn[i];
+    }
+    if (sw.tcp) {
+        const int32_t tool[3] = {state.tool_length_active ? state.tool_length_x_counts : 0,
+                                 state.tool_length_active ? state.tool_length_y_counts : 0,
+                                 state.tool_length_active ? state.tool_length_counts : 0};
+        const int32_t tip[3] = {p[0], p[1], p[2]};
+        runtime.compute_tcp_target(tip, tool, turn[0], turn[1], turn[2], p);
+    }
+    for (size_t i = 0; i < 3; ++i) if (sw.has[i]) targets[sw.axis[i]] = p[i];
+}
+
+// How far a short move may be from the true curve, by contour level: 10 um at
+// R1 (and with contouring off) down to 1 um at R10.
+static double chord_tolerance(const Runtime::ChannelState& state) noexcept {
+    static constexpr int32_t kTol[10] = {um(10), um(9), um(8), um(7), um(5), um(4), um(3), um(2), um(2), um(1)};
+    return kTol[state.contour_on ? state.contour - 1u : 0u];
+}
+
+static constexpr double kMaxPieces = 8000.0;
+
+// Fills in the axes of a sweep. `from` and `to` are the tool tip in G43.4 and the
+// axes' own positions otherwise.
+static void begin_sweep(Runtime::ChannelState& state, const Runtime& runtime, size_t channel,
+                        const int32_t targets[motion::MAX_AXES], const int32_t tip[3], bool tcp) noexcept {
+    auto& sw = state.sweep;
+    sw = Runtime::ChannelState::SweepState{};
+    sw.tcp = tcp;
+    static constexpr char kLetters[6] = {'X', 'Y', 'Z', 'A', 'B', 'C'};
+    for (size_t i = 0; i < 3; ++i) {
+        sw.has[i] = runtime.resolve_axis_word(channel, kLetters[i], sw.axis[i]);
+        if (sw.has[i]) {
+            sw.from[i] = tcp ? state.tool_tip_pos[i] : state.targets[sw.axis[i]];
+            sw.to[i]   = tcp ? tip[i] : targets[sw.axis[i]];
+            sw.axis_mask |= 1ull << sw.axis[i];
+        }
+        sw.has_rot[i] = runtime.resolve_axis_word(channel, kLetters[3 + i], sw.rot_axis[i]);
+        if (sw.has_rot[i]) {
+            sw.rot_from[i] = state.targets[sw.rot_axis[i]];
+            sw.rot_to[i]   = targets[sw.rot_axis[i]];
+            if (sw.rot_from[i] != sw.rot_to[i]) sw.axis_mask |= 1ull << sw.rot_axis[i];
+        }
+    }
+}
+
+// In G43.4 the axes do not run straight while a rotary axis turns, only the tip
+// does. Cut the line so short that nobody can tell.
+static double tcp_pieces(const Runtime::ChannelState& state, const Runtime& runtime) noexcept {
+    const auto& sw = state.sweep;
+    double most = 0.0;
+    for (size_t i = 0; i < 3; ++i) {
+        const double d = static_cast<double>(sw.rot_to[i]) - sw.rot_from[i];
+        if (sw.has_rot[i] && (d < 0.0 ? -d : d) > most) most = d < 0.0 ? -d : d;
+    }
+    if (most <= 0.0) return 1.0;
+    double pieces = static_cast<double>(static_cast<int32_t>(most / um(1'000))) + 1.0;   // one degree at most
+    if (pieces > kMaxPieces) pieces = kMaxPieces;
+    // The middle of a piece is where it is furthest off.
+    constexpr int kSamples = 12;
+    double worst = 0.0;
+    for (int n = 0; n < kSamples; ++n) {
+        const double t0 = static_cast<double>(static_cast<int32_t>((pieces - 1.0) * n / (kSamples - 1))) / pieces;
+        int32_t a[motion::MAX_AXES], b[motion::MAX_AXES], m[motion::MAX_AXES];
+        sweep_point(state, runtime, t0, a);
+        sweep_point(state, runtime, t0 + 0.5 / pieces, m);
+        sweep_point(state, runtime, t0 + 1.0 / pieces, b);
+        double sum = 0.0;
+        for (size_t i = 0; i < 3; ++i) {
+            if (!sw.has[i]) continue;
+            const uint8_t ax = sw.axis[i];
+            const double d = m[ax] - (static_cast<double>(a[ax]) + b[ax]) * 0.5;
+            sum += d * d;
+        }
+        sum = sqrt_d(sum);
+        if (sum > worst) worst = sum;
+    }
+    const double tol = chord_tolerance(state);
+    if (worst > tol) pieces *= sqrt_d(worst / tol);
+    return pieces;
+}
+
+// Checks the travel all along the sweep, so that a line that is not possible is
+// not begun, and starts it.
+static bool start_sweep(Runtime::ChannelState& state, const Runtime& runtime, size_t channel, double pieces) noexcept {
+    auto& sw = state.sweep;
+    if (pieces > kMaxPieces) pieces = kMaxPieces;
+    sw.total_segments = static_cast<uint16_t>(static_cast<int32_t>(pieces - 1e-9) + 1);
+    const uint16_t stride = static_cast<uint16_t>(sw.total_segments / 128u + 1u);
+    for (uint32_t k = stride; ; k += stride) {
+        const uint32_t at = k < sw.total_segments ? k : sw.total_segments;
+        int32_t targets[motion::MAX_AXES];
+        sweep_point(state, runtime, static_cast<double>(at) / sw.total_segments, targets);
+        if (!within_travel(state, channel, sw.axis_mask, targets)) return false;
+        if (at == sw.total_segments) break;
+    }
+    sw.active = true;
+    return true;
+}
+
 static bool execute_axes(Runtime::ChannelState& state,
                          Runtime& runtime,
                          size_t channel,
@@ -1197,70 +1435,33 @@ static bool execute_axes(Runtime::ChannelState& state,
             break;
         }
     }
-    if (!any_delta) {
-        state.tool_tip_pos[0] = tip_targets[0];
-        state.tool_tip_pos[1] = tip_targets[1];
-        state.tool_tip_pos[2] = tip_targets[2];
-        return true;
-    }
-
-    uint64_t min_t_final_us = 0;
-    if (state.motion_mode != MotionMode::Rapid) {
-        const uint32_t feed_cps = feed_cps_for_state(state, channel);
-        if (feed_cps > 0) {
-            uint32_t path_counts;
-            if (state.tcp_active) {
-                const int64_t dx = static_cast<int64_t>(tip_targets[0]) - state.tool_tip_pos[0];
-                const int64_t dy = static_cast<int64_t>(tip_targets[1]) - state.tool_tip_pos[1];
-                const int64_t dz = static_cast<int64_t>(tip_targets[2]) - state.tool_tip_pos[2];
-                auto sq = [](int64_t v) -> double {
-                    const double a = static_cast<double>(v < 0 ? -v : v);
-                    return a * a;
-                };
-                const double sum_sq = sq(dx) + sq(dy) + sq(dz);
-                path_counts = static_cast<uint32_t>(sqrt_approx(static_cast<float>(sum_sq)));
-            } else {
-                path_counts = combined_path_counts(state.targets, targets, axis_mask);
+    const bool rapid = state.motion_mode == MotionMode::Rapid;
+    const bool tcp = state.tcp_active && !parsed.machine_coordinates;
+    if (any_delta) {
+        double seconds = 0.0;
+        if (!rapid) {
+            if (state.feed_rate <= 0.0) {
+                set_fault(state, "no feed rate (F)");
+                return false;
             }
-            if (path_counts > 0) {
-                min_t_final_us = (static_cast<uint64_t>(path_counts) * 1'000'000ULL) / feed_cps;
-            }
+            // F is the speed of the tip; a move that only turns goes by its axes.
+            double path = tcp ? distance3(state.tool_tip_pos, tip_targets) : 0.0;
+            if (path <= 0.0) path = combined_path_counts(state.targets, targets, axis_mask);
+            seconds = path / feed_cps(state);
         }
-    } else if (state.override_active && channel < motion::g_motion.channel_count()) {
-        // Honour channel rapid override (permille < 1000 slows G0).
-        const uint16_t rapid_pm = motion::g_motion.channel(channel).overrides.rapid_permille;
-        if (rapid_pm > 0 && rapid_pm < 1000u) {
-            uint64_t max_t = 0;
-            for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) {
-                if ((axis_mask & (1ull << ax)) == 0) continue;
-                const auto& a = motion::g_motion.axis(ax);
-                const int32_t vmax = a.natural_vmax_cps > 0 ? a.natural_vmax_cps : a.vmax_cps;
-                if (vmax <= 0) continue;
-                const int64_t d = static_cast<int64_t>(targets[ax]) - state.targets[ax];
-                const uint64_t ad = static_cast<uint64_t>(d < 0 ? -d : d);
-                const uint64_t eff_v = (static_cast<uint64_t>(vmax) * rapid_pm) / 1000u;
-                if (eff_v == 0) continue;
-                const uint64_t t_us = (ad * 1'000'000ULL) / eff_v;
-                if (t_us > max_t) max_t = t_us;
-            }
-            min_t_final_us = max_t;
+        if (tcp) {
+            begin_sweep(state, runtime, channel, targets, tip_targets, true);
+            state.sweep.seconds = seconds;
+            const double pieces = tcp_pieces(state, runtime);
+            if (pieces > 1.0) return start_sweep(state, runtime, channel, pieces);
         }
+        if (!queue_move(state, channel, axis_mask, targets, rapid, seconds)) return false;
     }
-
-    uint16_t block_id = 0;
-    const bool ok = motion::g_motion.sync_move(
-        axis_mask, targets, 0, 1, 3, 20000, false, min_t_final_us, &block_id, state.run_epoch);
-    if (!ok) {
-        set_fault(state, "sync_move failed");
-        return false;
+    if (parsed.machine_coordinates) {
+        runtime.refresh_tip(channel);
+    } else {
+        for (size_t i = 0; i < 3; ++i) state.tool_tip_pos[i] = tip_targets[i];
     }
-    for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) {
-        if ((axis_mask & (1ull << ax)) != 0) state.targets[ax] = targets[ax];
-    }
-    state.tool_tip_pos[0] = tip_targets[0];
-    state.tool_tip_pos[1] = tip_targets[1];
-    state.tool_tip_pos[2] = tip_targets[2];
-    if (block_id != 0) state.last_dispatched_block_id = block_id;
     return true;
 }
 
@@ -1269,214 +1470,112 @@ static bool plan_arc(Runtime::ChannelState& state,
                      size_t channel,
                      const ParsedLine& parsed) {
     int32_t targets[motion::MAX_AXES]{};
+    int32_t tip[3]{};
     uint64_t axis_mask = 0;
     // Note: resolve_targets may return false for full-circle arcs like `G2 I10`
     // that omit X/Y words; targets[] is still initialized to state.targets[].
-    (void)resolve_targets(state, runtime, channel, parsed, targets, axis_mask);
+    if (!resolve_targets(state, runtime, channel, parsed, targets, axis_mask, tip)) {
+        for (size_t i = 0; i < 3; ++i) tip[i] = state.tool_tip_pos[i];
+    }
 
     // Right-handed plane axes (primary u, secondary v) so u x v = +normal:
     //   G17 (XY): u=X, v=Y, linear=Z (I, J)
     //   G18 (XZ): u=Z, v=X, linear=Y (K, I) — Z x X = +Y per ISO 6983 / RS-274
     //   G19 (YZ): u=Y, v=Z, linear=X (J, K)
-    char primary_letter = 'X';
-    char secondary_letter = 'Y';
-    char linear_letter = 'Z';
-    float center_primary_off = 0.0f;
-    float center_secondary_off = 0.0f;
-    bool has_primary_off = false;
-    bool has_secondary_off = false;
-    switch (state.plane) {
-        case Plane::XY:
-            primary_letter = 'X'; secondary_letter = 'Y'; linear_letter = 'Z';
-            center_primary_off = parsed.i_word; center_secondary_off = parsed.j_word;
-            has_primary_off = parsed.has_i; has_secondary_off = parsed.has_j;
-            break;
-        case Plane::XZ:
-            primary_letter = 'Z'; secondary_letter = 'X'; linear_letter = 'Y';
-            center_primary_off = parsed.k_word; center_secondary_off = parsed.i_word;
-            has_primary_off = parsed.has_k; has_secondary_off = parsed.has_i;
-            break;
-        case Plane::YZ:
-            primary_letter = 'Y'; secondary_letter = 'Z'; linear_letter = 'X';
-            center_primary_off = parsed.j_word; center_secondary_off = parsed.k_word;
-            has_primary_off = parsed.has_j; has_secondary_off = parsed.has_k;
-            break;
+    uint8_t u = 0, v = 1;
+    double off_u = parsed.i_word, off_v = parsed.j_word;
+    bool has_centre = parsed.has_i || parsed.has_j;
+    if (state.plane == Plane::XZ) {
+        u = 2; v = 0;
+        off_u = parsed.k_word; off_v = parsed.i_word;
+        has_centre = parsed.has_k || parsed.has_i;
+    } else if (state.plane == Plane::YZ) {
+        u = 1; v = 2;
+        off_u = parsed.j_word; off_v = parsed.k_word;
+        has_centre = parsed.has_j || parsed.has_k;
     }
-    uint8_t primary_axis = 0;
-    uint8_t secondary_axis = 0;
-    if (!runtime.resolve_axis_word(channel, primary_letter, primary_axis) ||
-        !runtime.resolve_axis_word(channel, secondary_letter, secondary_axis)) {
+    // In G43.4 the arc is one of the tool tip, in the frame of the work.
+    begin_sweep(state, runtime, channel, targets, tip, state.tcp_active && !parsed.machine_coordinates);
+    auto& sw = state.sweep;
+    if (!sw.has[u] || !sw.has[v]) {
         set_fault(state, "arc plane axes unavailable");
         return false;
     }
-
-    uint8_t linear_axis = 0;
-    const bool has_linear_axis = runtime.resolve_axis_word(channel, linear_letter, linear_axis);
-    const int32_t start_primary = state.targets[primary_axis];
-    const int32_t start_secondary = state.targets[secondary_axis];
-    const int32_t start_linear = has_linear_axis ? state.targets[linear_axis] : 0;
-    const int32_t end_primary = targets[primary_axis];
-    const int32_t end_secondary = targets[secondary_axis];
-    const int32_t end_linear = has_linear_axis ? targets[linear_axis] : 0;
-    int32_t center_primary = 0;
-    int32_t center_secondary = 0;
-    if (has_primary_off || has_secondary_off) {
-        center_primary = start_primary + units_to_counts_for_axis(state, primary_axis, center_primary_off, false);
-        center_secondary = start_secondary + units_to_counts_for_axis(state, secondary_axis, center_secondary_off, false);
+    if (state.feed_rate <= 0.0) {
+        set_fault(state, "no feed rate (F)");
+        return false;
+    }
+    sw.arc = true;
+    sw.u = u;
+    sw.v = v;
+    if (has_centre) {
+        sw.center_u = static_cast<double>(sw.from[u]) + units_to_counts_for_axis(state, sw.axis[u], off_u);
+        sw.center_v = static_cast<double>(sw.from[v]) + units_to_counts_for_axis(state, sw.axis[v], off_v);
     } else if (parsed.has_r) {
-        float solved_u = 0.0f;
-        float solved_v = 0.0f;
-        const float r_counts = static_cast<float>(units_to_counts_for_axis(state, primary_axis, parsed.r_word, false));
-        if (!solve_arc_center_from_radius(static_cast<float>(start_primary), static_cast<float>(start_secondary),
-                                          static_cast<float>(end_primary), static_cast<float>(end_secondary),
-                                          r_counts, state.motion_mode, solved_u, solved_v)) {
+        if (!solve_arc_center_from_radius(sw.from[u], sw.from[v], sw.to[u], sw.to[v],
+                                          units_to_counts_for_axis(state, sw.axis[u], parsed.r_word),
+                                          state.motion_mode, sw.center_u, sw.center_v)) {
             set_fault(state, "invalid arc R radius");
             return false;
         }
-        center_primary = round_to_i32(solved_u);
-        center_secondary = round_to_i32(solved_v);
     } else {
         set_fault(state, "arc missing I/J/K or R");
         return false;
     }
-    const float start_dx = static_cast<float>(start_primary - center_primary);
-    const float start_dy = static_cast<float>(start_secondary - center_secondary);
-    const float end_dx = static_cast<float>(end_primary - center_primary);
-    const float end_dy = static_cast<float>(end_secondary - center_secondary);
-    const float radius = sqrt_approx(start_dx * start_dx + start_dy * start_dy);
-    const float end_radius = sqrt_approx(end_dx * end_dx + end_dy * end_dy);
-    if (radius <= 0.5f) {
+    const double su = sw.from[u] - sw.center_u, sv = sw.from[v] - sw.center_v;
+    const double eu = sw.to[u] - sw.center_u,   ev = sw.to[v] - sw.center_v;
+    sw.radius     = sqrt_d(su * su + sv * sv);
+    sw.end_radius = sqrt_d(eu * eu + ev * ev);
+    if (sw.radius <= 0.5) {
         set_fault(state, "zero arc radius");
         return false;
     }
-    const float rad_tol = (radius * 0.05f > 5.0f) ? (radius * 0.05f) : 5.0f;
-    if (absf(radius - end_radius) > rad_tol) {
+    // Rounded I/J words leave the end a little off the circle, and the radius
+    // is led over to it. More than that is a wrong program.
+    const double off = sw.end_radius > sw.radius ? sw.end_radius - sw.radius : sw.radius - sw.end_radius;
+    if (off > um(50) && off > sw.radius * 0.001) {
         set_fault(state, "arc radius mismatch");
         return false;
     }
+    sw.start_angle = atan2_d(sv, su);
+    sw.delta_angle = arc_delta_for_mode(sw.start_angle, atan2_d(ev, eu), state.motion_mode);
+    const double sweep = sw.delta_angle < 0.0 ? -sw.delta_angle : sw.delta_angle;
 
-    const float start_angle = atan2_approx(start_dy, start_dx);
-    const float end_angle = atan2_approx(end_dy, end_dx);
-    const float delta_angle = arc_delta_for_mode(start_angle, end_angle, state.motion_mode);
-    constexpr float kChordTolCounts = 1.0f;
-    uint16_t segments = 4;
-    if (radius > kChordTolCounts) {
-        const float ratio = 1.0f - kChordTolCounts / radius;
-        const float theta_max = 2.0f * acos_approx(ratio);
-        if (theta_max > 1e-4f) {
-            const float n = absf(delta_angle) / theta_max;
-            int32_t want = static_cast<int32_t>(n) + 1;
-            if (want < 4) want = 4;
-            if (want > 256) want = 256;
-            segments = static_cast<uint16_t>(want);
-        }
+    // A chord of angle a is r * a^2 / 8 off the arc. Small angles also keep the
+    // axes from changing speed in steps, down to moves of 0.01 mm.
+    double angle = sqrt_d(8.0 * chord_tolerance(state) / sw.radius);
+    double fine = um(10) / sw.radius;
+    if (fine < 0.02) fine = 0.02;
+    if (angle > fine) angle = fine;
+    double pieces = sweep / angle;
+    if (pieces < 4.0) pieces = 4.0;
+    if (sw.tcp) {
+        const double need = tcp_pieces(state, runtime);
+        if (need > pieces) pieces = need;
     }
-
-    auto& arc = state.arc;
-    arc.active = true;
-    arc.primary_axis = primary_axis;
-    arc.secondary_axis = secondary_axis;
-    arc.linear_axis = linear_axis;
-    arc.has_linear_axis = has_linear_axis;
-    arc.axis_mask = axis_mask | (1ull << primary_axis) | (1ull << secondary_axis);
-    if (has_linear_axis && (parsed.axis_words[axis_letter_index(linear_letter)] || start_linear != end_linear)) {
-        arc.axis_mask |= (1ull << linear_axis);
-    }
-    arc.start_primary = start_primary;
-    arc.start_secondary = start_secondary;
-    arc.start_linear = start_linear;
-    arc.end_primary = end_primary;
-    arc.end_secondary = end_secondary;
-    arc.end_linear = end_linear;
-    arc.center_primary = center_primary;
-    arc.center_secondary = center_secondary;
-    arc.radius = radius;
-    arc.start_angle = start_angle;
-    arc.delta_angle = delta_angle;
-    arc.total_segments = segments;
-    arc.current_segment = 0;
-    return true;
+    const uint8_t w = static_cast<uint8_t>(3 - u - v);
+    const double round = sweep * (sw.radius + sw.end_radius) * 0.5;
+    const double rise  = static_cast<double>(sw.to[w]) - sw.from[w];
+    sw.seconds = sqrt_d(round * round + rise * rise) / feed_cps(state);
+    return start_sweep(state, runtime, channel, pieces);
 }
 
-static bool advance_arc(Runtime::ChannelState& state, size_t channel) {
-    auto& arc = state.arc;
-    if (!arc.active || arc.total_segments == 0) return false;
-    ++arc.current_segment;
-    const bool last = arc.current_segment >= arc.total_segments;
+static bool advance_sweep(Runtime::ChannelState& state, Runtime& runtime, size_t channel) {
+    auto& sw = state.sweep;
+    if (!sw.active || sw.total_segments == 0) return false;
+    ++sw.current_segment;
     int32_t targets[motion::MAX_AXES]{};
-    for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) targets[ax] = state.targets[ax];
-
-    if (last) {
-        targets[arc.primary_axis] = arc.end_primary;
-        targets[arc.secondary_axis] = arc.end_secondary;
-        if (arc.has_linear_axis) targets[arc.linear_axis] = arc.end_linear;
-    } else {
-        const float t = static_cast<float>(arc.current_segment) / static_cast<float>(arc.total_segments);
-        const float angle = arc.start_angle + arc.delta_angle * t;
-        targets[arc.primary_axis] = arc.center_primary + round_to_i32(arc.radius * cos_approx(angle));
-        targets[arc.secondary_axis] = arc.center_secondary + round_to_i32(arc.radius * sin_approx(angle));
-        if (arc.has_linear_axis) {
-            const float linear = static_cast<float>(arc.start_linear) +
-                                 static_cast<float>(arc.end_linear - arc.start_linear) * t;
-            targets[arc.linear_axis] = round_to_i32(linear);
+    sweep_point(state, runtime, static_cast<double>(sw.current_segment) / sw.total_segments, targets);
+    if (combined_path_counts(state.targets, targets, sw.axis_mask) > 0.0 &&
+        !queue_move(state, channel, sw.axis_mask, targets, state.motion_mode == MotionMode::Rapid,
+                    sw.seconds / sw.total_segments)) return false;
+    if (sw.current_segment >= sw.total_segments) {
+        sw.active = false;
+        if (sw.tcp) {
+            for (size_t i = 0; i < 3; ++i) state.tool_tip_pos[i] = sw.to[i];
+        } else {
+            runtime.refresh_tip(channel);
         }
-    }
-
-    bool any_delta = false;
-    for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) {
-        if ((arc.axis_mask & (1ull << ax)) != 0 && targets[ax] != state.targets[ax]) {
-            any_delta = true;
-            break;
-        }
-    }
-    if (!any_delta) {
-        if (last) arc.active = false;
-        return true;
-    }
-
-    const uint32_t feed_cps = feed_cps_for_state(state, channel);
-    uint64_t min_t_final_us = 0;
-    if (feed_cps > 0) {
-        const float arc_seg_len =
-            arc.radius * absf(arc.delta_angle) /
-            static_cast<float>(arc.total_segments);
-        float linear_seg_len = 0.0f;
-        if (arc.has_linear_axis) {
-            linear_seg_len = static_cast<float>(arc.end_linear - arc.start_linear) /
-                             static_cast<float>(arc.total_segments);
-            if (linear_seg_len < 0.0f) linear_seg_len = -linear_seg_len;
-        }
-        const float combined = sqrt_approx(
-            arc_seg_len * arc_seg_len + linear_seg_len * linear_seg_len);
-        if (combined > 0.0f) {
-            min_t_final_us = static_cast<uint64_t>(
-                (combined * 1'000'000.0f) / static_cast<float>(feed_cps));
-        }
-    }
-
-    uint16_t arc_block_id = 0;
-    const bool ok = motion::g_motion.sync_move(
-        arc.axis_mask, targets, 0, 1, 3, 20000, false, min_t_final_us, &arc_block_id, state.run_epoch);
-    if (!ok) {
-        set_fault(state, "arc sync_move failed");
-        return false;
-    }
-    if (arc_block_id != 0) state.last_dispatched_block_id = arc_block_id;
-    for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) {
-        if ((arc.axis_mask & (1ull << ax)) != 0) state.targets[ax] = targets[ax];
-    }
-    if (last) {
-        uint8_t x_idx = 0, y_idx = 1, z_idx = 2;
-        if (g_runtime.resolve_axis_word(channel, 'X', x_idx)) {
-            state.tool_tip_pos[0] = state.targets[x_idx] - tool_length_counts(state, 'X');
-        }
-        if (g_runtime.resolve_axis_word(channel, 'Y', y_idx)) {
-            state.tool_tip_pos[1] = state.targets[y_idx] - tool_length_counts(state, 'Y');
-        }
-        if (g_runtime.resolve_axis_word(channel, 'Z', z_idx)) {
-            state.tool_tip_pos[2] = state.targets[z_idx] - tool_length_counts(state, 'Z');
-        }
-        arc.active = false;
     }
     return true;
 }
@@ -1488,6 +1587,10 @@ static bool plan_canned_cycle(Runtime::ChannelState& state,
     uint8_t x_idx = 0, y_idx = 1, z_idx = 2;
     const bool has_x = runtime.resolve_axis_word(channel, 'X', x_idx);
     const bool has_y = runtime.resolve_axis_word(channel, 'Y', y_idx);
+    if (tilted_tcp(state, runtime, channel)) {
+        set_fault(state, "no drilling cycles in G43.4 with a tilt");
+        return false;
+    }
     if (!runtime.resolve_axis_word(channel, 'Z', z_idx)) {
         set_fault(state, "cycle missing Z axis");
         return false;
@@ -1503,11 +1606,11 @@ static bool plan_canned_cycle(Runtime::ChannelState& state,
         const int32_t z_cnt = units_to_counts_for_axis(state, z_idx, parsed.axis_values[2], false);
         state.cycle_z_counts = state.absolute ? (z_cnt + z_off) : (state.targets[z_idx] + z_cnt);
     }
-    if (parsed.has_q && parsed.q_float > 0.0f) {
+    if (parsed.has_q && parsed.q_float > 0.0) {
         state.cycle_q_counts = units_to_counts_for_axis(state, z_idx, parsed.q_float, false);
     }
-    if (parsed.has_p && parsed.p_float >= 0.0f) {
-        state.cycle_p_ms = static_cast<uint64_t>(parsed.p_float + 0.5f);
+    if (parsed.has_p && parsed.p_float >= 0.0) {
+        state.cycle_p_ms = static_cast<uint64_t>(parsed.p_float + 0.5);
     }
 
     auto& cy = state.cycle;
@@ -1542,6 +1645,20 @@ static bool plan_canned_cycle(Runtime::ChannelState& state,
             : (work_offset_counts(state, 'Y', y_idx) + state.g92_offset[1] + tool_length_counts(state, 'Y'));
         cy.target_y = state.absolute ? (dy + y_off) : (state.targets[y_idx] + dy);
     }
+    // The whole hole has to be possible before any of it is drilled.
+    int32_t targets[motion::MAX_AXES]{};
+    for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) targets[ax] = state.targets[ax];
+    if (has_x) targets[x_idx] = cy.target_x;
+    if (has_y) targets[y_idx] = cy.target_y;
+    const uint64_t mask = (has_x ? 1ull << x_idx : 0) | (has_y ? 1ull << y_idx : 0) | (1ull << z_idx);
+    for (const int32_t z : {cy.r_plane_z, cy.bottom_z}) {
+        targets[z_idx] = z;
+        if (!within_travel(state, channel, mask, targets)) return false;
+    }
+    if (state.feed_rate <= 0.0) {
+        set_fault(state, "no feed rate (F)");
+        return false;
+    }
     return true;
 }
 
@@ -1555,32 +1672,9 @@ static bool advance_canned_cycle(Runtime::ChannelState& state, size_t channel, u
             if ((mask & (1ull << ax)) != 0 && tgt[ax] != state.targets[ax]) { delta = true; break; }
         }
         if (!delta) return true;
-        uint64_t min_t = 0;
-        if (feed_move) {
-            const uint32_t fcps = feed_cps_for_state(state, channel);
-            if (fcps > 0) {
-                const uint32_t path = combined_path_counts(state.targets, tgt, mask);
-                if (path > 0) min_t = (static_cast<uint64_t>(path) * 1'000'000ULL) / fcps;
-            }
-        }
-        uint16_t bid = 0;
-        if (!motion::g_motion.sync_move(mask, tgt, 0, 1, 3, 20000, false, min_t, &bid, state.run_epoch)) {
-            set_fault(state, "cycle sync_move failed");
-            return false;
-        }
-        if (bid != 0) state.last_dispatched_block_id = bid;
-        for (size_t ax = 0; ax < motion::MAX_AXES; ++ax) {
-            if ((mask & (1ull << ax)) != 0) state.targets[ax] = tgt[ax];
-        }
-        if (cy.has_x && (mask & (1ull << cy.x_axis))) {
-            state.tool_tip_pos[0] = state.targets[cy.x_axis] - tool_length_counts(state, 'X');
-        }
-        if (cy.has_y && (mask & (1ull << cy.y_axis))) {
-            state.tool_tip_pos[1] = state.targets[cy.y_axis] - tool_length_counts(state, 'Y');
-        }
-        if (mask & (1ull << cy.z_axis)) {
-            state.tool_tip_pos[2] = state.targets[cy.z_axis] - tool_length_counts(state, 'Z');
-        }
+        const double path = combined_path_counts(state.targets, tgt, mask);
+        if (!queue_move(state, channel, mask, tgt, !feed_move, feed_move ? path / feed_cps(state) : 0.0)) return false;
+        g_runtime.refresh_tip(channel);
         return true;
     };
 
@@ -1665,14 +1759,9 @@ static bool execute_home(Runtime::ChannelState& state,
         const uint8_t ax = ch.axis_indices[i];
         if (!motion::g_motion.start_homing(ax, plan, state.run_epoch)) return false;
         state.targets[ax] = 0;
-        for (size_t w = 0; w < 3; ++w) {
-            uint8_t resolved = 0;
-            if (runtime.resolve_axis_word(channel, kAxisLetters[w], resolved) && resolved == ax) {
-                state.tool_tip_pos[w] = 0;
-            }
-        }
         started = true;
     }
+    runtime.refresh_tip(channel);
     return started;
 }
 
@@ -1712,13 +1801,18 @@ static void enforce_interlock() noexcept {
     if (working) motion::g_motion.interlock_hold();
 }
 
+// Lines or short moves handled in one tick (1 ms).
+static constexpr size_t kMovesPerTick = 16;
+
 bool Runtime::tick_channel(size_t channel) noexcept {
     auto& state = channels_[channel];
     if (state.state == State::Idle || state.state == State::Complete || state.state == State::Fault) return true;
+    if (state.scan_target != 0) return true;
 
     // A faulted axis has dropped the moves; the program cannot go on.
     if (state.state != State::Ready && channel < motion::g_motion.channel_count() &&
         motion::g_motion.channel(channel).state == motion::ChannelState::Fault) {
+        state.line = state.cut_line;
         set_fault(state, "axis or sync fault");
         rewind(channel);
         return false;
@@ -1746,7 +1840,6 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         return true;
     }
     if (state.state == State::Ready) return true;
-    if (state.exact_stop ? !channel_motion_complete(channel) : !channel_settled(channel)) return true;
     const uint16_t completed = motion::g_motion.channel_completed_block_id(channel);
     if (state.pending_outputs_count > 0) {
         const bool fully_complete = channel_motion_complete(channel);
@@ -1768,6 +1861,11 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         }
         state.pending_outputs_count = kept;
     }
+    if (state.fault_pending) {
+        if (channel_motion_complete(channel)) state.state = State::Fault;
+        return true;
+    }
+    if (state.exact_stop ? !channel_motion_complete(channel) : !channel_settled(channel)) return true;
     if (state.cycle.active) {
         if (!channel_motion_complete(channel)) return true;
         if (!advance_canned_cycle(state, channel, now_us())) {
@@ -1775,13 +1873,9 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         }
         return true;
     }
-    if (state.arc.active) {
-        for (size_t guard = 0; guard < motion::Axis::CHAIN_DEPTH * 2; ++guard) {
-            if (!channel_settled(channel)) break;
-            if (!state.arc.active) break;
-            if (!advance_arc(state, channel)) {
-                return false;
-            }
+    if (state.sweep.active) {
+        for (size_t n = 0; n < kMovesPerTick && state.sweep.active && channel_settled(channel); ++n) {
+            if (!advance_sweep(state, *this, channel)) return false;
         }
         return true;
     }
@@ -1817,19 +1911,35 @@ bool Runtime::tick_channel(size_t channel) noexcept {
 
     char line[256];
     size_t next_offset = state.text_offset;
-    copy_line(program->text.data(), program->text_size, state.text_offset, line, sizeof(line), next_offset);
+    switch (stream::g_readers[channel].line(state.text_offset, line, sizeof(line), next_offset)) {
+        case stream::Got::Line: break;
+        case stream::Got::Wait: return true;
+        case stream::Got::Failed:
+            set_fault(state, "the program file cannot be read");
+            return false;
+    }
 
     ParsedLine parsed{};
     const bool has_code = parse_line(line, parsed);
     // A line is read long before the machine gets to it. What does not travel
     // with the path has to wait here until the machine has caught up.
     if (has_code && acts_at_once(parsed) && !channel_motion_complete(channel)) return true;
+    size_t outputs = 0;
+    for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) outputs += parsed.m_codes[mi] == 62 || parsed.m_codes[mi] == 63;
+    if (state.pending_outputs_count + outputs > ChannelState::MAX_PENDING_OUTPUTS) return true;
     state.text_offset = next_offset;
     ++state.line;
     if (!has_code) return true;
 
     ++state.block;
 
+    if (parsed.contour_code != 0) {
+        if (const char* wrong = set_contour(state, parsed)) {
+            set_fault(state, wrong);
+            return false;
+        }
+        return true;
+    }
     if (parsed.set_absolute) state.absolute = parsed.absolute;
     if (parsed.set_inch_mode) state.inch_mode = parsed.inch_mode;
     if (parsed.set_plane) state.plane = parsed.plane;
@@ -1846,7 +1956,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
     }
     if (parsed.set_canned_cycle >= 0) state.canned_cycle = static_cast<uint8_t>(parsed.set_canned_cycle);
     if (parsed.set_retract_mode) state.retract_r_plane = parsed.retract_r_plane;
-    if (parsed.set_feed) state.feed = parsed.feed;
+    set_feed(state, parsed);
     if (parsed.set_spindle) state.spindle = parsed.spindle;
 
     if (parsed.select_work >= 0 &&
@@ -1880,8 +1990,11 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         state.tool_length_x_counts = round_to_i32(tos.length_x * cx);
         state.tool_length_y_counts = round_to_i32(tos.length_y * cy);
     }
-    if (parsed.tcp_cancel) (void)set_tcp_active(channel, false);
-    if (parsed.tcp_enable) (void)set_tcp_active(channel, true);
+    if (parsed.tcp_cancel) state.tcp_active = state.tcp_by_program = false;
+    if (parsed.tcp_enable) state.tcp_active = state.tcp_by_program = true;
+    if (parsed.tcp_cancel || parsed.tcp_enable || parsed.tool_length_enable || parsed.tool_length_cancel) {
+        refresh_tip(channel);
+    }
 
     if (parsed.g92_cancel) {
         for (int k = 0; k < 6; ++k) state.g92_offset[k] = 0;
@@ -1937,6 +2050,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
                 state.tool_length_counts   = round_to_i32(tos.length   * cz);
                 state.tool_length_x_counts = round_to_i32(tos.length_x * cx);
                 state.tool_length_y_counts = round_to_i32(tos.length_y * cy);
+                refresh_tip(channel);
             }
             continue;
         }
@@ -2009,7 +2123,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             const uint16_t token = static_cast<uint16_t>(
                 parsed.p_word >= 0 ? parsed.p_word : default_token);
             const uint8_t mask = static_cast<uint8_t>(parsed.q_word >= 0 ? parsed.q_word : 0x3);
-            const bool ok = motion::g_motion.arrive_at_barrier(channel, token, mask, 1, 3, 20000, state.run_epoch);
+            const bool ok = motion::g_motion.arrive_at_barrier(channel, token, mask, motion::um(10), 3, 20000, state.run_epoch);
             if (!ok) {
                 set_fault(state, "barrier arrive failed");
                 return false;
@@ -2031,11 +2145,11 @@ bool Runtime::tick_channel(size_t channel) noexcept {
 
     if (parsed.dwell) {
         uint64_t dwell_us = 0;
-        if (parsed.has_p && parsed.p_float > 0.0f) {
-            dwell_us = static_cast<uint64_t>(parsed.p_float * 1000.0f);
-        } else if (parsed.axis_words[0] && parsed.axis_values[0] > 0.0f) {
+        if (parsed.has_p && parsed.p_float > 0.0) {
+            dwell_us = static_cast<uint64_t>(parsed.p_float * 1000.0);
+        } else if (parsed.axis_words[0] && parsed.axis_values[0] > 0.0) {
             // RS-274 allows `G4 X<seconds>` as an alternate dwell specifier.
-            dwell_us = static_cast<uint64_t>(parsed.axis_values[0] * 1'000'000.0f);
+            dwell_us = static_cast<uint64_t>(parsed.axis_values[0] * 1'000'000.0);
         }
         state.dwell_until_us = now_us() + dwell_us;
         state.state = State::Dwell;
@@ -2068,15 +2182,43 @@ bool Runtime::tick_channel(size_t channel) noexcept {
 void Runtime::tick() noexcept {
     enforce_interlock();
     for (size_t channel = 0; channel < programs::MAX_CHANNELS; ++channel) {
+        if (scanning(channel)) {
+            // A few lines at a time: this thread also watches the door.
+            kernel::core::ScopedLock scan_lock(scan_lock_);
+            if (const size_t target = channels_[channel].scan_target) (void)scan_to(channel, target, 500);
+        }
         const bool executing = this->executing(channel);
         if (executing && halt_if_stopped(channel)) continue;
         if (executing && !motion::Kernel::cycle_permitted()) continue;
         // Let a stop finish ramping before dispatching (a program started
         // right after RESET, or while a released jog slows down).
         if (executing && motion::g_motion.stop_active()) continue;
-        (void)tick_channel(channel);
-        // The stop may have landed while the line above was dispatched.
-        if (executing) (void)halt_if_stopped(channel);
+        auto& state = channels_[channel];
+        const bool axis_fault = channel < motion::g_motion.channel_count() &&
+            motion::g_motion.channel(channel).state == motion::ChannelState::Fault;
+        uint32_t cut = 0;
+        if (executing && !axis_fault) {
+            state.cut_line = motion::g_motion.path_line(channel, cut) ? cut : state.line;
+        }
+        for (size_t n = 0; n < kMovesPerTick; ++n) {
+            const size_t offset   = state.text_offset;
+            const bool   sweeping = state.sweep.active;
+            (void)tick_channel(channel);
+            // The stop may have landed while the line above was dispatched.
+            if (executing && halt_if_stopped(channel)) break;
+            if (executing && state.state == State::Fault) {
+                // Found while reading ahead: finish the good moves first.
+                if (!axis_fault && !state.fault_pending && !channel_motion_complete(channel)) {
+                    state.state = State::Running;
+                    state.fault_pending = true;
+                } else {
+                    rewind(channel);     // never go on behind the bad line
+                }
+                break;
+            }
+            if (state.state != State::Running) break;
+            if (state.text_offset == offset && (!sweeping || state.sweep.active)) break;
+        }
     }
 }
 
@@ -2087,7 +2229,7 @@ ChannelSnapshot Runtime::snapshot(size_t channel) const noexcept {
     const auto& st = channels_[channel];
     snap.state = st.state;
     snap.program_index = st.program_index;
-    snap.line = st.line;
+    snap.line = executing(channel) ? st.cut_line : st.line;
     snap.block = st.block;
     snap.barrier_token = st.barrier_token;
     snap.barrier_mask = st.barrier_mask;
@@ -2106,8 +2248,8 @@ ChannelSnapshot Runtime::snapshot(size_t channel) const noexcept {
     snap.cutter_comp = st.cutter_comp;
     snap.coolant_mist = st.coolant_mist;
     snap.coolant_flood = st.coolant_flood;
-    snap.fault_line = st.fault_line;
-    snap.fault_reason = st.fault_reason;
+    snap.fault_line = st.fault_pending ? 0 : st.fault_line;
+    snap.fault_reason = st.fault_pending ? "" : st.fault_reason;
     if (const auto* program = programs::g_store.loaded_program(channel)) snap.program_name = program->name;
     return snap;
 }
@@ -2221,8 +2363,8 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
         const bool ok1 = parse_line("N10 (lead comment) g1 x10.5 (mid) y-2.5 f600 ; tail", p);
         check("parse_inline_comment_case",
               ok1 && p.set_motion_mode && p.motion_mode == MotionMode::Linear &&
-              p.axis_words[0] && absf(p.axis_values[0] - 10.5f) < 1e-3f &&
-              p.axis_words[1] && absf(p.axis_values[1] + 2.5f) < 1e-3f &&
+              p.axis_words[0] && absf(static_cast<float>(p.axis_values[0] - 10.5)) < 1e-3f &&
+              p.axis_words[1] && absf(static_cast<float>(p.axis_values[1] + 2.5)) < 1e-3f &&
               p.set_feed && p.feed == 600);
 
         ParsedLine p_skip{};
@@ -2234,14 +2376,14 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
         check("parse_multi_mcode_with_motion",
               ok2 && p_multi.m_code_count == 2 && p_multi.m_codes[0] == 3 &&
               p_multi.m_codes[1] == 8 && p_multi.set_spindle && p_multi.spindle == 1800 &&
-              p_multi.axis_words[0] && absf(p_multi.axis_values[0] - 5.0f) < 1e-3f);
+              p_multi.axis_words[0] && absf(static_cast<float>(p_multi.axis_values[0] - 5.0)) < 1e-3f);
 
         ParsedLine p_tcp{};
         const bool ok3 = parse_line("G43.4 H2 G98 G83 X1 Y2 Z-10 R2 Q3", p_tcp);
         check("parse_g43_4_and_g83",
               ok3 && p_tcp.tcp_enable && p_tcp.tool_length_enable && p_tcp.h_word == 2 &&
               p_tcp.set_canned_cycle == 83 && p_tcp.set_retract_mode && !p_tcp.retract_r_plane &&
-              p_tcp.has_r && absf(p_tcp.r_word - 2.0f) < 1e-3f &&
+              p_tcp.has_r && absf(p_tcp.r_word - 2.0) < 1e-3 &&
               p_tcp.has_q && absf(p_tcp.q_word - 3.0f) < 1e-3f);
 
         ParsedLine p_g49{};
@@ -2255,7 +2397,7 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
     // 2. Unified counts-per-unit & encoder resolution separation.
     {
         const float def_cpu = motion::g_motion.counts_per_unit(0);
-        check("cpu_default_100", absf(def_cpu - motion::DEFAULT_COUNTS_PER_UNIT) < 1e-3f);
+        check("cpu_default", absf(def_cpu - motion::DEFAULT_COUNTS_PER_UNIT) < 1e-3f);
 
         constexpr size_t kScratchAx = motion::MAX_AXES - 1;
         const float orig_cpu = motion::g_motion.counts_per_unit(kScratchAx);
@@ -2278,32 +2420,32 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
         g_runtime.set_tcp_mode(Runtime::TcpMode::Head);
         g_runtime.set_tcp_order(Runtime::TcpOrder::CB);
 
-        const int32_t tip[3] = {5000, 2000, 3000};
-        const int32_t lvec[3] = {0, 0, 10000}; // 100 mm straight tool
+        const int32_t tip[3] = {um(50'000), um(20'000), um(30'000)};
+        const int32_t lvec[3] = {0, 0, um(100'000)}; // 100 mm straight tool
         int32_t sp0[3]{}, sp90[3]{}, spm90[3]{};
         g_runtime.compute_tcp_target(tip, lvec, 0, 0, 0, sp0);
-        g_runtime.compute_tcp_target(tip, lvec, 0, 9000, 0, sp90);
-        g_runtime.compute_tcp_target(tip, lvec, 0, -9000, 0, spm90);
+        g_runtime.compute_tcp_target(tip, lvec, 0, um(90'000), 0, sp90);
+        g_runtime.compute_tcp_target(tip, lvec, 0, um(-90'000), 0, spm90);
 
         // Head B=0 must match 3-axis G43: Z_spindle = Z_tip + L.
         check("tcp_head_b0",
-              near_i32(sp0[0], 5000, 2) && near_i32(sp0[1], 2000, 2) && near_i32(sp0[2], 13000, 2));
+              near_i32(sp0[0], um(50'000), um(20)) && near_i32(sp0[1], um(20'000), um(20)) && near_i32(sp0[2], um(130'000), um(20)));
         // Head B=+90 deg: R_y(+90)*(0,0,L) = (+L, 0, 0) -> X_spindle = X_tip + L, Z_spindle = Z_tip.
         check("tcp_head_b90",
-              near_i32(sp90[0], 15000, 5) && near_i32(sp90[1], 2000, 2) && near_i32(sp90[2], 3000, 5));
+              near_i32(sp90[0], um(150'000), um(50)) && near_i32(sp90[1], um(20'000), um(20)) && near_i32(sp90[2], um(30'000), um(50)));
         check("tcp_head_bm90",
-              near_i32(spm90[0], -5000, 5) && near_i32(spm90[1], 2000, 2) && near_i32(spm90[2], 3000, 5));
+              near_i32(spm90[0], um(-50'000), um(50)) && near_i32(spm90[1], um(20'000), um(20)) && near_i32(spm90[2], um(30'000), um(50)));
 
         // Tail mode: C=+90 deg rotates workpiece (100,0,0) -> (0,100,0) + fixed spindle L=50 in +Z.
         g_runtime.set_tcp_mode(Runtime::TcpMode::Tail);
         g_runtime.set_tcp_order(Runtime::TcpOrder::CA);
         g_runtime.set_tcp_pivot(0, 0, 0);
-        const int32_t t_tip[3] = {10000, 0, 0};
-        const int32_t t_lvec[3] = {0, 0, 5000};
+        const int32_t t_tip[3] = {um(100'000), 0, 0};
+        const int32_t t_lvec[3] = {0, 0, um(50'000)};
         int32_t t_sp[3]{};
-        g_runtime.compute_tcp_target(t_tip, t_lvec, 0, 0, 9000, t_sp);
+        g_runtime.compute_tcp_target(t_tip, t_lvec, 0, 0, um(90'000), t_sp);
         check("tcp_tail_c90",
-              near_i32(t_sp[0], 0, 5) && near_i32(t_sp[1], 10000, 5) && near_i32(t_sp[2], 5000, 2));
+              near_i32(t_sp[0], 0, um(50)) && near_i32(t_sp[1], um(100'000), um(50)) && near_i32(t_sp[2], um(50'000), um(20)));
 
         // 4. Kinematic-chain-backed 5-axis TCP (Mill5Axis B/C trunnion + MillTurn B-head).
         {
@@ -2318,7 +2460,7 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
             const render::gles1::Vec3f tip_local{0.0f, 0.0f, -80.0f};
             const bool solved5 = render::kinematic::solve_tcp_linear(ch5, fr5, target_mm, tip_local, false);
             const auto pose5 = render::kinematic::compute_tool_pose(ch5, fr5, tip_local);
-            const float err5 = sqrt_approx(
+            const float err5 = sqrt_d(
                 (pose5.position.x - target_mm.x) * (pose5.position.x - target_mm.x) +
                 (pose5.position.y - target_mm.y) * (pose5.position.y - target_mm.y) +
                 (pose5.position.z - target_mm.z) * (pose5.position.z - target_mm.z));
@@ -2326,18 +2468,18 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
 
             // Runtime chain hook round-trip.
             g_runtime.set_tcp_chain(&ch5);
-            const int32_t tip_c[3] = {4500, -2000, 3500};
-            const int32_t lv_c[3]  = {0, 0, 8000};
+            const int32_t tip_c[3] = {um(45'000), um(-20'000), um(35'000)};
+            const int32_t lv_c[3]  = {0, 0, um(80'000)};
             int32_t sp_c[3]{};
-            g_runtime.compute_tcp_target(tip_c, lv_c, 0, 2500, 4000, sp_c);
+            g_runtime.compute_tcp_target(tip_c, lv_c, 0, um(25'000), um(40'000), sp_c);
             const size_t xi = render::kinematic::find_axis_by_name(ch5, "X");
             const size_t yi = render::kinematic::find_axis_by_name(ch5, "Y");
             const size_t zi = render::kinematic::find_axis_by_name(ch5, "Z");
-            const int32_t ex = (xi < ch5.axis_count) ? round_to_i32(ch5.axes[xi].position * 100.0f) : 0;
-            const int32_t ey = (yi < ch5.axis_count) ? round_to_i32(ch5.axes[yi].position * 100.0f) : 0;
-            const int32_t ez = (zi < ch5.axis_count) ? round_to_i32(ch5.axes[zi].position * 100.0f) : 0;
+            const int32_t ex = (xi < ch5.axis_count) ? round_to_i32(ch5.axes[xi].position * motion::DEFAULT_COUNTS_PER_UNIT) : 0;
+            const int32_t ey = (yi < ch5.axis_count) ? round_to_i32(ch5.axes[yi].position * motion::DEFAULT_COUNTS_PER_UNIT) : 0;
+            const int32_t ez = (zi < ch5.axis_count) ? round_to_i32(ch5.axes[zi].position * motion::DEFAULT_COUNTS_PER_UNIT) : 0;
             check("tcp_runtime_chain_hook",
-                  near_i32(sp_c[0], ex, 2) && near_i32(sp_c[1], ey, 2) && near_i32(sp_c[2], ez, 2));
+                  near_i32(sp_c[0], ex, um(20)) && near_i32(sp_c[1], ey, um(20)) && near_i32(sp_c[2], ez, um(20)));
 
             static render::kinematic::KinematicChain chmt;
             render::kinematic::create_standard_machine(chmt, render::kinematic::MachineType::MillTurn2Channel);
@@ -2346,7 +2488,7 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
             if (bi < chmt.axis_count) chmt.axes[bi].position = 35.0f;
             const bool solvedmt = render::kinematic::solve_tcp_linear(chmt, frmt, target_mm, tip_local, false);
             const auto posemt = render::kinematic::compute_tool_pose(chmt, frmt, tip_local);
-            const float errmt = sqrt_approx(
+            const float errmt = sqrt_d(
                 (posemt.position.x - target_mm.x) * (posemt.position.x - target_mm.x) +
                 (posemt.position.y - target_mm.y) * (posemt.position.y - target_mm.y) +
                 (posemt.position.z - target_mm.z) * (posemt.position.z - target_mm.z));
@@ -2364,12 +2506,14 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
     {
         // Snapshot & save state we mutate so we restore cleanly on exit.
         const size_t orig_sel0 = programs::g_store.selected(0);
+        // The text of a large program is in its file: nothing to put back.
         const auto* orig_p0 = programs::g_store.selected_program(0);
+        if (orig_p0 && orig_p0->large()) orig_p0 = nullptr;
         static char saved_name[64]{};
         static char saved_text[programs::MAX_PROGRAM_SIZE]{};
         if (orig_p0) {
             kernel::util::safe_strcpy(saved_name, orig_p0->name, sizeof(saved_name));
-            const size_t n = orig_p0->text_size < sizeof(saved_text) - 1 ? orig_p0->text_size : sizeof(saved_text) - 1;
+            const size_t n = orig_p0->head_size < sizeof(saved_text) - 1 ? orig_p0->head_size : sizeof(saved_text) - 1;
             for (size_t i = 0; i < n; ++i) saved_text[i] = orig_p0->text[i];
             saved_text[n] = '\0';
         }
@@ -2422,7 +2566,7 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
         const int32_t ax_y = axis_actual(y_ax);
         const int32_t ax_z = axis_actual(z_ax);
         const bool pass_a = ok_a && snap_a.state == State::Complete && snap_a.fault_line == 0 &&
-                            near_i32(ax_x, 1770, 3) && near_i32(ax_y, 500, 3) && near_i32(ax_z, 1000, 3);
+                            near_i32(ax_x, um(17'700), um(30)) && near_i32(ax_y, um(5'000), um(30)) && near_i32(ax_z, um(10'000), um(30));
         if (!pass_a && uart) {
             char dbuf[160];
             kernel::util::k_snprintf(dbuf, sizeof(dbuf),
@@ -2460,7 +2604,7 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
         check("sim_tcp_g43_4_g91_g49",
               ok_b && snap_b.state == State::Complete &&
               !snap_b.tcp_active && !snap_b.tool_length_active &&
-              near_i32(axis_actual(x_ax), 1500, 3));
+              near_i32(axis_actual(x_ax), um(15'000), um(30)));
 
         // Program C: G28 simulated homing completes cleanly and zeroes actual_pos.
         static constexpr char kProgC[] = "G28 X0 Y0 Z0\nM30\n";
@@ -2489,14 +2633,24 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
             "G21 G90 G17\n"
             "G0 X0 Y0 Z0\n"
             "G2 X50 Y0 I1 J0 F1000\n";
-        (void)programs::g_store.write_program(slot_name, kProgBad);
-        (void)g_runtime.load_selected(0);
-        (void)g_runtime.start(0);
+        const bool wrote_bad = programs::g_store.write_program(slot_name, kProgBad);
+        const bool loaded_bad = g_runtime.load_selected(0);
+        const bool started_bad = g_runtime.start(0);
         const bool ok_bad = wait_channel_complete_and_settled(0, 5000);
         const auto snap_bad = g_runtime.snapshot(0);
-        check("fault_diagnostics_arc_mismatch",
-              !ok_bad && snap_bad.state == State::Fault &&
-              snap_bad.fault_line == 3 && snap_bad.fault_reason != nullptr);
+        const bool pass_bad = !ok_bad && snap_bad.state == State::Fault &&
+                              snap_bad.fault_line == 3 && snap_bad.fault_reason != nullptr;
+        if (!pass_bad && uart) {
+            char dbuf[160];
+            kernel::util::k_snprintf(dbuf, sizeof(dbuf),
+                "    diag bad arc: wrote=%d loaded=%d started=%d done=%d state=%u line=%lu reason=%s\n",
+                wrote_bad ? 1 : 0, loaded_bad ? 1 : 0, started_bad ? 1 : 0, ok_bad ? 1 : 0,
+                static_cast<unsigned>(snap_bad.state),
+                static_cast<unsigned long>(snap_bad.fault_line),
+                snap_bad.fault_reason ? snap_bad.fault_reason : "-");
+            uart->puts(dbuf);
+        }
+        check("fault_diagnostics_arc_mismatch", pass_bad);
         (void)g_runtime.stop(0);
 
         // 8. Program Preview: WCS offset applied + rapid/linear/arc modes + length/time estimates.

@@ -35,7 +35,7 @@ CORE_CPP = core.cpp hal.cpp util.cpp trace.cpp klog.cpp cli.cpp kernel_globals.c
             diag/histogram.cpp diag/jitter.cpp diag/cpu_load.cpp \
 ui/fb.cpp ui/splash.cpp ui/display.cpp ui/operator_api.cpp \
              ui/ui_builder_tsv.cpp machine/machine_registry.cpp machine/machine_topology.cpp machine/runtime_placement.cpp machine/motion_wiring.cpp automation/macro_runtime.cpp automation/ladder_runtime.cpp automation/probe_runtime.cpp automation/signals.cpp machine/toolpods.cpp machine/pallet.cpp hmi/hmi_service.cpp \
-              cnc/offsets.cpp cnc/programs.cpp cnc/interpreter.cpp cnc/mdi.cpp \
+              cnc/offsets.cpp cnc/programs.cpp cnc/program_stream.cpp cnc/interpreter.cpp cnc/mdi.cpp \
               cnc/setup.cpp cnc/jobs.cpp \
              render/gles1.cpp render/machine_model.cpp render/kinematic_model.cpp \
              render/obj_importer.cpp render/obj_registry.cpp render/stl_importer.cpp \
@@ -375,7 +375,14 @@ debug: $(ELF)
 docs:
 	doxygen Doxyfile
 
-.PHONY: all clean run debug docs
+# The same kernel for the browser: build/wasm/miniOS.wasm, copied next to the
+# machine page that loads it (machines/sim.html). See hal/wasm/README.md.
+wasm: $(ESI_PAYLOAD)
+	$(MAKE) -f hal/wasm/Makefile CORE_CPP="$(CORE_CPP)" CORE_S_EXTRA="$(CORE_S_EXTRA)" \
+	    GIT_HASH="$(GIT_HASH)$(GIT_DIRTY)"
+	cp build/wasm/miniOS.wasm machines/miniOS.wasm
+
+.PHONY: all clean run debug docs wasm
 
 # Pull in compiler-emitted .d files so header edits trigger the correct
 # .cpp rebuilds. The -include (with leading dash) skips silently if the

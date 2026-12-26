@@ -39,10 +39,9 @@ constexpr uint8_t VIRTIO_BLK_S_IOERR  = 1;
 constexpr uint8_t VIRTIO_BLK_S_UNSUPP = 2;
 
 constexpr size_t SECTOR_SIZE = 512;
-// Max sectors per single request. 8 descriptors split into [header][data*6][status],
-// so cap the data at 6 * 512 = 3 KiB. FAT code calls one sector at a time; this
-// limit is just a sanity guard.
-constexpr size_t MAX_SECTORS_PER_REQ = 6;
+// Max sectors per single request: 32 KiB, one data descriptor. The FAT code asks
+// for a whole cluster, or several that lie next to each other.
+constexpr size_t MAX_SECTORS_PER_REQ = 64;
 
 struct VirtioBlkReqHeader {
     uint32_t type;

@@ -382,6 +382,9 @@ public:
     // must not depend on the emulator's timing.
     void test_cycle(kernel::hal::net::NetworkDriverOps& net) noexcept;
 #endif
+#if defined(__wasm__)
+    void sim_cycle() noexcept;
+#endif
 
     // Task 2.4 — apply the software position limits 0x607D:1/2 *after*
     // homing completes. `neg_limit` and `pos_limit` are in axis counts.
@@ -390,6 +393,8 @@ public:
     // before homing is permitted but the drive will typically apply the
     // limits relative to an un-anchored reference, which can trap the
     // axis at power-on — don't.
+    // Motion units to encoder counts of the drive at `station_addr`.
+    uint32_t to_drive_counts(uint16_t station_addr, int32_t units) const noexcept;
     [[nodiscard]] size_t push_software_limits(uint16_t station_addr,
                                               int32_t neg_limit,
                                               int32_t pos_limit) noexcept;
@@ -737,6 +742,8 @@ private:
     mutable diag::LatencyHistogram hist_wait_;
 
     void run_loop();
+    // Start of every cycle: bumps the epoch and notes drives that went quiet.
+    void begin_cycle() noexcept;
     void cycle_bus() noexcept;   // everything one cycle puts on the wire
     void advance_state();
     void step_esm();

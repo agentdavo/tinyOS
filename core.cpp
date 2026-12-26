@@ -21,6 +21,7 @@ extern "C" void early_uart_puts(const char* str);
 
 // RV64 M-mode CPU helpers for the core scheduler: relax hint and
 // mstatus.MIE (bit 3) save/disable/restore during critical sections.
+#if defined(__riscv)
 #define MINIOS_CPU_RELAX() asm volatile("nop")
 static inline uint64_t minios_irq_save_disable() noexcept {
     uint64_t f;
@@ -37,6 +38,14 @@ static inline void minios_irq_restore(uint64_t f) noexcept {
 static inline void minios_irq_enable() noexcept {
     asm volatile("csrsi mstatus, 0x8");
 }
+#else
+// The browser build (hal/wasm) has one thread and no interrupts, so a lock that
+// is already held will never be released: stop there instead of spinning.
+#define MINIOS_CPU_RELAX() __builtin_trap()
+static inline uint64_t minios_irq_save_disable() noexcept { return 0; }
+static inline void minios_irq_restore(uint64_t) noexcept {}
+static inline void minios_irq_enable() noexcept {}
+#endif
 extern "C" kernel::core::PerCPUData* const kernel_g_per_cpu_data = kernel::core::g_per_cpu_data.data();
 
 namespace kernel {
@@ -180,7 +189,8 @@ TCB* Scheduler::create_thread(void (*fn)(void*), const void* arg, int prio, int 
         // Acquire load pairs with reap_pending_zombie's release store to
         // ZOMBIE so we never recycle a TCB/stack before the exiting core has
         // finished switching off it. EXITING slots are skipped.
-        const TCB::State st = __atomic_load_n(&g_task_tcbs[i].state, __ATOMIC_ACQUIRE);
+        TCB::State st;
+        __atomic_load(&g_task_tcbs[i].state, &st, __ATOMIC_ACQUIRE);
         if (st == TCB::State::INACTIVE || st == TCB::State::ZOMBIE) {
             tcb_idx = i; break;
         }
@@ -307,6 +317,11 @@ void Scheduler::preemptive_tick(uint32_t core_id) {
 }
 
 void Scheduler::yield(uint32_t core_id) {
+#if defined(__wasm__)
+    (void)core_id;
+    kernel::hal::sim_yield();   // no threads to switch to; see hal/wasm
+    return;
+#endif
     // schedule() switches the CALLING CPU's context, so it must be handed the
     // calling core. A mismatched id (e.g. a hard-coded yield(0) from a thread
     // on another core) would requeue the other core's running thread, save
@@ -355,7 +370,8 @@ void Scheduler::reap_pending_zombie(uint32_t core_id) noexcept {
         // Release store ensures all stack/TCB accesses by this core before
         // switching away are visible before another core's create_thread
         // observes ZOMBIE and recycles the slot.
-        __atomic_store_n(&z->state, TCB::State::ZOMBIE, __ATOMIC_RELEASE);
+        TCB::State zombie = TCB::State::ZOMBIE;
+        __atomic_store(&z->state, &zombie, __ATOMIC_RELEASE);
         num_active_tasks_.fetch_sub(1, std::memory_order_release);
     }
     minios_irq_restore(irq_flags);

@@ -11,6 +11,7 @@
 #include "ethercat/master.hpp"
 #include "machine/machine_registry.hpp"
 #include "machine/machine_topology.hpp"
+#include "../util_math.hpp"
 
 #include <cstdlib>
 
@@ -760,6 +761,13 @@ bool Kernel::command_refused(size_t i, uint32_t epoch) const noexcept {
     // Nothing may wait for a drive or a fault: it would start by itself later.
     if (axes_[i].fault_latched) return true;
     if (drive && (!axes_[i].enabled || !drive->live())) return true;
+    if (const auto* g = gantry_of(i)) {
+        // One side is never moved alone, or while the other one is off.
+        if (i == g->secondary_axis) return true;
+        const Axis& other = axes_[g->secondary_axis];
+        if (other.fault_latched || g->squaring ||
+            (other.drive && (!other.enabled || !other.drive->live()))) return true;
+    }
     return epoch != 0 && epoch != stop_epoch_.load(std::memory_order_acquire);
 }
 
@@ -837,7 +845,8 @@ void Kernel::cycle_stop(uint64_t t_now) noexcept {
                     if (p.owned & (1ull << i)) axes_[i].on_path = false;
                 }
                 path_axes_.fetch_and(~p.owned, std::memory_order_acq_rel);
-                p.head = p.count = 0;
+                p.head = p.count = p.replan = 0;
+                for (auto& n : p.of_channel) n = 0;
                 p.owned   = 0;
                 p.started = false;
                 p.s = p.v = p.ramp = 0.0;
@@ -1090,7 +1099,7 @@ uint16_t Kernel::channel_completed_block_id(size_t c) const noexcept {
 
 bool Kernel::set_junction_deviation(size_t c, int32_t counts) noexcept {
     if (c >= channel_count_) return false;
-    if (counts < 0 || counts > 10000) return false;
+    if (counts < 0 || counts > um(100'000)) return false;
     channels_[c].overrides.junction_deviation_counts = counts;
     return true;
 }
@@ -1311,18 +1320,8 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
         const auto* binding = machine::topology::g_service.servo_binding_for_axis(self);
         auto& master = binding && binding->master_id == 1 ? ethercat::g_master_b
                                                           : ethercat::g_master_a;
-        const uint16_t station = a.station_addr;
-        uint8_t data[4] = {};
-        data[0] = static_cast<uint8_t>(a.sw_limit_neg_counts);
-        data[1] = static_cast<uint8_t>(a.sw_limit_neg_counts >> 8);
-        data[2] = static_cast<uint8_t>(a.sw_limit_neg_counts >> 16);
-        data[3] = static_cast<uint8_t>(a.sw_limit_neg_counts >> 24);
-        (void)master.send_sdo_download(station, 0x607D, 0x01, data, 4);
-        data[0] = static_cast<uint8_t>(a.sw_limit_pos_counts);
-        data[1] = static_cast<uint8_t>(a.sw_limit_pos_counts >> 8);
-        data[2] = static_cast<uint8_t>(a.sw_limit_pos_counts >> 16);
-        data[3] = static_cast<uint8_t>(a.sw_limit_pos_counts >> 24);
-        (void)master.send_sdo_download(station, 0x607D, 0x02, data, 4);
+        (void)master.push_software_limits(a.station_addr, a.sw_limit_neg_counts,
+                                          a.sw_limit_pos_counts);
         a.sw_limits_pending = false;
     }
 
@@ -1341,6 +1340,8 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
                                            __ATOMIC_RELAXED);
         a.actual_position_feedback = fb;
         a.actual_pos.store(fb, std::memory_order_relaxed);
+        a.actual_torque_permille.store(__atomic_load_n(&a.drive->actual_torque, __ATOMIC_RELAXED), std::memory_order_relaxed);
+        a.torque_known.store(__atomic_load_n(&a.drive->torque_mapped, __ATOMIC_RELAXED), std::memory_order_relaxed);
 
         // Mirror the drive's statusword into the axis so fsa_.decode above
         // sees fresh data on the *next* cycle. (decode already ran earlier
@@ -1527,8 +1528,7 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
                 // Cap magnitude.
                 if (raw_trim >  a.load.trim_cap_counts) raw_trim =  a.load.trim_cap_counts;
                 if (raw_trim < -a.load.trim_cap_counts) raw_trim = -a.load.trim_cap_counts;
-                // Slew-limit per cycle. 5000 cps × 250 µs = 1.25 counts/cycle,
-                // rounded up to 1 (integer math). Scale properly:
+                // Slew-limit per cycle:
                 //   max_step = trim_slew_cps * dt_us / 1e6
                 const int32_t max_step = static_cast<int32_t>(
                     (static_cast<int64_t>(a.load.trim_slew_cps) * DEFAULT_PERIOD_US) / 1'000'000LL);
@@ -1584,7 +1584,11 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
         const int32_t final_target = a.commanded_position + a.outer_trim;
         a.target_pos.store(final_target, std::memory_order_relaxed);
         if (!homing_itself) {
-            __atomic_store_n(&a.drive->target_position, final_target, __ATOMIC_RELAXED);
+            // At speed the drive gets the fraction of a unit too. What is left of it
+            // at the end is given back within 50 ms, not in one step.
+            if (a.mode == Mode::CSV && a.target_velocity != 0) a.fine_part = static_cast<int32_t>(a.pos_frac_num);
+            else a.fine_part = a.fine_part > 5000 ? a.fine_part - 5000 : a.fine_part < -5000 ? a.fine_part + 5000 : 0;
+            a.drive->set_target(final_target, a.fine_part);
             if (a.drive->mode_op != cia402::Mode::CyclicSyncPosition) {
                 a.drive->mode_op = cia402::Mode::CyclicSyncPosition;
             }
@@ -1599,11 +1603,11 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
                    a.homing.phase() != HomingEngine::Phase::Done &&
                    a.homing.phase() != HomingEngine::Phase::Fault) {
             // Simulated homing: smoothly slew commanded_position back to 0 at
-            // fast_speed_cps (floored to 100k cps so QEMU sim homes promptly),
+            // fast_speed_cps (floored to 1 m/s so QEMU sim homes promptly),
             // then latch Homing Done + statusword bit 8.
             int32_t speed = a.homing.plan().fast_speed_cps > 0
-                ? a.homing.plan().fast_speed_cps : 100000;
-            if (speed < 100000) speed = 100000;
+                ? a.homing.plan().fast_speed_cps : um(1'000'000);
+            if (speed < um(1'000'000)) speed = um(1'000'000);
             int32_t step = static_cast<int32_t>(
                 (static_cast<int64_t>(speed) * DEFAULT_PERIOD_US) / 1'000'000LL);
             if (step < 1) step = 1;
@@ -1841,6 +1845,11 @@ bool Kernel::enable_axis(size_t axis_idx) noexcept {
     if (axis_idx >= MAX_AXES) return false;
     axes_[axis_idx].kept_off = false;
     axes_[axis_idx].enabled  = true;
+    if (const auto* g = gantry_of(axis_idx)) {       // both sides or neither
+        Axis& other = axes_[axis_idx == g->primary_axis ? g->secondary_axis : g->primary_axis];
+        other.kept_off = false;
+        other.enabled  = true;
+    }
     return true;
 }
 
@@ -1851,6 +1860,10 @@ bool Kernel::disable_axis(size_t axis_idx) noexcept {
     a.kept_off = true;
     a.enabled  = false;
     a.request_stop(StopAction::Disable, now_us());
+    if (const auto* g = gantry_of(axis_idx)) {
+        Axis& other = axes_[axis_idx == g->primary_axis ? g->secondary_axis : g->primary_axis];
+        if (!other.kept_off) return disable_axis(static_cast<size_t>(&other - axes_.data()));
+    }
     return true;
 }
 
@@ -2055,6 +2068,8 @@ bool Kernel::set_override(size_t channel_idx, OverrideKind which,
     return true;
 }
 
+static void cap_block(PathBlock& b) noexcept;
+
 bool Kernel::sync_move(uint64_t axis_mask,
                        const int32_t targets[MAX_AXES],
                        uint16_t barrier_token,
@@ -2064,7 +2079,8 @@ bool Kernel::sync_move(uint64_t axis_mask,
                        bool     register_barrier,
                        uint64_t min_t_final_us,
                        uint16_t* out_block_id,
-                       uint32_t epoch) noexcept {
+                       uint32_t epoch,
+                       const MoveInfo* info) noexcept {
     if (out_block_id) *out_block_id = 0;
     if (axis_mask == 0 || !targets) return false;
     // Axes nothing has to happen for: a gantry's second side follows its first.
@@ -2126,10 +2142,14 @@ bool Kernel::sync_move(uint64_t axis_mask,
         }
         if (moves) {
             if (!shape_block(b)) return false;
-            if (min_t_final_us > 0) {
-                b.feed = b.length * 1e6 / static_cast<double>(min_t_final_us);
-                if (b.feed < b.vnom) b.vnom = b.feed;
+            if (min_t_final_us > 0) b.feed = b.length * 1e6 / static_cast<double>(min_t_final_us);
+            if (info) {
+                if (info->seconds > 0.0) b.feed = b.length / info->seconds;
+                b.rate    = info->rate;
+                b.contour = info->contour;
+                b.line    = info->line;
             }
+            cap_block(b);
             // Take the axes. One that still does something else (a spindle, a
             // single-axis move) finishes that first; the path waits for it.
             for (size_t i = 0; i < MAX_AXES; ++i) {
@@ -2156,9 +2176,12 @@ bool Kernel::sync_move(uint64_t axis_mask,
             p.owned |= axis_mask;
             b.id = next_block_id();
             if (out_block_id) *out_block_id = b.id;
-            b.corner = p.count > 0 && !b.from_rest ? corner_speed(p.at(p.count - 1u), b) : 0.0;
+            const double corner = p.count > 0 && !b.from_rest ? corner_speed(p.at(p.count - 1u), b) : 0.0;
+            PathPlan& plan = p.plan(p.count);
+            plan = PathPlan{2.0 * b.accel * b.length, corner * corner, 0.0, 0.0};
+            for (size_t c = 0; c < MAX_CHANNELS; ++c) if (b.channels & (1u << c)) ++p.of_channel[c];
             ++p.count;
-            plan_path(p);
+            plan_from(p, p.count - 1u, p.count);
         }
     }
 
@@ -2197,14 +2220,12 @@ bool Kernel::sync_move(uint64_t axis_mask,
 namespace {
 constexpr double kCycleS = Kernel::DEFAULT_PERIOD_US * 1e-6;
 // At a corner no axis changes speed by more than it could in this many cycles.
-constexpr double kCornerCycles = 8.0;
+// By contour level, 1 to 10; 5 is what a program gets unless it asks (G05.1).
+constexpr double kCornerCycles[10] = {16.0, 14.0, 12.0, 10.0, 8.0, 6.0, 4.0, 3.0, 2.0, 1.0};
+// Share of an axis's acceleration a curve made of short moves may use.
+constexpr double kCurveShare[10] = {1.0, 1.0, 1.0, 1.0, 1.0, 0.8, 0.65, 0.5, 0.4, 0.3};
 
-inline double root(double x) noexcept {
-    if (!(x > 0.0)) return 0.0;
-    double r;
-    asm("fsqrt.d %0, %1" : "=f"(r) : "f"(x));
-    return r;
-}
+inline double root(double x) noexcept { return kernel::util::math::sqrt_d(x); }
 inline double least(double a, double b) noexcept { return a < b ? a : b; }
 inline double most(double a, double b) noexcept { return a > b ? a : b; }
 inline double axis_accel(const Axis& a) noexcept {
@@ -2230,20 +2251,45 @@ bool Kernel::path_room(uint64_t axis_mask) const noexcept {
     return true;
 }
 
-uint8_t Kernel::path_waiting(size_t c) const noexcept {
+uint16_t Kernel::path_waiting(size_t c) const noexcept {
     if (c >= MAX_CHANNELS) return 0;
-    const uint8_t n = paths_[c].count;
-    return n > 0 ? static_cast<uint8_t>(n - 1u) : 0;
+    const uint16_t n = paths_[c].count;
+    return n > 0 ? static_cast<uint16_t>(n - 1u) : 0;
+}
+
+bool Kernel::path_line(size_t c, uint32_t& line) const noexcept {
+    if (c >= MAX_CHANNELS) return false;
+    kernel::core::ScopedISRLock lock(path_lock_);
+    const PathQueue& p = paths_[c];
+    if (p.count == 0) return false;
+    line = p.blocks[p.head].line;
+    return line != 0;
 }
 
 bool Kernel::path_block_pending(uint16_t id) const noexcept {
     kernel::core::ScopedISRLock lock(path_lock_);
     for (const auto& p : paths_) {
-        for (size_t k = 0; k < p.count; ++k) {
-            if (p.blocks[(p.head + k) % PathQueue::DEPTH].id == id) return true;
+        if (p.count == 0) continue;
+        // Ids grow along the queue, so halve the range until it is found.
+        const uint16_t first = p.blocks[p.head].id;
+        const auto after = [&](size_t k) noexcept {
+            return static_cast<uint16_t>(p.blocks[(p.head + k) % PathQueue::DEPTH].id - first);
+        };
+        const uint16_t want = static_cast<uint16_t>(id - first);
+        size_t lo = 0, hi = p.count - 1u;
+        while (lo < hi) {
+            const size_t mid = (lo + hi) / 2u;
+            if (after(mid) < want) lo = mid + 1u; else hi = mid;
         }
+        if (after(lo) == want) return true;
     }
     return false;
+}
+
+// No faster than the knob can ever ask for. It also keeps the planning short: a
+// change at the end of the queue only matters over the distance it takes to brake.
+static void cap_block(PathBlock& b) noexcept {
+    if (b.feed > 0.0) b.vmax = least(b.vmax, b.rate == MoveRate::Feed ? 2.0 * b.feed : b.feed);
 }
 
 // Length, speed and acceleration of the move from its start and target.
@@ -2254,7 +2300,7 @@ bool Kernel::shape_block(PathBlock& b) const noexcept {
         if (b.mask & (1ull << i)) sum += travel(b, i) * travel(b, i);
     }
     b.length    = root(sum);
-    b.vnom      = 1e12;
+    b.vmax      = 1e12;
     b.accel     = 1e12;
     b.ramp_rate = 1.0 / kCycleS;
     for (size_t i = 0; i < MAX_AXES; ++i) {
@@ -2264,18 +2310,22 @@ bool Kernel::shape_block(PathBlock& b) const noexcept {
         if (vmax <= 0) return false;
         const double d     = travel(b, i);
         const double share = b.length / (d < 0.0 ? -d : d);
-        b.vnom  = least(b.vnom, vmax * share);
+        b.vmax  = least(b.vmax, vmax * share);
         b.accel = least(b.accel, axis_accel(a) * share);
         if (a.jerk_cps3 > 0) b.ramp_rate = least(b.ramp_rate, a.jerk_cps3 / axis_accel(a));
     }
-    if (b.feed > 0.0) b.vnom = least(b.vnom, b.feed);
+    cap_block(b);
     return true;
 }
 
 double Kernel::corner_speed(const PathBlock& before, const PathBlock& after) const noexcept {
     if (before.length <= 0.0 || after.length <= 0.0) return 0.0;
-    double v = least(before.vnom, after.vnom);
+    double v = least(before.vmax, after.vmax);
     double dot = 0.0;
+    const size_t level = (before.contour > after.contour ? before.contour : after.contour) - 1u;
+    const double jump_s = kCycleS * kCornerCycles[level < 10u ? level : 9u];
+    const double share  = kCurveShare[level < 10u ? level : 9u];
+    const double span   = 0.5 * (before.length + after.length);
     for (size_t i = 0; i < MAX_AXES; ++i) {
         const uint64_t bit = 1ull << i;
         if (((before.mask | after.mask) & bit) == 0) continue;
@@ -2283,22 +2333,53 @@ double Kernel::corner_speed(const PathBlock& before, const PathBlock& after) con
         const double u1 = (after.mask & bit) ? travel(after, i) / after.length : 0.0;
         dot += u0 * u1;
         const double turn = u1 > u0 ? u1 - u0 : u0 - u1;
-        const double jump = axis_accel(axes_[i]) * kCycleS * kCornerCycles;
-        if (v * turn > jump) v = jump / turn;
+        // The step in this axis's speed, and the acceleration it takes if every
+        // move of this length turns as much: a curve cut into short moves.
+        const double accel = axis_accel(axes_[i]);
+        if (v * turn > accel * jump_s) v = accel * jump_s / turn;
+        if (v * v * turn > accel * share * span) v = root(accel * share * span / turn);
     }
     // Turning back on itself: come to rest, so that the end is reached.
     return dot < -1e-9 ? 0.0 : v;
 }
 
-// Speeds at the corners ahead, from the end of the queue backwards: each move
-// must be able to brake from the speed it is entered at.
-void Kernel::plan_path(PathQueue& p) noexcept {
-    double exit = 0.0;
-    for (size_t k = p.count; k-- > 1;) {
-        PathBlock& b = p.at(k);
-        b.entry = least(b.corner, root(exit * exit + 2.0 * b.accel * b.length));
-        exit = b.entry;
+double PathQueue::wanted(const PathBlock& b) const noexcept {
+    double top = b.feed > 0.0 ? least(b.feed, b.vmax) : b.vmax;
+    if (b.rate == MoveRate::Feed)  top = least(top * feed_permille * 1e-3, b.vmax);
+    if (b.rate == MoveRate::Rapid) top = least(top * rapid_permille * 1e-3, b.vmax);
+    return top;
+}
+
+// Speeds at the corners ahead, from block `last` backwards: each move must be
+// able to brake from the speed it is entered at. It ends at the first block
+// whose speeds stay the same, because nothing before that one changes either.
+void Kernel::plan_from(PathQueue& p, size_t last, size_t limit) noexcept {
+    for (size_t k = last; k >= 1 && limit-- > 0; --k) {
+        PathPlan& now = p.plan(k);
+        const bool   end  = k + 1u >= p.count;
+        const double hard = least(now.corner, now.energy + (end ? 0.0 : p.plan(k + 1u).hard));
+        const double want = least(p.wanted(p.at(k - 1u)), p.wanted(p.at(k)));
+        const double soft = least(least(hard, want * want),
+                                  now.energy + (end ? 0.0 : p.plan(k + 1u).soft));
+        if (hard == now.hard && soft == now.soft && k != last && k > p.replan) break;
+        now.hard = hard;
+        now.soft = soft;
+        if (p.replan == k) p.replan = static_cast<uint16_t>(k - 1u);
     }
+}
+
+// An override knob was turned: plan the queue again, a part of it per cycle.
+void Kernel::follow_override(PathQueue& p) noexcept {
+    size_t c = 0;
+    while (c + 1u < channel_count_ && (p.at(0).channels & (1u << c)) == 0) ++c;
+    const auto& now = channels_[c].overrides;
+    if (now.feed_permille != p.feed_permille || now.rapid_permille != p.rapid_permille) {
+        p.feed_permille  = now.feed_permille;
+        p.rapid_permille = now.rapid_permille;
+        p.replan = static_cast<uint16_t>(p.count - 1u);
+    }
+    constexpr size_t kPerCycle = 64;
+    if (p.replan > 0) plan_from(p, p.replan, kPerCycle);
 }
 
 void Kernel::take_axes(const PathBlock& b) noexcept {
@@ -2320,6 +2401,10 @@ bool Kernel::start_block(PathQueue& p) noexcept {
         const Axis& a = axes_[i];
         if (axis_stopping(i) || a.fault_latched) return false;
         if (a.drive && (!a.drive->live() || a.brake_phase != BrakePhase::Released)) return false;
+        if (const auto* g = gantry_of(i)) {
+            const Axis& other = axes_[g->secondary_axis];
+            if (other.drive && (!other.drive->live() || other.brake_phase != BrakePhase::Released)) return false;
+        }
         if (!a.on_path && (a.mode != Mode::CSP || a.chain_count > 0 ||
                            (a.traj_state != TrajState::Idle &&
                             a.traj_state != TrajState::Holding))) return false;
@@ -2331,9 +2416,10 @@ bool Kernel::start_block(PathQueue& p) noexcept {
         }
         (void)shape_block(b);
         if (p.count > 1) {
-            PathBlock& next = p.at(1);
-            next.corner = next.from_rest ? 0.0 : corner_speed(b, next);
-            plan_path(p);
+            const PathBlock& next = p.at(1);
+            const double corner = next.from_rest ? 0.0 : corner_speed(b, next);
+            p.plan(1).corner = corner * corner;
+            plan_from(p, 1, 1);
         }
     }
     take_axes(b);
@@ -2370,11 +2456,13 @@ void Kernel::step_path(PathQueue& p) noexcept {
         if ((channels & (1u << c)) && (st == ChannelState::FeedHold ||
             st == ChannelState::WaitingBarrier || st == ChannelState::Gearing)) hold = true;
     }
+    follow_override(p);
     if (!p.started && (hold || !start_block(p))) return;
 
     PathBlock* b = &p.at(0);
     const double dv   = b->accel * kCycleS;
-    const double exit = p.count > 1 ? p.at(1).entry : 0.0;
+    const double hard = p.count > 1 ? p.plan(1).hard : 0.0;
+    const double soft = p.count > 1 ? p.plan(1).soft : 0.0;
     double v = p.v;
     if (hold) {
         v = most(v - dv, 0.0);
@@ -2382,11 +2470,14 @@ void Kernel::step_path(PathQueue& p) noexcept {
     } else {
         p.ramp = least(p.ramp + b->ramp_rate * kCycleS, 1.0);
         v += dv * p.ramp;
-        if (v > b->vnom) v = most(b->vnom, p.v - dv);
-        // Highest speed from which it still brakes to `exit` after this cycle.
-        const double room  = b->length - p.s;
-        const double brake = root(dv * dv + exit * exit + 2.0 * b->accel * room) - dv;
-        v = most(least(v, brake), least(dv, b->vnom));
+        // Highest speed from which it still brakes to the next corner's after
+        // this cycle.
+        const double room  = 2.0 * b->accel * (b->length - p.s);
+        const double want  = p.wanted(*b);
+        const double limit = least(want, root(dv * dv + soft + room) - dv);
+        if (v > limit) v = most(limit, p.v - dv);
+        v = least(v, b->vmax);
+        v = most(least(v, root(dv * dv + hard + room) - dv), least(dv, want));
         if (v <= p.v) p.ramp = 0.0;
     }
     const TrajState st = v > p.v ? TrajState::Accel
@@ -2402,9 +2493,11 @@ void Kernel::step_path(PathQueue& p) noexcept {
         for (size_t i = 0; i < MAX_AXES; ++i) {
             if (b->mask & (1ull << i)) axes_[i].last_completed_block_id = b->id;
         }
-        p.head = static_cast<uint8_t>((p.head + 1u) % PathQueue::DEPTH);
+        for (size_t c = 0; c < MAX_CHANNELS; ++c) if (b->channels & (1u << c)) --p.of_channel[c];
+        p.head = static_cast<uint16_t>((p.head + 1u) % PathQueue::DEPTH);
         --p.count;
-        const bool rest = p.count == 0 || p.at(0).entry <= 0.0;
+        if (p.replan > 0) --p.replan;
+        const bool rest = p.count == 0 || p.plan(0).hard <= 0.0;
         emit_block(*b, b->length, 0.0, TrajState::Decel);
         if (rest) {
             p.s = p.v = p.ramp = 0.0;
@@ -2455,11 +2548,7 @@ void Kernel::cycle_paths() noexcept {
 void Kernel::stop_paths_of(size_t c) noexcept {
     kernel::core::ScopedISRLock lock(path_lock_);
     for (auto& p : paths_) {
-        for (size_t k = 0; k < p.count; ++k) {
-            if ((p.at(k).channels & (1u << c)) == 0) continue;
-            stop_request_.fetch_or(p.owned, std::memory_order_acq_rel);
-            break;
-        }
+        if (p.of_channel[c] > 0) stop_request_.fetch_or(p.owned, std::memory_order_acq_rel);
     }
 }
 
@@ -2667,7 +2756,7 @@ void Kernel::run_sync_arbiter(uint64_t /*t_now*/) noexcept {
         // new commanded_position straight to the drive if it's hooked.
         // Without this the drive would see last-cycle's stale value.
         if (auto* d = axes_[g.follower_axis].drive) {
-            __atomic_store_n(&d->target_position, fcmd, __ATOMIC_RELAXED);
+            d->set_target(fcmd, 0);
         }
         axes_[g.follower_axis].target_pos.store(fcmd, std::memory_order_relaxed);
 
@@ -2691,31 +2780,113 @@ void Kernel::run_sync_arbiter(uint64_t /*t_now*/) noexcept {
             g.in_use = false; continue;
         }
 
-        // Both sides of a gantry stop together. The secondary keeps tracking
-        // the primary through the stop, but only while its own drive is on.
-        Axis& primary   = axes_[g.primary_axis];
-        Axis& secondary = axes_[g.secondary_axis];
-        if (primary.fault_latched != secondary.fault_latched &&
-            (primary.drive || secondary.drive)) {
+        cycle_gantry(g);
+    }
+}
+
+void Kernel::cycle_gantry(GantryLink& g) noexcept {
+    Axis& primary   = axes_[g.primary_axis];
+    Axis& secondary = axes_[g.secondary_axis];
+    const auto side_of = [&g](int32_t position) noexcept {     // where the secondary belongs
+        const int64_t delta = static_cast<int64_t>(position) - g.primary_base;
+        return static_cast<int32_t>(g.secondary_base + (delta * g.ratio_num) / g.ratio_den +
+                                    g.offset_counts + g.offset_adjust);
+    };
+    const auto trip = [&](const char* why) noexcept {
+        primary.fault_latched   = true;
+        secondary.fault_latched = true;
+        g.squaring = false;
+        if (estop_latched()) return;
+        // An E-stop alone lets the healthy side ramp down. The drives stop on
+        // the spot, both sides in the same frame.
+        for (auto* m : masters_) m->trip_fault("gantry out of step");
+        trip_estop();
+        stats_.faults.fetch_add(1, std::memory_order_relaxed);
+        char msg[128];
+        kernel::util::k_snprintf(msg, sizeof(msg),
+            "[motion] GANTRY ax%u/ax%u stopped: %s (skew %ld counts)\n",
+            static_cast<unsigned>(g.primary_axis), static_cast<unsigned>(g.secondary_axis),
+            why, static_cast<long>(g.skew));
+        early_uart_puts(msg);
+    };
+
+    // A new offset is where the side belongs from now on, and the way there is
+    // skew to be taken out like any other: no jump.
+    if (const int32_t d = g.adjust_request.load(std::memory_order_acquire); d != 0) {
+        const int32_t offset = g.offset_adjust + d, settle = g.settle - d;
+        if (offset > g.max_correction || offset < -g.max_correction) {
+            g.adjust_request.store(0, std::memory_order_release);
+        } else if (settle <= g.max_skew && settle >= -g.max_skew) {
+            g.offset_adjust = offset;
+            g.settle = settle;
+            g.adjust_request.store(0, std::memory_order_release);
+        }
+    }
+
+    g.skew = secondary.actual_position_feedback - side_of(primary.actual_position_feedback);
+
+    // Both sides of a gantry stop together.
+    if (primary.fault_latched != secondary.fault_latched && (primary.drive || secondary.drive)) {
+        const bool dropped = (primary.drive && !primary.drive->live()) ||
+                             (secondary.drive && !secondary.drive->live());
+        if (dropped) {
+            trip("the drive on one side dropped out");
+        } else {
             primary.fault_latched   = true;
             secondary.fault_latched = true;
             stop_axis(g.primary_axis);
             stop_axis(g.secondary_axis);
         }
-        if (secondary.drive && !secondary.drive->live()) continue;
-
-        const int32_t primary_now = axes_[g.primary_axis].actual_position_feedback;
-        const int32_t total_offset = g.offset_counts + g.offset_adjust;
-        const int64_t delta = static_cast<int64_t>(primary_now) - g.primary_base;
-        const int64_t tracked = (delta * g.ratio_num) / g.ratio_den;
-        const int32_t gantry_cmd = static_cast<int32_t>(g.secondary_base + tracked + total_offset);
-
-        axes_[g.secondary_axis].commanded_position = gantry_cmd;
-        if (auto* d = axes_[g.secondary_axis].drive) {
-            __atomic_store_n(&d->target_position, gantry_cmd, __ATOMIC_RELAXED);
-        }
-        axes_[g.secondary_axis].target_pos.store(gantry_cmd, std::memory_order_relaxed);
     }
+
+    const auto magnitude = [](int32_t v) noexcept { return v < 0 ? -v : v; };
+    int32_t moved = magnitude(primary.commanded_position - g.last_command);
+    if (moved > um(1000)) moved = um(1000);
+    g.last_command = primary.commanded_position;
+
+    // With a drive off, this side stays where it is. It is held there when the
+    // power comes back.
+    if ((secondary.drive && !secondary.drive->live()) || (primary.drive && !primary.drive->live())) {
+        g.settle = g.skew;
+        g.settle_part = 0;
+        g.skew_cycles = 0;
+        g.squaring = false;
+        if (secondary.drive && !secondary.drive->live()) return;
+    } else {
+        g.skew_cycles = magnitude(g.skew - g.settle) > g.max_skew
+                            ? static_cast<uint8_t>(g.skew_cycles + 1) : 0;
+        if (g.skew_cycles >= 3) {
+            g.skew_cycles = 0;
+            trip("the sides are out of step");
+        } else if (magnitude(g.settle) > g.max_skew && !g.squaring) {
+            primary.fault_latched   = true;
+            secondary.fault_latched = true;
+            if (!g.refused) {
+                g.refused = true;
+                early_uart_puts("[motion] GANTRY out of square: use gantry_square\n");
+            }
+        }
+        // Taken out at a tenth of the axis's own speed, or at 5 mm/s
+        // when the operator asked for it. `settle_part` is in thousandths of a count.
+        g.settle_part += g.squaring ? um(5'000) / 1000 * static_cast<int32_t>(DEFAULT_PERIOD_US)
+                                    : moved * 100;
+        const int32_t part = g.settle_part / 1000;
+        g.settle_part %= 1000;
+        if (magnitude(g.settle) <= part) g.settle = 0;
+        else g.settle += g.settle > 0 ? -part : part;
+        if (g.settle == 0) {
+            g.settle_part = 0;
+            g.squaring = false;
+            g.refused = false;
+        }
+    }
+
+    const int32_t gantry_cmd = side_of(primary.commanded_position) + g.settle;
+    secondary.commanded_position = gantry_cmd;
+    if (auto* d = secondary.drive) {
+        d->set_target(gantry_cmd, 0);
+    }
+    secondary.target_pos.store(gantry_cmd, std::memory_order_relaxed);
 }
 
 void Kernel::run_loop() {
@@ -2789,9 +2960,24 @@ void Kernel::test_cycle(ethercat::Master& a, ethercat::Master& b) noexcept {
 }
 #endif
 
+#if defined(__wasm__)
+// One pass of run_loop() without its timing; see Master::sim_cycle().
+void Kernel::sim_cycle() noexcept {
+    const uint64_t t_now = now_us();
+    cycle_mpg(t_now);
+    cycle_safety(t_now);
+    cycle_stop(t_now);
+    cycle_resume();
+    cycle_paths();
+    for (size_t c = 0; c < channel_count_; ++c) cycle_channel(channels_[c], t_now);
+    run_sync_arbiter(t_now);
+    stats_.cycles.fetch_add(1, std::memory_order_relaxed);
+}
+#endif
+
 void Kernel::thread_entry(void* arg) {
     (void)arg;
-    if (!kernel::g_platform) for (;;) asm volatile("wfi");
+    if (!kernel::g_platform) kernel::util::cpu_halt();
     g_motion.run_loop();
 }
 
@@ -3109,10 +3295,44 @@ int Kernel::engage_gantry(uint8_t primary, uint8_t secondary,
             g.offset_adjust = 0;
             g.primary_base = axes_[primary].actual_position_feedback;
             g.secondary_base = axes_[secondary].actual_position_feedback;
+            g.last_command = axes_[primary].commanded_position;
+            g.skew = g.settle = g.settle_part = 0;
+            g.skew_cycles = 0;
+            g.squaring = g.refused = false;
+            g.max_skew = GantryLink{}.max_skew;
             return static_cast<int>(&g - gantrys_.data());
         }
     }
     return -1;
+}
+
+int Kernel::engage_gantry_absolute(uint8_t primary, uint8_t secondary, int32_t max_skew) noexcept {
+    const int slot = engage_gantry(primary, secondary, 1, 1, 0);
+    if (slot < 0) return slot;
+    auto& g = gantrys_[static_cast<size_t>(slot)];
+    g.primary_base = g.secondary_base = 0;
+    if (max_skew > 0) g.max_skew = max_skew;
+    return slot;
+}
+
+bool Kernel::square_gantry(uint8_t secondary) noexcept {
+    for (auto& g : gantrys_) {
+        if (!g.in_use || g.secondary_axis != secondary) continue;
+        const Axis& p = axes_[g.primary_axis];
+        const Axis& s = axes_[g.secondary_axis];
+        if (estop_latched() || stop_active()) return false;
+        if ((p.drive && !p.drive->live()) || (s.drive && !s.drive->live())) return false;
+        g.squaring = true;
+        return true;
+    }
+    return false;
+}
+
+const GantryLink* Kernel::gantry_of(size_t axis) const noexcept {
+    for (const auto& g : gantrys_) {
+        if (g.in_use && (g.primary_axis == axis || g.secondary_axis == axis)) return &g;
+    }
+    return nullptr;
 }
 
 bool Kernel::disengage_gantry(uint8_t secondary) noexcept {
@@ -3128,11 +3348,10 @@ bool Kernel::disengage_gantry(uint8_t secondary) noexcept {
 bool Kernel::adjust_gantry_offset(uint8_t secondary, int32_t delta) noexcept {
     for (auto& g : gantrys_) {
         if (g.in_use && g.secondary_axis == secondary) {
-            int32_t new_adj = g.offset_adjust + delta;
-            if (new_adj > (int32_t)g.max_correction) new_adj = (int32_t)g.max_correction;
-            if (new_adj < -(int32_t)g.max_correction) new_adj = -(int32_t)g.max_correction;
-            g.offset_adjust = new_adj;
-            return true;
+            // The cycle takes it over and closes the gap while the axis moves.
+            if (delta > g.max_skew || delta < -g.max_skew) return false;
+            int32_t none = 0;
+            return g.adjust_request.compare_exchange_strong(none, delta);
         }
     }
     return false;
@@ -3170,10 +3389,10 @@ void Kernel::dump_gantrys(kernel::hal::UARTDriverOps* uart) const {
         if (g.primary_axis < MAX_AXES && g.secondary_axis < MAX_AXES) {
             const int32_t pa = axes_[g.primary_axis].actual_position_feedback;
             const int32_t sa = axes_[g.secondary_axis].actual_position_feedback;
-            const int32_t err = sa - (pa + total_offset);
             kernel::util::k_snprintf(buf, sizeof(buf),
-                "      primary=%ld secondary=%ld error=%ld\n",
-                (long)pa, (long)sa, (long)err);
+                "      primary=%ld secondary=%ld skew=%ld max=%ld%s\n",
+                (long)pa, (long)sa, (long)g.skew, (long)g.max_skew,
+                g.squaring ? " squaring" : "");
             uart->puts(buf);
         }
     }

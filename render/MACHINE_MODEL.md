@@ -36,7 +36,7 @@ flowchart LR
   VFS --> CHAIN
   VFS --> MODEL
   TOPO --> MOTION
-  MOTION -- "counts / 100 (kMotionCountsPerUnit)<br/>clamped to travel" --> FK
+  MOTION -- "counts / 10000 (kMotionCountsPerUnit)<br/>clamped to travel" --> FK
   KIN["CLI kin &lt;link&gt; &lt;v&gt;<br/>(pose override)"] --> FK
   CHAIN --> FK --> VIEW
   MODEL --> VIEW
@@ -81,7 +81,7 @@ flowchart LR
 |---|---|
 | Chain, meshes, overlays, toolpods | millimetres, Z up, right-handed |
 | Rotary positions | degrees, right-hand rule about the normalised `dir` |
-| Motion → chain | `actual_pos / kinematic::kMotionCountsPerUnit` (100 counts per mm or deg, the interpreter's scale) |
+| Motion → chain | `actual_pos / kinematic::kMotionCountsPerUnit` (10,000 counts per mm or deg, the interpreter's scale) |
 | Matrices | column-major, `m[col*4+row]`, column vectors: `P·V·M`, `T·R·S` |
 | Tool pose | tool link origin + its +Z, expressed in the work link frame |
 | Tool / work link | `spindle` (else `Z`); the deepest link off the tool path |
@@ -172,10 +172,9 @@ Ordered by value for simulation. **Fixed** items landed with this note.
 
 ### Deferred (recommended order)
 
-1. **Counts per unit disagree.** The interpreter uses 100 counts/mm, while the
-   DRO/offset bindings in `ui/` divide by 1000. `motion::Axis::counts_per_unit`
-   exists but nothing uses it. Pick one per-axis scale (from topology/device
-   data) and route the interpreter, UI and `kMotionCountsPerUnit` through it.
+1. **Counts per unit** is one constant now, `motion::COUNTS_PER_UNIT` (10,000
+   per mm or degree), and a drive's own scale is applied where the EtherCAT frame
+   is packed (`units_per_rev`).
 2. **One letter↔axis map.** `cnc/interpreter` now supports syncing its axis
    map from the active `KinematicChain`, falling back to topology and default
    order. Moving the canonical axis table into the machine registry remains a

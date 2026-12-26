@@ -171,7 +171,9 @@ struct PerCPUData {
     TCB* current_thread = nullptr; 
     TCB* idle_thread = nullptr;    
 };
+#if defined(__riscv)
 static_assert(sizeof(PerCPUData) == 16, "PerCPUData size is fixed by cpu_rv64.S");
+#endif
 
 // Declare g_per_cpu_data after PerCPUData definition
 alignas(64) extern std::array<PerCPUData, MAX_CORES> g_per_cpu_data;

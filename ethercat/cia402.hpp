@@ -381,7 +381,8 @@ struct Drive {
     int32_t  target_velocity = 0;
     int32_t  actual_velocity = 0;
     int16_t  target_torque   = 0;
-    int16_t  actual_torque   = 0;
+    int16_t  actual_torque   = 0;            // 0.1 % of the motor's peak torque
+    bool     torque_mapped   = false;        // the process data carry it
 
     // 0x603F — last emergency / error code reported.
     uint16_t error_code      = 0;
@@ -402,6 +403,59 @@ struct Drive {
     // every cyclic frame, because clearing it breaks off the search.
     bool     homing          = false;
     bool     homing_start    = false;
+
+    // Counts. Motion works in its own units; the drive counts its encoder
+    // (0x608F: 51200 per turn on a ClearPath-EC -E, 12800 on a -R). One turn of
+    // the motor is `units_per_rev` motion units and `encoder_per_rev` drive
+    // counts, and every position and speed is converted where the frame is
+    // packed and unpacked. 1:1 until set_scale() is called.
+    uint32_t encoder_per_rev = 1;
+    uint32_t units_per_rev   = 1;
+    int64_t  wire_position   = 0;      // 0x6064, carried on past its 32 bits
+    bool     wire_seen       = false;
+
+    void set_scale(uint32_t encoder, uint32_t units) noexcept {
+        if (encoder == 0 || units == 0) return;
+        encoder_per_rev = encoder;
+        units_per_rev   = units;
+        wire_seen       = false;
+    }
+    static int64_t scaled(int64_t v, uint32_t num, uint32_t den) noexcept {
+        if (num == den) return v;
+        const int64_t p = v * static_cast<int64_t>(num);
+        const int64_t half = den / 2;
+        return (p + (p < 0 ? -half : half)) / static_cast<int64_t>(den);
+    }
+    // The low 32 bits, so a target rolls over where the drive's position does.
+    uint32_t to_wire(int32_t units) const noexcept {
+        return static_cast<uint32_t>(scaled(units, encoder_per_rev, units_per_rev));
+    }
+    int32_t from_wire(int64_t counts) const noexcept {
+        return static_cast<int32_t>(scaled(counts, units_per_rev, encoder_per_rev));
+    }
+    // The target, with the part of a motion unit it is past `units`. A spindle has
+    // 60 units per turn, which is 6 degrees a step: turned in whole units it would
+    // shake at a constant speed. 0 for an axis that is positioned.
+    static constexpr int64_t kWholeUnits = INT64_MIN;
+    int64_t  target_fine     = kWholeUnits;                // millionths of a unit
+    void set_target(int32_t units, int32_t millionths) noexcept {
+        __atomic_store_n(&target_fine, millionths == 0 ? kWholeUnits
+                             : static_cast<int64_t>(units) * 1'000'000 + millionths, __ATOMIC_RELAXED);
+        __atomic_store_n(&target_position, units, __ATOMIC_RELAXED);
+    }
+    uint32_t wire_target() const noexcept {
+        const int64_t fine = __atomic_load_n(&target_fine, __ATOMIC_RELAXED);
+        if (fine == kWholeUnits || in_homing()) return to_wire(__atomic_load_n(&target_position, __ATOMIC_RELAXED));
+        const int64_t enc = encoder_per_rev, half = units_per_rev / 2;
+        const int64_t p = fine / 1'000'000 * enc + fine % 1'000'000 * enc / 1'000'000;
+        return static_cast<uint32_t>((p + (p < 0 ? -half : half)) / static_cast<int64_t>(units_per_rev));
+    }
+    int32_t position_from_wire(uint32_t raw) noexcept {
+        if (!wire_seen) wire_position = static_cast<int32_t>(raw);
+        else wire_position += static_cast<int32_t>(raw - static_cast<uint32_t>(wire_position));
+        wire_seen = true;
+        return from_wire(wire_position);
+    }
 
     bool in_homing() const noexcept { return __atomic_load_n(&homing, __ATOMIC_ACQUIRE); }
     void set_homing(bool on) noexcept { __atomic_store_n(&homing, on, __ATOMIC_RELEASE); }
@@ -426,7 +480,9 @@ struct Drive {
     void request_reset() noexcept { __atomic_store_n(&reset_requested, true, __ATOMIC_RELEASE); }
     // On, and following target_position.
     bool live() const noexcept {
-        return __atomic_load_n(&state, __ATOMIC_RELAXED) == State::OperationEnabled &&
+        State now;
+        __atomic_load(&state, &now, __ATOMIC_RELAXED);
+        return now == State::OperationEnabled &&
                !is_tripped() && !__atomic_load_n(&parked, __ATOMIC_RELAXED);
     }
 
@@ -443,8 +499,8 @@ struct Drive {
 
     // Decode the current statusword and emit the next controlword.
     void step() noexcept {
-        const State now = decode_state(statusword);
-        __atomic_store_n(&state, now, __ATOMIC_RELAXED);
+        State now = decode_state(statusword);
+        __atomic_store(&state, &now, __ATOMIC_RELAXED);
         const bool fault = now == State::Fault || now == State::FaultReactionActive;
         if (__atomic_exchange_n(&reset_requested, false, __ATOMIC_ACQ_REL)) {
             __atomic_store_n(&tripped, false, __ATOMIC_RELEASE);

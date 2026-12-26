@@ -82,9 +82,15 @@ namespace sync {
     // orders memory and MMIO accesses (e.g. virtqueue updates before a
     // doorbell store). `fence.i` requires Zifencei, which base rv64imafdc
     // does not guarantee, so barrier_isb uses the same full I/O fence.
+#if defined(__riscv)
     void barrier_dmb() { asm volatile("fence iorw, iorw" ::: "memory"); }
     void barrier_dsb() { asm volatile("fence iorw, iorw" ::: "memory"); }
     void barrier_isb() { asm volatile("fence iorw, iorw" ::: "memory"); }
+#else
+    void barrier_dmb() { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
+    void barrier_dsb() { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
+    void barrier_isb() { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
+#endif
 }
 
 } // namespace hal

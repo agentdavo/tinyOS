@@ -132,7 +132,7 @@ bool FakeSlave::build_sdo_upload_response(uint16_t index, uint8_t sub,
     // tests and fake_slave now assume -Exxx.
     else if (index == 0x608F) {
         switch (sub) {
-            case 0x01: value = 51200; bytes = 4; break;
+            case 0x01: value = encoder_counts_per_rev_; bytes = 4; break;
             case 0x02: value = 1;     bytes = 4; break;
             default: return false;
         }
@@ -768,7 +768,7 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
             break;
         }
         case Cmd::FPRD: {
-            if (station_of(dg.address) != STATION_ADDR) break;
+            if (station_of(dg.address) != station_) break;
             const uint16_t off = offset_of(dg.address);
             if (off == REG_AL_STATUS && dg.data_len >= 2) {
                 dg.data[0] = al_state_.load(std::memory_order_relaxed);
@@ -818,7 +818,7 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
             break;
         }
         case Cmd::FPWR: {
-            if (station_of(dg.address) != STATION_ADDR) break;
+            if (station_of(dg.address) != station_) break;
             const uint16_t off = offset_of(dg.address);
             if (off == REG_AL_CTRL) {
                 handle_al_ctrl_write(dg.data, dg.data_len);
@@ -903,6 +903,12 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
             break;
         }
         case Cmd::LRW: {
+            // This drive's part of the frame; the rest belongs to the others.
+            if (dg.address == LOG_BASE && slot_bytes_ != 0) {
+                if (slot_off_ + slot_bytes_ > dg.data_len) break;
+                dg.data    += slot_off_;
+                dg.data_len = slot_bytes_;
+            }
             // Dynamic CiA-402 process-data exchange matching the PDO pair the
             // master assigned via 0x1C12/0x1C13 (ClearPath CSP 0x1601/0x1A01,
             // Combined 0x1600/0x1A00, CSV 0x1602/0x1A02, or legacy fallback).
@@ -911,7 +917,7 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
             if (dg.address == LOG_BASE && rx_pdo == 0x1601u && tx_pdo == 0x1A01u && dg.data_len >= 16) {
                 // ClearPath-EC CSP (0x1601 / 0x1A01):
                 //   Rx (10B): [0..1] cw, [2..5] tpos, [6..9] DO
-                //   Tx (16B): [0..1] sw, [2..5] apos, [6..9] ferr, [10..13] DI, [14..15] err
+                //   Tx (18B): [0..1] sw, [2..5] apos, [6..9] ferr, [10..13] DI, [14..15] err, [16..17] atrq
                 controlword_.store(get_u16_le(&dg.data[0]), std::memory_order_relaxed);
                 target_pos_.store(get_u32_le(&dg.data[2]), std::memory_order_relaxed);
                 dio_outputs_.store(static_cast<uint16_t>(get_u32_le(&dg.data[6]) & 0xFFFFu),
@@ -923,7 +929,8 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
                 put_u32_le(&dg.data[6], following_error_.load(std::memory_order_relaxed));
                 put_u32_le(&dg.data[10], static_cast<uint32_t>(dio_inputs_.load(std::memory_order_relaxed)));
                 put_u16_le(&dg.data[14], error_code_.load(std::memory_order_relaxed));
-                if (dg.data_len > 16) std::memset(&dg.data[16], 0, dg.data_len - 16);
+                if (dg.data_len >= 18) put_u16_le(&dg.data[16], static_cast<uint16_t>(actual_torque_.load(std::memory_order_relaxed)));
+                if (dg.data_len > 18) std::memset(&dg.data[18], 0, dg.data_len - 18);
             } else if (dg.address == LOG_BASE && rx_pdo == 0x1600u && tx_pdo == 0x1A00u && dg.data_len >= 23) {
                 // ClearPath-EC Combined (0x1600 / 0x1A00):
                 //   Rx (17B): [0..1] cw, [2] mode, [3..6] tpos, [7..10] tvel, [11..12] ttrq, [13..16] DO
@@ -949,7 +956,7 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
             } else if (dg.address == LOG_BASE && rx_pdo == 0x1602u && tx_pdo == 0x1A02u && dg.data_len >= 16) {
                 // ClearPath-EC CSV (0x1602 / 0x1A02):
                 //   Rx (10B): [0..1] cw, [2..5] tvel, [6..9] DO
-                //   Tx (16B): [0..1] sw, [2..5] apos, [6..9] avel, [10..13] DI, [14..15] err
+                //   Tx (18B): [0..1] sw, [2..5] apos, [6..9] avel, [10..13] DI, [14..15] err, [16..17] atrq
                 controlword_.store(get_u16_le(&dg.data[0]), std::memory_order_relaxed);
                 target_vel_.store(get_u32_le(&dg.data[2]), std::memory_order_relaxed);
                 dio_outputs_.store(static_cast<uint16_t>(get_u32_le(&dg.data[6]) & 0xFFFFu),
@@ -961,7 +968,8 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
                 put_u32_le(&dg.data[6], actual_vel_.load(std::memory_order_relaxed));
                 put_u32_le(&dg.data[10], static_cast<uint32_t>(dio_inputs_.load(std::memory_order_relaxed)));
                 put_u16_le(&dg.data[14], error_code_.load(std::memory_order_relaxed));
-                if (dg.data_len > 16) std::memset(&dg.data[16], 0, dg.data_len - 16);
+                if (dg.data_len >= 18) put_u16_le(&dg.data[16], static_cast<uint16_t>(actual_torque_.load(std::memory_order_relaxed)));
+                if (dg.data_len > 18) std::memset(&dg.data[18], 0, dg.data_len - 18);
             } else if (dg.address == LOG_BASE && dg.data_len >= 11) {
                 // Legacy default_csp_layout (11B Rx / 13B Tx).
                 const uint16_t cw     = get_u16_le(&dg.data[0]);
@@ -1007,7 +1015,7 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
             uint64_t local_ns = 0;
             auto* t = kernel::g_platform ? kernel::g_platform->get_timer_ops() : nullptr;
             if (t) local_ns = t->get_system_time_ns();
-            if (station_of(dg.address) == STATION_ADDR) {
+            if (station_of(dg.address) == station_) {
                 if (dg.data_len >= 8) put_u64_le(dg.data, local_ns);
                 else                  put_u32_le(dg.data, static_cast<uint32_t>(local_ns));
                 dc_last_ref_time_ns_.store(local_ns, std::memory_order_relaxed);
@@ -1071,6 +1079,13 @@ void FakeSlave::run_stimulus() noexcept {
     dio_inputs_.store(di_walk, std::memory_order_relaxed);
 }
 
+// Guarantee the CiA-402 FSA advances at least once per period. This covers the
+// auto NotReady→SwitchOnDisabled on boot and any CLI injection paths that don't
+// feed through an LRW datagram.
+void FakeSlave::service_pending() noexcept {
+    if (pending_cw_.exchange(0, std::memory_order_acq_rel)) tick_cia402();
+}
+
 void FakeSlave::run_loop() {
     auto* t = kernel::g_platform->get_timer_ops();
     uint64_t next_us = t->get_system_time_us();
@@ -1087,12 +1102,7 @@ void FakeSlave::run_loop() {
             net_->poll_rx(&FakeSlave::rx_trampoline, this, 8);
         }
 
-        // Guarantee the CiA-402 FSA advances at least once per period. This
-        // covers the auto NotReady→SwitchOnDisabled on boot and any CLI
-        // injection paths that don't feed through an LRW datagram.
-        if (pending_cw_.exchange(0, std::memory_order_acq_rel)) {
-            tick_cia402();
-        }
+        service_pending();
 
         run_stimulus();
 
@@ -1107,11 +1117,11 @@ void FakeSlave::run_loop() {
 
 void FakeSlave::thread_entry(void* arg) {
     auto* self = static_cast<FakeSlave*>(arg);
-    if (!self || !kernel::g_platform) for (;;) asm volatile("wfi");
+    if (!self || !kernel::g_platform) kernel::util::cpu_halt();
     self->net_ = kernel::g_platform->get_net_ops(self->nic_idx_);
     if (!self->net_) {
         early_uart_puts("[FakeSlave] no NIC available — halting thread\n");
-        for (;;) asm volatile("wfi");
+        kernel::util::cpu_halt();
     }
     self->run_loop();
 }
@@ -2147,6 +2157,84 @@ const char* axis_power_selftest() noexcept {
     return x.drive.peak_csp_step() < 2000 ? nullptr : "target jumped";
 }
 
+// One axis with a motor at each side, on two buses.
+const char* gantry_selftest() noexcept {
+    static HomingRig a, b;
+    static motion::Kernel k;
+    constexpr int32_t FAR = 10'000'000;
+    auto cycle = [&] {
+        k.test_cycle(a.master, b.master);
+        a.master.test_cycle(a.net);
+        b.master.test_cycle(b.net);
+    };
+    auto cycles = [&](int n) { while (n-- > 0) cycle(); };
+    auto until = [&](auto done) {
+        auto* t = kernel::g_platform->get_timer_ops();
+        const uint64_t end = t->get_system_time_us() + 3'000'000;
+        do { cycle(); if (done()) return true; } while (t->get_system_time_us() < end);
+        return false;
+    };
+    auto apart = [&] {
+        const int32_t d = b.drive.cia_actual_pos() - a.drive.cia_actual_pos();
+        return d < 0 ? -d : d;
+    };
+    auto reset = [&] {
+        return k.reset_motion() && until([&] { return a.is_on() && b.is_on() && !k.stop_active(); });
+    };
+    auto moving = [&] {
+        const int32_t from = b.drive.cia_actual_pos();
+        return k.move_to(0, FAR) && until([&] { return b.drive.cia_actual_pos() > from + 1000; });
+    };
+
+    (void)k.disengage_gantry(1);
+    k.axis(0).hook_drive(nullptr, 0);
+    k.axis(1).hook_drive(nullptr, 0);
+    b.drive.cia_set_sag(0);
+    if (!a.bring_up(100) || !b.bring_up(100)) return "bus did not come up";
+    k.axis(0).hook_drive(&a.state(), HomingRig::STATION, 500'000, 5'000'000);
+    k.axis(1).hook_drive(&b.state(), HomingRig::STATION, 500'000, 5'000'000);
+    if (k.engage_gantry_absolute(0, 1, 50) < 0) return "pair refused";
+    cycles(20);
+    if (!reset()) return "RESET did not switch both sides on";
+    if (k.move_to(1, FAR)) return "second side took a move of its own";
+
+    if (!moving()) return "the pair did not move";
+    if (apart() > 2) return "sides out of step in a move";
+
+    // One drive goes off: the other must not go on alone.
+    b.drive.cia_drop_power();
+    if (!until([&] { return !a.is_on() && !b.is_on(); })) return "one side kept its power";
+    cycles(20);
+    if (!k.estop_latched()) return "drop-out did not trip";
+    int32_t at_a = a.drive.cia_actual_pos(), at_b = b.drive.cia_actual_pos();
+    if (!reset()) return "no reset after the drop-out";
+    if (a.drive.cia_actual_pos() != at_a || b.drive.cia_actual_pos() != at_b)
+        return "RESET moved a side";
+
+    // One side slips by more than the limit.
+    if (!moving()) return "the pair did not move again";
+    b.drive.cia_set_sag(80);
+    if (!until([&] { return k.estop_latched(); })) return "slip not seen";
+    if (!until([&] { return !a.is_on() && !b.is_on(); })) return "slip left a side on";
+    b.drive.cia_set_sag(0);
+    cycles(20);
+    at_a = a.drive.cia_actual_pos();
+    at_b = b.drive.cia_actual_pos();
+    if (!reset()) return "no reset after the slip";
+    cycles(100);
+    if (a.drive.cia_actual_pos() != at_a || b.drive.cia_actual_pos() != at_b)
+        return "RESET moved a side that is out of square";
+    if (k.move_to(0, FAR)) return "took a move out of square";
+    if (!k.square_gantry(1)) return "squaring refused";
+    if (!until([&] { return apart() == 0; })) return "squaring did not finish";
+    if (a.drive.cia_actual_pos() != at_a) return "squaring moved the first side";
+    cycles(5);
+    if (!reset() || !moving()) return "no move after squaring";
+    k.stop_axis(0);
+    if (!until([&] { return !k.stop_active(); })) return "did not stop";
+    return apart() <= 2 ? nullptr : "out of step at the end";
+}
+
 int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
     static const uint8_t kDst[6] = {0xff,0xff,0xff,0xff,0xff,0xff};
     static const uint8_t kSrc[6] = {0x02,0,0,0,0,1};
@@ -2180,6 +2268,25 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
             is_valid_cycle_us(250) && is_valid_cycle_us(500) && is_valid_cycle_us(1000) &&
             !is_valid_cycle_us(0) && !is_valid_cycle_us(200) && !is_valid_cycle_us(333);
         report("cycle_0x60C2_250_500", ok_enc && ok_gate);
+    }
+
+    // Motion units to encoder counts: a 5 mm pitch screw on a 51200-count drive
+    // (10240 counts per mm), its position rolling over at 32 bits, and 1:1.
+    {
+        cia402::Drive d{};
+        bool ok = d.to_wire(-12345) == static_cast<uint32_t>(-12345) &&
+                  d.position_from_wire(static_cast<uint32_t>(-12345)) == -12345;
+        d.set_scale(51200, 500);
+        ok = ok && d.to_wire(100) == 10240u && d.to_wire(-500) == static_cast<uint32_t>(-51200) &&
+             d.from_wire(2'560'000) == 25'000;
+        for (int32_t u = -40000; ok && u <= 40000; u += 7) {
+            ok = d.position_from_wire(d.to_wire(u)) == u;
+        }
+        // One way for several times 2^32 counts, as a spindle does.
+        d.set_scale(51200, 60);
+        int32_t u = 0;
+        for (; ok && u <= 20'000'000; u += 9'999) ok = d.position_from_wire(d.to_wire(u)) == u;
+        report("drive_count_scale", ok);
     }
 
     g_synth_bus.init_default_cnc();
@@ -2268,7 +2375,8 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
     {
         PdoLayout cp_csp{}, cp_csv{}, cp_comb{}, el7211_csp{};
         const bool ok_cp_csp = compute_pdo_layout({0x00000C96u, 0x00000001u}, cia402::Mode::CyclicSyncPosition, cp_csp) &&
-                               cp_csp.rx_size_bytes == 10 && cp_csp.tx_size_bytes == 16 &&
+                               cp_csp.rx_size_bytes == 10 && cp_csp.tx_size_bytes == 18 &&
+                               cp_csp.tx_torque_actual_off == 16 &&
                                cp_csp.rx_target_position_off == 2 && cp_csp.tx_position_actual_off == 2 &&
                                cp_csp.tx_following_error_off == 6 && cp_csp.tx_error_code_off == 14;
         const bool ok_cp_csv = compute_pdo_layout({0x00000C96u, 0x00000001u}, cia402::Mode::CyclicSyncVelocity, cp_csv) &&
@@ -2514,20 +2622,21 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
         local_slave.process_frame_in_place(frame, n);
 
         auto lrw = [&](uint16_t cw, int32_t tpos, int32_t& apos_out) -> bool {
-            uint8_t p[16]{};
+            uint8_t p[18]{};
             put_u16_le(&p[0], cw);
             put_u32_le(&p[2], static_cast<uint32_t>(tpos));
             FrameBuilder fb(frame, sizeof(frame), kDst, kSrc);
-            (void)fb.add_datagram(Cmd::LRW, 40, 0, p, 16);
+            (void)fb.add_datagram(Cmd::LRW, 40, 0, p, 18);
             const size_t fn = fb.finalize();
             if (!local_slave.process_frame_in_place(frame, fn)) return false;
             FrameParser fp(frame, fn);
             FrameParser::Datagram dg{};
             if (!fp.next(dg) || dg.wkc != 3) return false;
             apos_out = static_cast<int32_t>(get_u32_le(&dg.data[2]));
-            return true;
+            return static_cast<int16_t>(get_u16_le(&dg.data[16])) == -123;
         };
         int32_t apos = 0;
+        local_slave.cia_set_torque(-123);
         const bool csp_ok =
             lrw(0x0006u, 0, apos) && lrw(0x0007u, 0, apos) &&
             lrw(0x000Fu, 4321, apos) && (apos == 0) &&
@@ -2724,6 +2833,7 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
     run_test("homing_stop", homing_stop_selftest());
     run_test("drive_power", drive_power_selftest());
     run_test("axis_power", axis_power_selftest());
+    run_test("gantry", gantry_selftest());
 
     if (uart) {
         char buf[96];

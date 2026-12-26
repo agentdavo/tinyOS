@@ -57,6 +57,9 @@ constexpr size_t LFN_CHARS_PER = 13;
 // at MAX_PATH_LEN bytes anyway).
 constexpr size_t LFN_MAX_ENTRIES = 16;
 
+// Sectors asked for in one go: the most the disk driver takes.
+constexpr uint32_t kMaxRun = 64;
+
 constexpr uint8_t ATTR_READ_ONLY = 0x01;
 constexpr uint8_t ATTR_HIDDEN    = 0x02;
 constexpr uint8_t ATTR_SYSTEM    = 0x04;
@@ -752,49 +755,91 @@ bool walk(Volume& vol, const char* prefix, WalkCb cb, void* cb_user) {
     return recurse_walk(vol, vol.root_cluster, ws);
 }
 
-bool read_file(Volume& vol, const char* path, void* buf, size_t buf_size,
-               size_t* bytes_read) {
-    kernel::core::ScopedLock lock(g_fat32_lock);
-    if (!vol.mounted || !path || !buf || !bytes_read) return false;
-    *bytes_read = 0;
-
-    // Skip any leading '/'.
+static bool open_locked(Volume& vol, const char* path, File& file) {
+    if (!vol.mounted || !path) return false;
     while (*path == '/') ++path;
-
     uint32_t cluster = 0, size = 0;
     uint8_t attr = 0;
-    if (!resolve_path(vol, path, cluster, size, attr)) return false;
-    if ((attr & ATTR_DIRECTORY) != 0) return false;
-    if (size == 0) { *bytes_read = 0; return true; }
-
-    const uint32_t cluster_bytes = vol.bytes_per_sector * vol.sectors_per_cluster;
-    alignas(8) static uint8_t fat_sector[SECTOR_SIZE];
-    alignas(8) static uint8_t cluster_buf[SECTOR_SIZE * 32];  // up to 16 KB cluster
-    if (cluster_bytes > sizeof(cluster_buf)) return false;
-
-    uint64_t fat_cached_lba = 0xFFFFFFFFFFFFFFFFULL;
-    size_t written = 0;
-    uint32_t remaining = size;
-    uint32_t cur = cluster;
-    // Guard against a corrupt/cyclic FAT chain: a real file occupies at most
-    // ceil(size/cluster_bytes) clusters, so cap the walk a little above that.
-    uint32_t chain_guard = (cluster_bytes ? (size / cluster_bytes) : 0u) + 4u;
-
-    while (remaining > 0 && cluster_valid(vol, cur) && chain_guard-- > 0) {
-        const uint64_t lba = cluster_to_lba(vol, cur);
-        if (!vol.read(lba, vol.sectors_per_cluster, cluster_buf, vol.user)) return false;
-        const uint32_t take = remaining < cluster_bytes ? remaining : cluster_bytes;
-        const size_t space = (written < buf_size) ? (buf_size - written) : 0;
-        const size_t copy = take < space ? take : space;
-        if (copy > 0) {
-            std::memcpy(static_cast<uint8_t*>(buf) + written, cluster_buf, copy);
-            written += copy;
-        }
-        remaining -= take;
-        cur = fat_next_cluster(vol, cur, fat_sector, fat_cached_lba);
-    }
-    *bytes_read = written;
+    if (!resolve_path(vol, path, cluster, size, attr) || (attr & ATTR_DIRECTORY) != 0) return false;
+    file = File{};
+    file.first_cluster = file.cluster = cluster;
+    file.size = size;
     return true;
+}
+
+static bool read_at_locked(Volume& vol, File& file, uint64_t offset, void* buf, size_t bytes, size_t* bytes_read) {
+    *bytes_read = 0;
+    if (!vol.mounted || !buf) return false;
+    if (offset >= file.size) return true;
+    if (bytes > file.size - offset) bytes = static_cast<size_t>(file.size - offset);
+    const uint32_t cluster_bytes = vol.bytes_per_sector * vol.sectors_per_cluster;
+    alignas(8) static uint8_t bounce[SECTOR_SIZE];
+    auto* out = static_cast<uint8_t*>(buf);
+
+    while (bytes > 0) {
+        const uint32_t index = static_cast<uint32_t>(offset / cluster_bytes);
+        if (index < file.index) { file.cluster = file.first_cluster; file.index = 0; }
+        while (file.index < index) {
+            file.cluster = fat_next_cluster(vol, file.cluster, file.fat, file.fat_lba);
+            ++file.index;
+            if (!cluster_valid(vol, file.cluster)) break;
+        }
+        // The chain is shorter than the file, or broken.
+        if (!cluster_valid(vol, file.cluster)) { file.cluster = file.first_cluster; file.index = 0; return false; }
+
+        const uint32_t in_cluster = static_cast<uint32_t>(offset % cluster_bytes);
+        const uint32_t in_sector  = in_cluster % SECTOR_SIZE;
+        uint64_t lba = cluster_to_lba(vol, file.cluster) + in_cluster / SECTOR_SIZE;
+        size_t take = 0;
+        if (in_sector != 0 || bytes < SECTOR_SIZE) {
+            if (!vol.read(lba, 1, bounce, vol.user)) return false;
+            take = SECTOR_SIZE - in_sector;
+            if (take > bytes) take = bytes;
+            std::memcpy(out, bounce + in_sector, take);
+        } else {
+            // As many sectors at once as lie next to each other on the card.
+            uint32_t sectors = (cluster_bytes - in_cluster) / SECTOR_SIZE;
+            const uint32_t wanted = static_cast<uint32_t>(bytes / SECTOR_SIZE);
+            while (sectors < wanted && sectors < kMaxRun) {
+                const uint32_t next = fat_next_cluster(vol, file.cluster, file.fat, file.fat_lba);
+                if (next != file.cluster + 1u || !cluster_valid(vol, next)) break;
+                file.cluster = next;
+                ++file.index;
+                sectors += vol.sectors_per_cluster;
+            }
+            if (sectors > wanted) sectors = wanted;
+            for (uint32_t done = 0; done < sectors;) {
+                const uint32_t n = sectors - done < kMaxRun ? sectors - done : kMaxRun;
+                if (!vol.read(lba + done, n, out + static_cast<size_t>(done) * SECTOR_SIZE, vol.user)) return false;
+                done += n;
+            }
+            take = static_cast<size_t>(sectors) * SECTOR_SIZE;
+        }
+        out += take;
+        offset += take;
+        bytes -= take;
+        *bytes_read += take;
+    }
+    return true;
+}
+
+bool open_file(Volume& vol, const char* path, File& file) {
+    kernel::core::ScopedLock lock(g_fat32_lock);
+    return open_locked(vol, path, file);
+}
+
+bool read_at(Volume& vol, File& file, uint64_t offset, void* buf, size_t bytes, size_t* bytes_read) {
+    if (!bytes_read) return false;
+    kernel::core::ScopedLock lock(g_fat32_lock);
+    return read_at_locked(vol, file, offset, buf, bytes, bytes_read);
+}
+
+bool read_file(Volume& vol, const char* path, void* buf, size_t buf_size,
+               size_t* bytes_read) {
+    if (!bytes_read || !buf) return false;
+    kernel::core::ScopedLock lock(g_fat32_lock);
+    static File file;
+    return open_locked(vol, path, file) && read_at_locked(vol, file, 0, buf, buf_size, bytes_read);
 }
 
 bool write_file(Volume& vol, const char* path, const void* buf, size_t bytes) {

@@ -116,6 +116,21 @@ void record_cb(const config::Record& rec, void* raw_ctx) noexcept {
     if (rec.get_u32("channel", channel_u32) && channel_u32 <= 0xFFu) {
         candidate.channel = static_cast<uint8_t>(channel_u32);
     }
+    if (!rec.get("units_per_rev").empty() &&
+        (!rec.get_u32("units_per_rev", candidate.units_per_rev) || candidate.units_per_rev == 0)) {
+        ctx->ok = false;   // a wrong scale moves the axis by the wrong distance
+        return;
+    }
+    if (!rec.get("gantry").empty() && !parse_axis(rec.get("gantry"), candidate.gantry_axis)) {
+        ctx->ok = false;
+        return;
+    }
+    if (!rec.get("max_skew").empty() &&
+        (!rec.get_u32("max_skew", candidate.max_skew) || candidate.max_skew == 0 ||
+         candidate.max_skew > 100000u)) {
+        ctx->ok = false;
+        return;
+    }
     copy_sv(candidate.name, sizeof(candidate.name), rec.get("name"));
     copy_sv(candidate.axis_name, sizeof(candidate.axis_name), rec.get("axis_name"));
 

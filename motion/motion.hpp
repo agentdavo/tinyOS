@@ -36,6 +36,12 @@ namespace motion {
 
 constexpr size_t MAX_AXES = 32;
 
+// Motion counts per mm (linear axes) or degree (rotary ones): positions resolve
+// to 0.0001. An int32 position reaches +-214 m.
+constexpr int32_t COUNTS_PER_UNIT = 10'000;
+// Thousandths of a mm or degree, in counts.
+constexpr int32_t um(int32_t n) noexcept { return n * (COUNTS_PER_UNIT / 1000); }
+
 // -----------------------------------------------------------------------------
 // Mode / State enumerations
 // -----------------------------------------------------------------------------
@@ -108,8 +114,8 @@ struct HomingPlan {
     bool          rising_edge         = true;   // which edge of trigger counts
     TriggerSource trigger             = TriggerSource::LimitSwitch;
     int32_t       backoff_counts      = 0;      // move this far opposite after trigger
-    int32_t       creep_speed_cps     = 1000;   // counts/s during confirm phase
-    int32_t       fast_speed_cps      = 10000;  // counts/s during initial search
+    int32_t       creep_speed_cps     = um(10'000);   // counts/s during confirm phase
+    int32_t       fast_speed_cps      = um(100'000);  // counts/s during initial search
     // TorqueThreshold-specific: ClearPath 0x216B 'Hardstop Torque Maximum', in
     // permille of peak torque (500 = 50.0%).
     int16_t       torque_threshold_permille = 500;
@@ -254,13 +260,13 @@ enum class TrajState : uint8_t {
 
 // Default motion profile limits.
 // TODO: follow-up reads these from the device DB (object 0x6083/0x6081/...).
-constexpr int32_t DEFAULT_ACCEL_CPS2 = 1'000'000;  // 1e6 counts/s^2
-constexpr int32_t DEFAULT_JERK_CPS3  = 10'000'000; // 1e7 counts/s^3 (S-curve jerk)
-constexpr int32_t DEFAULT_VMAX_CPS   =   100'000;  //   1e5 counts/s
+constexpr int32_t DEFAULT_ACCEL_CPS2 = um(10'000'000);   // 10 m/s^2
+constexpr int32_t DEFAULT_JERK_CPS3  = um(100'000'000);  // 100 m/s^3 (S-curve jerk)
+constexpr int32_t DEFAULT_VMAX_CPS   = um(1'000'000);    // 1 m/s
 // Canonical motion counts per user unit (mm for linear axes, deg for rotary).
 // Shared across motion, cnc::interp, render::kinematic, and UI readouts so all
 // subsystems agree on one scale (0.01 mm / 0.01 deg per count).
-constexpr float   DEFAULT_COUNTS_PER_UNIT = 100.0f;
+constexpr float   DEFAULT_COUNTS_PER_UNIT = COUNTS_PER_UNIT;
 
 struct Axis {
     // ---- Hot line (cache-line 0) -------------------------------------------
@@ -288,8 +294,9 @@ struct Axis {
     int32_t   target_velocity           = 0;         // current cps
     std::atomic<uint16_t> status_word{0};            // 0x6041
     std::atomic<uint16_t> control_word{0};           // 0x6040
-    std::atomic<int16_t>  actual_torque_permille{0}; // 0x6077 scaled
+    std::atomic<int16_t>  actual_torque_permille{0}; // 0x6077: 0.1 % of peak torque
     TrajState traj_state                = TrajState::Idle;
+    std::atomic<bool> torque_known{false};           // the drive reports it
 
     // S-curve state tracking (jerk-limited profiling)
     int32_t   current_accel_cps2       = 0;         // current acceleration
@@ -297,6 +304,7 @@ struct Axis {
     int32_t   decel_start_pos          = 0;         // position where decel begins
     int32_t   prev_target_velocity     = 0;        // for smooth velocity transitions
     int64_t   pos_frac_num             = 0;        // sub-count accumulator (units: 1e-6 counts)
+    int32_t   fine_part                = 0;        // the same, as last sent to the drive
 
     // Look-ahead chain ring (depth N). When a fresh `move_to` arrives
     // while the trajectory is mid-flight, the new {target, vmax} pair is
@@ -469,8 +477,8 @@ struct Axis {
         // modest — the inner ClearPath loop is the fast controller.
         int16_t  kp_ppm            = 500;     // 0.5 trim-count per load-count of error
         int16_t  ki_ppm            = 10;      // integral term
-        int32_t  trim_cap_counts   = 200;     // hard limit on trim magnitude
-        int32_t  trim_slew_cps     = 5000;    // max rate of change of trim
+        int32_t  trim_cap_counts   = um(2'000);     // hard limit on trim magnitude
+        int32_t  trim_slew_cps     = um(50'000);    // max rate of change of trim
         // Integrator + last trim for slew limit.
         int64_t  integral          = 0;
         int32_t  last_trim         = 0;
@@ -758,7 +766,7 @@ struct RotaryCalibration {
     uint8_t  axis    = 0xFF;
     int32_t  index_offset_counts = 0;  // offset from index pulse to zero position
     int32_t  gear_error_counts    = 0;  // accumulated gear error over full revolution
-    uint32_t counts_per_revolution = 36000;  // default 0.01° resolution
+    uint32_t counts_per_revolution = 360 * COUNTS_PER_UNIT;
 };
 
 // Machine geometry — squareness errors between axis pairs.
@@ -773,7 +781,17 @@ struct MachineGeometry {
 
 // Gantry coupling — synchronizes two axes (e.g., Y1/Y2 on a gantry table).
 // The secondary axis follows the primary with an adjustable offset for
-// mechanical alignment correction (e.g., ±0.1mm = ±1000 counts at 0.1µm resolution).
+// mechanical alignment correction (counts).
+//
+// Both sides are commanded to the same place in the same cycle, and their
+// encoders are compared: `skew` is how far the secondary is from where the
+// primary says it should be. A skew the coupling did not ask for, or a drive
+// that drops out on one side, stops the whole machine at once: while one side
+// ramps down, the other would rack the bridge.
+//
+// `settle` is a skew found while the drives were off. RESET holds each side
+// where it is. Up to `max_skew` it is taken out as the axis moves; more than
+// that keeps the axis faulted until the operator calls square_gantry().
 struct GantryLink {
     bool     in_use             = false;
     uint8_t  primary_axis       = 0;   // leader axis (Y1)
@@ -784,7 +802,16 @@ struct GantryLink {
     int32_t  offset_adjust      = 0;   // online adjustment (counts, ±1µm increments)
     int32_t  primary_base       = 0;   // snapshot at engage
     int32_t  secondary_base     = 0;   // snapshot at engage
-    int32_t  max_correction     = 10000; // max correction range (default ±10000 counts = ±1mm @ 0.1µm)
+    int32_t  max_correction     = um(100'000); // max correction range
+    int32_t  max_skew           = um(500);  // 0.5 mm
+    int32_t  skew               = 0;   // measured, secondary minus where it belongs
+    int32_t  settle             = 0;   // the part of it the sides are being held at
+    int32_t  settle_part        = 0;   // sub-count remainder of taking it out
+    int32_t  last_command       = 0;   // primary's, last cycle
+    uint8_t  skew_cycles        = 0;
+    std::atomic<int32_t> adjust_request{0}; // from the CLI, until the cycle takes it
+    bool     squaring           = false;
+    bool     refused            = false; // told the operator that it is out of square
 };
 
 enum class ChannelState : uint8_t {
@@ -806,12 +833,12 @@ struct ChannelOverrides {
     uint16_t spindle_permille = 1000;
     // Junction deviation in axis counts (the "chord error budget" at a
     // direction change). Operators trade smoothness vs. accuracy via the
-    // HMI slider — 1 cnt (~10 µm at 100 cnt/mm) for accurate finishing,
-    // 100 cnt (~1 mm) for fast roughing. Currently informational; once
+    // HMI slider — um(10) for accurate finishing,
+    // um(1'000) for fast roughing. Currently informational; once
     // tier 1c lands a per-channel block queue, the planner consumes it
     // to compute corner velocities per the standard
     // v_corner = sqrt(a_max * deviation / (1 - cos(theta/2))) formula.
-    int32_t  junction_deviation_counts = 10;
+    int32_t  junction_deviation_counts = um(100);
 };
 
 struct Channel {
@@ -853,31 +880,61 @@ struct Channel {
     bool         hold_pending = false;
 };
 
+// What the feed and rapid override knobs do to a move.
+enum class MoveRate : uint8_t { Fixed, Feed, Rapid };
+
+// How a program wants a move made. `seconds` is what it takes at 100 % of the
+// programmed feed; 0 = as fast as the axes allow.
+struct MoveInfo {
+    double   seconds = 0.0;
+    MoveRate rate    = MoveRate::Fixed;
+    uint8_t  contour = 5;              // 1 = fast corners .. 10 = accurate ones
+    uint32_t line    = 0;              // program line, for the display
+};
+
 // One straight, coordinated move. The whole move has a single speed along its
 // line, so every axis is on that line in every cycle.
 struct PathBlock {
     uint64_t mask      = 0;            // axes that belong to the move
     uint8_t  channels  = 0;            // bit c: channel c owns one of them
+    uint8_t  contour   = 5;
+    MoveRate rate      = MoveRate::Fixed;
     uint16_t id        = 0;
     bool     from_rest = false;        // an axis was still busy when queued
+    uint32_t line      = 0;
     int32_t  start[MAX_AXES]  = {};
     int32_t  target[MAX_AXES] = {};
     double   length    = 0.0;          // counts along the line
     double   feed      = 0.0;          // programmed speed, 0 = as fast as allowed
-    double   vnom      = 0.0;          // speed no axis limit objects to
+    double   vmax      = 0.0;          // speed no axis limit objects to
     double   accel     = 0.0;
     double   ramp_rate = 0.0;          // 1/s: how fast acceleration builds up
-    double   corner    = 0.0;          // highest speed the corner before it allows
-    double   entry     = 0.0;          // planned speed at that corner
+};
+
+// The speed plan of one block, in squared speeds: no roots to take, and small
+// enough to go through a full queue. `hard` keeps every axis within its limits
+// at any override and is always obeyed. `soft` adds the programmed feeds at the
+// override of the moment; after the knob was turned down the path can be faster
+// than that, and slows down as quickly as the axes allow.
+struct PathPlan {
+    double energy = 0.0;               // 2 * accel * length
+    double corner = 0.0;               // what the corner before the block allows
+    double hard   = 0.0;               // planned at that corner
+    double soft   = 0.0;
 };
 
 // Look-ahead queue of coordinated moves. One per channel; a move that spans
 // channels sits in the queue of the lowest one. Guarded by Kernel::path_lock_.
 struct PathQueue {
-    static constexpr size_t DEPTH = Axis::CHAIN_DEPTH + 1;   // active + waiting
+    static constexpr size_t DEPTH = 1024;   // active + waiting, a power of two
     PathBlock blocks[DEPTH]{};
-    uint8_t   head    = 0;
-    uint8_t   count   = 0;
+    PathPlan  plans[DEPTH]{};
+    uint16_t  head    = 0;
+    uint16_t  count   = 0;
+    uint16_t  replan  = 0;             // blocks 1..replan still have the old override
+    uint16_t  of_channel[MAX_CHANNELS] = {};   // blocks each channel takes part in
+    uint16_t  feed_permille  = 1000;   // the overrides `soft` was planned with
+    uint16_t  rapid_permille = 1000;
     bool      started = false;         // the active block has its axes
     uint64_t  owned   = 0;             // axes of every block still to finish
     int32_t   end[MAX_AXES] = {};      // where the owned axes will end up
@@ -886,6 +943,9 @@ struct PathQueue {
     double    ramp = 0.0;              // share of `accel` in use, 0..1
 
     PathBlock& at(size_t k) noexcept { return blocks[(head + k) % DEPTH]; }
+    PathPlan&  plan(size_t k) noexcept { return plans[(head + k) % DEPTH]; }
+    // Speed the program asks for in a block, with the overrides applied.
+    double wanted(const PathBlock& b) const noexcept;
 };
 
 // Task 9.4 — cross-channel rendezvous (G10.1-style).
@@ -908,7 +968,7 @@ struct Barrier {
     uint8_t  participants_mask        = 0;       // bit i set => ch i is a participant
     uint8_t  arrivals_mask            = 0;       // bit i set => ch i has arrived
     uint8_t  released                 = 0;       // post-release: bit i => ch i already released (informational)
-    int32_t  tolerance_counts         = 1;       // per-axis |cmd-actual| bound
+    int32_t  tolerance_counts         = um(10);  // per-axis |cmd-actual| bound
     uint16_t stable_cycles_required   = 3;       // ride out encoder noise + 1-cycle dead time
     uint16_t max_wait_cycles          = 20000;   // ~5 s at 250 µs
     uint64_t created_cycle            = 0;       // Kernel::stats_.cycles at creation
@@ -1097,14 +1157,16 @@ public:
     // Can one more move of these axes be queued?
     [[nodiscard]] bool     path_room(uint64_t axis_mask) const noexcept;
     // Moves waiting behind the active one in this channel's queue.
-    [[nodiscard]] uint8_t  path_waiting(size_t channel_idx) const noexcept;
+    [[nodiscard]] uint16_t path_waiting(size_t channel_idx) const noexcept;
+    // Program line of the move being made. False if the queue is empty.
+    [[nodiscard]] bool     path_line(size_t channel_idx, uint32_t& line) const noexcept;
     // Still queued or being executed?
     [[nodiscard]] bool     path_block_pending(uint16_t block_id) const noexcept;
 
     // Per-channel junction deviation (corner-error budget) in axis counts.
     // Configures how much chord error the planner will tolerate at a
     // direction change; smaller = sharper corners but lower corner
-    // velocity. Default 10 cnt (~0.1 mm at 100 cnt/mm). Range bound at
+    // velocity. Default 0.1 mm. Range bound at
     // [0, 10000] (anything larger gives nothing useful and risks
     // pathological corner-velocity values).
     [[nodiscard]] bool    set_junction_deviation(size_t channel_idx, int32_t counts) noexcept;
@@ -1141,7 +1203,7 @@ public:
     void set_encoder_resolution(size_t axis_idx, uint32_t counts_per_rev) noexcept;
 
     // Canonical per-axis counts-per-unit (counts/mm or counts/deg). Always
-    // returns a positive value, falling back to DEFAULT_COUNTS_PER_UNIT (100).
+    // returns a positive value, falling back to DEFAULT_COUNTS_PER_UNIT.
     [[nodiscard]] float counts_per_unit(size_t axis_idx) const noexcept;
     void set_counts_per_unit(size_t axis_idx, float cpu) noexcept;
 
@@ -1223,8 +1285,8 @@ public:
     [[nodiscard]] bool configure_load_feedback(size_t axis_idx,
                                                int64_t scale_num, int64_t scale_den,
                                                int32_t sign,
-                                               int32_t trim_cap_counts = 200,
-                                               int32_t trim_slew_cps   = 5000,
+                                               int32_t trim_cap_counts = um(2'000),
+                                               int32_t trim_slew_cps   = um(50'000),
                                                int16_t kp_ppm          = 500,
                                                int16_t ki_ppm          = 10,
                                                uint8_t max_stale_cycles = 2) noexcept;
@@ -1274,7 +1336,7 @@ public:
     [[nodiscard]] bool arrive_at_barrier(size_t channel_idx,
                                          uint16_t token,
                                          uint8_t participants_mask,
-                                         int32_t tolerance_counts = 1,
+                                         int32_t tolerance_counts = um(10),
                                          uint16_t stable_cycles_required = 3,
                                          uint16_t max_wait_cycles = 20000,
                                          uint32_t epoch = 0) noexcept;
@@ -1317,13 +1379,14 @@ public:
     bool sync_move(uint64_t axis_mask,
                    const int32_t targets[MAX_AXES],
                    uint16_t barrier_token = 0,
-                   int32_t  tolerance_counts = 1,
+                   int32_t  tolerance_counts = um(10),
                    uint16_t stable_cycles_required = 3,
                    uint16_t max_wait_cycles = 20000,
                    bool     register_barrier = true,
                    uint64_t min_t_final_us = 0,
                    uint16_t* out_block_id  = nullptr,
-                   uint32_t epoch = 0) noexcept;
+                   uint32_t epoch = 0,
+                   const MoveInfo* info = nullptr) noexcept;
 
     // Task 9.7 — per-channel feedhold. `on=true` flips the channel into
     // FeedHold state at once; cycle_channel then slows its axes to rest along
@@ -1383,6 +1446,15 @@ public:
                       int32_t ratio_num = 1,
                       int32_t ratio_den = 1,
                       int32_t offset = 0) noexcept;
+
+    // The pair as the machine is built: positions that belong together are
+    // equal, whatever the encoders say now. For absolute encoders.
+    int engage_gantry_absolute(uint8_t primary_axis, uint8_t secondary_axis,
+                               int32_t max_skew) noexcept;
+    // Bring the secondary back in line, slowly. Only this moves one side alone.
+    bool square_gantry(uint8_t secondary_axis) noexcept;
+    // The link `axis` is part of, or nullptr.
+    const GantryLink* gantry_of(size_t axis) const noexcept;
 
     // Disengage a gantry pair by secondary axis.
     bool disengage_gantry(uint8_t secondary_axis) noexcept;
@@ -1528,7 +1600,7 @@ public:
         uint16_t slave_index                 = 0;
         uint8_t  byte_offset                 = 0;
         uint8_t  counts_per_detent           = 4;
-        int32_t  velocity_scale_cps_per_detent = 1000;
+        int32_t  velocity_scale_cps_per_detent = um(10'000);
         int32_t  last_counter                = 0;
         int32_t  last_delta                  = 0;
     };
@@ -1582,6 +1654,10 @@ public:
     // One servo cycle of a kernel of its own, wired to test masters.
     void test_cycle(ethercat::Master& a, ethercat::Master& b) noexcept;
 #endif
+#if defined(__wasm__)
+public:
+    void sim_cycle() noexcept;
+#endif
 private:
     ethercat::Master*                    masters_[2];
     [[nodiscard]] bool any_bus_faulted() const noexcept;
@@ -1610,6 +1686,7 @@ private:
     }
     std::array<GearLink, MAX_GEARS>      gears_{};
     std::array<GantryLink, MAX_GANTRYS>  gantrys_{};
+    void cycle_gantry(GantryLink& g) noexcept;
     std::array<LinearCalibration, MAX_AXES> linear_cal_{};
     std::array<RotaryCalibration, MAX_ROTARY_CAL> rotary_cal_{};
     MachineGeometry                       geometry_{};
@@ -1631,7 +1708,7 @@ private:
         std::atomic<uint16_t> slave_index{0};
         std::atomic<uint8_t>  byte_offset{0};
         std::atomic<uint8_t>  counts_per_detent{4};
-        std::atomic<int32_t>  velocity_scale_cps_per_detent{1000};
+        std::atomic<int32_t>  velocity_scale_cps_per_detent{um(10'000)};
         std::atomic<int32_t>  pending_simulated_delta{0};
         std::atomic<int32_t>  last_counter_pub{0};
         std::atomic<int32_t>  last_delta_pub{0};
@@ -1692,7 +1769,8 @@ private:
     uint8_t channel_bit_of(size_t axis_idx) const noexcept;
     bool shape_block(PathBlock& b) const noexcept;
     double corner_speed(const PathBlock& before, const PathBlock& after) const noexcept;
-    void plan_path(PathQueue& p) noexcept;
+    void plan_from(PathQueue& p, size_t last, size_t limit) noexcept;
+    void follow_override(PathQueue& p) noexcept;
     bool start_block(PathQueue& p) noexcept;
     void take_axes(const PathBlock& b) noexcept;
     void emit_block(const PathBlock& b, double s, double v, TrajState st) noexcept;

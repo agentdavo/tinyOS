@@ -34,6 +34,13 @@ struct Binding {
     uint8_t slave_index = 0;
     uint8_t axis_index = 0xFF;
     uint8_t channel = 0;
+    // Motion units one turn of the servo makes, e.g. 50000 for a 5 mm pitch screw
+    // at 10,000 units per mm. 0 = the drive counts in motion units (no scaling).
+    uint32_t units_per_rev = 0;
+    // Second motor of a gantry: the axis it follows, and how far apart the two
+    // may get in motion units (0 = the motion kernel's default).
+    uint8_t gantry_axis = 0xFF;
+    uint32_t max_skew = 0;
     char name[24]{};
     char axis_name[8]{};
 };

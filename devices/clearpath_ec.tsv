@@ -94,6 +94,9 @@ pdo	slave=0	sm=3	dir=tx	pdo=0x1A01	entry=0x6064	sub=0x00	bits=32	pin=position_ac
 pdo	slave=0	sm=3	dir=tx	pdo=0x1A01	entry=0x60F4	sub=0x00	bits=32	pin=following_error	type=i32
 pdo	slave=0	sm=3	dir=tx	pdo=0x1A01	entry=0x60FD	sub=0x00	bits=32	pin=digital_inputs	type=u32
 pdo	slave=0	sm=3	dir=tx	pdo=0x1A01	entry=0x603F	sub=0x00	bits=16	pin=error_code	type=u16
+# Not in the drive's default 0x1A01 (16 bytes). The PDOs are Fixed="0", so the
+# master maps it in PREOP; the panel shows it for each motor.
+pdo	slave=0	sm=3	dir=tx	pdo=0x1A01	entry=0x6077	sub=0x00	bits=16	pin=torque_actual	type=i16
 
 # CSV-only PDO (RxPDO 0x1602 / TxPDO 0x1A02)
 pdo	slave=0	sm=2	dir=rx	pdo=0x1602	entry=0x6040	sub=0x00	bits=16	pin=controlword	type=u16
@@ -104,6 +107,8 @@ pdo	slave=0	sm=3	dir=tx	pdo=0x1A02	entry=0x6064	sub=0x00	bits=32	pin=position_ac
 pdo	slave=0	sm=3	dir=tx	pdo=0x1A02	entry=0x606C	sub=0x00	bits=32	pin=velocity_actual	type=i32
 pdo	slave=0	sm=3	dir=tx	pdo=0x1A02	entry=0x60FD	sub=0x00	bits=32	pin=digital_inputs	type=u32
 pdo	slave=0	sm=3	dir=tx	pdo=0x1A02	entry=0x603F	sub=0x00	bits=16	pin=error_code	type=u16
+# Added to the default mapping, as in 0x1A01.
+pdo	slave=0	sm=3	dir=tx	pdo=0x1A02	entry=0x6077	sub=0x00	bits=16	pin=torque_actual	type=i16
 
 # CST/TQ PDO (RxPDO 0x1603 / TxPDO 0x1A03)
 pdo	slave=0	sm=2	dir=rx	pdo=0x1603	entry=0x6040	sub=0x00	bits=16	pin=controlword	type=u16

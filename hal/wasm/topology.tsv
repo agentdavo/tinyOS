@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Bus of the browser machine: seven ClearPath-EC servos on master 0.
+#
+# units_per_rev: miniOS motion units one motor turn makes. A linear axis has 10000
+# units per mm and a 5 mm pitch screw on the motor shaft: 50000. A rotary axis
+# has 10000 units per degree and a 90:1 worm: 40000. The spindle is commanded in units
+# per second = rpm, so one turn is 60.
+#
+# gantry: Y has a motor and a screw on each side wall. Axis 5 follows axis 1; the
+# machine stops if their encoders disagree by more than max_skew units (0.3 mm).
+binding	role=servo	master=0	slave=0	axis=0	axis_name=X	channel=0	units_per_rev=50000	name=x_servo
+binding	role=servo	master=0	slave=1	axis=1	axis_name=Y	channel=0	units_per_rev=50000	name=y_servo
+binding	role=servo	master=0	slave=2	axis=5	axis_name=Y2	channel=0	units_per_rev=50000	gantry=1	max_skew=3000	name=y2_servo
+binding	role=servo	master=0	slave=3	axis=2	axis_name=Z	channel=0	units_per_rev=50000	name=z_servo
+binding	role=servo	master=0	slave=4	axis=3	axis_name=A	channel=0	units_per_rev=40000	name=a_servo
+binding	role=servo	master=0	slave=5	axis=4	axis_name=C	channel=0	units_per_rev=40000	name=c_servo
+binding	role=servo	master=0	slave=6	axis=16	axis_name=S	channel=1	units_per_rev=60	name=main_spindle

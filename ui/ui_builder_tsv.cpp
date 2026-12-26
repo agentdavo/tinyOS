@@ -575,6 +575,8 @@ enum class BindKind : uint16_t {
     Prompt,
     CycleProgress,
     Torque,
+    // In the order of MachineSnapshot::motor_torque.
+    TorqueX, TorqueY, TorqueY2, TorqueZ, TorqueB, TorqueC, TorqueSpindle,
     Feed,
     Spindle,
     AxisX,
@@ -762,7 +764,7 @@ enum class BindKind : uint16_t {
     // show inline. The motion / klog / interp APIs already exist —
     // operator-side CLI verbs are queue_depth / tq / klog / tcp.
     LookaheadDepthCh0, LookaheadDepthCh1,
-    LookaheadCapacity,            // motion::Axis::CHAIN_DEPTH (constant; useful for slider max=)
+    LookaheadCapacity,            // motion::PathQueue::DEPTH (constant; useful for slider max=)
     KlogTail,                     // last few klog lines, formatted via klog::tail
     TcpStatus,                    // "off / head CB / ch0 on" composite string
     // Lights-out — per-pallet status text + scheduler dashboard. Pallet
@@ -783,6 +785,13 @@ BindKind parse_bind(const char* s) {
     if (strcmp(s, "prompt") == 0) return BindKind::Prompt;
     if (strcmp(s, "cycle_progress") == 0) return BindKind::CycleProgress;
     if (strcmp(s, "torque") == 0) return BindKind::Torque;
+    if (strcmp(s, "torque:x") == 0) return BindKind::TorqueX;
+    if (strcmp(s, "torque:y") == 0) return BindKind::TorqueY;
+    if (strcmp(s, "torque:y2") == 0) return BindKind::TorqueY2;
+    if (strcmp(s, "torque:z") == 0) return BindKind::TorqueZ;
+    if (strcmp(s, "torque:b") == 0 || strcmp(s, "torque:a") == 0) return BindKind::TorqueB;
+    if (strcmp(s, "torque:c") == 0) return BindKind::TorqueC;
+    if (strcmp(s, "torque:spindle") == 0) return BindKind::TorqueSpindle;
     if (strcmp(s, "feed") == 0) return BindKind::Feed;
     if (strcmp(s, "spindle") == 0) return BindKind::Spindle;
     if (strcmp(s, "spindle_override") == 0) return BindKind::SpindleOverride;
@@ -1121,6 +1130,10 @@ const char* alarm_severity_text(kernel::ui::operator_api::AlarmsSnapshot::Severi
     return "?";
 }
 
+int32_t motor_torque(BindKind bind) {
+    return cached_machine_snapshot().motor_torque[static_cast<int>(bind) - static_cast<int>(BindKind::TorqueX)];
+}
+
 int32_t bound_numeric_value(BindKind bind) {
     switch (bind) {
         case BindKind::CycleProgress: {
@@ -1130,6 +1143,13 @@ int32_t bound_numeric_value(BindKind bind) {
         case BindKind::Torque: {
             const auto snap = cached_machine_snapshot();
             return static_cast<int32_t>(snap.torque);
+        }
+        case BindKind::TorqueX: case BindKind::TorqueY: case BindKind::TorqueY2: case BindKind::TorqueZ:
+        case BindKind::TorqueB: case BindKind::TorqueC: case BindKind::TorqueSpindle: {
+            // Whole percent either way, so that noise does not repaint it.
+            const int32_t t = motor_torque(bind);
+            if (t == kernel::ui::operator_api::MachineSnapshot::kNoTorque) return -1;
+            return ((t < 0 ? -t : t) + 5) / 10 * 10;
         }
         case BindKind::Feed: {
             const auto snap = cached_machine_snapshot();
@@ -1199,17 +1219,17 @@ int32_t bound_numeric_value(BindKind bind) {
         case BindKind::ToolLength: {
             const auto offsets = cached_offsets_snapshot();
             return offsets.active_tool < offsets.tools.size()
-                ? static_cast<int32_t>(offsets.tools[offsets.active_tool].length * 1000.0f) : 0;
+                ? static_cast<int32_t>(offsets.tools[offsets.active_tool].length * 10000.0f) : 0;
         }
         case BindKind::ToolRadius: {
             const auto offsets = cached_offsets_snapshot();
             return offsets.active_tool < offsets.tools.size()
-                ? static_cast<int32_t>(offsets.tools[offsets.active_tool].radius * 1000.0f) : 0;
+                ? static_cast<int32_t>(offsets.tools[offsets.active_tool].radius * 10000.0f) : 0;
         }
         case BindKind::ToolWear: {
             const auto offsets = cached_offsets_snapshot();
             return offsets.active_tool < offsets.tools.size()
-                ? static_cast<int32_t>(offsets.tools[offsets.active_tool].wear * 1000.0f) : 0;
+                ? static_cast<int32_t>(offsets.tools[offsets.active_tool].wear * 10000.0f) : 0;
         }
         case BindKind::MacroStep: {
             const auto macro = cached_macro_snapshot();
@@ -1242,37 +1262,37 @@ int32_t bound_numeric_value(BindKind bind) {
         case BindKind::ProbeCenterX: {
             float value = 0.0f;
             return ::machine::g_registry.get_float("probe_center_x_mm", value)
-                ? static_cast<int32_t>(value * 1000.0f) : 0;
+                ? static_cast<int32_t>(value * 10000.0f) : 0;
         }
         case BindKind::ProbeCenterY: {
             float value = 0.0f;
             return ::machine::g_registry.get_float("probe_center_y_mm", value)
-                ? static_cast<int32_t>(value * 1000.0f) : 0;
+                ? static_cast<int32_t>(value * 10000.0f) : 0;
         }
         case BindKind::ProbeSizeX: {
             float value = 0.0f;
             return ::machine::g_registry.get_float("probe_pocket_size_x_mm", value)
-                ? static_cast<int32_t>(value * 1000.0f) : 0;
+                ? static_cast<int32_t>(value * 10000.0f) : 0;
         }
         case BindKind::ProbeSizeY: {
             float value = 0.0f;
             return ::machine::g_registry.get_float("probe_pocket_size_y_mm", value)
-                ? static_cast<int32_t>(value * 1000.0f) : 0;
+                ? static_cast<int32_t>(value * 10000.0f) : 0;
         }
         case BindKind::ProbeShiftX: {
             float value = 0.0f;
             return ::machine::g_registry.get_float("probe_shift_x_mm", value)
-                ? static_cast<int32_t>(value * 1000.0f) : 0;
+                ? static_cast<int32_t>(value * 10000.0f) : 0;
         }
         case BindKind::ProbeShiftY: {
             float value = 0.0f;
             return ::machine::g_registry.get_float("probe_shift_y_mm", value)
-                ? static_cast<int32_t>(value * 1000.0f) : 0;
+                ? static_cast<int32_t>(value * 10000.0f) : 0;
         }
         case BindKind::ProbeShiftZ: {
             float value = 0.0f;
             return ::machine::g_registry.get_float("probe_shift_z_mm", value)
-                ? static_cast<int32_t>(value * 1000.0f) : 0;
+                ? static_cast<int32_t>(value * 10000.0f) : 0;
         }
         case BindKind::ProbeSphereReady: {
             bool value = false;
@@ -1401,7 +1421,7 @@ int32_t bound_numeric_value(BindKind bind) {
             const size_t slot = static_cast<size_t>(delta / 4);
             const size_t axis = static_cast<size_t>(delta % 4);
             if (slot >= offsets.work.size()) return 0;
-            return static_cast<int32_t>(offsets.work[slot].axis[axis] * 1000.0f);
+            return static_cast<int32_t>(offsets.work[slot].axis[axis] * 10000.0f);
         }
         case BindKind::Tool0Length: case BindKind::Tool0Radius: case BindKind::Tool0Wear:
         case BindKind::Tool1Length: case BindKind::Tool1Radius: case BindKind::Tool1Wear:
@@ -1419,7 +1439,7 @@ int32_t bound_numeric_value(BindKind bind) {
             const float v = field == 0 ? offsets.tools[slot].length :
                             field == 1 ? offsets.tools[slot].radius :
                                          offsets.tools[slot].wear;
-            return static_cast<int32_t>(v * 1000.0f);
+            return static_cast<int32_t>(v * 10000.0f);
         }
         case BindKind::AxisXNearLimit: case BindKind::AxisYNearLimit:
         case BindKind::AxisZNearLimit: case BindKind::AxisBNearLimit: case BindKind::AxisCNearLimit: {
@@ -1651,7 +1671,7 @@ int32_t bound_numeric_value(BindKind bind) {
             return static_cast<int32_t>(motion::g_motion.path_waiting(ci));
         }
         case BindKind::LookaheadCapacity:
-            return static_cast<int32_t>(motion::Axis::CHAIN_DEPTH);
+            return static_cast<int32_t>(motion::PathQueue::DEPTH - 1);
         case BindKind::PalletCycles0:
         case BindKind::PalletCycles1:
         case BindKind::PalletCycles2:
@@ -1765,8 +1785,8 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
         case BindKind::Tool5Length: case BindKind::Tool5Radius: case BindKind::Tool5Wear:
         case BindKind::Tool6Length: case BindKind::Tool6Radius: case BindKind::Tool6Wear:
         case BindKind::Tool7Length: case BindKind::Tool7Radius: case BindKind::Tool7Wear: {
-            const float value = static_cast<float>(bound_numeric_value(bind)) / 1000.0f;
-            kernel::util::k_snprintf(buf, buf_size, "%s%.3f", prefix ? prefix : "", static_cast<double>(value));
+            const double value = static_cast<double>(bound_numeric_value(bind)) / 10000.0;
+            kernel::util::k_snprintf(buf, buf_size, "%s%.4f", prefix ? prefix : "", value);
             return;
         }
         case BindKind::OperatorMode: {
@@ -1793,9 +1813,8 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
             else
                 ax_idx = static_cast<size_t>(static_cast<int>(bind) - static_cast<int>(BindKind::AxisXDtg));
             const float cpu = kernel::ui::operator_api::axis_counts_per_unit(ax_idx);
-            const float value = static_cast<float>(bound_numeric_value(bind)) / cpu;
-            kernel::util::k_snprintf(buf, buf_size, "%s%+9.3f", prefix ? prefix : "",
-                                     static_cast<double>(value));
+            const double value = static_cast<double>(bound_numeric_value(bind)) / static_cast<double>(cpu);
+            kernel::util::k_snprintf(buf, buf_size, "%s%+9.4f", prefix ? prefix : "", value);
             return;
         }
         case BindKind::AxisXHomed: case BindKind::AxisYHomed:
@@ -1850,7 +1869,7 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
             return;
         }
         case BindKind::SelectedAxis: {
-            static const char* kNames[5] = {"X", "Y", "Z", "B", "C"};
+            static const char* kNames[5] = {"X", "Y", "Z", MINIOS_TILT_AXIS, "C"};
             const int32_t v = bound_numeric_value(bind);
             const char* name = (v >= 0 && v < 5) ? kNames[v] : "?";
             copy_field(buf, buf_size, name, strlen(name));
@@ -1858,7 +1877,7 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
         }
         case BindKind::JogIncrement: {
             const float mm = static_cast<float>(bound_numeric_value(bind)) / 1000.0f;
-            kernel::util::k_snprintf(buf, buf_size, "%s%.3f mm", prefix ? prefix : "",
+            kernel::util::k_snprintf(buf, buf_size, "%s%.4f mm", prefix ? prefix : "",
                                      static_cast<double>(mm));
             return;
         }
@@ -1886,9 +1905,20 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
             copy_field(buf, buf_size, text, strlen(text));
             return;
         }
+        case BindKind::Torque:
+            kernel::util::k_snprintf(buf, buf_size, "%ld%%", static_cast<long>((bound_numeric_value(bind) + 5) / 10));
+            return;
+        case BindKind::TorqueX: case BindKind::TorqueY: case BindKind::TorqueY2: case BindKind::TorqueZ:
+        case BindKind::TorqueB: case BindKind::TorqueC: case BindKind::TorqueSpindle: {
+            const int32_t t = motor_torque(bind);
+            if (t == kernel::ui::operator_api::MachineSnapshot::kNoTorque) { copy_field(buf, buf_size, "---", 3); return; }
+            const int32_t whole = ((t < 0 ? -t : t) + 5) / 10;
+            kernel::util::k_snprintf(buf, buf_size, "%s%ld%%", t < 0 && whole ? "-" : "", static_cast<long>(whole));
+            return;
+        }
         case BindKind::RestartPending: {
-            const bool p = kernel::ui::operator_api::restart_review_pending();
-            const char* text = p ? "STAGED" : "ok";
+            const auto r = cached_restart_review_snapshot();
+            const char* text = !r.pending ? "ok" : r.reading ? "READING" : r.ok ? "STAGED" : "NO LINE";
             copy_field(buf, buf_size, text, strlen(text));
             return;
         }
@@ -2096,7 +2126,7 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
             return;
         }
         case BindKind::HomingAxis: {
-            static const char* kNames[5] = {"X", "Y", "Z", "B", "C"};
+            static const char* kNames[5] = {"X", "Y", "Z", MINIOS_TILT_AXIS, "C"};
             const int32_t v = bound_numeric_value(bind);
             const char* name = (v >= 0 && v < 5) ? kNames[v] : "?";
             copy_field(buf, buf_size, name, strlen(name));
@@ -2155,7 +2185,7 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
                                      static_cast<long>(bound_numeric_value(bind)));
             return;
         case BindKind::CalPecAxis: {
-            static const char* kNames[5] = {"X", "Y", "Z", "B", "C"};
+            static const char* kNames[5] = {"X", "Y", "Z", MINIOS_TILT_AXIS, "C"};
             const int32_t v = bound_numeric_value(bind);
             const char* name = (v >= 0 && v < 5) ? kNames[v] : "?";
             copy_field(buf, buf_size, name, strlen(name));
@@ -2368,9 +2398,8 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
         case BindKind::AxisDetailAct: {
             const float cpu = kernel::ui::operator_api::axis_counts_per_unit(
                 cached_axis_status_snapshot().selected_axis);
-            const float value = static_cast<float>(bound_numeric_value(bind)) / cpu;
-            kernel::util::k_snprintf(buf, buf_size, "%s%+9.3f", prefix ? prefix : "",
-                                     static_cast<double>(value));
+            const double value = static_cast<double>(bound_numeric_value(bind)) / static_cast<double>(cpu);
+            kernel::util::k_snprintf(buf, buf_size, "%s%+9.4f", prefix ? prefix : "", value);
             return;
         }
         case BindKind::AxisDetailVmax:
@@ -3138,7 +3167,7 @@ void run_action_target(const char* target) {
         else if (axis_name == 'b' || axis_name == 'B' || axis_name == 'a' || axis_name == 'A') axis = 3;
         else return;
         if (axis < offsets.row_count) {
-            const float current = static_cast<float>(offsets.rows[axis].work_offset) / 1000.0f;
+            const float current = static_cast<float>(offsets.rows[axis].work_offset) / 10000.0f;
             set_work_offset_axis(active, axis, current + delta);
         }
         return;
@@ -3180,8 +3209,11 @@ void run_action_target(const char* target) {
     else if (strcmp(target, "view:zoom:out") == 0) view_zoom_all(1.18f);
     else if (strcmp(target, "ec:estop") == 0) emergency_stop("ethercat page");
     else if (strcmp(target, "ec:clear_fault") == 0) clear_ec_fault();
-    else if (strcmp(target, "restart:confirm") == 0) confirm_restart();
-    else if (strcmp(target, "restart:cancel") == 0) cancel_restart();
+    else if (strcmp(target, "restart:confirm") == 0) {
+        confirm_restart();
+        if (!restart_review_pending()) hide_dialog();   // it stays while the line is being looked for
+    }
+    else if (strcmp(target, "restart:cancel") == 0) { cancel_restart(); hide_dialog(); }
     else if (strcmp(target, "alarm:clear_history") == 0) clear_alarm_history();
     else if (strncmp(target, "alarm:ack:", 10) == 0) {
         const int row = simple_atoi(target + 10);

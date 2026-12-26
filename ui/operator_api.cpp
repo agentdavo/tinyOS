@@ -329,12 +329,25 @@ void refresh_machine_snapshot_locked() {
     g_machine.hold = (g_machine.mode == Mode::Hold);
     g_machine.feed = static_cast<int32_t>(current_feed_locked());
     g_machine.spindle_override = current_spindle_override_locked();
-    g_machine.torque = static_cast<uint32_t>(
-        motion::g_motion.axis(selected_axis).actual_torque_permille.load(std::memory_order_relaxed));
+    const auto torque = [](size_t axis) -> int32_t {
+        if (axis >= motion::MAX_AXES) return MachineSnapshot::kNoTorque;
+        const auto& a = motion::g_motion.axis(axis);
+        return a.drive && a.torque_known.load(std::memory_order_relaxed)
+            ? a.actual_torque_permille.load(std::memory_order_relaxed) : MachineSnapshot::kNoTorque;
+    };
+    const auto load = [&](size_t axis) -> int32_t {          // for a bar
+        const int32_t t = torque(axis);
+        return t == MachineSnapshot::kNoTorque ? 0 : t < 0 ? -t : t;
+    };
     const size_t sp_idx = static_cast<size_t>(spindle_axis_index());
+    const auto* pair = motion::g_motion.gantry_of(1);
+    const size_t motors[] = {0, 1, pair && pair->primary_axis == 1 ? pair->secondary_axis : motion::MAX_AXES,
+                             2, 3, 4, sp_idx};
+    for (size_t i = 0; i < std::size(motors); ++i) g_machine.motor_torque[i] = torque(motors[i]);
+    g_machine.torque = static_cast<uint32_t>(load(selected_axis));
     g_machine.spindle = motion::g_motion.axis(sp_idx).target_velocity;
     g_machine.spindle_rpm = motion::g_motion.axis(sp_idx).target_velocity;
-    g_machine.spindle_load = motion::g_motion.axis(sp_idx).actual_torque_permille.load(std::memory_order_relaxed);
+    g_machine.spindle_load = load(sp_idx);
 
     const auto interp = cnc::interp::g_runtime.snapshot(0);
     g_machine.wcs_index = static_cast<uint32_t>(interp.active_work);
@@ -392,6 +405,7 @@ struct RestartReviewState {
     bool     coolant_mist        = false;
     bool     coolant_flood       = false;
     bool     ok                  = false; // dry scan succeeded
+    bool     reading             = false; // the scan has not ended
 };
 static RestartReviewState g_restart_review{};
 
@@ -457,7 +471,7 @@ void set_jog_increment(int32_t counts) {
 void set_jog_feed_cps(int32_t cps) {
     core::ScopedLock lock(g_lock);
     if (cps < 1) cps = 1;
-    if (cps > 10000000) cps = 10000000;
+    if (cps > motion::um(100'000'000)) cps = motion::um(100'000'000);
     g_machine.jog_feed_cps = cps;
 }
 
@@ -525,9 +539,9 @@ void home_selected() {
     stop_preview_cycle_locked(false);
     motion::HomingPlan plan{};
     plan.trigger = motion::TriggerSource::LimitSwitch;
-    plan.fast_speed_cps = 10000;
-    plan.creep_speed_cps = 1000;
-    plan.backoff_counts = 1000;
+    plan.fast_speed_cps = motion::um(100'000);
+    plan.creep_speed_cps = motion::um(10'000);
+    plan.backoff_counts = motion::um(10'000);
     plan.timeout_ms = 5000;
     (void)motion::g_motion.start_homing(clamp_display_axis(g_machine.selected_axis), plan);
     refresh_machine_snapshot_locked();
@@ -833,6 +847,23 @@ bool request_program_simulation(size_t channel) {
 // (RestartReviewState + g_restart_review live earlier in the file —
 // hoisted above jog_selected so toggle_cycle's pending check resolves.)
 
+// A large program is read from the card for some seconds before the state at
+// the line is known.
+static void finish_restart_scan_locked() {
+    if (!g_restart_review.reading || cnc::interp::g_runtime.scanning(0)) return;
+    const auto chsnap = cnc::interp::g_runtime.snapshot(0);
+    g_restart_review.reading = false;
+    g_restart_review.ok = chsnap.state == cnc::interp::State::Ready;
+    if (!g_restart_review.ok) return;
+    g_restart_review.active_work = chsnap.active_work;
+    g_restart_review.active_tool = chsnap.active_tool;
+    g_restart_review.tool_length_active = chsnap.tool_length_active;
+    g_restart_review.feed = chsnap.feed;
+    g_restart_review.spindle = chsnap.spindle;
+    g_restart_review.coolant_mist = chsnap.coolant_mist;
+    g_restart_review.coolant_flood = chsnap.coolant_flood;
+}
+
 bool restart_review_pending() {
     core::ScopedLock lock(g_lock);
     return g_restart_review.pending;
@@ -840,7 +871,9 @@ bool restart_review_pending() {
 
 RestartReviewSnapshot restart_review_snapshot() {
     core::ScopedLock lock(g_lock);
+    finish_restart_scan_locked();
     RestartReviewSnapshot snap{};
+    snap.reading = g_restart_review.reading;
     snap.pending = g_restart_review.pending;
     snap.ok = g_restart_review.ok;
     snap.target_line = g_restart_review.target_line;
@@ -858,25 +891,21 @@ bool request_restart_review(size_t line_no) {
     core::ScopedLock lock(g_lock);
     stop_preview_cycle_locked(false);
     const bool ok = cnc::interp::g_runtime.restart_at_line(0, line_no);
-    g_restart_review.pending = true;
+    g_restart_review = RestartReviewState{};
+    g_restart_review.pending = ok;           // nothing to answer if it was refused
     g_restart_review.target_line = line_no;
-    g_restart_review.ok = ok;
-    if (ok) {
-        const auto chsnap = cnc::interp::g_runtime.snapshot(0);
-        g_restart_review.active_work = chsnap.active_work;
-        g_restart_review.active_tool = chsnap.active_tool;
-        g_restart_review.tool_length_active = chsnap.tool_length_active;
-        g_restart_review.feed = chsnap.feed;
-        g_restart_review.spindle = chsnap.spindle;
-        g_restart_review.coolant_mist = chsnap.coolant_mist;
-        g_restart_review.coolant_flood = chsnap.coolant_flood;
-    }
+    g_restart_review.reading = ok;
+    finish_restart_scan_locked();
     refresh_machine_snapshot_locked();
     return ok;
 }
 
 void confirm_restart() {
     core::ScopedLock lock(g_lock);
+    finish_restart_scan_locked();
+    // Nothing to confirm yet, or the line was not found: START would begin at
+    // the top of the program. Only CANCEL leaves the question.
+    if (g_restart_review.pending && !g_restart_review.ok) return;
     if (g_restart_review.pending) {
         char tgt[24];
         kernel::util::k_snprintf(tgt, sizeof(tgt), "line=%lu",
@@ -1027,9 +1056,9 @@ OffsetsSnapshot offsets_snapshot() {
     for (size_t i = 0; i < snap.rows.size(); ++i) {
         snap.rows[i].axis = kAxes[i];
         snap.rows[i].work_label = work[active_work].name;
-        snap.rows[i].work_offset = static_cast<int32_t>(work[active_work].value.axis[i] * 1000.0f);
+        snap.rows[i].work_offset = static_cast<int32_t>(work[active_work].value.axis[i] * 10000.0f);
         snap.rows[i].tool_label = tool_name;
-        snap.rows[i].tool_offset = static_cast<int32_t>(tool[active_tool].length * 1000.0f);
+        snap.rows[i].tool_offset = static_cast<int32_t>(tool[active_tool].length * 10000.0f);
         snap.rows[i].active = (i == g_machine.selected_axis);
     }
     return snap;
@@ -1262,7 +1291,7 @@ static void deassert_alarm_locked(uint32_t id) {
 // alarms_snapshot so the journal stays in step with live state without
 // the master / motion threads needing to know about alarms.
 static void refresh_alarm_journal_locked() {
-    static constexpr const char* kAxes[5] = {"X", "Y", "Z", "B", "C"};
+    static constexpr const char* kAxes[5] = {"X", "Y", "Z", MINIOS_TILT_AXIS, "C"};
     const uint64_t now_ns =
         static_cast<uint64_t>(g_machine.tick) * 100000000ULL;
     for (size_t i = 0; i < kNumDisplayAxes; ++i) {
@@ -1413,7 +1442,7 @@ SetupSnapshot setup_snapshot() {
     static constexpr const char* kVersion = "tinyOS operator stack";
     static constexpr const char* kBuildTime = __DATE__ " " __TIME__;
     static constexpr const char* kAxisTypes[5] = {"Linear", "Linear", "Linear", "Rotary", "Rotary"};
-    static constexpr const char* kAxisNames[5] = {"X", "Y", "Z", "B", "C"};
+    static constexpr const char* kAxisNames[5] = {"X", "Y", "Z", MINIOS_TILT_AXIS, "C"};
 
     SetupSnapshot snap{};
     snap.service_online = true;
@@ -1440,8 +1469,8 @@ SetupSnapshot setup_snapshot() {
         snap.axes[i].name = kAxisNames[i];
         snap.axes[i].type = kAxisTypes[i];
         snap.axes[i].position = axis.actual_pos.load(std::memory_order_relaxed);
-        snap.axes[i].neg_limit = -100000;
-        snap.axes[i].pos_limit = 100000;
+        snap.axes[i].neg_limit = -motion::um(1'000'000);
+        snap.axes[i].pos_limit = motion::um(1'000'000);
         snap.axes[i].home_pos = 0;
         snap.axes[i].enabled = axis.enabled;
         snap.axes[i].homed = axis_homed_locked(i);
@@ -1623,6 +1652,12 @@ void start_homing() {
         return;
     }
     const size_t axis_idx = static_cast<size_t>(clamp_display_axis(static_cast<uint32_t>(g_homing.selected_axis)));
+    if (motion::g_motion.gantry_of(axis_idx)) {
+        // The drive would home its own side and leave the other one behind.
+        g_homing.state = HomingSnapshot::State::Faulted;
+        g_homing.status_message = "Two-motor axis: cannot home one side";
+        return;
+    }
     uint16_t station = 0;
     ethercat::Master* master = homing_drive(axis_idx, station);
     if (!master) {
@@ -1841,7 +1876,7 @@ void probe_wizard_accept() {
         g_probe_wiz.status_message = "Accepted";
     }
 
-    // Counts -> mm using the same 1000 counts/mm convention as the DRO
+    // Counts -> mm at the same scale as the DRO
     // and offsets editor. Qualify and Sphere intentionally fall through
     // without writing anything — they qualify the stylus / build the
     // volumetric model and have their own commit path.

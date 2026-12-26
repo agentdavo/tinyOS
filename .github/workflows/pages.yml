@@ -19,6 +19,8 @@
 #   /machines/            -> machine editor (machines/index.html) with its
 #                            vendored Three.js, kinematic TSVs and STL/OBJ
 #                            meshes; it fetches the meshes from its own folder.
+#   /machines/sim.html    -> the simulator: miniOS.wasm, compiled from this commit
+#                            and tested by simulator.yml, driving a 3D mill.
 #   /ui/                  -> operator UI gallery: every TSV page captured 1:1
 #                            (1080x1920) from the riscv64 kernel under QEMU by the
 #                            `capture` job below. Replaces the UI.md +
@@ -32,15 +34,10 @@ name: Pages
 on:
   push:
     branches: [ main ]
-    paths:
-      - 'tools/ui_editor/**'
-      - 'machines/**'
-      - 'devices/embedded_ui.tsv'
-      - 'ui/**'
-      - 'cli.cpp'
-      - 'scripts/qemu_dump_ui_pages.sh'
-      - 'scripts/generate_ui_md.py'
-      - '.github/workflows/pages.yml'
+    # Any kernel source changes the simulator, so only text is left out.
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE*'
   workflow_dispatch:
 
 # Only one Pages deployment may run at a time. Cancel an in-flight build if
@@ -56,6 +53,11 @@ permissions:
   id-token: write
 
 jobs:
+  simulator:
+    uses: ./.github/workflows/simulator.yml
+    permissions:
+      contents: read
+
   capture:
     # Same toolchain as miniOS CI: Ubuntu 26.04's GCC 15 cross compilers.
     runs-on: ubuntu-24.04
@@ -107,7 +109,7 @@ jobs:
           if-no-files-found: error
 
   build:
-    needs: capture
+    needs: [capture, simulator]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -116,6 +118,11 @@ jobs:
         with:
           name: ui-gallery
           path: _site/ui
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator-wasm
+          path: machines
 
       - name: Assemble Pages artifact
         run: |
@@ -131,6 +138,7 @@ jobs:
           # Dev-only helpers stay out of the site.
           mkdir -p _site/machines
           cp -a machines/. _site/machines/
+          test -f _site/machines/miniOS.wasm   # from the simulator job
           rm -f _site/machines/roundtrip_test.js _site/machines/serve.sh _site/machines/sync_defaults.sh
 
           # Two TSV mount points so the editor's `?tsv=` deep link works
@@ -171,6 +179,15 @@ jobs:
               <a href="https://github.com/agentdavo/tinyOS">agentdavo/tinyOS</a>.
               Everything below runs entirely in your browser — no data leaves
               your machine.</p>
+
+            <div class="card">
+              <h2>Machine simulator</h2>
+              <p>miniOS itself, compiled to WebAssembly, running a five-axis mill:
+                emulated ClearPath-EC servos, turning ballscrews, and the control's
+                own touchscreen. Compiled and tested on each change to <code>main</code>.
+                A program that runs here is not proven safe on a real machine.</p>
+              <p><a class="button" href="./machines/sim.html">Open the simulator</a></p>
+            </div>
 
             <div class="card">
               <h2>Operator UI gallery</h2>

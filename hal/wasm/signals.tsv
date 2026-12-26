@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# The browser machine has servos but no input or output terminals yet, so the
+# door, the limit switches and the E-stop input keep their boot values.
+signal	name=x_servo_status	source=ec.statusword	master=0	slave=0	value_type=int
+signal	name=x_servo_pos	source=ec.position_actual	master=0	slave=0	value_type=int
+signal	name=main_spindle_status	source=ec.statusword	master=0	slave=6	value_type=int
+signal	name=main_spindle_pos	source=ec.position_actual	master=0	slave=6	value_type=int

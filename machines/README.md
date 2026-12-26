@@ -306,6 +306,12 @@ re-serialises the shipped files to assert byte equality. It also checks that
 the editor's inline template copies match the shipped chain files. CI runs it
 on every push.
 
+## The browser machine
+
+`sim.html` runs miniOS itself, compiled to WebAssembly, on a simulated five-axis
+mill. `sim_mill.js` holds the model, `sim.js` the page, `minios.js` the loader and
+`demo_5axis.ngc` the sample program. See `hal/wasm/README.md`.
+
 ## Known limitations
 
 - The toolpods TSV has no per-pod XYZ field, so pod gizmos anchor at the

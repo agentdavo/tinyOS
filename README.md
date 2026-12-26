@@ -84,6 +84,22 @@ bash scripts/qemu_run.sh riscv64 --gui
 **Drives stay off after power-up.** Press RESET on the screen to switch them on.
 Until then, miniOS refuses to move them.
 
+### Or run a machine in your browser
+
+**[Open the simulator](https://agentdavo.github.io/tinyOS/machines/sim.html)**, press
+RESET, then START. The same kernel, compiled to WebAssembly, runs a simulated
+five-axis mill: seven emulated servo drives, turning ballscrews, a brake on Z, and a
+working touchscreen. To build it yourself:
+
+```bash
+sudo apt install clang lld
+make wasm
+python3 -m http.server 8765 -d machines
+```
+
+Then open http://localhost:8765/sim.html.
+[How it works](hal/wasm/README.md).
+
 ## Design your own machine and screens
 
 These tools run in your browser, with nothing to install:

@@ -55,6 +55,30 @@ public:
     int nic_idx() const noexcept { return nic_idx_; }
     void set_nic_idx(int nic_idx) noexcept { nic_idx_ = nic_idx; }
 
+    // For a bus with several drives: `position` is this one's place on it, so
+    // it answers to the station address the master gives that place and uses
+    // `slot_bytes` of the cyclic frame from position * slot_bytes on. A drive
+    // that is never placed is alone on the bus and has the whole frame.
+    // `counts_per_rev` is what it reports as its encoder resolution (0x608F).
+    void place_on_bus(uint16_t position, uint16_t slot_bytes,
+                      uint32_t counts_per_rev) noexcept {
+        station_    = static_cast<uint16_t>(STATION_ADDR + position);
+        slot_bytes_ = slot_bytes;
+        slot_off_   = static_cast<uint32_t>(position) * slot_bytes;
+        encoder_counts_per_rev_ = counts_per_rev;
+    }
+    uint16_t station() const noexcept { return station_; }
+    // Turn the shaft from outside, in encoder counts: where an absolute encoder
+    // stands at power-on, or a load that moves a motor without torque.
+    void set_shaft_position(int32_t counts) noexcept {
+        actual_pos_.store(static_cast<uint32_t>(counts), std::memory_order_relaxed);
+        csp_pending_.store(static_cast<uint32_t>(counts), std::memory_order_relaxed);
+    }
+    // 0x2170 Delay Disable Time: torque stays on this long after a controlled
+    // switch-off, for a brake to close.
+    void set_brake_delay_ms(uint16_t ms) noexcept { brake_delay_ms_.store(ms, std::memory_order_relaxed); }
+    uint16_t brake_delay_ms() const noexcept { return brake_delay_ms_.load(std::memory_order_relaxed); }
+
     // Scheduler entry — `arg` is `FakeSlave*`. Never returns.
     static void thread_entry(void* arg);
 
@@ -116,6 +140,7 @@ public:
     // In-memory frame transit helper (mutates frame in place without NIC TX).
     // Returns true if the frame was serviced (not dropped).
     bool process_frame_in_place(uint8_t* buf, size_t len) noexcept;
+    void service_pending() noexcept;
 
     // Test hook: drive the controlword directly (simulates master writing the
     // TX PDO). Advances the FSA on the next cycle.
@@ -131,6 +156,8 @@ public:
     // The drive goes off without being told to and without a fault (STO, mains).
     void     cia_drop_power() noexcept { drop_power_.store(1, std::memory_order_release); }
     // A load pulls the axis this far below its target in CSP.
+    // 0x6077, 0.1 % of peak: what the load asks of the motor.
+    void     cia_set_torque(int16_t permille) noexcept { actual_torque_.store(permille, std::memory_order_relaxed); }
     void     cia_set_sag(int32_t counts) noexcept { sag_.store(counts, std::memory_order_relaxed); }
 
     // Force the FSA into Fault for `cycles` consecutive ticks (each tick is
@@ -177,6 +204,10 @@ public:
 
 private:
     int nic_idx_;
+    uint16_t station_    = STATION_ADDR;
+    uint16_t slot_bytes_ = 0;      // 0 = the whole frame
+    uint32_t slot_off_   = 0;
+    uint32_t encoder_counts_per_rev_ = 51200;
     kernel::hal::net::NetworkDriverOps* net_ = nullptr;
 
     // EtherCAT-side state.

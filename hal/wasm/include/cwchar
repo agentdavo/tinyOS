@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Stands in for the C++ header in the browser build: the string classes ask for
+// it, but the kernel uses no wide characters.
+#pragma once
+#include <bits/c++config.h>
+#include <stddef.h>
+typedef struct { int state; } mbstate_t;
+typedef unsigned int wint_t;
+#ifndef WEOF
+#define WEOF (0xffffffffu)
+#endif
+extern "C" {
+size_t wcslen(const wchar_t*);
+int wmemcmp(const wchar_t*, const wchar_t*, size_t);
+wchar_t* wmemchr(const wchar_t*, wchar_t, size_t);
+wchar_t* wmemcpy(wchar_t*, const wchar_t*, size_t);
+wchar_t* wmemmove(wchar_t*, const wchar_t*, size_t);
+wchar_t* wmemset(wchar_t*, wchar_t, size_t);
+}
+namespace std {
+using ::mbstate_t;
+using ::wint_t;
+using ::wcslen;
+using ::wmemcmp;
+using ::wmemchr;
+using ::wmemcpy;
+using ::wmemmove;
+using ::wmemset;
+}

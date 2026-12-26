@@ -5,7 +5,8 @@
 #include "interpreter.hpp"
 #include "../util.hpp"
 #include "../util_math.hpp"
-#include "../fs/vfs.hpp"
+#include "program_stream.hpp"
+#include "../miniOS.hpp"
 
 namespace cnc::programs {
 
@@ -163,6 +164,14 @@ bool Store::select(size_t channel, size_t idx) noexcept {
     return true;
 }
 
+bool Store::clear_selection(size_t channel) noexcept {
+    if (channel >= MAX_CHANNELS || interp::g_runtime.executing(channel)) return false;
+    kernel::core::ScopedLock lock(lock_);
+    channels_[channel].selected = MAX_PROGRAMS;
+    channels_[channel].loaded = MAX_PROGRAMS;
+    return true;
+}
+
 bool Store::find_by_name_locked(const char* name, size_t& out_idx) const noexcept {
     if (!name) return false;
     for (size_t i = 0; i < count_; ++i) {
@@ -184,7 +193,22 @@ bool Store::find_by_name(const char* name, size_t& out_idx) const noexcept {
 }
 
 bool Store::write_program(const char* name, const char* text) noexcept {
-    if (!name || !text) return false;
+    return text && write_program(name, text, kernel::util::kstrlen(text));
+}
+
+bool Store::write_program(const char* name, const char* text, size_t size) noexcept {
+    return put(name, name, text, size, size);
+}
+
+bool Store::add_file(const char* name, const char* path, size_t size, const char* head, size_t head_size) noexcept {
+    if (!head || size > MAX_FILE_SIZE || head_size > size) return false;
+    // The part in memory ends with a whole line.
+    if (head_size < size) while (head_size > 0 && head[head_size - 1] != '\n' && head[head_size - 1] != '\r') --head_size;
+    return put(name, path, head, head_size, size);
+}
+
+bool Store::put(const char* name, const char* path, const char* text, size_t head_size, size_t size) noexcept {
+    if (!name || !path || !text || head_size >= MAX_PROGRAM_SIZE) return false;
     kernel::core::ScopedLock lock(lock_);
     size_t idx = 0;
     if (!find_by_name_locked(name, idx)) {   // already holding lock_
@@ -197,11 +221,11 @@ bool Store::write_program(const char* name, const char* text) noexcept {
     }
     interp::g_runtime.program_changed(idx);
     kernel::util::safe_strcpy(programs_[idx].name, name, sizeof(programs_[idx].name));
-    kernel::util::safe_strcpy(programs_[idx].path, name, sizeof(programs_[idx].path));
-    programs_[idx].text_size = kernel::util::kstrlen(text);
-    if (programs_[idx].text_size >= MAX_PROGRAM_SIZE) programs_[idx].text_size = MAX_PROGRAM_SIZE - 1;
-    for (size_t i = 0; i < programs_[idx].text_size; ++i) programs_[idx].text[i] = text[i];
-    programs_[idx].text[programs_[idx].text_size] = '\0';
+    kernel::util::safe_strcpy(programs_[idx].path, path, sizeof(programs_[idx].path));
+    programs_[idx].text_size = size;
+    programs_[idx].head_size = head_size;
+    for (size_t i = 0; i < head_size; ++i) programs_[idx].text[i] = text[i];
+    programs_[idx].text[head_size] = '\0';
     programs_[idx].loaded = true;
     (void)parse_preview(programs_[idx]);
     return true;
@@ -252,25 +276,33 @@ const char* path_basename(const char* path) noexcept {
 
 struct ScanCtx {
     Store* store;
+    kernel::hal::FileSystemOps* fs;
     size_t loaded;
 };
 
-bool walk_cb(const char* path, const char* data, size_t size, void* user) noexcept {
+bool adopt_file(const kernel::hal::FileSystemOps::Entry& e, void* user) noexcept {
     auto* ctx = static_cast<ScanCtx*>(user);
-    if (!path_basename_is_ngc(path) || size == 0 || size >= MAX_PROGRAM_SIZE) return true;
-    char text[MAX_PROGRAM_SIZE];
-    const size_t copy = size < (MAX_PROGRAM_SIZE - 1) ? size : (MAX_PROGRAM_SIZE - 1);
-    for (size_t i = 0; i < copy; ++i) text[i] = data[i];
-    text[copy] = '\0';
-    if (ctx->store->write_program(path_basename(path), text)) ++ctx->loaded;
+    if (e.is_dir || e.size == 0 || !path_basename_is_ngc(e.name)) return true;
+    static char head[MAX_PROGRAM_SIZE];
+    const size_t want = e.size < MAX_PROGRAM_SIZE ? e.size : MAX_PROGRAM_SIZE - 1;
+    size_t got = 0;
+    if (ctx->fs->read_at(e.name, 0, head, want, &got) && got == want &&
+        ctx->store->add_file(path_basename(e.name), e.name, e.size, head, want)) {
+        ++ctx->loaded;
+    } else if (auto* uart = kernel::g_platform->get_uart_ops()) {
+        char msg[160];
+        kernel::util::k_snprintf(msg, sizeof(msg), "[programs] %s (%zu bytes) not taken: unreadable, over 1024 MB, or no slot left\n",
+                                 e.name, e.size);
+        uart->puts(msg);
+    }
     return true;
 }
 
 }  // namespace
 
 size_t Store::scan_filesystem() noexcept {
-    ScanCtx ctx{this, 0};
-    kernel::vfs::walk("", &walk_cb, &ctx);
+    ScanCtx ctx{this, kernel::g_platform ? kernel::g_platform->get_fs_ops() : nullptr, 0};
+    if (ctx.fs) (void)ctx.fs->list("", &adopt_file, &ctx);
     return ctx.loaded;
 }
 
@@ -283,6 +315,7 @@ bool Store::add_seed(const char* name, const char* text) noexcept {
     if (e.text_size >= MAX_PROGRAM_SIZE) e.text_size = MAX_PROGRAM_SIZE - 1;
     for (size_t i = 0; i < e.text_size; ++i) e.text[i] = text[i];
     e.text[e.text_size] = '\0';
+    e.head_size = e.text_size;
     e.loaded = true;
     return parse_preview(e);
 }
@@ -292,7 +325,7 @@ bool Store::parse_preview(ProgramEntry& entry) noexcept {
     entry.preview.motion_blocks = 0;
     entry.preview.parsed_lines = 0;
     entry.preview.valid = false;
-    entry.preview.truncated = false;
+    entry.preview.truncated = entry.large();
     entry.preview.rapid_length_mm = 0.0f;
     entry.preview.cut_length_mm = 0.0f;
     entry.preview.estimated_time_s = 0.0f;

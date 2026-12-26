@@ -254,7 +254,7 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
                                                          uint16_t, uint8_t,
                                                          uint8_t*, uint8_t[4],
                                                          uint8_t*, uint32_t*,
-                                                         uint32_t*);
+                                                         uint32_t*) noexcept;
                 uint8_t kind = 3;
                 uint8_t tmp[4] = {};
                 uint8_t bytes = 0;
@@ -285,7 +285,7 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
             } else if (st == UploadState::FetchSegment) {
                 extern bool parse_sdo_upload_segment_response(const uint8_t*, size_t,
                                                               uint8_t[7], uint8_t*,
-                                                              bool*, uint32_t*);
+                                                              bool*, uint32_t*) noexcept;
                 uint8_t segbuf[7] = {};
                 uint8_t seglen = 0;
                 bool complete = false;
@@ -408,17 +408,18 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
                     d.mode_op_display = static_cast<cia402::Mode>(
                         static_cast<int8_t>(p[lay.tx_mode_op_display_off]));
                 if (lay.tx_position_actual_off != 0xFF)
-                    d.actual_position = static_cast<int32_t>(
+                    d.actual_position = d.position_from_wire(
                         get_u32_le(&p[lay.tx_position_actual_off]));
                 if (lay.tx_velocity_actual_off != 0xFF)
-                    d.actual_velocity = static_cast<int32_t>(
-                        get_u32_le(&p[lay.tx_velocity_actual_off]));
+                    d.actual_velocity = d.from_wire(static_cast<int32_t>(
+                        get_u32_le(&p[lay.tx_velocity_actual_off])));
+                d.torque_mapped = lay.tx_torque_actual_off != 0xFF;
                 if (lay.tx_torque_actual_off   != 0xFF)
                     d.actual_torque   = static_cast<int16_t>(
                         get_u16_le(&p[lay.tx_torque_actual_off]));
                 if (lay.tx_following_error_off != 0xFF)
-                    d.following_error = static_cast<int32_t>(
-                        get_u32_le(&p[lay.tx_following_error_off]));
+                    d.following_error = d.from_wire(static_cast<int32_t>(
+                        get_u32_le(&p[lay.tx_following_error_off])));
                 if (lay.tx_error_code_off      != 0xFF)
                     d.error_code      = get_u16_le(&p[lay.tx_error_code_off]);
                 if (lay.tx_digital_inputs_off  != 0xFF)
@@ -584,9 +585,9 @@ void Master::cycle_lrw() {
         if (lay.rx_mode_op_off         != 0xFF) p[lay.rx_mode_op_off] =
             static_cast<uint8_t>(static_cast<int8_t>(d.mode_op));
         if (lay.rx_target_position_off != 0xFF) put_u32_le(&p[lay.rx_target_position_off],
-                                                           static_cast<uint32_t>(d.target_position));
+                                                           d.wire_target());
         if (lay.rx_target_velocity_off != 0xFF) put_u32_le(&p[lay.rx_target_velocity_off],
-                                                           static_cast<uint32_t>(d.target_velocity));
+                                                           d.to_wire(d.target_velocity));
         if (lay.rx_target_torque_off   != 0xFF) put_u16_le(&p[lay.rx_target_torque_off],
                                                            static_cast<uint16_t>(d.target_torque));
         if (lay.rx_digital_outputs_off != 0xFF) put_u32_le(&p[lay.rx_digital_outputs_off],
@@ -663,7 +664,7 @@ bool Master::upload_sdo(uint16_t station_addr, uint16_t index, uint8_t sub,
     extern size_t build_sdo_upload_request(uint8_t*, size_t,
                                            const uint8_t[6], const uint8_t[6],
                                            uint16_t, uint16_t, uint8_t,
-                                           uint8_t&);
+                                           uint8_t&) noexcept;
     uint8_t frame[128];
     uint8_t cnt = next_sdo_counter();
     size_t n = build_sdo_upload_request(frame, sizeof(frame),
@@ -737,7 +738,7 @@ bool Master::upload_sdo_start(uint16_t station_addr, uint16_t index, uint8_t sub
     extern size_t build_sdo_upload_request(uint8_t*, size_t,
                                            const uint8_t[6], const uint8_t[6],
                                            uint16_t, uint16_t, uint8_t,
-                                           uint8_t&);
+                                           uint8_t&) noexcept;
     uint8_t frame[128];
     uint8_t cnt = next_sdo_counter();
     const size_t n = build_sdo_upload_request(frame, sizeof(frame),
@@ -946,7 +947,7 @@ size_t Master::upload_sdo_segmented(uint16_t station_addr,
     extern size_t build_sdo_upload_request(uint8_t*, size_t,
                                            const uint8_t[6], const uint8_t[6],
                                            uint16_t, uint16_t, uint8_t,
-                                           uint8_t&);
+                                           uint8_t&) noexcept;
     uint8_t frame[128];
     uint8_t cnt = next_sdo_counter();
     const size_t n = build_sdo_upload_request(frame, sizeof(frame),
@@ -1060,6 +1061,13 @@ bool Master::probe_encoder_resolution(uint16_t station_addr,
     return true;
 }
 
+uint32_t Master::to_drive_counts(uint16_t station_addr, int32_t units) const noexcept {
+    for (size_t i = 0; i < slave_count_; ++i) {
+        if (slaves_[i].station_addr == station_addr) return slaves_[i].drive.to_wire(units);
+    }
+    return static_cast<uint32_t>(units);
+}
+
 size_t Master::push_software_limits(uint16_t station_addr,
                                     int32_t neg_limit,
                                     int32_t pos_limit) noexcept {
@@ -1068,9 +1076,9 @@ size_t Master::push_software_limits(uint16_t station_addr,
     // anchor the axis before these land.
     uint8_t data[4] = {};
     size_t sent = 0;
-    put_u32_le(data, static_cast<uint32_t>(neg_limit));
+    put_u32_le(data, to_drive_counts(station_addr, neg_limit));
     if (send_sdo_download(station_addr, 0x607D, 0x01, data, 4)) ++sent;
-    put_u32_le(data, static_cast<uint32_t>(pos_limit));
+    put_u32_le(data, to_drive_counts(station_addr, pos_limit));
     if (send_sdo_download(station_addr, 0x607D, 0x02, data, 4)) ++sent;
     return sent;
 }
@@ -1258,10 +1266,10 @@ void Master::service_homing() noexcept {
     case HomingStep::Params: {
         const struct { uint16_t index; uint8_t sub; uint32_t value; uint8_t bytes; } plan[] = {
             {0x6098, 0, static_cast<uint8_t>(req.method), 1},
-            {0x6099, 1, req.fast_cps, 4},
-            {0x6099, 2, req.slow_cps, 4},
-            {0x609A, 0, req.accel_cps2, 4},
-            {0x607C, 0, static_cast<uint32_t>(req.offset_counts), 4},
+            {0x6099, 1, d.to_wire(static_cast<int32_t>(req.fast_cps)), 4},
+            {0x6099, 2, d.to_wire(static_cast<int32_t>(req.slow_cps)), 4},
+            {0x609A, 0, d.to_wire(static_cast<int32_t>(req.accel_cps2)), 4},
+            {0x607C, 0, d.to_wire(req.offset_counts), 4},
             {0x216B, 0, req.torque_permille, 2},       // ClearPath hard-stop torque
         };
         const bool hardstop = req.method == -1 || req.method == -2;
@@ -1423,16 +1431,16 @@ size_t Master::push_homing_params(uint16_t station_addr,
     data[0] = static_cast<uint8_t>(method);                              // 0x6098 (i8)
     if (send_sdo_download(station_addr, 0x6098, 0x00, data, 1)) ++sent;
 
-    put_u32_le(data, fast_speed_cps);                                    // 0x6099:1 (u32)
+    put_u32_le(data, to_drive_counts(station_addr, static_cast<int32_t>(fast_speed_cps)));  // 0x6099:1 (u32)
     if (send_sdo_download(station_addr, 0x6099, 0x01, data, 4)) ++sent;
 
-    put_u32_le(data, slow_speed_cps);                                    // 0x6099:2 (u32)
+    put_u32_le(data, to_drive_counts(station_addr, static_cast<int32_t>(slow_speed_cps)));  // 0x6099:2 (u32)
     if (send_sdo_download(station_addr, 0x6099, 0x02, data, 4)) ++sent;
 
-    put_u32_le(data, accel_cps2);                                        // 0x609A (u32)
+    put_u32_le(data, to_drive_counts(station_addr, static_cast<int32_t>(accel_cps2)));      // 0x609A (u32)
     if (send_sdo_download(station_addr, 0x609A, 0x00, data, 4)) ++sent;
 
-    put_u32_le(data, static_cast<uint32_t>(offset_counts));              // 0x607C (i32)
+    put_u32_le(data, to_drive_counts(station_addr, offset_counts));                         // 0x607C (i32)
     if (send_sdo_download(station_addr, 0x607C, 0x00, data, 4)) ++sent;
 
     put_u16_le(data, hardstop_torque_permille);                          // 0x216B (u16)
@@ -1577,7 +1585,7 @@ void Master::service_sdo_upload() noexcept {
         // First segment request after initiate response.
         extern size_t build_sdo_upload_segment_request(uint8_t*, size_t,
                                                        const uint8_t[6], const uint8_t[6],
-                                                       uint16_t, bool, uint8_t&);
+                                                       uint16_t, bool, uint8_t&) noexcept;
         uint8_t frame[128];
         uint8_t cnt = next_sdo_counter();
         const size_t n = build_sdo_upload_segment_request(frame, sizeof(frame),
@@ -1676,7 +1684,7 @@ bool Master::send_sdo_download(uint16_t station_addr, uint16_t index,
     extern size_t build_sdo_download(uint8_t*, size_t,
                                      const uint8_t[6], const uint8_t[6],
                                      uint16_t, uint16_t, uint8_t,
-                                     const uint8_t*, uint8_t, uint8_t&);
+                                     const uint8_t*, uint8_t, uint8_t&) noexcept;
     uint8_t frame[128];
     uint8_t cnt = next_sdo_counter();
     size_t n = build_sdo_download(frame, sizeof(frame),
@@ -1831,6 +1839,47 @@ void Master::cycle_bus() noexcept {
     }
 }
 
+void Master::begin_cycle() noexcept {
+    const uint64_t epoch_now = snapshot_epoch_.fetch_add(
+        1, std::memory_order_release) + 1;
+
+    // Per-slave presence sweep. Only run once the bus is in OP (where
+    // cyclic LRW frames solicit a reply from every slave every cycle).
+    // Running it while parked in PreOp (waiting for bus_config / SafeOp
+    // gate) caused false "lost contact" alarms because PreOp Idle sends
+    // no periodic polls.
+    constexpr uint64_t kAbsentCycles = 100;
+    constexpr uint64_t kBootGrace    = 50;
+    if (state_.load(std::memory_order_acquire) == State::Op && epoch_now > kBootGrace) {
+        for (size_t i = 0; i < slave_count_; ++i) {
+            auto& sl = slaves_[i];
+            const bool seen_recently =
+                (epoch_now - sl.last_seen_cycle) < kAbsentCycles;
+            if (sl.present && !seen_recently) {
+                sl.present = false;
+                sl.presence_lost_cycle = epoch_now;
+                sl.presence_loss_events++;
+                char msg[96];
+                kernel::util::k_snprintf(msg, sizeof(msg),
+                    "[ec%d] slave 0x%04x lost contact (cycle %llu)\n",
+                    id_,
+                    static_cast<unsigned>(sl.station_addr),
+                    static_cast<unsigned long long>(epoch_now));
+                early_uart_puts(msg);
+            } else if (!sl.present && seen_recently) {
+                sl.present = true;
+                char msg[96];
+                kernel::util::k_snprintf(msg, sizeof(msg),
+                    "[ec%d] slave 0x%04x reconnected (cycle %llu)\n",
+                    id_,
+                    static_cast<unsigned>(sl.station_addr),
+                    static_cast<unsigned long long>(epoch_now));
+                early_uart_puts(msg);
+            }
+        }
+    }
+}
+
 #if MINIOS_FAKE_SLAVE
 void Master::test_cycle(kernel::hal::net::NetworkDriverOps& net) noexcept {
     net_ = &net;
@@ -1838,6 +1887,19 @@ void Master::test_cycle(kernel::hal::net::NetworkDriverOps& net) noexcept {
     if (slave_count_ == 0) discover_slaves();
     cycle_bus();
     while (net.poll_rx(&Master::rx_trampoline, this, POLL_RX_BATCH) != 0) {}
+}
+#endif
+
+#if defined(__wasm__)
+// One pass of run_loop() without its timing: the browser build calls it from a
+// simulated clock, which no cycle can overrun.
+void Master::sim_cycle() noexcept {
+    if (!net_) net_ = kernel::g_platform->get_net_ops(nic_idx_);
+    if (stats_.cycles.load(std::memory_order_relaxed) == 0) discover_slaves();
+    begin_cycle();
+    cycle_bus();
+    while (net_ && net_->poll_rx(&Master::rx_trampoline, this, POLL_RX_BATCH) != 0) {}
+    stats_.cycles.fetch_add(1, std::memory_order_relaxed);
 }
 #endif
 
@@ -1869,44 +1931,7 @@ void Master::run_loop() {
     for (;;) {
         // Snapshot epoch fence — bumped before any per-cycle write so
         // operator-side readers can detect a racing cycle. See header.
-        const uint64_t epoch_now = snapshot_epoch_.fetch_add(
-            1, std::memory_order_release) + 1;
-
-        // Per-slave presence sweep. Only run once the bus is in OP (where
-        // cyclic LRW frames solicit a reply from every slave every cycle).
-        // Running it while parked in PreOp (waiting for bus_config / SafeOp
-        // gate) caused false "lost contact" alarms because PreOp Idle sends
-        // no periodic polls.
-        constexpr uint64_t kAbsentCycles = 100;
-        constexpr uint64_t kBootGrace    = 50;
-        if (state_.load(std::memory_order_acquire) == State::Op && epoch_now > kBootGrace) {
-            for (size_t i = 0; i < slave_count_; ++i) {
-                auto& sl = slaves_[i];
-                const bool seen_recently =
-                    (epoch_now - sl.last_seen_cycle) < kAbsentCycles;
-                if (sl.present && !seen_recently) {
-                    sl.present = false;
-                    sl.presence_lost_cycle = epoch_now;
-                    sl.presence_loss_events++;
-                    char msg[96];
-                    kernel::util::k_snprintf(msg, sizeof(msg),
-                        "[ec%d] slave 0x%04x lost contact (cycle %llu)\n",
-                        id_,
-                        static_cast<unsigned>(sl.station_addr),
-                        static_cast<unsigned long long>(epoch_now));
-                    early_uart_puts(msg);
-                } else if (!sl.present && seen_recently) {
-                    sl.present = true;
-                    char msg[96];
-                    kernel::util::k_snprintf(msg, sizeof(msg),
-                        "[ec%d] slave 0x%04x reconnected (cycle %llu)\n",
-                        id_,
-                        static_cast<unsigned>(sl.station_addr),
-                        static_cast<unsigned long long>(epoch_now));
-                    early_uart_puts(msg);
-                }
-            }
-        }
+        begin_cycle();
 
         // Jitter sample at cycle top — tracks inter-cycle interval vs period.
         auto& jt = (id_ == 0) ? diag::rt::ecat_a : diag::rt::ecat_b;
@@ -2015,7 +2040,7 @@ void Master::trip_fault(const char* reason) noexcept {
 
 void Master::thread_entry(void* arg) {
     auto* self = static_cast<Master*>(arg);
-    if (!self || !kernel::g_platform) for (;;) asm volatile("wfi");
+    if (!self || !kernel::g_platform) kernel::util::cpu_halt();
     self->net_ = kernel::g_platform->get_net_ops(self->nic_idx_);
     self->run_loop();
 }

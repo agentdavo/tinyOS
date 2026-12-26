@@ -23,6 +23,7 @@
 #include "cnc/interpreter.hpp"
 #include "cnc/offsets.hpp"
 #include "cnc/programs.hpp"
+#include "cnc/program_stream.hpp"
 #include "automation/ladder_runtime.hpp"
 #include "automation/macro_runtime.hpp"
 #include "automation/signals.hpp"
@@ -820,14 +821,73 @@ static int cmd_program_ls(const char*, kernel::hal::UARTDriverOps* uart) {
     return 0;
 }
 
+// program_check <name> - reads the whole program file, like a run would.
+static int cmd_program_check(const char* args, kernel::hal::UARTDriverOps* uart) {
+    size_t idx = cnc::programs::g_store.selected();
+    if (args && *args && !cnc::programs::g_store.find_by_name(args, idx)) { uart->puts("program_check: not found\n"); return 1; }
+    const auto& p = cnc::programs::g_store.program(idx);
+    auto* fs = kernel::g_platform->get_fs_ops();
+    auto* timer = kernel::g_platform->get_timer_ops();
+    static char piece[cnc::stream::CHUNK_SIZE];
+    static constexpr uint32_t kNibble[16] = {
+        0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu, 0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
+        0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu, 0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu};
+    uint32_t crc = 0xFFFFFFFFu;
+    size_t lines = 0, done = 0;
+    char last = '\n';
+    const uint64_t t0 = timer->get_system_time_us();
+    while (done < p.text_size) {
+        size_t got = p.text_size - done < sizeof(piece) ? p.text_size - done : sizeof(piece);
+        const char* s = p.text.data() + done;
+        if (p.large()) {
+            if (!fs || !fs->read_at(p.path, done, piece, sizeof(piece), &got) || got == 0) {
+                uart->puts("program_check: the file cannot be read\n");
+                return 1;
+            }
+            s = piece;
+        }
+        for (size_t i = 0; i < got; ++i) {
+            const bool end = s[i] == '\n' || s[i] == '\r';
+            lines += !end && (last == '\n' || last == '\r');
+            last = s[i];
+            crc ^= static_cast<uint8_t>(s[i]);
+            crc = (crc >> 4) ^ kNibble[crc & 15u];
+            crc = (crc >> 4) ^ kNibble[crc & 15u];
+        }
+        done += got;
+        kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
+    }
+    char buf[160];
+    kernel::util::k_snprintf(buf, sizeof(buf), "%s: %zu bytes, %zu lines, crc32 %08x, %lu ms\n", p.name, done, lines,
+                             static_cast<unsigned>(~crc), static_cast<unsigned long>((timer->get_system_time_us() - t0) / 1000));
+    uart->puts(buf);
+    return 0;
+}
+
 static int cmd_program_show(const char* args, kernel::hal::UARTDriverOps* uart) {
     size_t idx = cnc::programs::g_store.selected();
     if (args && *args) {
         if (!cnc::programs::g_store.find_by_name(args, idx)) { uart->puts("program_show: not found\n"); return 1; }
     }
     const auto& p = cnc::programs::g_store.program(idx);
-    uart->puts(p.name); uart->puts(":\n"); uart->puts(p.text.data()); uart->puts("\n");
+    uart->puts(p.name); uart->puts(":\n"); uart->puts(p.text.data()); uart->puts(p.large() ? "\n(the rest is in the file)\n" : "\n");
     return 0;
+}
+
+// program_restart <line> - the panel's RESTART AT LINE, up to its question.
+static int cmd_program_restart(const char* args, kernel::hal::UARTDriverOps* uart) {
+    long line = 0;
+    if (!args || !cli_parse_long(args, line) || line <= 0) { uart->puts("usage: program_restart <line>\n"); return 1; }
+    namespace op = kernel::ui::operator_api;
+    if (!op::request_restart_review(static_cast<size_t>(line))) { uart->puts("program_restart: no such line, or a program is running\n"); return 1; }
+    while (cnc::interp::g_runtime.scanning(0)) kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
+    const auto r = op::restart_review_snapshot();
+    char buf[160];
+    kernel::util::k_snprintf(buf, sizeof(buf), "program_restart: %s, line %zu, T%zu F%u S%ld. Confirm on the panel.\n",
+                             r.ok ? "ready" : "FAILED", r.target_line, r.active_tool + 1, static_cast<unsigned>(r.feed),
+                             static_cast<long>(r.spindle));
+    uart->puts(buf);
+    return r.ok ? 0 : 1;
 }
 
 static int cmd_program_select(const char* args, kernel::hal::UARTDriverOps* uart) {
@@ -2051,6 +2111,7 @@ void press(const char* id)   { touch(EventType::TouchDown, id); }
 void release(const char* id) { touch(EventType::TouchUp, id); }
 void tap(const char* id)     { press(id); sleep_ms(20); release(id); }
 
+using motion::um;
 int32_t pos(size_t axis) { return motion::g_motion.axis(axis).commanded_position; }
 
 // Distance travelled over `cycles`.
@@ -2068,7 +2129,7 @@ bool wait_still(size_t axis, uint32_t cycles) {
 }
 
 // A ramped setpoint changes by whole counts only through rounding.
-constexpr int32_t kSmooth = 2;
+constexpr int32_t kSmooth = um(20);
 void watch_steps(size_t axis) {
     motion::g_motion.axis(axis).peak_step_change.store(0, std::memory_order_relaxed);
 }
@@ -2138,7 +2199,7 @@ void run(Ctx& c, const char* name, Case fn) {
 
 bool start_long_move() {
     const int32_t dir = pos(kMoveAxis) > 0 ? -1 : 1;
-    return motion::g_motion.move_to(kMoveAxis, pos(kMoveAxis) + dir * 2'000'000) &&
+    return motion::g_motion.move_to(kMoveAxis, pos(kMoveAxis) + dir * um(20'000'000)) &&
            travel(kMoveAxis, 60) > 0;
 }
 
@@ -2217,10 +2278,10 @@ const char* case_hold_resume() {
     return travel(kMoveAxis, 60) > 0 ? nullptr : "second HOLD press did not resume";
 }
 
-// X travels twice as far as Y, fast enough (5 and 2.5 counts a cycle) that
+// X travels twice as far as Y, fast enough (50 and 25 um a cycle) that
 // stopping dead shows. Once both cruise, X - 2Y stays constant on the path;
-// axes slowing down each at their own rate would shift it by 100 counts.
-constexpr int32_t kPathX = 6000, kPathY = 3000;
+// axes slowing down each at their own rate would shift it by 1 mm.
+constexpr int32_t kPathX = um(60'000), kPathY = um(30'000);
 struct PathMove { int32_t x0, y0, dx, dy; };
 
 int32_t path_error(const PathMove& m) {
@@ -2233,7 +2294,7 @@ bool start_path_move(PathMove& m) {
     targets[kJogAxis]  = m.x0 + m.dx * kPathX;
     targets[kMoveAxis] = m.y0 + m.dy * kPathY;
     if (!motion::g_motion.sync_move((1ull << kJogAxis) | (1ull << kMoveAxis), targets,
-                                    0, 20, 3, 20000, false, 300'000)) return false;
+                                    0, um(200), 3, 20000, false, 300'000)) return false;
     const auto& x = motion::g_motion.axis(kJogAxis);
     const auto& y = motion::g_motion.axis(kMoveAxis);
     for (int i = 0; i < 100; ++i) {
@@ -2256,7 +2317,7 @@ const char* case_hold_path() {
     release("cyc_hold");
     if (!wait_still(kJogAxis, 600) || !wait_still(kMoveAxis, 30)) return "HOLD did not hold";
     const int32_t slide = (pos(kJogAxis) - from) * m.dx;
-    if (slide < 50) return "stopped dead instead of slowing down";
+    if (slide < um(500)) return "stopped dead instead of slowing down";
     if (pos(kJogAxis) == m.x0 + m.dx * kPathX) return "finished the move instead of holding";
     // A sample can fall between the two axes' updates, so take the best.
     int32_t off = INT32_MAX;
@@ -2269,7 +2330,7 @@ const char* case_hold_path() {
     if (travel(kJogAxis, 60) == 0) return "did not resume";
     for (int i = 0; i < 400 && pos(kJogAxis) != m.x0 + m.dx * kPathX; ++i) sleep_cycles(10);
     sleep_cycles(20);
-    if (off > 8) return "left the path while slowing down";
+    if (off > um(80)) return "left the path while slowing down";
     if (!smooth_down) return "speed jumped on HOLD";
     if (!smooth(kJogAxis) || !smooth(kMoveAxis)) return "speed jumped on resume";
     if (pos(kJogAxis) != m.x0 + m.dx * kPathX || pos(kMoveAxis) != m.y0 + m.dy * kPathY)
@@ -2375,7 +2436,7 @@ const char* case_jog_page() {
     return why;
 }
 
-// At 40000 counts/s, 10 counts a cycle, starting at full speed would show.
+// At 400 mm/s, 0.1 mm a cycle, starting at full speed would show.
 const char* case_jog_ramp() {
     watch_steps(kJogAxis);
     press("jog_hold_pos");
@@ -2385,7 +2446,7 @@ const char* case_jog_ramp() {
     release("jog_hold_pos");
     if (!started) return kNotStarted;
     if (!wait_rest()) return "jog never stopped";
-    if (fast < 100) return "never reached the jog speed";
+    if (fast < um(1000)) return "never reached the jog speed";
     return smooth(kJogAxis) ? nullptr : "speed jumped";
 }
 
@@ -2393,8 +2454,8 @@ const char* case_jog_limit() {
     auto& ax = motion::g_motion.axis(kJogAxis);
     const bool    active = ax.sw_limits_active;
     const int32_t neg = ax.sw_limit_neg_counts, plus = ax.sw_limit_pos_counts;
-    const int32_t limit = pos(kJogAxis) + 3000;
-    ax.sw_limit_neg_counts = limit - 100'000;
+    const int32_t limit = pos(kJogAxis) + um(30'000);
+    ax.sw_limit_neg_counts = limit - um(1'000'000);
     ax.sw_limit_pos_counts = limit;
     ax.sw_limits_active    = true;
     watch_steps(kJogAxis);
@@ -2411,7 +2472,7 @@ const char* case_jog_limit() {
     ax.sw_limit_pos_counts = plus;
     if (!started) return kNotStarted;
     if (!still || end > limit) return "ran past the soft limit";
-    if (end < limit - 5) {
+    if (end < limit - um(50)) {
         return tripped ? kNotStarted : stalled ? kPanelStalled : "stopped short of the soft limit";
     }
     return smooth(kJogAxis) ? nullptr : "hit the soft limit at speed";
@@ -2495,7 +2556,7 @@ int run_all(kernel::hal::UARTDriverOps* uart) {
     run(c, "jog stops on page change", case_jog_page);
     run(c, "jog deadman", case_jog_deadman);
     run(c, "step after jog", case_jog_step);
-    op::set_jog_feed_cps(40'000);
+    op::set_jog_feed_cps(um(400'000));
     run(c, "jog ramps up and down", case_jog_ramp);
     run(c, "jog slows for the soft limit", case_jog_limit);
     op::set_jog_feed_cps(before.jog_feed_cps);
@@ -2580,14 +2641,15 @@ float off_line(const int32_t (&p)[3], const int32_t (&a)[3], const int32_t (&b)[
 // and not start on a later block.
 const char* case_path() {
     constexpr int kArc = 24, kPoints = 7 + kArc;
+    constexpr float kR = um(4000), kNear = um(30);
     static int32_t pts[kPoints][3];
     const int32_t o[3] = {pos(0), pos(1), pos(2)};
-    const int32_t rect[6][3] = {{0,0,300}, {0,0,0}, {1000,0,0}, {1000,600,0}, {0,600,0}, {0,0,0}};
+    const int32_t rect[6][3] = {{0,0,um(3000)}, {0,0,0}, {um(10'000),0,0}, {um(10'000),um(6000),0}, {0,um(6000),0}, {0,0,0}};
     for (int k = 0; k < 6; ++k) for (int i = 0; i < 3; ++i) pts[k][i] = o[i] + rect[k][i];
     for (int k = 1; k <= kArc; ++k) {
         const float a = kernel::util::math::kTwoPi * static_cast<float>(k) / kArc;
-        pts[5 + k][0] = o[0] + static_cast<int32_t>(400.0f - 400.0f * kernel::util::math::cos_approx(a));
-        pts[5 + k][1] = o[1] + static_cast<int32_t>(400.0f * kernel::util::math::sin_approx(a));
+        pts[5 + k][0] = o[0] + static_cast<int32_t>(kR - kR * kernel::util::math::cos_approx(a));
+        pts[5 + k][1] = o[1] + static_cast<int32_t>(kR * kernel::util::math::sin_approx(a));
         pts[5 + k][2] = o[2];
     }
     for (int i = 0; i < 3; ++i) pts[kPoints - 1][i] = o[i] + rect[0][i];
@@ -2601,8 +2663,8 @@ const char* case_path() {
             int32_t targets[motion::MAX_AXES]{};
             for (int i = 0; i < 3; ++i) targets[i] = pts[queued][i];
             const float len = off_line(pts[queued], queued ? pts[queued - 1] : o, queued ? pts[queued - 1] : o);
-            if (!motion::g_motion.sync_move(7, targets, 0, 20, 3, 20000, false,
-                                            static_cast<uint64_t>(len * 100.0f) + 1)) return kNotStarted;
+            if (!motion::g_motion.sync_move(7, targets, 0, um(200), 3, 20000, false,
+                                            static_cast<uint64_t>(len) + 1)) return kNotStarted;
             ++queued;
             continue;
         }
@@ -2611,7 +2673,7 @@ const char* case_path() {
         if (cycles.load(std::memory_order_acquire) == before) {     // not torn
             float e = off_line(p, seg ? pts[seg - 1] : o, pts[seg]);
             // This thread can lose sight for several blocks, so look at them all.
-            for (int next = seg + 1; e > 3.0f && next < queued; ++next) {
+            for (int next = seg + 1; e > kNear && next < queued; ++next) {
                 const float n = off_line(p, pts[next - 1], pts[next]);
                 if (n < e) { e = n; seg = next; }
             }
@@ -2623,13 +2685,13 @@ const char* case_path() {
     if (motion::g_motion.path_axes() != 0) return "path never finished";
     for (int i = 0; i < 3; ++i) if (pos(i) != pts[kPoints - 1][i]) return "did not end on the last point";
     static char why[64];
-    if (worst <= 4.0f) return nullptr;
+    if (worst <= um(40)) return nullptr;
     kernel::util::k_snprintf(why, sizeof(why), "left the path by %ld counts", static_cast<long>(worst));
     return why;
 }
 
 const char* case_cut_then_m5() {
-    const int32_t end = pos(0) + 2000;
+    const int32_t end = pos(0) + um(20'000);
     if (!start_program("G21 G91\nM3 S600\nG1 X20 F6000\nM5\nM30\n")) return kNotStarted;
     if (!wait_moving(0)) return kNotStarted;
     const char* why = nullptr;
@@ -2653,7 +2715,7 @@ const char* case_hold_channels() {
     const size_t sp = static_cast<size_t>(op::spindle_axis_index());
     op::spindle_set_rpm(1000);
     op::spindle_start();
-    if (!start_long_move() || !motion::g_motion.move_to(kOther, pos(kOther) + 2'000'000) ||
+    if (!start_long_move() || !motion::g_motion.move_to(kOther, pos(kOther) + um(20'000'000)) ||
         travel(kOther, 60) == 0) return kNotStarted;
     tap("cyc_hold");
     if (!wait_still(kMoveAxis, 600)) return "channel 0 kept moving";
@@ -2782,8 +2844,8 @@ const char* skip_jobs() {
     if (!wait_moving(0)) return "next job did not start";
     for (int i = 0; i < 2000 && pos(1) == y; ++i) sleep_ms(2);
     // The next job runs its own first block, from its first line.
-    const int32_t off = pos(0) - (x + 2000);
-    return off >= -4 && off <= 4 ? nullptr : "next job did not start from its top";
+    const int32_t off = pos(0) - (x + um(20'000));
+    return off >= -um(40) && off <= um(40) ? nullptr : "next job did not start from its top";
 }
 
 const char* case_skip() {
@@ -2821,6 +2883,7 @@ int run_cycle(kernel::hal::UARTDriverOps* uart) {
     static char text[programs::MAX_PROGRAM_SIZE]{};
     const auto* prog = programs::g_store.selected_program(0);
     if (!prog) { uart->puts("cycle test: no program => FAILED\n"); return 1; }
+    if (prog->large()) { uart->puts("cycle test: select a program that fits in memory => FAILED\n"); return 1; }
     kernel::util::safe_strcpy(g_slot, prog->name, sizeof(g_slot));
     kernel::util::safe_strcpy(text, prog->text.data(), sizeof(text));
 
@@ -2938,14 +3001,14 @@ static int cmd_test(const char* args, kernel::hal::UARTDriverOps* uart) {
         // since it's unlikely to be wired by any topology binding.
         constexpr size_t kAxis = motion::MAX_AXES - 1;
         // Step 1: latch the active target via move_to (idle case).
-        motion::g_motion.move_to(kAxis, 1000);
+        motion::g_motion.move_to(kAxis, motion::um(10'000));
         // Step 2: queue three more moves while mid-flight. Since the
         // motion thread runs on core 1, the chain may pop entries
         // between our calls. The stronger assertion: chain_count is
         // bounded by CHAIN_DEPTH and never exceeds the queued amount.
-        motion::g_motion.move_to(kAxis, 2000);
-        motion::g_motion.move_to(kAxis, 3000);
-        motion::g_motion.move_to(kAxis, 4000);
+        motion::g_motion.move_to(kAxis, motion::um(20'000));
+        motion::g_motion.move_to(kAxis, motion::um(30'000));
+        motion::g_motion.move_to(kAxis, motion::um(40'000));
         const uint8_t cnt = motion::g_motion.axis_chain_count(kAxis);
         const bool pass = cnt <= motion::Axis::CHAIN_DEPTH;
         char buf[80];
@@ -3797,15 +3860,27 @@ static int cmd_gantry_disengage(const char* args, kernel::hal::UARTDriverOps* ua
     return ok ? 0 : 1;
 }
 
+static int cmd_gantry_square(const char* args, kernel::hal::UARTDriverOps* uart) {
+    // gantry_square <secondary_axis> - moves the second side alone, at 5 mm/s
+    long sa = 0;
+    if (!args || !*args || !cli_parse_long(args, sa) || sa < 0 ||
+        static_cast<size_t>(sa) >= motion::MAX_AXES) {
+        uart->puts("usage: gantry_square <secondary_ax>   (after RESET; moves that side alone)\n");
+        return 1;
+    }
+    const bool ok = motion::g_motion.square_gantry(static_cast<uint8_t>(sa));
+    uart->puts(ok ? "gantry_square: squaring, then RESET\n" : "gantry_square: refused (RESET first)\n");
+    return ok ? 0 : 1;
+}
+
 static int cmd_gantry_adjust(const char* args, kernel::hal::UARTDriverOps* uart) {
     // gantry_adjust <secondary_axis> <delta_counts>
     // delta: positive = move secondary forward, negative = move backward
-    // 1 count = 0.1um at 1000 counts/deg if CPR=36000
+    // 10000 counts are 1 mm
     if (!args || !*args) {
         uart->puts("usage: gantry_adjust <secondary_ax> <delta_counts>\n");
-        uart->puts("  delta: +/- counts (e.g., +100 = +10µm at 0.1µm resolution)\n");
-        uart->puts("example: gantry_adjust 2 +100   # move Y2 +10µm forward\n");
-        uart->puts("         gantry_adjust 2 -50    # move Y2 -5µm backward\n");
+        uart->puts("  delta: +/- counts, 10000 to the mm; taken up while the axis moves\n");
+        uart->puts("example: gantry_adjust 2 +500   # Y2 0.05 mm forward\n");
         return 1;
     }
     const char* p = args;
@@ -4749,9 +4824,8 @@ static int cmd_junction_dev(const char* args, kernel::hal::UARTDriverOps* uart) 
 }
 
 static int cmd_queue_depth(const char*, kernel::hal::UARTDriverOps* uart) {
-    // queue_depth — dump per-channel chain occupancy. Useful for tuning
-    // look-ahead — a value hovering at CHAIN_DEPTH means the planner is
-    // saturated; hovering at 0 means the program is starving the chain.
+    // queue_depth — moves waiting on each channel's path. Near the top the
+    // planner sees all it can; near 0 the program does not keep up.
     char buf[160];
     for (size_t c = 0; c < motion::g_motion.channel_count(); ++c) {
         const auto& ch = motion::g_motion.channel(c);
@@ -4759,7 +4833,7 @@ static int cmd_queue_depth(const char*, kernel::hal::UARTDriverOps* uart) {
             "ch%zu (%s) path %u/%zu  completed_block=%u:\n",
             c, ch.name,
             static_cast<unsigned>(motion::g_motion.path_waiting(c)),
-            static_cast<size_t>(motion::Axis::CHAIN_DEPTH),
+            motion::PathQueue::DEPTH - 1,
             static_cast<unsigned>(motion::g_motion.channel_completed_block_id(c)));
         uart->puts(buf);
         for (uint8_t k = 0; k < ch.axis_count; ++k) {
@@ -6670,6 +6744,8 @@ CLI::CLI() {
     register_command("program_open_ch", cmd_program_open_ch, "program_open_ch <ch> [name] — open current or named program on a channel");
     register_command("program_run", cmd_program_run, "program_run <ch|all> — start the interpreter for one or both channels");
     register_command("program_status", cmd_program_status, "program_status — show per-channel loaded program and interpreter state");
+    register_command("program_check", cmd_program_check, "program_check [name] — read the whole file and print its lines and CRC-32");
+    register_command("program_restart", cmd_program_restart, "program_restart <line> — read up to a line and ask on the panel, like RESTART AT LINE");
     register_command("program_show", cmd_program_show, "program_show [name] — display a program");
     register_command("program_select", cmd_program_select, "program_select <name> — select active program");
     register_command("program_select_ch", cmd_program_select_ch, "program_select_ch <ch> <name> — select active program on a channel");
@@ -6762,6 +6838,7 @@ CLI::CLI() {
     register_command("gantry", cmd_gantry, "List active gantry links");
     register_command("gantry_engage", cmd_gantry_engage, "gantry_engage <primary> <secondary> [num] [den] [offset]");
     register_command("gantry_disengage", cmd_gantry_disengage, "gantry_disengage <secondary>");
+    register_command("gantry_square", cmd_gantry_square, "gantry_square <secondary> - bring a skewed side back in line");
     register_command("gantry_adjust", cmd_gantry_adjust, "gantry_adjust <secondary> <delta_counts>");
     register_command("cal_linear", cmd_cal_linear, "cal_linear <axis> — show pitch error compensation");
     register_command("cal_add", cmd_cal_add, "cal_add <axis> <pos> <error> — add PEC point");

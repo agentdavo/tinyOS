@@ -85,7 +85,7 @@ gles1::Mat4 get_mesh_world_transform(const KinematicChain& chain, size_t link_id
 size_t find_axis_by_name(const KinematicChain& chain, const char* name);
 
 // Motion counts per model unit (mm or deg) for mapping live axis positions
-// onto the chain. Unified with motion::DEFAULT_COUNTS_PER_UNIT (100/mm or /deg).
+// onto the chain. Unified with motion::DEFAULT_COUNTS_PER_UNIT (10,000/mm or /deg).
 constexpr float kMotionCountsPerUnit = motion::DEFAULT_COUNTS_PER_UNIT;
 
 // ---- Tool pose + inverse kinematics --------------------------------------

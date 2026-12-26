@@ -300,12 +300,33 @@ bool configure_bus_at_preop(Master& m) noexcept {
         if (expected->type == devices::DeviceType::Servo) {
             const int axis_idx = machine::topology::g_service.axis_for_slave(
                 static_cast<uint8_t>(m.id()), i);
+            const auto* binding = machine::topology::g_service.servo_binding_for_slave(
+                static_cast<uint8_t>(m.id()), i);
+            uint32_t inc = 0, revs = 0, cpr = 0;
+            const bool have_cpr =
+                m.probe_encoder_resolution(station, &inc, &revs, &cpr) && cpr > 0;
+            if (binding && binding->units_per_rev != 0) {
+                if (!have_cpr) {
+                    // Without it every move would have the wrong length.
+                    all_ok = false;
+                    kernel::util::k_snprintf(buf, sizeof(buf),
+                        "%sslave 0x%04x: encoder resolution unreadable, cannot scale — refusing SafeOp\n",
+                        prefix, (unsigned)station);
+                    log(buf);
+                    continue;
+                }
+                slave.drive.set_scale(cpr, binding->units_per_rev);
+                kernel::util::k_snprintf(buf, sizeof(buf),
+                    "%sslave 0x%04x: %lu drive counts = %lu motion units per rev\n",
+                    prefix, (unsigned)station, (unsigned long)cpr,
+                    (unsigned long)binding->units_per_rev);
+                log(buf);
+            }
             if (axis_idx >= 0) {
                 (void)machine::wiring::hook_servo_axis(
                     m, i, static_cast<size_t>(axis_idx), expected);
             }
-            uint32_t inc = 0, revs = 0, cpr = 0;
-            if (m.probe_encoder_resolution(station, &inc, &revs, &cpr) && cpr > 0) {
+            if (have_cpr) {
                 if (axis_idx >= 0 && static_cast<size_t>(axis_idx) < motion::MAX_AXES) {
                     motion::g_motion.set_encoder_resolution(static_cast<size_t>(axis_idx), cpr);
                     kernel::util::k_snprintf(buf, sizeof(buf),

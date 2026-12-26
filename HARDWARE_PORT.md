@@ -28,7 +28,7 @@ If you reach step 5 with a 30-minute soak, the port is real.
 
 - **Two deterministic Ethernet MACs**: one for HMI/management (`eth0`) and one for real-time EtherCAT (`eth1`; optional second bus `eth2`). FPGA designs can map an AXI Ethernet / LiteEth / GMAC / PCIe e1000 directly into MMIO with zero-copy ring descriptors.
 - **Linear RGB(A) framebuffer** (HDMI / DisplayPort / RGB-parallel scanout DMA). The operator UI renders directly into `Framebuffer::data()`.
-- **SD / eMMC / QSPI flash** for `sdcard.img` / FAT32 (`setup.cfg`, machine TSVs, G-code programs).
+- **SD / eMMC / QSPI flash** for `sdcard.img` / FAT32 (`setup.cfg`, machine TSVs, G-code programs up to 1024 MB each). Format the card as FAT32 **without a partition table**: miniOS does not read one yet.
 
 ## 3. What is QEMU-specific today and must change
 
@@ -76,6 +76,9 @@ If you reach step 5 with a 30-minute soak, the port is real.
 - **Cycle-time CI gate**: QEMU TCG has wide host-scheduling variance (CI gates p99 ≤ 5000 µs). An RV64 FPGA core with dedicated tickless RT harts should achieve deterministic sub-100 µs jitter; tighten your production threshold accordingly.
 - **DC-Sync FRMW PI servo**: physical NICs exercise the ETG.1000 `0x0910`/`0x092C` FRMW reference-clock loop for the first time on real slaves — verify `ec_dc` drift and consecutive-miss thresholds on your topology.
 - **Vendor PDO sizes**: verify real drive ESI XML records against `devices/` TSV overrides.
+- **Drive scale**: set `units_per_rev` for every servo in the topology TSV: 10,000 for each mm or degree the axis moves per motor turn (50000 for a 5 mm pitch screw). The emulated drives on RV64 count 1:1, so a missing value only shows on real hardware, as an axis that moves about 1/100 of the distance.
+- **Vertical axis brake**: wire it to the drive's own brake output, and set the drive's delay-disable time (0x2170) longer than the brake takes to close. miniOS does not write that object. Test with the axis supported: E-stop, drive fault and power cut must each hold the load.
+- **Two-motor axis**: set `gantry=` and `max_skew=` on the second motor, check that both motors turn the same way *before* coupling them to the bridge, and square the bridge by hand first. Homing such an axis is not supported yet.
 
 ## 7. Production deployment items
 

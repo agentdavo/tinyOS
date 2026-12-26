@@ -7,6 +7,13 @@
 
 namespace render::gles1 { struct Vec3f; }
 
+// Letter of the fourth display axis, the tilting one. A build for a machine that
+// tilts about X sets "A" (hal/wasm/Makefile), and changes devices/embedded_ui.tsv
+// to match.
+#ifndef MINIOS_TILT_AXIS
+#define MINIOS_TILT_AXIS "B"
+#endif
+
 namespace kernel::ui::operator_api {
 
 enum class PageId : uint8_t {
@@ -44,7 +51,7 @@ struct MachineSnapshot {
     bool hold = false;
     uint32_t selected_axis = 0;
     int32_t jog_increment = 100;               // counts applied per JOG± click (default 0.1 mm)
-    int32_t jog_feed_cps = 10000;              // counts/s used by continuous (hold-to-move) jog
+    int32_t jog_feed_cps = 1'000'000;          // counts/s (100 mm/s) used by continuous (hold-to-move) jog
     int32_t axis_pos[kDisplayAxes]{0, 0, 0, 0, 0};     // actual feedback position (X, Y, Z, B, C)
     int32_t cmd_pos[kDisplayAxes]{0, 0, 0, 0, 0};      // commanded setpoint
     int32_t dtg[kDisplayAxes]{0, 0, 0, 0, 0};          // distance-to-go (target - actual)
@@ -57,6 +64,10 @@ struct MachineSnapshot {
     OperatorMode operator_mode = OperatorMode::Jog;
     uint32_t cycle_progress = 0;
     uint32_t torque = 0;
+    // Torque of each motor in 0.1 % of its peak, signed: X, Y, second Y motor,
+    // Z, B, C, spindle. kNoTorque if there is no such drive or it reports none.
+    static constexpr int32_t kNoTorque = INT32_MIN;
+    int32_t motor_torque[7]{kNoTorque, kNoTorque, kNoTorque, kNoTorque, kNoTorque, kNoTorque, kNoTorque};
     int32_t feed = 0;
     int32_t spindle = 0;
     int32_t spindle_rpm = 0;                   // signed spindle command (rpm)
@@ -134,9 +145,9 @@ struct OffsetsSnapshot {
     struct Row {
         const char* axis = "";
         const char* work_label = "";
-        int32_t work_offset = 0;
+        int32_t work_offset = 0;        // 0.0001 mm
         const char* tool_label = "";
-        int32_t tool_offset = 0;
+        int32_t tool_offset = 0;        // 0.0001 mm
         bool active = false;
     };
     const char* workset_name = "";
@@ -343,7 +354,7 @@ void probe_wizard_abort();
 //   ZSurface   -> Z;  EdgeX -> X;  EdgeY -> Y;
 //   BoreCenter -> XY; Pocket3D -> XYZ
 // Qualify and Sphere are calibration cycles and never write a WCS slot.
-// Captured counts are converted to mm using the 1000 counts/mm display scale
+// Captured counts are converted to mm at the DRO's scale
 // shared with the DRO and offsets editor.
 void probe_wizard_accept();
 void probe_wizard_reject();
@@ -441,7 +452,7 @@ bool keep_continuous_jog(uint32_t axis, uint32_t hold_us);  // false once the jo
 void stop_continuous_jog(uint32_t axis);                    // ramps to rest; no-op unless jogging
 void set_selected_axis(uint32_t idx);    // explicit axis pick (X=0..C=4), no rotation
 void set_jog_increment(int32_t counts);  // clamps to [1, 1_000_000]
-void set_jog_feed_cps(int32_t cps);      // clamps to [1, 10_000_000]
+void set_jog_feed_cps(int32_t cps);      // clamps to 100 m/s
 void set_operator_mode(OperatorMode mode);
 // Mode gate predicate consumed by ui_builder_tsv when the operator
 // taps SUBMIT on the MDI page. MDI dispatch is silently dropped when
@@ -504,6 +515,7 @@ bool restart_program_at_line(size_t line_no);
 struct RestartReviewSnapshot {
     bool     pending = false;
     bool     ok      = false;            // dry scan reached target_line
+    bool     reading = false;            // still on its way there
     size_t   target_line = 0;
     size_t   active_work = 0;            // 0 = G54
     size_t   active_tool = 0;            // 0 = T1

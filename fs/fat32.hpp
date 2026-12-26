@@ -86,6 +86,21 @@ bool walk(Volume& vol, const char* prefix, WalkCb cb, void* cb_user);
 bool read_file(Volume& vol, const char* path, void* buf, size_t buf_size,
                size_t* bytes_read);
 
+// An open file, for reading a piece at a time. It remembers where it is in the
+// cluster chain, so reading forwards does not start over each time.
+struct File {
+    uint32_t first_cluster = 0;
+    uint32_t size = 0;
+    uint32_t cluster = 0;            // of cluster number `index` of the file
+    uint32_t index = 0;
+    uint64_t fat_lba = ~0ull;        // which sector of the FAT is in `fat`
+    alignas(8) uint8_t fat[SECTOR_SIZE] = {};
+};
+bool open_file(Volume& vol, const char* path, File& file);
+// Reads up to `bytes` from `offset`. `*bytes_read` is short only at the end of
+// the file. False if the card or the cluster chain is bad.
+bool read_at(Volume& vol, File& file, uint64_t offset, void* buf, size_t bytes, size_t* bytes_read);
+
 // Create-or-overwrite `path` (root-only, 8.3 only) with `bytes` from `buf`.
 // Returns false if path is malformed, the volume is read-only, the file
 // exceeds kMaxWriteFileBytes, the directory is full, or the FAT runs out

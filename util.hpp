@@ -20,6 +20,16 @@ namespace kernel { namespace util {
 static inline void cpu_relax() noexcept {
     asm volatile("nop");
 }
+
+// Stop this core for good. In the browser build (hal/wasm) that has to be a
+// trap: a loop there would freeze the page.
+[[noreturn]] static inline void cpu_halt() noexcept {
+#if defined(__riscv)
+    for (;;) asm volatile("wfi");
+#else
+    __builtin_trap();
+#endif
+}
 }} // namespace kernel::util
 
 // Declare the C-linkage functions that are defined in freestanding_stubs.cpp
@@ -118,23 +128,26 @@ inline bool isdigit(char c) noexcept {
 // e/E followed by [+-]digits scales the result; G-code callers leave it off
 // so a following word letter is never swallowed. Stops at the first
 // character that doesn't fit, like strtof without locale or hex.
-inline float parse_float_at(const char* s, size_t& idx, bool allow_exponent = false) noexcept {
+inline double parse_double_at(const char* s, size_t& idx, bool allow_exponent = false) noexcept {
     bool neg = false;
     if (s[idx] == '-') { neg = true; ++idx; }
     else if (s[idx] == '+') { ++idx; }
-    float value = 0.0f;
+    double value = 0.0;
     while (isdigit(s[idx])) {
-        value = value * 10.0f + static_cast<float>(s[idx] - '0');
+        value = value * 10.0 + static_cast<double>(s[idx] - '0');
         ++idx;
     }
     if (s[idx] == '.') {
         ++idx;
-        float place = 0.1f;
+        double scale = 1.0;
         while (isdigit(s[idx])) {
-            value += static_cast<float>(s[idx] - '0') * place;
-            place *= 0.1f;
+            if (scale < 1e15) {
+                value = value * 10.0 + static_cast<double>(s[idx] - '0');
+                scale *= 10.0;
+            }
             ++idx;
         }
+        value /= scale;
     }
     if (allow_exponent && (s[idx] == 'e' || s[idx] == 'E')) {
         size_t j = idx + 1;
@@ -147,11 +160,14 @@ inline float parse_float_at(const char* s, size_t& idx, bool allow_exponent = fa
                 if (exp < 100) exp = exp * 10 + (s[j] - '0');
                 ++j;
             }
-            for (int k = 0; k < exp; ++k) value = eneg ? value * 0.1f : value * 10.0f;
+            for (int k = 0; k < exp; ++k) value = eneg ? value / 10.0 : value * 10.0;
             idx = j;
         }
     }
     return neg ? -value : value;
+}
+inline float parse_float_at(const char* s, size_t& idx, bool allow_exponent = false) noexcept {
+    return static_cast<float>(parse_double_at(s, idx, allow_exponent));
 }
 
 // Whole-string convenience: null or empty returns `fallback`.

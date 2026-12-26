@@ -46,6 +46,12 @@ namespace sync {
 // Its implementation is architecture-specific and typically involves assembly.
 void cpu_context_switch(kernel::core::TCB* old_tcb, kernel::core::TCB* new_tcb);
 
+#if defined(__wasm__)
+// The browser build has no threads. Code that yields while it waits for
+// another service calls this, which runs one simulated step of all of them.
+void sim_yield() noexcept;
+#endif
+
 // Context-switch FP self-test (CLI `test fp`). Loads known patterns into eight
 // FP registers (callee- and caller-saved), spins on the arch counter for
 // `duration_us` with IRQs left as the caller has them so timer ticks and
@@ -454,6 +460,11 @@ struct FileSystemOps {
     // `*bytes_read` holds the number copied. Returns false if the file is
     // missing or the read fails.
     virtual bool read(const char* path, void* buf, size_t buf_size, size_t* bytes_read) = 0;
+
+    // Optional: read a piece of a file, for files that do not fit in memory.
+    // `*bytes_read` is less than `bytes` only at the end of the file.
+    virtual bool read_at(const char* /*path*/, uint64_t /*offset*/, void* /*buf*/, size_t /*bytes*/,
+                         size_t* /*bytes_read*/) { return false; }
 
     // Optional helper: file size without a read. Return 0 if unknown.
     virtual size_t file_size(const char* /*path*/) { return 0; }

@@ -197,12 +197,17 @@ static inline void early_uart_putc_unlocked(char c) {
 // acceptable overhead for diagnostic output paths.
 static std::atomic<bool> g_early_uart_lock{false};
 
+#if defined(__wasm__)
+extern "C" void wasm_log(const char* str);   // hal/wasm: the page's console
+static inline void early_uart_write_unlocked(const char* str) { wasm_log(str); }
+#else
 static inline void early_uart_write_unlocked(const char* str) {
     while (*str) {
         if (*str == '\n') early_uart_putc_unlocked('\r');
         early_uart_putc_unlocked(*str++);
     }
 }
+#endif
 
 extern "C" void early_uart_lock_acquire() {
     while (g_early_uart_lock.exchange(true, std::memory_order_acquire)) {

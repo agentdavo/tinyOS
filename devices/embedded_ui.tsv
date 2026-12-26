@@ -134,7 +134,7 @@ label	id=dash_dro_unit	parent=dash_root	x=616	y=134	w=100	h=24	text=mm	color=#64
 panel	id=dash_dro_div1	parent=dash_dro	x=40	y=168	w=676	h=2	bg=#1E293B	border=#1E293B
 # X axis row (y=176..268)
 label	id=dro_x_letter	parent=dash_dro	x=40	y=180	w=72	h=54	text=X	color=#38BDF8	bg=#111827	scale=3
-label	id=dro_x_cmd	parent=dash_dro	x=124	y=176	w=592	h=62	text=0.000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:x:cmd	active_if=axis:x:near_limit:1	scale=3	align=right
+label	id=dro_x_cmd	parent=dash_dro	x=124	y=176	w=592	h=62	text=0.0000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:x:cmd	active_if=axis:x:near_limit:1	scale=3	align=right
 label	id=dro_x_act_lbl	parent=dash_dro	x=124	y=244	w=44	h=24	text=ACT	color=#64748B	bg=#111827	scale=1
 label	id=dro_x_act	parent=dash_dro	x=172	y=244	w=210	h=24	text=---	color=#7DD3FC	bg=#111827	bind=axis:x:act	scale=1
 label	id=dro_x_dtg_lbl	parent=dash_dro	x=394	y=244	w=44	h=24	text=DTG	color=#64748B	bg=#111827	scale=1
@@ -142,7 +142,7 @@ label	id=dro_x_dtg	parent=dash_dro	x=442	y=244	w=186	h=24	text=---	color=#FBBF24
 label	id=dro_x_homed	parent=dash_dro	x=638	y=242	w=78	h=26	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axis:x:homed	align=center	scale=1
 # Y axis row (y=282..374)
 label	id=dro_y_letter	parent=dash_dro	x=40	y=286	w=72	h=54	text=Y	color=#38BDF8	bg=#111827	scale=3
-label	id=dro_y_cmd	parent=dash_dro	x=124	y=282	w=592	h=62	text=0.000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:y:cmd	active_if=axis:y:near_limit:1	scale=3	align=right
+label	id=dro_y_cmd	parent=dash_dro	x=124	y=282	w=592	h=62	text=0.0000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:y:cmd	active_if=axis:y:near_limit:1	scale=3	align=right
 label	id=dro_y_act_lbl	parent=dash_dro	x=124	y=350	w=44	h=24	text=ACT	color=#64748B	bg=#111827	scale=1
 label	id=dro_y_act	parent=dash_dro	x=172	y=350	w=210	h=24	text=---	color=#7DD3FC	bg=#111827	bind=axis:y:act	scale=1
 label	id=dro_y_dtg_lbl	parent=dash_dro	x=394	y=350	w=44	h=24	text=DTG	color=#64748B	bg=#111827	scale=1
@@ -150,7 +150,7 @@ label	id=dro_y_dtg	parent=dash_dro	x=442	y=350	w=186	h=24	text=---	color=#FBBF24
 label	id=dro_y_homed	parent=dash_dro	x=638	y=348	w=78	h=26	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axis:y:homed	align=center	scale=1
 # Z axis row (y=388..480)
 label	id=dro_z_letter	parent=dash_dro	x=40	y=392	w=72	h=54	text=Z	color=#38BDF8	bg=#111827	scale=3
-label	id=dro_z_cmd	parent=dash_dro	x=124	y=388	w=592	h=62	text=0.000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:z:cmd	active_if=axis:z:near_limit:1	scale=3	align=right
+label	id=dro_z_cmd	parent=dash_dro	x=124	y=388	w=592	h=62	text=0.0000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:z:cmd	active_if=axis:z:near_limit:1	scale=3	align=right
 label	id=dro_z_act_lbl	parent=dash_dro	x=124	y=456	w=44	h=24	text=ACT	color=#64748B	bg=#111827	scale=1
 label	id=dro_z_act	parent=dash_dro	x=172	y=456	w=210	h=24	text=---	color=#7DD3FC	bg=#111827	bind=axis:z:act	scale=1
 label	id=dro_z_dtg_lbl	parent=dash_dro	x=394	y=456	w=44	h=24	text=DTG	color=#64748B	bg=#111827	scale=1
@@ -158,7 +158,7 @@ label	id=dro_z_dtg	parent=dash_dro	x=442	y=456	w=186	h=24	text=---	color=#FBBF24
 label	id=dro_z_homed	parent=dash_dro	x=638	y=454	w=78	h=26	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axis:z:homed	align=center	scale=1
 # B trunnion axis row (y=494..586)
 label	id=dro_b_letter	parent=dash_dro	x=40	y=498	w=72	h=54	text=B	color=#FBBF24	bg=#111827	scale=3
-label	id=dro_b_cmd	parent=dash_dro	x=124	y=494	w=592	h=62	text=0.000	color=#FEF3C7	bg=#0A101D	border=#92400E	bind=axis:b:cmd	active_if=axis:b:near_limit:1	scale=3	align=right
+label	id=dro_b_cmd	parent=dash_dro	x=124	y=494	w=592	h=62	text=0.0000	color=#FEF3C7	bg=#0A101D	border=#92400E	bind=axis:b:cmd	active_if=axis:b:near_limit:1	scale=3	align=right
 label	id=dro_b_act_lbl	parent=dash_dro	x=124	y=562	w=44	h=24	text=ACT	color=#64748B	bg=#111827	scale=1
 label	id=dro_b_act	parent=dash_dro	x=172	y=562	w=210	h=24	text=---	color=#FBBF24	bg=#111827	bind=axis:b:act	scale=1
 label	id=dro_b_dtg_lbl	parent=dash_dro	x=394	y=562	w=44	h=24	text=DTG	color=#64748B	bg=#111827	scale=1
@@ -166,27 +166,40 @@ label	id=dro_b_dtg	parent=dash_dro	x=442	y=562	w=186	h=24	text=---	color=#FBBF24
 label	id=dro_b_homed	parent=dash_dro	x=638	y=560	w=78	h=26	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axis:b:homed	align=center	scale=1
 # C rotary table axis row (y=600..692)
 label	id=dro_c_letter	parent=dash_dro	x=40	y=604	w=72	h=54	text=C	color=#FBBF24	bg=#111827	scale=3
-label	id=dro_c_cmd	parent=dash_dro	x=124	y=600	w=592	h=62	text=0.000	color=#FEF3C7	bg=#0A101D	border=#92400E	bind=axis:c:cmd	active_if=axis:c:near_limit:1	scale=3	align=right
+label	id=dro_c_cmd	parent=dash_dro	x=124	y=600	w=592	h=62	text=0.0000	color=#FEF3C7	bg=#0A101D	border=#92400E	bind=axis:c:cmd	active_if=axis:c:near_limit:1	scale=3	align=right
 label	id=dro_c_act_lbl	parent=dash_dro	x=124	y=668	w=44	h=24	text=ACT	color=#64748B	bg=#111827	scale=1
 label	id=dro_c_act	parent=dash_dro	x=172	y=668	w=210	h=24	text=---	color=#FBBF24	bg=#111827	bind=axis:c:act	scale=1
 label	id=dro_c_dtg_lbl	parent=dash_dro	x=394	y=668	w=44	h=24	text=DTG	color=#64748B	bg=#111827	scale=1
 label	id=dro_c_dtg	parent=dash_dro	x=442	y=668	w=186	h=24	text=---	color=#FBBF24	bg=#111827	bind=axis:c:dtg	scale=1
 label	id=dro_c_homed	parent=dash_dro	x=638	y=666	w=78	h=26	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axis:c:homed	align=center	scale=1
-# Feed + spindle + load + telemetry footer (y=708..1016)
+# Feed + spindle + torque of each motor (y=708..1016)
 panel	id=dash_dro_div2	parent=dash_dro	x=40	y=708	w=676	h=2	bg=#1E293B	border=#1E293B
 label	id=dro_feed_lbl	parent=dash_dro	x=40	y=738	w=92	h=28	text=FEED %	color=#94A3B8	bg=#111827	scale=1
 label	id=dro_feed	parent=dash_dro	x=140	y=726	w=210	h=52	text=100	color=#38BDF8	bg=#0A101D	border=#0EA5E9	bind=feed	align=center	scale=2
 label	id=dro_rpm_lbl	parent=dash_dro	x=384	y=738	w=72	h=28	text=RPM	color=#94A3B8	bg=#111827	scale=1
 label	id=dro_rpm	parent=dash_dro	x=464	y=726	w=252	h=52	text=0	color=#FBBF24	bg=#0A101D	border=#F59E0B	bind=spindle_rpm	align=center	scale=2
-label	id=dro_load_lbl	parent=dash_dro	x=40	y=808	w=92	h=24	text=LOAD	color=#94A3B8	bg=#111827	scale=1
-progress	id=dro_load	parent=dash_dro	x=140	y=808	w=576	h=24	max=1000	color=#0EA5E9	bg=#1E293B	bind=spindle_load
-label	id=dro_torque_lbl	parent=dash_dro	x=40	y=858	w=92	h=24	text=TORQUE	color=#94A3B8	bg=#111827	scale=1
-progress	id=dro_torque	parent=dash_dro	x=140	y=858	w=576	h=24	max=1000	color=#F59E0B	bg=#1E293B	bind=torque
-panel	id=dash_dro_div3	parent=dash_dro	x=40	y=904	w=676	h=2	bg=#1E293B	border=#1E293B
-label	id=dro_torque_hdr	parent=dash_dro	x=40	y=916	w=328	h=22	text=TORQUE	color=#64748B	bg=#111827	align=center	scale=1
-label	id=dro_parts_hdr	parent=dash_dro	x=388	y=916	w=328	h=22	text=PARTS	color=#64748B	bg=#111827	align=center	scale=1
-label	id=dro_torque_v	parent=dash_dro	x=40	y=942	w=328	h=68	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=torque	align=center	scale=2
-label	id=dro_parts_v	parent=dash_dro	x=388	y=942	w=328	h=68	text=parts=0	color=#94A3B8	bg=#0A101D	border=#1E293B	bind=parts	align=center	scale=2
+label	id=dro_trq_title	parent=dash_dro	x=40	y=800	w=676	h=28	text=MOTOR TORQUE, % OF PEAK	color=#94A3B8	bg=#111827	scale=1
+label	id=dro_trq_x_l	parent=dash_dro	x=40	y=838	w=88	h=40	text=X	color=#38BDF8	bg=#111827	align=center	scale=2
+label	id=dro_trq_x	parent=dash_dro	x=40	y=884	w=88	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#1E293B	bind=torque:x	align=center	scale=2
+progress	id=dro_trq_x_b	parent=dash_dro	x=40	y=952	w=88	h=24	max=1000	color=#F59E0B	bg=#1E293B	bind=torque:x
+label	id=dro_trq_y_l	parent=dash_dro	x=138	y=838	w=88	h=40	text=Y	color=#38BDF8	bg=#111827	align=center	scale=2
+label	id=dro_trq_y	parent=dash_dro	x=138	y=884	w=88	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#1E293B	bind=torque:y	align=center	scale=2
+progress	id=dro_trq_y_b	parent=dash_dro	x=138	y=952	w=88	h=24	max=1000	color=#F59E0B	bg=#1E293B	bind=torque:y
+label	id=dro_trq_y2_l	parent=dash_dro	x=236	y=838	w=88	h=40	text=Y2	color=#38BDF8	bg=#111827	align=center	scale=2
+label	id=dro_trq_y2	parent=dash_dro	x=236	y=884	w=88	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#1E293B	bind=torque:y2	align=center	scale=2
+progress	id=dro_trq_y2_b	parent=dash_dro	x=236	y=952	w=88	h=24	max=1000	color=#F59E0B	bg=#1E293B	bind=torque:y2
+label	id=dro_trq_z_l	parent=dash_dro	x=334	y=838	w=88	h=40	text=Z	color=#38BDF8	bg=#111827	align=center	scale=2
+label	id=dro_trq_z	parent=dash_dro	x=334	y=884	w=88	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#1E293B	bind=torque:z	align=center	scale=2
+progress	id=dro_trq_z_b	parent=dash_dro	x=334	y=952	w=88	h=24	max=1000	color=#F59E0B	bg=#1E293B	bind=torque:z
+label	id=dro_trq_b_l	parent=dash_dro	x=432	y=838	w=88	h=40	text=B	color=#FBBF24	bg=#111827	align=center	scale=2
+label	id=dro_trq_b	parent=dash_dro	x=432	y=884	w=88	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#1E293B	bind=torque:b	align=center	scale=2
+progress	id=dro_trq_b_b	parent=dash_dro	x=432	y=952	w=88	h=24	max=1000	color=#F59E0B	bg=#1E293B	bind=torque:b
+label	id=dro_trq_c_l	parent=dash_dro	x=530	y=838	w=88	h=40	text=C	color=#FBBF24	bg=#111827	align=center	scale=2
+label	id=dro_trq_c	parent=dash_dro	x=530	y=884	w=88	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#1E293B	bind=torque:c	align=center	scale=2
+progress	id=dro_trq_c_b	parent=dash_dro	x=530	y=952	w=88	h=24	max=1000	color=#F59E0B	bg=#1E293B	bind=torque:c
+label	id=dro_trq_spindle_l	parent=dash_dro	x=628	y=838	w=88	h=40	text=S	color=#86EFAC	bg=#111827	align=center	scale=2
+label	id=dro_trq_spindle	parent=dash_dro	x=628	y=884	w=88	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#1E293B	bind=torque:spindle	align=center	scale=2
+progress	id=dro_trq_spindle_b	parent=dash_dro	x=628	y=952	w=88	h=24	max=1000	color=#F59E0B	bg=#1E293B	bind=torque:spindle
 
 # --- cycle cluster (right, y=116, h=920) ---
 panel	id=dash_cycle	parent=dash_root	x=752	y=116	w=308	h=920	bg=#111827	border=#2D3B50
@@ -219,9 +232,9 @@ label	id=tw_work	parent=dash_root	x=128	y=1336	w=352	h=46	text=---	color=#7DD3FC
 label	id=tw_tool_lbl	parent=dash_root	x=504	y=1346	w=80	h=24	text=TOOL	color=#64748B	bg=#111827	scale=1
 label	id=tw_tool	parent=dash_root	x=592	y=1336	w=448	h=46	text=---	color=#86EFAC	bg=#052E16	border=#22C55E	bind=tool_name	align=center	scale=1
 label	id=tw_length_lbl	parent=dash_root	x=40	y=1420	w=72	h=24	text=LEN	color=#64748B	bg=#111827	scale=1
-label	id=tw_length	parent=dash_root	x=120	y=1404	w=220	h=56	text=0.000	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tool_length	align=right	scale=2
+label	id=tw_length	parent=dash_root	x=120	y=1404	w=220	h=56	text=0.0000	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tool_length	align=right	scale=2
 label	id=tw_radius_lbl	parent=dash_root	x=364	y=1420	w=72	h=24	text=RAD	color=#64748B	bg=#111827	scale=1
-label	id=tw_radius	parent=dash_root	x=444	y=1404	w=220	h=56	text=0.000	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tool_radius	align=right	scale=2
+label	id=tw_radius	parent=dash_root	x=444	y=1404	w=220	h=56	text=0.0000	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tool_radius	align=right	scale=2
 label	id=tw_torque_lbl	parent=dash_root	x=688	y=1420	w=72	h=24	text=TRQ	color=#64748B	bg=#111827	scale=1
 label	id=tw_torque	parent=dash_root	x=768	y=1404	w=272	h=56	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=torque	align=right	scale=2
 
@@ -264,15 +277,15 @@ panel	id=jog_dro	parent=jog_root	x=20	y=16	w=1040	h=404	bg=#111827	border=#2D3B5
 label	id=jog_dro_title	parent=jog_root	x=40	y=26	w=400	h=36	text=POSITION	color=#94A3B8	bg=#111827	scale=2
 label	id=jog_dro_unit	parent=jog_root	x=940	y=32	w=100	h=24	text=mm	color=#64748B	bg=#111827	bind=units	align=right	scale=1
 label	id=jog_x_letter	parent=jog_dro	x=40	y=69	w=80	h=56	text=X	color=#38BDF8	bg=#111827	scale=3
-label	id=jog_x_val	parent=jog_dro	x=140	y=68	w=900	h=58	text=0.000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:x:act	scale=3	align=right
+label	id=jog_x_val	parent=jog_dro	x=140	y=68	w=900	h=58	text=0.0000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:x:act	scale=3	align=right
 label	id=jog_y_letter	parent=jog_dro	x=40	y=137	w=80	h=56	text=Y	color=#38BDF8	bg=#111827	scale=3
-label	id=jog_y_val	parent=jog_dro	x=140	y=136	w=900	h=58	text=0.000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:y:act	scale=3	align=right
+label	id=jog_y_val	parent=jog_dro	x=140	y=136	w=900	h=58	text=0.0000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:y:act	scale=3	align=right
 label	id=jog_z_letter	parent=jog_dro	x=40	y=205	w=80	h=56	text=Z	color=#38BDF8	bg=#111827	scale=3
-label	id=jog_z_val	parent=jog_dro	x=140	y=204	w=900	h=58	text=0.000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:z:act	scale=3	align=right
+label	id=jog_z_val	parent=jog_dro	x=140	y=204	w=900	h=58	text=0.0000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:z:act	scale=3	align=right
 label	id=jog_b_letter	parent=jog_dro	x=40	y=273	w=80	h=56	text=B	color=#FBBF24	bg=#111827	scale=3
-label	id=jog_b_val	parent=jog_dro	x=140	y=272	w=900	h=58	text=0.000	color=#FEF3C7	bg=#0A101D	border=#92400E	bind=axis:b:act	scale=3	align=right
+label	id=jog_b_val	parent=jog_dro	x=140	y=272	w=900	h=58	text=0.0000	color=#FEF3C7	bg=#0A101D	border=#92400E	bind=axis:b:act	scale=3	align=right
 label	id=jog_c_letter	parent=jog_dro	x=40	y=341	w=80	h=56	text=C	color=#FBBF24	bg=#111827	scale=3
-label	id=jog_c_val	parent=jog_dro	x=140	y=340	w=900	h=58	text=0.000	color=#FEF3C7	bg=#0A101D	border=#92400E	bind=axis:c:act	scale=3	align=right
+label	id=jog_c_val	parent=jog_dro	x=140	y=340	w=900	h=58	text=0.0000	color=#FEF3C7	bg=#0A101D	border=#92400E	bind=axis:c:act	scale=3	align=right
 
 # --- axis + step selector card (y=436, h=216) ---
 panel	id=jog_sel_panel	parent=jog_root	x=20	y=436	w=1040	h=216	bg=#111827	border=#2D3B50
@@ -284,7 +297,7 @@ button	id=jog_ax_z	parent=jog_root	x=598	y=456	w=138	h=76	text=Z	bg=#1D4ED8	colo
 button	id=jog_ax_b	parent=jog_root	x=749	y=456	w=138	h=76	text=B	bg=#B45309	color=#F8FAFC	active_if=selected_axis:3	scale=2	focus=66
 button	id=jog_ax_c	parent=jog_root	x=900	y=456	w=140	h=76	text=C	bg=#B45309	color=#F8FAFC	active_if=selected_axis:4	scale=2	focus=68
 label	id=jog_inc_lbl	parent=jog_root	x=40	y=572	w=110	h=36	text=STEP	color=#94A3B8	bg=#111827	scale=2
-label	id=jog_inc_cur	parent=jog_root	x=160	y=552	w=168	h=76	text=0.100 mm	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=jog_increment	align=center	scale=1
+label	id=jog_inc_cur	parent=jog_root	x=160	y=552	w=168	h=76	text=0.1000 mm	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=jog_increment	align=center	scale=1
 button	id=jog_inc_001	parent=jog_root	x=344	y=552	w=162	h=76	text=0.001	bg=#0F766E	color=#F8FAFC	active_if=jog_increment:1	scale=2	focus=70
 button	id=jog_inc_01	parent=jog_root	x=522	y=552	w=162	h=76	text=0.010	bg=#0F766E	color=#F8FAFC	active_if=jog_increment:10	scale=2	focus=72
 button	id=jog_inc_1	parent=jog_root	x=700	y=552	w=162	h=76	text=0.100	bg=#0F766E	color=#F8FAFC	active_if=jog_increment:100	scale=2	focus=74
@@ -462,17 +475,17 @@ button	id=mv_zoom_out	parent=mv_root	x=984	y=1304	w=60	h=64	text=-	bg=#182234	co
 # --- live DRO strip (y=1398..1524) ---
 panel	id=mv_dro	parent=mv_root	x=20	y=1398	w=1040	h=126	bg=#111827	border=#2D3B50
 label	id=mv_x_lbl	parent=mv_dro	x=40	y=1422	w=22	h=24	text=X	color=#38BDF8	bg=#111827	scale=1
-label	id=mv_x	parent=mv_dro	x=64	y=1412	w=168	h=44	text=0.000	color=#7DD3FC	bg=#0A101D	border=#1E3A8A	bind=axis:x:act	align=right	scale=2
+label	id=mv_x	parent=mv_dro	x=64	y=1412	w=168	h=44	text=0.0000	color=#7DD3FC	bg=#0A101D	border=#1E3A8A	bind=axis:x:act	align=right	scale=2
 label	id=mv_y_lbl	parent=mv_dro	x=242	y=1422	w=22	h=24	text=Y	color=#38BDF8	bg=#111827	scale=1
-label	id=mv_y	parent=mv_dro	x=266	y=1412	w=168	h=44	text=0.000	color=#7DD3FC	bg=#0A101D	border=#1E3A8A	bind=axis:y:act	align=right	scale=2
+label	id=mv_y	parent=mv_dro	x=266	y=1412	w=168	h=44	text=0.0000	color=#7DD3FC	bg=#0A101D	border=#1E3A8A	bind=axis:y:act	align=right	scale=2
 label	id=mv_z_lbl	parent=mv_dro	x=444	y=1422	w=22	h=24	text=Z	color=#38BDF8	bg=#111827	scale=1
-label	id=mv_z	parent=mv_dro	x=468	y=1412	w=168	h=44	text=0.000	color=#7DD3FC	bg=#0A101D	border=#1E3A8A	bind=axis:z:act	align=right	scale=2
+label	id=mv_z	parent=mv_dro	x=468	y=1412	w=168	h=44	text=0.0000	color=#7DD3FC	bg=#0A101D	border=#1E3A8A	bind=axis:z:act	align=right	scale=2
 label	id=mv_b_lbl	parent=mv_dro	x=646	y=1422	w=22	h=24	text=B	color=#FBBF24	bg=#111827	scale=1
-label	id=mv_b	parent=mv_dro	x=670	y=1412	w=168	h=44	text=0.000	color=#FBBF24	bg=#0A101D	border=#92400E	bind=axis:b:act	align=right	scale=2
+label	id=mv_b	parent=mv_dro	x=670	y=1412	w=168	h=44	text=0.0000	color=#FBBF24	bg=#0A101D	border=#92400E	bind=axis:b:act	align=right	scale=2
 label	id=mv_c_lbl	parent=mv_dro	x=848	y=1422	w=22	h=24	text=C	color=#FBBF24	bg=#111827	scale=1
-label	id=mv_c	parent=mv_dro	x=872	y=1412	w=168	h=44	text=0.000	color=#FBBF24	bg=#0A101D	border=#92400E	bind=axis:c:act	align=right	scale=2
+label	id=mv_c	parent=mv_dro	x=872	y=1412	w=168	h=44	text=0.0000	color=#FBBF24	bg=#0A101D	border=#92400E	bind=axis:c:act	align=right	scale=2
 label	id=mv_step_lbl	parent=mv_dro	x=40	y=1476	w=64	h=24	text=STEP	color=#64748B	bg=#111827	scale=1
-label	id=mv_step	parent=mv_dro	x=110	y=1468	w=180	h=40	text=0.100 mm	color=#86EFAC	bg=#052E16	border=#22C55E	bind=jog_increment	align=center	scale=1
+label	id=mv_step	parent=mv_dro	x=110	y=1468	w=180	h=40	text=0.1000 mm	color=#86EFAC	bg=#052E16	border=#22C55E	bind=jog_increment	align=center	scale=1
 label	id=mv_mode_lbl	parent=mv_dro	x=314	y=1476	w=64	h=24	text=MODE	color=#64748B	bg=#111827	scale=1
 label	id=mv_mode	parent=mv_dro	x=384	y=1468	w=260	h=40	text=READY	color=#7DD3FC	bg=#0C4A6E	border=#0EA5E9	bind=mode	align=center	scale=1
 label	id=mv_wcs_lbl	parent=mv_dro	x=668	y=1476	w=52	h=24	text=WCS	color=#64748B	bg=#111827	scale=1
@@ -618,10 +631,10 @@ label	id=oe_x_lbl	parent=offsets_root	x=40	y=198	w=240	h=20	text=X	color=#38BDF8
 label	id=oe_y_lbl	parent=offsets_root	x=294	y=198	w=240	h=20	text=Y	color=#38BDF8	bg=#111827	align=center	scale=1
 label	id=oe_z_lbl	parent=offsets_root	x=548	y=198	w=240	h=20	text=Z	color=#38BDF8	bg=#111827	align=center	scale=1
 label	id=oe_b_lbl	parent=offsets_root	x=802	y=198	w=238	h=20	text=B	color=#FBBF24	bg=#111827	align=center	scale=1
-input	id=offset_x	parent=offsets_root	x=40	y=222	w=240	h=58	text=0.000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=work_offset:x	action=commit:offset:x	focus=180
-input	id=offset_y	parent=offsets_root	x=294	y=222	w=240	h=58	text=0.000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=work_offset:y	action=commit:offset:y	focus=182
-input	id=offset_z	parent=offsets_root	x=548	y=222	w=240	h=58	text=0.000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=work_offset:z	action=commit:offset:z	focus=184
-input	id=offset_b	parent=offsets_root	x=802	y=222	w=238	h=58	text=0.000	bg=#0B1324	border=#F59E0B	color=#FEF3C7	bind=work_offset:b	action=commit:offset:b	focus=186
+input	id=offset_x	parent=offsets_root	x=40	y=222	w=240	h=58	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=work_offset:x	action=commit:offset:x	focus=180
+input	id=offset_y	parent=offsets_root	x=294	y=222	w=240	h=58	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=work_offset:y	action=commit:offset:y	focus=182
+input	id=offset_z	parent=offsets_root	x=548	y=222	w=240	h=58	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=work_offset:z	action=commit:offset:z	focus=184
+input	id=offset_b	parent=offsets_root	x=802	y=222	w=238	h=58	text=0.0000	bg=#0B1324	border=#F59E0B	color=#FEF3C7	bind=work_offset:b	action=commit:offset:b	focus=186
 
 # --- WCS table (y=308, h=460) ---
 panel	id=wcs_panel	parent=offsets_root	x=20	y=308	w=1040	h=460	bg=#111827	border=#2D3B50
@@ -710,9 +723,9 @@ label	id=tool_edit_hint	parent=offsets_root	x=560	y=1466	w=480	h=24	text=Type va
 label	id=tool_ed_len_lbl	parent=offsets_root	x=40	y=1510	w=320	h=24	text=LENGTH (mm)	color=#86EFAC	bg=#111827	align=center	scale=1
 label	id=tool_ed_rad_lbl	parent=offsets_root	x=380	y=1510	w=320	h=24	text=RADIUS (mm)	color=#86EFAC	bg=#111827	align=center	scale=1
 label	id=tool_ed_wear_lbl	parent=offsets_root	x=720	y=1510	w=320	h=24	text=WEAR (mm)	color=#FBBF24	bg=#111827	align=center	scale=1
-input	id=tool_length	parent=offsets_root	x=40	y=1540	w=320	h=72	text=0.000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=tool_length	action=commit:tool:length	focus=240
-input	id=tool_radius_in	parent=offsets_root	x=380	y=1540	w=320	h=72	text=0.000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=tool_radius	action=commit:tool:radius	focus=242
-input	id=tool_wear_in	parent=offsets_root	x=720	y=1540	w=320	h=72	text=0.000	bg=#0B1324	border=#F59E0B	color=#FEF3C7	bind=tool_wear	action=commit:tool:wear	focus=244
+input	id=tool_length	parent=offsets_root	x=40	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=tool_length	action=commit:tool:length	focus=240
+input	id=tool_radius_in	parent=offsets_root	x=380	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=tool_radius	action=commit:tool:radius	focus=242
+input	id=tool_wear_in	parent=offsets_root	x=720	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#F59E0B	color=#FEF3C7	bind=tool_wear	action=commit:tool:wear	focus=244
 label	id=tool_edit_tip	parent=offsets_root	x=40	y=1634	w=1000	h=48	text=Tap T1..T8 to switch active row, or CHANGE TOOL for guided turret/spindle swap.	color=#64748B	bg=#0A101D	border=#1E293B	align=center	scale=1
 
 action	widget=wcs_g54	event=click	target=offset:work:0
@@ -1493,13 +1506,13 @@ panel	id=axis_pos_panel	parent=axis_root	x=20	y=268	w=1040	h=404	bg=#111827	bord
 label	id=axis_pos_title	parent=axis_root	x=40	y=280	w=400	h=36	text=POSITION	color=#94A3B8	bg=#111827	scale=2
 label	id=axis_pos_unit	parent=axis_root	x=900	y=286	w=140	h=24	text=mm	color=#64748B	bg=#111827	bind=units	align=right	scale=1
 label	id=axis_cmd_lbl	parent=axis_root	x=40	y=348	w=150	h=28	text=CMD	color=#64748B	bg=#111827	scale=1
-label	id=axis_cmd_v	parent=axis_root	x=204	y=330	w=836	h=68	text=0.000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:detail:cmd	align=right	scale=3
+label	id=axis_cmd_v	parent=axis_root	x=204	y=330	w=836	h=68	text=0.0000	color=#F8FAFC	bg=#0A101D	border=#1E3A8A	bind=axis:detail:cmd	align=right	scale=3
 label	id=axis_act_lbl	parent=axis_root	x=40	y=430	w=150	h=28	text=ACTUAL	color=#64748B	bg=#111827	scale=1
-label	id=axis_act_v	parent=axis_root	x=204	y=412	w=836	h=68	text=0.000	color=#7DD3FC	bg=#0A101D	border=#1E3A8A	bind=axis:detail:act	align=right	scale=3
+label	id=axis_act_v	parent=axis_root	x=204	y=412	w=836	h=68	text=0.0000	color=#7DD3FC	bg=#0A101D	border=#1E3A8A	bind=axis:detail:act	align=right	scale=3
 label	id=axis_fe_lbl	parent=axis_root	x=40	y=512	w=150	h=28	text=FOLL ERR	color=#64748B	bg=#111827	scale=1
-label	id=axis_fe_v	parent=axis_root	x=204	y=494	w=836	h=68	text=0.000	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=axis:detail:fe	align=right	scale=3
+label	id=axis_fe_v	parent=axis_root	x=204	y=494	w=836	h=68	text=0.0000	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=axis:detail:fe	align=right	scale=3
 label	id=axis_fe_max_lbl	parent=axis_root	x=40	y=598	w=150	h=28	text=PEAK FE	color=#64748B	bg=#111827	scale=1
-label	id=axis_fe_max_v	parent=axis_root	x=204	y=586	w=410	h=52	text=0.000	color=#FCA5A5	bg=#0A101D	border=#2D3B50	bind=axis:detail:fe_max	align=right	scale=2
+label	id=axis_fe_max_v	parent=axis_root	x=204	y=586	w=410	h=52	text=0.0000	color=#FCA5A5	bg=#0A101D	border=#2D3B50	bind=axis:detail:fe_max	align=right	scale=2
 label	id=axis_homed_lbl	parent=axis_root	x=644	y=598	w=150	h=28	text=HOMED	color=#64748B	bg=#111827	scale=1
 label	id=axis_homed_v	parent=axis_root	x=804	y=586	w=236	h=52	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=axis:detail:homed	align=center	scale=2
 
@@ -1660,7 +1673,7 @@ button	id=rc_confirm	parent=rc_root	x=84	y=1084	w=446	h=432	text=CONFIRM RESTART
 button	id=rc_cancel	parent=rc_root	x=550	y=1084	w=446	h=432	text=CANCEL	bg=#B91C1C	color=#F8FAFC	scale=3	focus=942
 
 action	widget=rc_confirm	event=click	target=restart:confirm
-action	widget=rc_cancel	event=click	target=dialog:close
+action	widget=rc_cancel	event=click	target=restart:cancel
 
 # ============================================================
 # lights_out -- pallet status grid + batch scheduler (setup_tabs).

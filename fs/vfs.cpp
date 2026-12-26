@@ -202,6 +202,10 @@ bool scan_cb(const kernel::hal::FileSystemOps::Entry& entry, void* user) noexcep
     auto* ctx = static_cast<ScanCtx*>(user);
     if (entry.is_dir) return true;
     if (entry.size == 0 || entry.size > kArenaBytes) return true;
+    // Programs belong to the program store, which reads them itself.
+    const size_t len = std::strlen(entry.name);
+    if (len > 4 && entry.name[len - 4] == '.' && (entry.name[len - 3] | 32) == 'n' &&
+        (entry.name[len - 2] | 32) == 'g' && (entry.name[len - 1] | 32) == 'c') return true;
     char* buf = nullptr;
     size_t alloc_end = 0;
     {

@@ -36,6 +36,7 @@ public:
     bool list(const char* prefix, WalkFn fn, void* user) override;
     bool read(const char* path, void* buf, size_t buf_size, size_t* bytes_read) override;
     size_t file_size(const char* path) override;
+    bool read_at(const char* path, uint64_t offset, void* buf, size_t bytes, size_t* bytes_read) override;
     bool write(const char* path, const void* buf, size_t bytes) override;
     bool rename(const char* from_path, const char* to_path) override;
 
@@ -45,6 +46,15 @@ private:
 
     BlockReader* blk_ = nullptr;
     fat32::Volume vol_{};
+    // Files being read a piece at a time: a program on each channel, and a check.
+    struct Open {
+        char path[fat32::MAX_PATH_LEN] = {};
+        uint32_t used = 0;
+        fat32::File file{};
+    };
+    Open open_[3]{};
+    uint32_t uses_ = 0;
+    kernel::core::Spinlock open_lock_;
 };
 
 }  // namespace fs

@@ -527,6 +527,39 @@ void present_locked(Framebuffer& fb, bool heartbeat) {
     }
 }
 
+// Input, redraw and present. `services` is false for an extra pass between two
+// periods, which only follows the finger.
+void ui_pass(Framebuffer& fb, uint32_t& ticks_since_present, bool services) {
+    // Present only when something was drawn, plus a 1 Hz heartbeat for
+    // backends that drop the scanout without periodic flushes. The
+    // heartbeat flushes one pixel when nothing is dirty; it used to
+    // retransfer the full 8 MB frame every second on an idle page.
+    constexpr uint32_t HEARTBEAT_TICKS = 10;  // 10 × 100 ms = 1 s
+
+    auto& screen = screen_manager(fb);
+    if (services) {
+        operator_api::step_demo_tick();
+        ui_builder::tick();
+        ++ticks_since_present;
+    }
+    pump_ui_input(screen);
+    // Same lock render_ui_once() takes: the CLI (ui_page, ui_dump,
+    // test ui) and HMI render this tree from their own threads, and two
+    // concurrent renders race on the shared GLES preview state (the
+    // machine-view mesh import ran twice at once and corrupted meshes).
+    ui_builder::lock_state();
+    screen.render();
+    const bool heartbeat = ticks_since_present >= HEARTBEAT_TICKS;
+    if (fb.is_dirty() || heartbeat) {
+        // Damage-rect present: only the changed rectangle is
+        // transferred (a DRO digit is ~13 KB, not the 8 MB frame).
+        present_locked(fb, heartbeat);
+        ticks_since_present = 0;
+    }
+    ui_builder::unlock_state();
+    if (services) g_ui_loop_iterations.fetch_add(1, std::memory_order_relaxed);
+}
+
 [[gnu::noinline]] void run_ui_main_loop(Framebuffer& fb, kernel::hal::TimerDriverOps* timer) {
     constexpr uint64_t UI_PERIOD_NS = 100000000ULL;
     uint64_t next_ns = timer ? timer->get_system_time_ns() + 750000000ULL : 0;
@@ -539,36 +572,12 @@ void present_locked(Framebuffer& fb, bool heartbeat) {
     ui_builder::unlock_state();
     ui_log_once("[ui] TSV main page active\n");
 
-    // Present only when something was drawn, plus a 1 Hz heartbeat for
-    // backends that drop the scanout without periodic flushes. The
-    // heartbeat flushes one pixel when nothing is dirty; it used to
-    // retransfer the full 8 MB frame every second on an idle page.
-    constexpr uint32_t HEARTBEAT_TICKS = 10;  // 10 × 100 ms = 1 s
-    uint32_t ticks_since_present = HEARTBEAT_TICKS;  // force first present
+    uint32_t ticks_since_present = 10;  // force first present
 
     for (;;) {
         if (timer) next_ns += UI_PERIOD_NS;
 
-        auto& screen = screen_manager(fb);
-        operator_api::step_demo_tick();
-        ui_builder::tick();
-        pump_ui_input(screen);
-        // Same lock render_ui_once() takes: the CLI (ui_page, ui_dump,
-        // test ui) and HMI render this tree from their own threads, and two
-        // concurrent renders race on the shared GLES preview state (the
-        // machine-view mesh import ran twice at once and corrupted meshes).
-        ui_builder::lock_state();
-        screen.render();
-        ++ticks_since_present;
-        const bool heartbeat = ticks_since_present >= HEARTBEAT_TICKS;
-        if (fb.is_dirty() || heartbeat) {
-            // Damage-rect present: only the changed rectangle is
-            // transferred (a DRO digit is ~13 KB, not the 8 MB frame).
-            present_locked(fb, heartbeat);
-            ticks_since_present = 0;
-        }
-        ui_builder::unlock_state();
-        g_ui_loop_iterations.fetch_add(1, std::memory_order_relaxed);
+        ui_pass(fb, ticks_since_present, true);
 
         if (timer) {
             const uint64_t now = timer->get_system_time_ns();
@@ -623,6 +632,13 @@ void render_ui_once() {
     ui_builder::unlock_state();
     ui_log_once("[ui] TSV main page active\n");
 }
+
+#if defined(__wasm__)
+void sim_ui_pass(bool services) {
+    static uint32_t ticks_since_present = 10;
+    ui_pass(framebuffer(), ticks_since_present, services);
+}
+#endif
 
 unsigned ui_loop_iterations() { return g_ui_loop_iterations.load(std::memory_order_relaxed); }
 

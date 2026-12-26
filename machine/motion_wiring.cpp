@@ -48,6 +48,9 @@ bool hook_servo_axis(ethercat::Master& master,
     resolve_servo_limits(dev, vmax, accel);
     auto& slave = master.slave(slave_index);
     auto& ax = motion::g_motion.axis(axis_index);
+    // The device DB gives them in the drive's counts.
+    vmax  = slave.drive.from_wire(vmax);
+    accel = slave.drive.from_wire(accel);
     ax.hook_drive(&slave.drive, slave.station_addr, vmax, accel);
     // PLAN 4.3: propagate device-DB 0x2170 (Delay Disable Time, ms) into the
     // axis's BrakeConfig when the TSV carries a numeric default.
@@ -129,6 +132,22 @@ size_t wire_motion_axes_from_topology(kernel::hal::UARTDriverOps* uart) noexcept
         }
         if (hook_servo_axis(master, binding->slave_index, binding->axis_index, default_dev)) {
             ++wired;
+        }
+    }
+
+    // Both motors of a gantry, before either can be switched on.
+    for (size_t i = 0; i < machine::topology::g_service.binding_count(); ++i) {
+        const auto* b = machine::topology::g_service.binding(i);
+        if (!b || !b->used || b->role != machine::topology::Role::Servo || b->gantry_axis == 0xFF) continue;
+        if (motion::g_motion.gantry_of(b->axis_index)) continue;
+        const int slot = motion::g_motion.engage_gantry_absolute(
+            b->gantry_axis, b->axis_index, static_cast<int32_t>(b->max_skew));
+        if (uart) {
+            char buf[96];
+            kernel::util::k_snprintf(buf, sizeof(buf), "[motion] gantry: axis %u follows axis %u%s\n",
+                                     static_cast<unsigned>(b->axis_index),
+                                     static_cast<unsigned>(b->gantry_axis), slot < 0 ? " FAILED" : "");
+            uart->puts(buf);
         }
     }
 

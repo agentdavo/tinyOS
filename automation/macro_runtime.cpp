@@ -340,11 +340,11 @@ bool Runtime::apply_step(size_t channel, const Step& step) noexcept {
                 motion::g_motion.axis(static_cast<size_t>(axis)).actual_pos.load(std::memory_order_relaxed);
             float radius_mm = 0.0f;
             (void)machine::g_registry.get_float("probe_stylus_radius_mm", radius_mm);
-            const float surface_mm = static_cast<float>(actual_counts) * 0.01f + step.direction * radius_mm;
+            const float surface_mm = static_cast<float>(actual_counts) / motion::DEFAULT_COUNTS_PER_UNIT + step.direction * radius_mm;
             if (step.value_type == machine::SymbolType::Float) {
                 return machine::g_registry.set_float(step.symbol, surface_mm);
             }
-            return machine::g_registry.set_int(step.symbol, static_cast<int32_t>(surface_mm * 100.0f));
+            return machine::g_registry.set_int(step.symbol, static_cast<int32_t>(surface_mm * motion::DEFAULT_COUNTS_PER_UNIT));
         }
         case StepKind::Compute: {
             if (!step.symbol[0]) return false;

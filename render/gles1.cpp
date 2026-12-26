@@ -4,7 +4,6 @@
 #include "render/gles1.hpp"
 #include "hal.hpp"
 #include "util_math.hpp"
-#include <cstdio>
 
 #if defined(__riscv_vector) && defined(__riscv_v_intrinsic) && (__riscv_v_intrinsic >= 12000)
 #define MINIOS_GLES_RVV 1

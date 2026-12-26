@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# The browser machine: 5-axis mill, bridge on two side walls, trunnion table.
+# Units: millimetres and degrees, Z up. The kernel embeds this file in place of
+# machines/kinematic_default_5axis.tsv; its meshes take the places of the
+# mill5_*.obj files and are exported from the page's model by
+# scripts/wasm_machine_obj.js.
+#
+# Tool side: base -> Y bridge -> X carriage -> Z ram -> spindle (tool tip).
+# Work side: base -> A cradle -> C table (centre of its face). The A pivot is
+# 25 mm above the face. The work side turns against the programmed angle (ISO 841).
+name,type,parent,dir_x,dir_y,dir_z,off_x,off_y,off_z,min,max,mesh,channel,motion_axis,obj_file
+base,Fixed,-1,0,0,0,0,0,0,0,0,obj,0,-1,mill5_base.obj
+Y,Linear,base,0,1,0,0,0,0,-200,200,obj,0,1,mill5_y.obj
+X,Linear,Y,1,0,0,0,0,0,-200,200,obj,0,0,mill5_x.obj
+Z,Linear,X,0,0,1,0,0,0,-20,350,obj,0,2,mill5_z.obj
+spindle,Fixed,Z,0,0,0,0,0,0,0,0,obj,0,-1,mill5_spindle.obj
+A,Rotary,base,-1,0,0,0,0,25,-110,30,obj,0,3,mill5_b.obj
+C,Rotary,A,0,0,-1,0,0,-25,-3600,3600,obj,0,4,mill5_c.obj

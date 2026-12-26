@@ -12,7 +12,7 @@ symbol	name=probe_stylus_ok	type=bool	initial=0	writable=1
 symbol	name=probe_sim_enable	type=bool	initial=1	writable=1
 symbol	name=probe_target_axis	type=int	initial=-1	writable=1
 symbol	name=probe_target_pos	type=int	initial=0	writable=1
-symbol	name=probe_target_tol	type=int	initial=10	writable=1
+symbol	name=probe_target_tol	type=int	initial=1000	writable=1
 symbol	name=probe_stylus_radius_mm	type=float	initial=2.5	writable=1
 symbol	name=probe_offset_work_index	type=int	initial=-1	writable=1
 symbol	name=probe_offset_policy	type=int	initial=0	writable=1
@@ -57,7 +57,7 @@ step	type=wait	symbol=drawer_closed_fb	value_type=bool	compare=eq	value=1	timeou
 
 macro	id=tool_measure	title=Tool Measure	mcode=302
 step	type=set	symbol=tool_measure_request	value_type=bool	value=1
-step	type=move	axis=Z	position=5000
+step	type=move	axis=Z	position=500000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2000
 step	type=set	symbol=tool_measure_done	value_type=bool	value=1
 
@@ -77,9 +77,9 @@ step	type=set	symbol=probe_stylus_ok	value_type=bool	value=0
 step	type=set	symbol=probe_arm_request	value_type=bool	value=1
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=2
-step	type=set	symbol=probe_target_pos	value_type=int	value=4500
+step	type=set	symbol=probe_target_pos	value_type=int	value=450000
 step	type=pod_select	pod=upper_turret	value_type=int	value=3
-step	type=move	axis=Z	position=4500
+step	type=move	axis=Z	position=450000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2000
 step	type=capture_probe	axis=Z	direction=-1	symbol=probe_result_z	value_type=int
 step	type=set	symbol=probe_target_axis	value_type=int	value=-1
@@ -92,9 +92,9 @@ step	type=set	symbol=probe_cycle_done	value_type=bool	value=0
 step	type=set	symbol=probe_arm_request	value_type=bool	value=1
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=2
-step	type=set	symbol=probe_target_pos	value_type=int	value=3000
+step	type=set	symbol=probe_target_pos	value_type=int	value=300000
 step	type=pod_select	pod=upper_turret	value_type=int	value=3
-step	type=move	axis=Z	position=3000
+step	type=move	axis=Z	position=300000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2000
 step	type=capture_probe	axis=Z	direction=-1	symbol=probe_result_z	value_type=int
 step	type=set	symbol=probe_target_axis	value_type=int	value=-1
@@ -106,9 +106,9 @@ step	type=set	symbol=probe_cycle_done	value_type=bool	value=0
 step	type=set	symbol=probe_arm_request	value_type=bool	value=1
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=0
-step	type=set	symbol=probe_target_pos	value_type=int	value=2500
+step	type=set	symbol=probe_target_pos	value_type=int	value=250000
 step	type=pod_select	pod=upper_turret	value_type=int	value=3
-step	type=move	axis=X	position=2500
+step	type=move	axis=X	position=250000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2000
 step	type=capture_probe	axis=X	direction=1	symbol=probe_result_x	value_type=int
 step	type=set	symbol=probe_target_axis	value_type=int	value=-1
@@ -120,9 +120,9 @@ step	type=set	symbol=probe_cycle_done	value_type=bool	value=0
 step	type=set	symbol=probe_arm_request	value_type=bool	value=1
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=1
-step	type=set	symbol=probe_target_pos	value_type=int	value=2500
+step	type=set	symbol=probe_target_pos	value_type=int	value=250000
 step	type=pod_select	pod=upper_turret	value_type=int	value=3
-step	type=move	axis=Y	position=2500
+step	type=move	axis=Y	position=250000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2000
 step	type=capture_probe	axis=Y	direction=1	symbol=probe_result_y	value_type=int
 step	type=set	symbol=probe_target_axis	value_type=int	value=-1
@@ -135,14 +135,14 @@ step	type=set	symbol=probe_arm_request	value_type=bool	value=1
 step	type=pod_select	pod=upper_turret	value_type=int	value=3
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=0
-step	type=set	symbol=probe_target_pos	value_type=int	value=1800
-step	type=move	axis=X	position=1800
+step	type=set	symbol=probe_target_pos	value_type=int	value=180000
+step	type=move	axis=X	position=180000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2000
 step	type=capture_probe	axis=X	direction=1	symbol=probe_result_x	value_type=int
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=1
-step	type=set	symbol=probe_target_pos	value_type=int	value=1800
-step	type=move	axis=Y	position=1800
+step	type=set	symbol=probe_target_pos	value_type=int	value=180000
+step	type=move	axis=Y	position=180000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2000
 step	type=capture_probe	axis=Y	direction=1	symbol=probe_result_y	value_type=int
 step	type=set	symbol=probe_target_axis	value_type=int	value=-1
@@ -153,47 +153,47 @@ macro	id=probe_calibrate_3d_pocket	title=3D Pocket Calibrate	mcode=310
 step	type=set	symbol=probe_cycle_done	value_type=bool	value=0
 step	type=set	symbol=probe_stylus_ok	value_type=bool	value=0
 step	type=pod_select	pod=drill_rack	value_type=int	value=0
-step	type=move	axis=Z	position=500
-step	type=move	axis=X	position=-450
-step	type=move	axis=Y	position=-450
-step	type=move	axis=Z	position=-800
-step	type=move	axis=X	position=450
-step	type=move	axis=Y	position=450
-step	type=move	axis=X	position=-450
-step	type=move	axis=Y	position=-450
+step	type=move	axis=Z	position=50000
+step	type=move	axis=X	position=-45000
+step	type=move	axis=Y	position=-45000
+step	type=move	axis=Z	position=-80000
+step	type=move	axis=X	position=45000
+step	type=move	axis=Y	position=45000
+step	type=move	axis=X	position=-45000
+step	type=move	axis=Y	position=-45000
 step	type=move	axis=X	position=0
 step	type=move	axis=Y	position=0
-step	type=move	axis=Z	position=500
+step	type=move	axis=Z	position=50000
 step	type=pod_select	pod=upper_turret	value_type=int	value=3
 step	type=set	symbol=probe_arm_request	value_type=bool	value=1
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=0
-step	type=set	symbol=probe_target_pos	value_type=int	value=-750
-step	type=move	axis=X	position=-750
+step	type=set	symbol=probe_target_pos	value_type=int	value=-75000
+step	type=move	axis=X	position=-75000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2500
 step	type=capture_probe	axis=X	direction=-1	symbol=probe_x_minus_mm	value_type=float
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=0
-step	type=set	symbol=probe_target_pos	value_type=int	value=750
-step	type=move	axis=X	position=750
+step	type=set	symbol=probe_target_pos	value_type=int	value=75000
+step	type=move	axis=X	position=75000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2500
 step	type=capture_probe	axis=X	direction=1	symbol=probe_x_plus_mm	value_type=float
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=1
-step	type=set	symbol=probe_target_pos	value_type=int	value=-750
-step	type=move	axis=Y	position=-750
+step	type=set	symbol=probe_target_pos	value_type=int	value=-75000
+step	type=move	axis=Y	position=-75000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2500
 step	type=capture_probe	axis=Y	direction=-1	symbol=probe_y_minus_mm	value_type=float
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=1
-step	type=set	symbol=probe_target_pos	value_type=int	value=750
-step	type=move	axis=Y	position=750
+step	type=set	symbol=probe_target_pos	value_type=int	value=75000
+step	type=move	axis=Y	position=75000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2500
 step	type=capture_probe	axis=Y	direction=1	symbol=probe_y_plus_mm	value_type=float
 step	type=set	symbol=probe_tripped	value_type=bool	value=0
 step	type=set	symbol=probe_target_axis	value_type=int	value=2
-step	type=set	symbol=probe_target_pos	value_type=int	value=-800
-step	type=move	axis=Z	position=-800
+step	type=set	symbol=probe_target_pos	value_type=int	value=-80000
+step	type=move	axis=Z	position=-80000
 step	type=wait	symbol=probe_tripped	value_type=bool	compare=eq	value=1	timeout_ms=2500
 step	type=capture_probe	axis=Z	direction=-1	symbol=probe_floor_z_mm	value_type=float
 step	type=compute	op=avg	symbol=probe_center_x_mm	src=probe_x_minus_mm	src_b=probe_x_plus_mm

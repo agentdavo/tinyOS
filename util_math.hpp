@@ -185,6 +185,48 @@ inline float pow_approx(float base, float exp) noexcept {
     return exp2_approx(exp * log2_approx(base));
 }
 
+// Double precision, for tool positions: a float has 24 bits, and at 0.0001 mm
+// that is used up at the end of an ordinary travel.
+constexpr double kPiD = 3.14159265358979323846;
+
+inline double sqrt_d(double v) noexcept {
+    if (!(v > 0.0)) return 0.0;
+#if defined(__riscv)
+    double r;
+    asm("fsqrt.d %0, %1" : "=f"(r) : "f"(v));
+    return r;
+#else
+    return __builtin_sqrt(v);
+#endif
+}
+
+inline void sincos_d(double x, double& s, double& c) noexcept {
+    const double q = x / (kPiD * 0.5);
+    if (!(q < 1e9 && q > -1e9)) { s = 0.0; c = 1.0; return; }
+    const long long n = static_cast<long long>(q < 0.0 ? q - 0.5 : q + 0.5);
+    const double r  = x - static_cast<double>(n) * (kPiD * 0.5);
+    const double r2 = r * r;
+    const double sn = r * (1.0 - r2 / 6.0 * (1.0 - r2 / 20.0 * (1.0 - r2 / 42.0 * (1.0 - r2 / 72.0 *
+                      (1.0 - r2 / 110.0 * (1.0 - r2 / 156.0 * (1.0 - r2 / 210.0)))))));
+    const double cs = 1.0 - r2 / 2.0 * (1.0 - r2 / 12.0 * (1.0 - r2 / 30.0 * (1.0 - r2 / 56.0 *
+                      (1.0 - r2 / 90.0 * (1.0 - r2 / 132.0 * (1.0 - r2 / 182.0 * (1.0 - r2 / 240.0)))))));
+    switch (n & 3) {
+        case 0:  s = sn;  c = cs;  break;
+        case 1:  s = cs;  c = -sn; break;
+        case 2:  s = -sn; c = -cs; break;
+        default: s = -cs; c = sn;  break;
+    }
+}
+
+// The float result, and one Newton step to remove its error.
+inline double atan2_d(double y, double x) noexcept {
+    const double a = atan2_approx(static_cast<float>(y), static_cast<float>(x));
+    double s = 0.0, c = 1.0;
+    sincos_d(a, s, c);
+    const double along = x * c + y * s;
+    return along > 0.0 ? a + (y * c - x * s) / along : a;
+}
+
 } // namespace kernel::util::math
 
 #endif // UTIL_MATH_HPP

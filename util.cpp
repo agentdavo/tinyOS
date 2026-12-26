@@ -236,11 +236,11 @@ int k_vsnprintf(char* buffer, size_t bufsz, const char* format, va_list args) no
             if (format[0] == 'l' && format[1] == 'l') {
                 is_long_long = true; format += 2;
             } else if (format[0] == 'z') {
-                // size_t / ssize_t — 64-bit on RV64 LP64.
-                is_size_t = true; format++;
+                // size_t / ssize_t — 64-bit on RV64 LP64, 32-bit on wasm32.
+                is_size_t = sizeof(size_t) == 8; format++;
             } else if (format[0] == 'l') {
                 // `long` on RV64 LP64 is 64-bit; treat %lu/%ld like %llu/%lld.
-                is_long_long = true; format++;
+                is_long_long = sizeof(long) == 8; format++;
             }
             int current_segment_len = 0;
             const char* str_to_copy_from = temp_num_buf; 

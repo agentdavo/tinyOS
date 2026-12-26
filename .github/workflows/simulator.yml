@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Compile the kernel for the browser and test it on the simulated machine.
+# pages.yml calls this before it publishes machines/sim.html, so a kernel that
+# does not build or fails a test never replaces the one that is online.
+
+name: Simulator
+
+on:
+  workflow_call:
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 30
+    steps:
+      - name: Install clang and Node
+        # The browser build uses the C++ headers of the RV64 cross compiler.
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git gawk build-essential python3 nodejs clang lld \
+            gcc-riscv64-linux-gnu g++-riscv64-linux-gnu binutils-riscv64-linux-gnu
+          clang++ --version | head -1
+          node --version
+
+      - uses: actions/checkout@v4
+
+      - name: Compile miniOS to WebAssembly
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make wasm -j$(nproc)
+
+      - name: Test the control
+        run: node scripts/wasm_test.js
+
+      - name: Test the motion
+        run: |
+          parts="numbers feed arcs lookahead knob refused tcp large"
+          printf '%s\n' $parts | xargs -P "$(nproc)" -I{} sh -c \
+            'node scripts/wasm_motion_test.js {} > motion_{}.log 2>&1 || touch motion_{}.failed'
+          for p in $parts; do echo "== $p"; cat "motion_$p.log"; done
+          ! ls motion_*.failed 2>/dev/null
+
+      - name: Test the machine model for contact
+        run: node scripts/wasm_mill_clearance.js
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-wasm
+          path: machines/miniOS.wasm
+          if-no-files-found: error

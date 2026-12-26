@@ -64,24 +64,30 @@ struct ChannelSnapshot {
 class Runtime {
 public:
     struct ChannelState {
-        struct ArcState {
-            bool active = false;
-            uint8_t primary_axis = 0;
-            uint8_t secondary_axis = 0;
-            uint8_t linear_axis = 0;
-            bool has_linear_axis = false;
+        // A line that is cut as many short moves: an arc, or a straight line of
+        // the tool tip while rotary axes turn (G43.4).
+        struct SweepState {
+            bool     active = false;
+            bool     arc = false;
+            bool     tcp = false;            // from / to are the tool tip
+            uint8_t  axis[3] = {};           // of X, Y, Z
+            bool     has[3] = {};
+            int32_t  from[3] = {};
+            int32_t  to[3] = {};
+            uint8_t  rot_axis[3] = {};       // of A, B, C
+            bool     has_rot[3] = {};
+            int32_t  rot_from[3] = {};
+            int32_t  rot_to[3] = {};
             uint64_t axis_mask = 0;
-            int32_t start_primary = 0;
-            int32_t start_secondary = 0;
-            int32_t start_linear = 0;
-            int32_t end_primary = 0;
-            int32_t end_secondary = 0;
-            int32_t end_linear = 0;
-            int32_t center_primary = 0;
-            int32_t center_secondary = 0;
-            float radius = 0.0f;
-            float start_angle = 0.0f;
-            float delta_angle = 0.0f;
+            uint8_t  u = 0;                  // the arc's plane: which of X, Y, Z
+            uint8_t  v = 1;
+            double   center_u = 0.0;
+            double   center_v = 0.0;
+            double   radius = 0.0;
+            double   end_radius = 0.0;
+            double   start_angle = 0.0;
+            double   delta_angle = 0.0;
+            double   seconds = 0.0;          // for the whole line at 100 % feed
             uint16_t total_segments = 0;
             uint16_t current_segment = 0;
         };
@@ -116,7 +122,9 @@ public:
         uint16_t barrier_token = 0;
         uint8_t barrier_mask = 0;
         uint64_t dwell_until_us = 0;
-        uint32_t feed = 0;
+        uint32_t feed = 0;               // F word, rounded for the display
+        double feed_rate = 0.0;          // F word
+        bool feed_default = true;        // no F yet: 1000 mm/min, in G20 too
         int32_t spindle = 0;
         bool absolute = true;
         MotionMode motion_mode = MotionMode::Rapid;
@@ -138,6 +146,18 @@ public:
         bool override_active = true;
         bool tool_length_active = false;
         bool tcp_active = false;
+        bool tcp_by_program = false;     // G43.4 ends with the program
+        // G05.1 Q1 / G05 P10000: look as far ahead as the queue goes. `contour`
+        // is its R word, 1 = fast corners .. 10 = accurate ones.
+        bool contour_on = true;
+        uint8_t contour = 5;
+        // The line being cut; `line` is the one being read, far ahead of it.
+        size_t cut_line = 0;
+        // Restart at a line: the one to read up to, while a large program is
+        // still coming from the card. 0 if nothing is being read.
+        size_t scan_target = 0;
+        // A fault found while reading ahead. The good moves are finished first.
+        bool fault_pending = false;
         int32_t tool_tip_pos[3]{0, 0, 0};
         int32_t tool_length_counts = 0;
         int32_t tool_length_x_counts = 0;
@@ -145,7 +165,7 @@ public:
         bool coolant_mist = false;
         bool coolant_flood = false;
         int32_t targets[motion::MAX_AXES]{};
-        ArcState arc{};
+        SweepState sweep{};
         CycleState cycle{};
         bool loaded = false;
 
@@ -159,10 +179,7 @@ public:
         // queue; tick_channel drains it on the next channel-settled edge
         // (which today = "the most recently committed motion completed",
         // and once block look-ahead lands = "the predecessor block in the
-        // pipeline finished"). Cap is small — typical use is one or two
-        // M62/M63 between motion blocks. Overflow drops the new entry
-        // and logs nothing visible; that's worse than wrong-timing but
-        // arguably more obvious as a programming error.
+        // pipeline finished"). When it is full, reading waits for the machine.
         struct PendingOutput {
             char name[16] = {};
             bool on = false;
@@ -173,7 +190,7 @@ public:
             // complete edge — same as the pre-tier-1d behaviour).
             uint16_t gate_block_id = 0;
         };
-        static constexpr size_t MAX_PENDING_OUTPUTS = 4;
+        static constexpr size_t MAX_PENDING_OUTPUTS = 32;
         PendingOutput pending_outputs[MAX_PENDING_OUTPUTS]{};
         uint8_t pending_outputs_count = 0;
         // Block id of the most recent motion-bearing line dispatched on
@@ -271,6 +288,10 @@ public:
     // without touching live motion axes). Computes spindle-ref XYZ counts for a
     // desired tool-tip position (in machine-frame counts), tool vector (counts),
     // and rotary angles (counts at 100 cnt/deg).
+    // The tool tip that belongs to the axis targets of a channel, with G43 or
+    // G43.4 as they are now. Call it when either changed without a move.
+    void      refresh_tip(size_t channel) noexcept;
+
     void      compute_tcp_target(const int32_t tip_counts[3],
                                  const int32_t tool_vec_counts[3],
                                  int32_t a_counts, int32_t b_counts, int32_t c_counts,
@@ -284,9 +305,12 @@ public:
     // and physical tool changes are deliberately skipped so the machine
     // doesn't move during the scan. Leaves the channel in State::Ready at
     // `target_line`; caller invokes start(channel) to begin execution.
-    // Returns false on out-of-range line or unloaded program.
+    // Returns false on out-of-range line or unloaded program. In a program too
+    // large for memory the scan may go on after this returns: scanning() is
+    // true until it has ended, in Ready or in Fault.
     bool restart_at_line(size_t channel, size_t target_line) noexcept;
 
+    bool scanning(size_t channel) const noexcept;
     ChannelSnapshot snapshot(size_t channel) const noexcept;
     bool resolve_axis_word(size_t channel, char word, uint8_t& axis_out) const noexcept;
 
@@ -310,6 +334,9 @@ private:
     // End an executing program if motion was stopped since it started.
     bool halt_if_stopped(size_t channel) noexcept;
     void rewind(size_t channel) noexcept;
+    // Read up to `target`, at most `max_lines` now. False if there is more to do.
+    bool scan_to(size_t channel, size_t target, size_t max_lines) noexcept;
+    kernel::core::Spinlock scan_lock_;     // a scan against loading and stopping
 
     ChannelState channels_[programs::MAX_CHANNELS]{};
     TcpOrder     tcp_order_ = TcpOrder::CB;

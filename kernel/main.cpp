@@ -17,6 +17,7 @@
 #include "motion/motion.hpp"
 #include "cnc/interpreter.hpp"
 #include "cnc/programs.hpp"
+#include "cnc/program_stream.hpp"
 #include "automation/macro_runtime.hpp"
 #include "automation/ladder_runtime.hpp"
 #include "automation/probe_runtime.hpp"
@@ -366,6 +367,7 @@ void create_runtime_services(CreateThreadFn create_thread) {
     const uint32_t num_nets = static_cast<uint32_t>(kernel::g_platform->get_num_nets());
     const int motion_core = static_cast<int>(machine::placement::g_service.sanitize_core(placement.motion_core, num_cores));
     const int gcode_core = static_cast<int>(machine::placement::g_service.sanitize_core(placement.gcode_core, num_cores));
+    const int ui_core = static_cast<int>(machine::placement::g_service.sanitize_core(placement.ui_core, num_cores));
     const int macro_core = static_cast<int>(machine::placement::g_service.sanitize_core(placement.macro_core, num_cores));
     const int ladder_core = static_cast<int>(machine::placement::g_service.sanitize_core(placement.ladder_core, num_cores));
     const int probe_core = static_cast<int>(machine::placement::g_service.sanitize_core(placement.probe_core, num_cores));
@@ -383,6 +385,7 @@ void create_runtime_services(CreateThreadFn create_thread) {
 
     (void)checked_create(create_thread, &motion::Kernel::thread_entry, nullptr, 15, motion_core, "motion", false, 250);
     (void)checked_create(create_thread, &cnc::interp::Runtime::thread_entry, nullptr, 6, gcode_core, "gcode", false, 1000);
+    (void)checked_create(create_thread, &cnc::stream::thread_entry, nullptr, 4, ui_core, "prog_file", false, 1000);
     (void)checked_create(create_thread, &macros::Runtime::thread_entry, nullptr, 6, macro_core, "macro", false, 1000);
     (void)checked_create(create_thread, &ladder::Runtime::thread_entry, nullptr, 7, ladder_core, "ladder", false, 1000);
     (void)checked_create(create_thread, &probe::Runtime::thread_entry, nullptr, 6, probe_core, "probe", false, 1000);

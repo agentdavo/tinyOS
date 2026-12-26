@@ -941,7 +941,7 @@ void Registry::update_derived_locked() noexcept {
     bool probe_arm_request = false;
     int32_t probe_target_axis = -1;
     int32_t probe_target_pos = 0;
-    int32_t probe_target_tol = 10;
+    int32_t probe_target_tol = motion::um(100);
     int32_t probe_target_mode = 0;
     int32_t probe_target_x = 0;
     int32_t probe_target_y = 0;
