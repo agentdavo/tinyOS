@@ -20,7 +20,7 @@ const WANT = {
   // Heights in the frame of the block, which stands crooked: the pocket is in its middle.
   demo_probe: { stock: "block", at: { x: 1.3, y: -0.9, turn: -1.4 }, points: [[0, 0, 42], [14.75, 0, 42], [-14.75, 0, 42], [0, 15.25, 50], [35.75, 0, 50], [-35.75, 20, 50], [36.25, 0, 44], [0, -36.25, 44]] },
   demo_probe_cal: { stock: "gauge" },
-  demo_ball: { stock: "ball", truth: [0.018, -0.012, 60e-6, -45e-6, -0.015, 0.022, -70e-6, 55e-6, 90e-6, -60e-6, 40e-6, 0.005, -0.002, -0.004, 0.0015, 0.006, 0.002, -0.005, 0.002, 0.004, -0.0015, -0.003, 0.002, 40e-6, -30e-6, -35e-6, 25e-6, 45e-6, 50e-6, -40e-6, -7.2e-6, 0, 0.00024] },
+  demo_ball: { stock: "ball", truth: [0.018, -0.012, 60e-6, -45e-6, -0.015, 0.022, -70e-6, 55e-6, 90e-6, -60e-6, 40e-6, 0.005, -0.002, -0.004, 0.0015, 0.006, 0.002, -0.005, 0.002, 0.004, -0.0015, -0.003, 0.002, 40e-6, -30e-6, -35e-6, 25e-6, 45e-6, 50e-6, -40e-6, -4.2e-6, 0, 0.00024] },
   demo_ring: { stock: "ring", teeth: -61, crown: 0.005 },
   demo_gear_both: { stock: "both", gears: [{ teeth: 40, crown: 0.008 }, { teeth: -61, crown: 0.005 }] },
 };

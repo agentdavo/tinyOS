@@ -22,7 +22,7 @@ for (const a of ["x", "y", "y2", "z", "a", "c", "s", "chain", "arm"]) { state["c
 state.tool_held = 1;
 const pose = (x, y, z, a, c, arm = 0, pocket = 0) => {
   Object.assign(state, { enc_x: x / 5 * cpr, enc_y: y / 5 * cpr, enc_y2: y / 5 * cpr, enc_z: z / 5 * cpr, enc_a: a / 360 * cpr, enc_c: c / 360 * cpr,
-    enc_arm: arm / 360 * CHANGER.gear * cpr, enc_chain: pocket * cpr });
+    enc_arm: arm / 360 * CHANGER.gear * cpr, enc_chain: pocket * CHANGER.turns * cpr });
   mill.pose(state);
 };
 const linkOf = new Map(Object.entries(mill.links).map(([n, [g]]) => [g, n]));
@@ -106,8 +106,10 @@ for (const gauge of [70, 160]) {
 }
 // The table never swings into the beam, nor does the head come down to it: only a tool can.
 {
-  const away = Math.hypot(SETTER.y, SETTER.z - 25);
-  if (away < 200) { console.log(`the beam is only ${away.toFixed(0)} mm from the tilting axis`); process.exitCode = 1; }
+  const away = Math.hypot(SETTER.y, SETTER.z - 25), cradle = require(path.join(root, "machines", "sim_frame.js")).cradle.p;
+  let sweep = 0;
+  for (let i = 0; i < cradle.length; i += 3) sweep = Math.max(sweep, Math.hypot(cradle[i + 1] / 100, cradle[i + 2] / 100 - 25));
+  if (away < sweep + 3) { console.log(`the cradle swings ${sweep.toFixed(0)} mm out, the beam is ${away.toFixed(0)} mm from the tilting axis`); process.exitCode = 1; }
   pose(0, SETTER.y, -20, 0, 0);
   let low = 1e9;
   for (const m of parts.Z) low = Math.min(low, new THREE.Box3().setFromObject(m).min.z);

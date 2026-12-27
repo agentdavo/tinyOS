@@ -13,6 +13,8 @@ import math
 
 import numpy as np
 
+from netgen.occ import Axes, Pnt, ThruSections, Vec, WorkPlane
+
 import mill_plates as plates
 from mill_plates import rod
 
@@ -25,7 +27,7 @@ CUT = 2000.0                                           # N, the largest turning 
 REACH, SIDE = 100.0, 22.0                              # its arm below the coupling, and beside the axis
 
 # Shaft from the face up: length, outside, bore.
-SHAFT = [(24, 46, 20), (9, 60, 20), (18, 52, 20), (52, 60, 16), (10, 56, 16), (150, 46, 16), (10, 46, 16), (26, 45, 16), (8, 48, 33), (138, 48, 33)]
+SHAFT = [(24, 46, 19), (9, 60, 19), (18, 52, 19), (52, 60, 16), (10, 56, 16), (150, 46, 16), (10, 46, 16), (26, 45, 16), (8, 48, 33), (138, 48, 33)]
 FRONT, REAR = (57.5, 70.5, 83.5, 96.5), (280.0, 292.0)         # middles of the bearings
 # SKF: axial stiffness of a pair of steel bearings at preload A, N/um; attainable speed
 # of one hybrid bearing with grease and with oil-air; what is left of it in the set.
@@ -117,6 +119,33 @@ def figures():
             "release_area": release / OIL}
 
 
+def lobes(z, n=48):
+    """The polygon of ISO 26623 for size 32, `z` mm behind the face: 22 mm on the gauge line at
+    2.3, tapering 1:20; its lobes stand 0.7 out. The same as PSC.lobes in sim_tools.js."""
+    out = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        b = 3 * (a - math.pi / 2)
+        r, k = (22 - (z - 2.3) / 20) / 2 - 0.7 * math.cos(b), 2.1 * math.sin(b)
+        out.append((r * math.cos(a) - k * math.sin(a), r * math.sin(a) + k * math.cos(a)))
+    return out
+
+
+def receiver():
+    """What is ground out of the shaft for the holder, after ISO 26623-2: the mouth, the
+    polygon from 1 to 18.4 mm, room behind it, less the pin that turns the holder the right way."""
+    def wire(z):
+        wp = WorkPlane(Axes(Pnt(0, 0, FACE + z), n=Vec(0, 0, 1), h=Vec(1, 0, 0)))
+        p = lobes(z)
+        wp.MoveTo(*p[0])
+        for q in p[1:]:
+            wp.LineTo(*q)
+        return wp.Close().Wire()
+    at = (0, 0)
+    room = ThruSections([wire(0.4), wire(18.6)]) + rod("z", at, 12.6, FACE - 1, FACE + 0.5) + rod("z", at, 11.6, FACE + 18.4, FACE + 20.4)
+    return room - rod("y", (0, FACE + 16.5), 1, 9.4, 12)
+
+
 def pieces():
     """The spindle's parts for the drawing: [Piece]; heights are absolute."""
     shop = plates.Shop()
@@ -127,8 +156,8 @@ def pieces():
         q = rod("z", at, D / 2, z, z + l) - rod("z", at, d / 2, z - 1, z + l + 1)
         solid = q if solid is None else solid + q
         z += l
-    cone = rod("z", at, 11, FACE - 1, FACE + 19)       # room for the tapered polygon of the holder
-    shop.pieces.append(plates.Piece(P, "Shaft", "turned", z - FACE, solid - cone, [(0, 0), (60, 0), (60, 60), (0, 60)], stock="round 65",
+    socket = receiver()
+    shop.pieces.append(plates.Piece(P, "Shaft", "turned", z - FACE, solid - socket, [(0, 0), (60, 0), (60, 60), (0, 60)], stock="round 65",
                                     note=f"case hardened, C3 polygon ground, {TEETH} face teeth on its collar; balanced to G1"))
     turned = lambda name, r, bore, a, b, note="": shop.turned(P, name, "z", at, r, FACE + a, FACE + b, bore, note)
     bought = lambda name, r, bore, a, b, note: (turned(name, r, bore, a, b, note), setattr(shop.pieces[-1], "kind", "bought"))

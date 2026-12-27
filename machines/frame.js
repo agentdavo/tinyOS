@@ -35,8 +35,8 @@
 
   // Where each assembly goes when the machine is pulled apart; bought parts go with
   // the axis they belong to.
-  const away = { base: [0, 0, 0], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
-    conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "shutter lower": [0, 260, -60], "magazine cover": [0, 860, 420], spindle: [620, -1000, 700] };
+  const away = { base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
+    conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "shutter lower": [0, 260, -60], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], spindle: [620, -1000, 700] };
   const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
   const pieces = shapes.map((s) => {
     const q = lines[s.i], at = new Float32Array(s.t.length * 3);
@@ -48,7 +48,7 @@
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), edgeMat));
     scene.add(mesh);
     const mid = g.boundingBox.getCenter(new THREE.Vector3());
-    return { i: s.i, q, mesh, mid, out: new THREE.Vector3(...(q.part === "bought" ? byAxis[q.name.slice(-1)] : away[q.part])) };
+    return { i: s.i, q, mesh, mid, out: new THREE.Vector3(...(q.part === "bought" ? byAxis[q.name.slice(-1)] || [0, 0, 0] : away[q.part])) };
   });
   const centre = {};
   for (const part of Object.keys(groups)) {

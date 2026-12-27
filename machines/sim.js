@@ -18,18 +18,18 @@
   // ----- scene
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.88;
+  renderer.toneMappingExposure = 0.6;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   lcdTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xdfe4e1);
-  scene.fog = new THREE.Fog(0xdfe4e1, 5000, 11000);
+  scene.background = new THREE.Color(0xb9c1bf);                 // goes to the screen as it is, and so does the fog
+  scene.fog = new THREE.Fog(0xb9c1bf, 2600, 7500);
   const sun = SimShop.light(renderer, scene);
-  const shop = SimShop.build(scene);
   const mill = Mill.build(scene, lcdTexture);
-  scene.traverse((o) => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.55; });
+  const shop = SimShop.build(scene, mill.cabinet);
+  SimShop.reflect(renderer, scene);
   const cutting = new SimPhysics.Cutting(SimHeat.Gpu.able(renderer) ? new SimHeat.Gpu(renderer) : null), flying = new SimPhysics.Flying(mill);
   const water = SimWater.Water.able(renderer) ? new SimWater.Water(renderer, mill, flying, sun) : null;
   if (water) water.tankMesh = shop.tank;
@@ -37,18 +37,18 @@
   // How many pixels to a point. A Retina phone has 3: all of them while the view stands
   // still, 2 while it turns, and fewer for good where the machine cannot keep up.
   const phone = matchMedia("(max-width:820px), (max-height:480px)");
-  let most = 3, still = true;
+  let most = 3, still = true, share = 1;                       // `share`: of these pixels, when the computer is slow
   const density = () => {
     const { clientWidth: w, clientHeight: h } = canvas.parentElement;
     const all = devicePixelRatio > 2 && w * h * devicePixelRatio ** 2 > 4.5e6 ? 2 : devicePixelRatio;
-    return Math.min(all, most, still ? 3 : 2);
+    return Math.min(all, most, still ? 3 : 2) * share;
   };
   /** "full", or "fast" for a computer that cannot keep up. */
   function picture(kind) {
     const full = kind === "full";
-    most = full ? 3 : 1;
+    most = full ? 3 : 1; share = 1;
     renderer.setPixelRatio(density());
-    sun.shadow.mapSize.setScalar(!full ? 1024 : phone.matches ? 2048 : 4096);
+    sun.shadow.mapSize.setScalar(full && !phone.matches ? 2048 : 1024);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     renderer.shadowMap.needsUpdate = true;
     flying.detail = !full ? 0.4 : phone.matches ? 0.6 : 1;
@@ -65,9 +65,9 @@
   const VIEWS = {
     machine: () => [[1050, -2500, 1050], [130, 60, 40]],
     work: () => [[230, -420, 330], [0, 0, 20]],
-    cabinet: () => [[150, -900, 700], [-1330, 380, 420]],
+    cabinet: () => [[-900, 2150, 420], [-90, 900, -110]],
     x: () => [[380, -520, 900], [110, 190, 560]],
-    y: () => [[900, -420, 980], [170, 330, 380]],
+    y: () => [[960, -330, 900], [310, 260, 380]],
     z: () => [[430, -330, 1180], [mill.carriage.position.x, mill.bridge.position.y + 101, 1010]],
     a: () => [[-420, -860, 300], [-40, 0, 0]],
     tools: () => [[760, 1500, 900], [0, 620, 460]],
@@ -87,8 +87,9 @@
       return [at(-d), at(0)];
     },
   };
-  let fly = null;
+  let fly = null, doors = 0, doorsTo = 0;                       // the cabinet opens for its own view
   function goTo(name, now) {
+    doorsTo = name === "cabinet" ? 1 : 0;
     $("drives").hidden = name === "screen" && !phone.matches;  // it would cover the keys
     document.body.classList.toggle("screen", name === "screen");
     if (phone.matches && !now) { resize(); scrollTo(0, 0); }
@@ -108,11 +109,21 @@
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  new ResizeObserver(() => { resize(); renderer.render(scene, camera); }).observe(canvas.parentElement);
+  new ResizeObserver(() => { resize(); draw(0); }).observe(canvas.parentElement);
   // On a phone the table of the drives has no room in the picture.
   const settle = () => (phone.matches ? document.querySelector("aside") : document.querySelector("main")).append($("drives"));
   phone.addEventListener("change", settle);
   settle();
+  /** The picture as it is now. Every picture comes from here, so that none looks different. */
+  function draw(seconds) {
+    // From far away nothing is close to the camera: depth is finer without that part.
+    const near = Math.min(40, Math.max(5, camera.position.distanceTo(orbit.target) / 60));
+    if (Math.abs(near / camera.near - 1) > 0.2) { camera.near = near; camera.updateProjectionMatrix(); }
+    if (water && water.on) {
+      try { water.render(scene, camera, seconds, last, flying.group.visible); return; } catch (e) { console.error(e); water.on = false; water.failed = true; renderer.setRenderTarget(null); }
+    }
+    renderer.render(scene, camera);
+  }
   // Nothing is drawn while the picture is scrolled away.
   let inSight = true;
   new IntersectionObserver((e) => { inSight = e[e.length - 1].isIntersecting; }).observe(canvas);
@@ -197,7 +208,7 @@
   const LINE = (i) => i < 8 && !(i & 2);
   // They turn by up to 50 urad as they run, and differ in length by as much as 6 K would do.
   // SAG is that of the frame, from scripts/mill_sag.py.
-  const SAG = [-7.2e-6, 0, 0.00024];
+  const SAG = [-4.2e-6, 0, 0.00024];
   const size = (i) => (LINE(i) ? 0.03 : i < 11 ? 1e-4 : i < 23 ? (i & 1 ? 0.007 : 0.003) : i < 28 ? 5e-5 : 7e-5);
   function spoil() {
     truth = truth.map((_, i) => (!$("errors").checked ? 0 : i < 30 ? (Math.random() * 2 - 1) * size(i) : SAG[i - 30]));
@@ -361,6 +372,9 @@
   // ----- every frame
   const SLICE = 4;                                           // ms of machine time per look
   let before = performance.now(), owed = 0, nextTable = 0, loaded = false;
+  let quick = 0, grown = -1e9, patience = 12000;
+  const shadowAt = {};
+  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, pot_low: 4, shutter: 2, jaw_0: 1, jaw_1: 1 };
   let busy = 0, slow = 0, pictures = 0, lastTurn = 0, byHand = false;                              // frames in a row that took too long
   function runMachine(ms) {
     owed += ms;
@@ -389,15 +403,29 @@
       mill.tools[n].real = true;
     }
   }
+  // Pictures the graphics card has been given and not finished: two at most, or the machine
+  // would answer late. Reading from the card waits for all of them whatever its fence says, so
+  // when the heat has numbers to fetch (sim_heat.js), the next picture starts with none left.
+  const card = renderer.capabilities.isWebGL2 ? renderer.getContext() : null, sent = [];
+  function cardBusy(now) {
+    while (sent.length && (now - sent[0][1] > 1000 || card.clientWaitSync(sent[0][0], 0, 0) !== card.TIMEOUT_EXPIRED)) card.deleteSync(sent.shift()[0]);
+    return sent.length >= (cutting.heat.ready && cutting.heat.ready() ? 1 : 2);
+  }
+  let drawn = before;
   function frame(now) {
     requestAnimationFrame(frame);
     // After a pause (another tab), go on from here; do not catch up.
-    const dt = Math.min(now - before, 100), late = now - before - busy;   // `late`: without the machine's own time
+    const step = Math.min(now - before, 100);
     before = now;
     if (os) {
       const began = performance.now();
-      runMachine(dt * Number($("speed").value));
-      busy = performance.now() - began;
+      runMachine(step * Number($("speed").value));
+      busy += performance.now() - began;
+    }
+    if (cardBusy(now)) return;
+    const dt = Math.min(now - drawn, 100), late = now - drawn - busy;     // `late`: without the machine's own time
+    drawn = now; busy = 0;
+    if (os) {
       const pic = call((o) => o.screen());
       if (pic) {
         lcd2d.putImageData(new ImageData(pic.pixels, FB.w, FB.h), 0, 0, pic.x, pic.y, pic.w, pic.h);
@@ -412,6 +440,7 @@
         mill.refresh(last);
         mill.conveyor.run(Math.min(dt / 1000, 0.04), !!(last.coolant & 8));
         shop.update(last, now, running(last));
+        if (doors !== doorsTo) { doors += Math.max(-0.03, Math.min(0.03, doorsTo - doors)); mill.openCabinet(doors); if (doors === doorsTo) renderer.shadowMap.needsUpdate = true; }
         if (now >= nextTable || dead) { nextTable = now + 100; fitTools(); table(last); }
       }
     }
@@ -429,22 +458,26 @@
       if (density() !== renderer.getPixelRatio()) resize();
     }
     if (!inSight) { pictures = 2; slow = 0; return; }
-    // Too slow: fewer pixels first, then simple coolant and coarser shadows. Before
-    // drawing, as a new size clears the picture.
-    const dense = renderer.getPixelRatio() > 1;
-    slow = late > (dense ? 45 : 75) && late < 1000 && !document.hidden ? slow + late : Math.max(0, slow - 2 * late);
-    if (slow > 4000 && !byHand && $("picture").value === "full") {
-      slow = 0;
-      if (dense) most = renderer.getPixelRatio() > 2 ? 2 : 1; else { $("picture").value = "fast"; picture("fast"); }
-      resize();
+    // Too slow: a tenth fewer pixels at a time, which is hard to see, then simple coolant and
+    // coarser shadows. Fast again for a while: they come back. Each time that turns out to
+    // be too early it waits twice as long. Before drawing, as a new size clears the picture.
+    if (late < 1000 && !document.hidden && !byHand && $("picture").value === "full") {
+      slow = late > 50 ? slow + late : Math.max(0, slow - 2 * late);
+      quick = late < 24 ? quick + late : 0;
+      const least = Math.min(1, 0.8 / Math.min(devicePixelRatio, 3));
+      if (slow > 3000) {
+        slow = 0;
+        if (now - grown < 15000) patience = Math.min(patience * 2, 240000);
+        if (share > least + 0.01) { share = Math.max(least, share * 0.9); resize(); } else { $("picture").value = "fast"; picture("fast"); resize(); }
+      } else if (quick > patience && share < 1) { quick = 0; grown = now; share = Math.min(1, share / 0.9); resize(); }
     }
-    renderer.shadowMap.autoUpdate = false;                      // every third picture is often enough
-    if (++pictures % 3 === 0) renderer.shadowMap.needsUpdate = true;
-    let drawn = false;
-    if (water && water.on && flying.group.visible) {
-      try { water.render(scene, camera, dt / 1000, last); drawn = true; } catch (e) { console.error(e); water.on = false; water.failed = true; renderer.setRenderTarget(null); }
-    }
-    if (!drawn) renderer.render(scene, camera);
+    // Shadows go with the parts that throw them: at once when the machine moves, else now and then for the chips.
+    renderer.shadowMap.autoUpdate = false;
+    // A millimetre and a half is a dot of the shadow; the rotary axes count in steps of half a degree.
+    const gone = last && Object.entries(MOVING).some(([a, much]) => Math.abs((last[a] || 0) - (shadowAt[a] || 0)) >= much);
+    if (gone || ++pictures % 6 === 0) { if (last) for (const a in MOVING) shadowAt[a] = last[a]; renderer.shadowMap.needsUpdate = true; }
+    draw(dt / 1000);
+    if (card) { const mark = card.fenceSync(card.SYNC_GPU_COMMANDS_COMPLETE, 0); if (mark) { sent.push([mark, now]); card.flush(); } }
   }
   await powerUp();
   requestAnimationFrame(frame);

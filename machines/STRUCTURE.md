@@ -7,21 +7,101 @@ that page has every plate with its flat pattern, the parts list and the weights.
 
 ## How it is made
 
-- **Weldments** of laser-cut S355J2 plate for base, bridge, X carriage, Z ram and tilting
+- **Weldments** of laser-cut S355J2 plate for base, two side walls, bridge, X carriage, Z ram and tilting
   cradle, stress relieved before the seats of guides and bearings are milled.
-- **Tabs, slots and notches** on every plate of the five weldments, so that they hold
+- **Tabs, slots and notches** on every plate of the six kinds of weldment, so that they hold
   themselves in place before welding: see below.
 - **Hollow sections** for the rack behind the machine that carries the tool chain, and a welded box
   for the arm that swaps the tools.
-- **Folded sheet**, 2 and 3 mm, for chip tray, drip pan, covers, motor hood, shutter and the
+- **Folded sheet**, 2 and 3 mm, for slides, covers, hoods, shutter, the electric cabinet and the
   trough of the chip conveyor, which runs under the table and out at the back. It carries no load. Flat lengths take the neutral line at 0.42 of the thickness.
-- **Polymer concrete** in the two side walls of the base, poured through holes in the bottom.
+- **Polymer concrete** in the two side walls and in the base below them, poured after stress relief.
 - A **tuned damper**, 7.5 kg of lead on rubber, inside the ram around the tail of the spindle.
 
-- **Guides**: THK SPS20LR, caged balls, rails 30 mm wide, blocks 28 mm high and 150.5 mm long, on
-  X, Y and Z. They carry the same load in all four directions, which the flatter SPR does not. The
-  sizes are from THK's catalogue and pages, not from its CAD files, and the shape of the ball
-  grooves is only drawn after its pictures.
+- **Guides**: THK SPS with caged balls. Y, which carries everything, has SPS25LR: rails 35 mm wide
+  and 840 mm long, a standard length, and blocks 31 mm high and 180.1 mm long. X and Z have SPS20LR:
+  rails 30 mm wide, blocks 28 mm high and 150.5 mm long. They carry the same load in all four
+  directions, which the flatter SPR does not. The sizes are from THK's catalogue and pages, not from
+  its CAD files, and the shape of the ball grooves is only drawn after its pictures.
+
+## Base and side walls
+
+The base is cut in the plane on which the motors of the tilting table stand. What is above it,
+left and right, are two weldments of their own that are bolted on.
+
+- **Each part is small enough to machine after stress relief.** The base (about 0.7 t) is milled on top in
+  one clamping: one seat on each side for the wall and the A motor, and the bore of the A axis. A wall
+  (0.13 t of steel) is milled on its joint face first; standing on that and on its two pins, it gets the
+  seat of the Y rail with its shoulder and the seats of the Y screw.
+- **Twenty M12 x 50, 10.9, for each wall**, four in each of five pockets that open to the outside.
+  Hexagon heads, 120 Nm, with a ring spanner through the window: each has 32 degrees or more to turn,
+  and a ring with twelve points needs 30. There is no room for a socket. Two pins of 12 mm place the wall.
+- **Ten would hold, but not as quietly.** Friction carries far more than any cut with ten too. What
+  the number changes is the vibration, because a joint only carries where its bolts press it together:
+
+  | For each wall | X, N/µm | Lowest frequency | Weakest in X, N/µm |
+  | --- | --- | --- | --- |
+  | 10 bolts | 11.9 | 69 Hz | 1.10 |
+  | **20 bolts** | **12.1** | **72 Hz** | **1.25** |
+  | Joint solid all over, not possible | 12.2 | 73 Hz | 1.35 |
+  | In one piece, as before | 12.4 | 77 Hz | 1.3 |
+
+  Y and Z do not notice. The joint face takes a plate of 25 mm on one of 30 mm. The four rows were
+  worked out with the smaller table that the machine had before.
+
+## The tilting table and the bed it swings in
+
+- **The table is 340 mm across** (it was 200). The machine did not get wider: the motors of the A
+  axis moved out under the overhang of the side walls, and the bed in front of the walls opened from
+  368 to 488 mm. A part 350 mm across and 400 mm high swings free between A-110 and A30, and Y
+  reaches its edge all round as C turns (X stops 10 mm short of it). How high it can be in practice
+  depends on the tool: Z has 370 mm for both.
+- **A torque motor at each end of the cradle**, aligned and wired to one drive. Together they push
+  105 Nm for a moment; the table on its side needs 64 Nm, and for longer the brake holds it. The
+  middle of a part more than 25 mm over the table lies above the A axis and takes load off them.
+- **Table bearing**: YRTC120-XL, 120 x 210 x 40 mm. Schaeffler's catalogue (TPI 120) gives 5,800 N/µm
+  axially, 3,640 N/µm radially and 900 rpm, so the table turns at up to 900 rpm, not 1,200. The model takes the stiffness of the bearing alone.
+- **The cradle is one closed box**: its floor is 66 mm deep, the arms 46 mm, the corners slanted to
+  clear the slides. What was compared, the last column with the damper in the ram:
+
+  | Width x floor x depth, mm | X, N/µm | Y | Z | To hold, Nm | Weakest in X |
+  | --- | --- | --- | --- | --- | --- |
+  | before, table of 200 mm | 12.1 | 14.0 | 38.5 | 30 | 2.2 |
+  | 140 x 52 x 196 | 12.3 | 14.1 | 38.8 | 61 | 1.6 |
+  | 180 x 52 x 196 | 12.3 | 14.4 | 38.9 | 68 | 1.4 |
+  | 180 x 66 x 208 | 12.6 | 14.5 | 39.3 | 72 | 2.1 |
+  | **160 x 66 x 200** | **12.8** | **14.6** | **39.4** | **64** | **2.2** |
+
+  With a floor of 52 mm the cradle has a swing of its own at 213 Hz, out of reach of a damper in the
+  ram. The deeper floor moves it to 221 Hz. Side plates of 15 mm instead of 12 add 1 % and 5 Nm.
+- **Everything runs to the conveyor.** The floor falls at 35 degrees to the front, slides in its corners
+  close it in to the width of the trough, and slides over the ledges fall to the front and to the middle.
+  Each sheet ends over the next one. A rim goes all round, with a collar where the hoods of the A
+  motors pass through it, and drip edges keep water from creeping back under floor and front.
+- **Tested for leaks** in a grid of 2.5 mm: water dropped on everything inside the rim runs down and
+  over every edge it meets, and none gets out or into the base (the welds count as tight). In the
+  simulator 98 to 100 % of the coolant ends in the trough when milling.
+- **There is no enclosure.** With the table turning at 300 to 600 rpm, 40 to 60 % of the coolant flies
+  over the rim, and so do some chips from a fast cutter. For turning the machine needs doors.
+- **The electric cabinet** hangs on the back of the base, over the level part of the conveyor and
+  under the tool chain, on rubber. The conveyor climbs right behind its middle, so it has a door on
+  each side and a panel that is screwed on between them. Its weight is not in the model.
+
+## Where the bridge stands on the Y guides
+
+- **A leg at each end**: a foot of 35 mm on the two blocks, a web of 20 mm over the middle of the
+  rail, and across it two ribs and the nut plate, right under the front and the back of the bridge.
+  The pockets between them are open to both sides, 62 mm high.
+- **Every bolt can be reached.** Each block has eight M8 x 45, put in from above through the foot.
+  In the CAD model the screw goes in upright and a 6 mm key turns by a quarter or more at each.
+- **The rails are as far in as they can be.** The blocks are flush with the inside of the walls; the
+  arm that swaps the tools turns just beside them.
+- **The screw has the outer half of the wall** to itself, 70 mm from the rail, beside the blocks
+  and not above them. Its nut is bolted to the back of the nut plate, which passes the push straight to
+  the front plate of the bridge. The walls are 31 mm thicker for this, so the base is 776 mm wide.
+- **Bearing and motor stand on one milled mount**, so that they are in line, bolted down from
+  above. The motor ends 22 mm before the back of the wall.
+- The nut stays on its thread over the whole travel, from Y-200 to Y240.
 
 ## Putting it together
 
@@ -34,7 +114,7 @@ for each weldment; the order was tried in the CAD model and nothing blocks anoth
   than the tab. Hot-rolled plate varies by more than that: **measure the plate you get** and
   change `play()` before cutting.
 - Tabs end 0.5 mm below the outer face, for a weld in the slot. None lies under a rail, a
-  guide block, the motor's bolts or the Z nut.
+  guide block, a bearing of the Y screws, the motor's bolts or the Z nut.
 - The part's number is on the layer `MARK` of its DXF, to be engraved.
 - It still takes clamps, a check of the diagonals and tack welds all round before the seams.
   Welding pulls the frame out of true; the seats are milled afterwards.
@@ -47,31 +127,31 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 
 | | X | Y | Z |
 | --- | --- | --- | --- |
-| Stiffness, N/µm | 12.0 | 14.1 | 37.2 |
-| The same with the spindle turning on its bearings | 10.6 | 12.2 | 32.5 |
-| Weakest against a swinging force, N/µm | 1.2 | 0.9 | 3.2 |
-| The same with the 7.5 kg damper | 2.0 | 2.8 | not worked out |
+| Stiffness, N/µm | 12.8 | 14.6 | 39.4 |
+| The same with the spindle turning on its bearings | 11.2 | 12.5 | 34.2 |
+| Weakest against a swinging force, N/µm | 1.3 | 0.8 | 2.6 |
+| The same with the 7.5 kg damper | 2.2 | 2.4 | not worked out |
 
-- Natural frequencies: 75, 85, 109 and 137 Hz.
+- Natural frequencies: 71, 85, 108 and 127 Hz.
 - **X and Y stay below the aim.** A quarter of what gives way in X is the X guides and screw, then
-  the ram (19 %), the Z guides and screw (15 %) and the cradle (10 %). The size 20 guides made the
-  machine a little softer in X and Y than the larger ones before them, and stiffer in Z. Thicker plate alone does not get
+  the ram (20 %), the Z guides and screw (16 %) and the cradle (7 %). Thicker plate alone does not get
   to 20: 5 mm more on the front of the bridge, the feet and the cheeks was worth 1 % in X.
+- **The larger guides on Y are not there for stiffness.** With the base still in one
+  piece, size 20 gave 12.3, 13.9 and 37.6 N/µm and size 25 gave 12.4, 14.0 and 38.4: the Y guides and screws are only 4 % of what gives way in X
+  and 11 % in Y. They are there for M8 instead of M6, 1.6 times the load rating and a wider seat.
 - **Filling the base does little for stiffness.** On the frame before this one, side walls hollow,
   side walls filled (186 kg) and the whole base filled (625 kg) gave 13.4, 13.7 and 13.8 N/µm in X.
-  Now the walls hold 179 kg. The filling is there
+  Now walls and base hold 233 kg. The filling is there
   for damping, which the model only estimates.
-- Stress is small: 2 MPa from the weight, 6 MPa from 1,000 N at the tool.
+- Stress is small: 14 MPa at most from the weight, in one corner, 10 MPa from 1,000 N at the tool.
 - What its own weight does as the axes move (`python scripts/mill_sag.py`, elements of 80 mm):
-  the tool hangs 22 µm lower than without weight, which changes by up to 1 µm when Y moves 100 mm
-  either way and by 0.1 µm when X moves 78 mm. When Z goes up by 140 mm it shifts 5 µm in Y. The cradle twists by
-  7 µrad times the sine of the tilt and droops by up to 0.5 µm. A workpiece of 20 kg with its middle
-  60 mm over the table twists it by another 17 µrad: 1.7 µm at 100 mm, on its side. The ball
+  the tool hangs 21 µm lower than without weight, which changes by up to 1 µm when Y moves 100 mm
+  either way and by 0.2 µm when X moves 78 mm. When Z goes up by 140 mm it shifts 5 µm in Y. The cradle twists by
+  4 µrad times the sine of the tilt and droops by up to 0.5 µm. A workpiece of 20 kg with its middle
+  60 mm over the table twists it by another 6 µrad: 0.6 µm at 100 mm, on its side. The ball
   calibration finds all of this but the workpiece, which is not on the table then.
 - Heat: if bridge, carriage, ram and spindle get 1 °C warmer than the base, the tool moves
-  3.0 µm in Y and 2.4 µm in Z.
-- With the table on its side the A motor has to hold 30 Nm. Its peak is 52.7 Nm; for longer
-  than a moment, the brake has to hold it.
+  2.6 µm in Y and 2.6 µm in Z.
 
 ## The spindle
 
@@ -91,9 +171,10 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 
 - The guides, bearings, screws and feet are springs with values from handbooks and catalogues.
   Damping is the least certain of all: treat the dynamic figures as a comparison.
-- Welds count as perfect. Bolted joints other than the guides are missing.
+- Welds count as perfect. The joint of the side walls carries only 54 mm around each bolt, and there
+  as if it were solid; how much two milled faces give is not in it. Other bolted joints are missing.
 - One pose: all axes in the middle, table level. Neither the servo drives nor the magazine's
-  rack are in it.
+  rack are in it. The bearings in the A motors are estimated, as is the torque of the table's motor.
 - The 12 kN of the tool clamp are scaled from a larger Capto size, not from ISO 26623. The
   lock, the segments, the shaft's fatigue and the heat of the motor have not been analysed.
 - The slots count as welded shut.

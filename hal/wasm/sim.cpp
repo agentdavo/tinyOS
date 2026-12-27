@@ -65,7 +65,7 @@ constexpr uint16_t PDO_BYTES = 18;                          // 0x1601 / 0x1A01
 constexpr int32_t  UNITS_PER_MM = motion::COUNTS_PER_UNIT;  // per degree too
 
 // Per axis: motion units one motor turn makes (5 mm pitch screws, a
-// direct drives on A and C, one pocket of the tool chain, 20:1 on the arm that swaps tools),
+// direct drives on A and C, a third of a pocket of the tool chain, 20:1 on the arm that swaps tools),
 // travel, speed and acceleration in mm or degrees, and where it stands when the
 // power comes on. Absolute encoders, so nothing has to be homed. Zero is the
 // tool tip on the centre of the table face, with the table level.
@@ -78,7 +78,7 @@ constexpr AxisData AXES[NUM_DRIVES] = {
     {360 * UNITS_PER_MM, -110, 30, 200, 1000, 0},
     {360 * UNITS_PER_MM, -3600, 3600, 200, 1000, 0},
     {60, 0, 0, 0, 0, 0},
-    {12 * UNITS_PER_MM, -36000, 36000, 180, 360, 0},
+    {4 * UNITS_PER_MM, -36000, 36000, 180, 360, 0},
     {18 * UNITS_PER_MM, -5, 275, 540, 3000, 0},
 };
 constexpr int32_t SPINDLE_MAX_RPM   = 15'000;
@@ -104,8 +104,8 @@ bool g_booted = false;
 bool g_bus_on = false;
 bool g_mains_on = true;
 
-constexpr double TABLE_NM = 30.0;                           // 41 kg, 75 mm off the A axis (scripts/mill_structure.py)
-constexpr double TABLE_INERTIA = 0.45;                      // kg m2 about it, cradle and table
+constexpr double TABLE_NM = 64.0;                           // 80 kg, 81 mm off the A axis (scripts/mill_structure.py)
+constexpr double TABLE_INERTIA = 1.13;                      // kg m2 about it, cradle and table
 constexpr double CUT_ARM = 0.045;                           // m, from the A axis to a cut on the work
 
 // The head hangs on the Z screw, and a 5 mm pitch ballscrew turns under a load. The
@@ -182,7 +182,7 @@ BrakedLoad g_head{Z}, g_tilt{A};
 struct MotorLoad { double inertia, friction, peak; };        // kg m2, Nm, Nm, at the shaft
 constexpr MotorLoad LOADS[NUM_DRIVES] = {
     {1.4e-4, 0.12, 3.0}, {1.25e-4, 0.12, 3.0}, {1.25e-4, 0.12, 3.0}, {1.5e-4, 0.10, 3.0},
-    {TABLE_INERTIA, 1.50, 52.7}, {3.0e-2, 1.50, 52.7}, {3.0e-3, 0.40, 28.0},
+    {TABLE_INERTIA, 3.00, 105.4}, {0.34, 1.50, 58.0},       // A: two motors on one drive {3.0e-3, 0.40, 28.0},
     {1.5e-3, 0.15, 3.0}, {9.0e-4, 0.15, 3.0}};
 constexpr double HEAD_NM  = 0.55;                           // 70 kg on a 5 mm pitch screw
 // What the cut asks of the motors, from the page's model of the material: Nm at the

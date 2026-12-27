@@ -18,13 +18,15 @@ RELIEF = 1.5                                           # radius cut into inner c
 # part: [(plates with tabs, plates with slots, True: only notches that are open to the
 # side; "spare": only for plates that found no other place for a tab)]
 MATE = {
-    "base": [("Floor rib, long", "Bottom|Front|Back", False), ("Floor rib, cross", "Bottom|Ledge side|Inner side", False),
-             ("Floor, front", "Ledge side", False), ("Floor, rear|Back shelf|Back", "Inner side", False),
-             ("Ledge (top|slope|back|rib)|Wall .*", "Ledge side|Inner side|Outer side", False),
+    "base": [("Floor rib, long", "Bottom|Front|Back", False), ("Floor rib, cross", "Bottom|Ledge side|Centre side", False),
+             ("Floor, front", "Ledge side", False), ("Floor, rear|Back shelf|Back", "Centre side", False),
+             ("Ledge (slope|back|rib)|Wall .*", "Ledge side|Centre side|Outer side", False),
              ("Ledge side", "Front", False), ("Front", "Outer side", False), ("Front|Outer side", "Bottom", True),
-             ("Wall rib.*|Inner side|Outer side", "Rail pad", False),
-             ("Saddle of the A .*", "Ledge top", False), ("Side of the A .*", "Saddle of the A .*", False)],
-    "bridge": [("Ear.*", "Front.*", False), ("Rib|End|Top|Bottom", "Front.*|Back", False), ("Front.*", "Foot", False), ("Gusset", "Back|Foot", False)],
+             ("Ledge side|Ledge back|Wall .*|Outer side", "Seat plate", False),
+             ("Saddle of the A .*", "Seat plate", False), ("Side of the A .*", "Saddle of the A .*", False)],
+    "walls": [("Wall .*|Pocket roof", "Inner side|Outer side", False), ("Wall (front|back|rib)|Inner side|Outer side", "Joint plate", False),
+              ("Wall rib.*|Inner side|Outer side", "Rail pad", False)],
+    "bridge": [("Ear.*", "Front.*", False), ("Rib|End|Top|Bottom", "Front.*|Back", False), ("Web of the leg", "Bottom|Foot", False)],
     "carriage": [("Side gusset", "Main plate", False), ("Cheek|Tie.*|Tower rib", "Main plate|Tower plate", False), ("Tower rib", "Tie", "spare")],
     "ram": [("Nose|Motor seat|Head", "Front|Back.*|Side", False), ("Side", "Front", True)],
     "cradle": [("Arm.*|Floor.*|Corner.*", "Side of the yoke", False)],
@@ -32,11 +34,18 @@ MATE = {
 ORDER = {
     "base": ["Stand the long floor ribs in the bottom plate and drop the cross ribs over them.",
              "Push the back plate on from behind; lay the two floors and the back shelf on the ribs.",
-             "Push the inner sides and the ledge sides on from left and right.",
-             "Push the front on, then all ribs and plates of walls and ledges into the inner sides.",
-             "Push the outer sides on. Drop the rail pads on top. Put the saddles of the A axis together and set them on the ledges."],
+             "Push the centre sides and the ledge sides on from left and right.",
+             "Push the front on, then all ribs and plates of the lower walls and ledges into the centre sides.",
+             "Push the outer sides on. Drop the two seat plates on top. Put the saddles of the A axis together and set them on the seat plates.",
+             "Weld, stress relieve and fill. Then mill both seat plates in one plane, drill them, ream the pin holes and bore the A axis without unclamping."],
+    "walls": ["Lay the inner side down and stand the ribs, the front, the back, the nose, the underside and the pocket roofs in it.",
+              "Lay the outer side on top. Push the joint plate on from below and the rail pad from above.",
+              "Weld, stress relieve, and fill through the pocket roofs with the wall upside down.",
+              "Mill the joint face and ream its pin holes. Then stand the wall on both and mill the rail pad with its shoulder and the seats of the Y screw.",
+              "Set it on the two pins of the base, tighten the twenty bolts from the middle outwards to 120 Nm with a ring spanner through the windows, inner row first, and check that the two rails are parallel."],
     "bridge": ["Lay the front plate on its face and stand ribs, ends, top and bottom in it.",
-               "Lay the back plate on them. Add the feet, the gussets and the ear for the motor."],
+               "Lay the back plate on them and add the ear for the motor.",
+               "Drop two ribs and the nut plate over each web, push the web into the bottom plate, then push the foot on from below."],
     "carriage": ["Lay main plate and tower plate on their backs side by side; stand the middle rib on the lower tie, then push ties, ribs and cheeks in."],
     "ram": ["Lay the front plate down and stand nose, motor seats and head in it.",
             "Push the two sides on, then lay the back plate on top."],
@@ -96,7 +105,7 @@ class Flat:
     def __init__(self, piece):
         self.piece, self.outline = piece, [tuple(p) for p in piece.flat]
         self.O, self.U, self.V, self.N = piece.frame
-        self.cuts, self.tabs, self.keep = [], [], []
+        self.cuts, self.tabs, self.keep = [list(w) for w in piece.windows], [], []
 
     def to(self, p):
         q = [a - b for a, b in zip(p, self.O)]
@@ -228,8 +237,8 @@ def mate(a, b, only_open):
 def halve(a, b):
     """Two upright ribs that cross: a is notched from above, b from below."""
     u, x = b.piece.at0, a.piece.at0                    # b stands across a: a's outline is (y, z), b's (x, z)
-    top = max(v for _, v in b.outline)
-    foot = min(v for _, v in b.outline)
+    top = min(max(v for _, v in f.outline) for f in (a, b))
+    foot = max(min(v for _, v in f.outline) for f in (a, b))
     mid = (top + foot) / 2
     for f, lo, t, z0, z1 in ((a, u, b.piece.t, mid - 0.5, top + 60), (b, x, a.piece.t, foot - 5, mid + 0.5)):
         s = play(t) / 2
@@ -329,12 +338,17 @@ def join(pieces, boxes):
     for part, rules in MATE.items():
         flats = [Flat(p) for p in pieces if p.part == part and p.kind == "plate"]
         for f in flats:
-            f.moves, f.reliefs = [], []
+            f.moves, f.reliefs = [("-", w) for w in f.piece.windows], []
             keep_clear(f, boxes)
         if part == "base":
             for a in flats:
                 for b in flats:
                     if a.piece.name == "Floor rib, long" and b.piece.name == "Floor rib, cross" and min(p[0] for p in b.outline) < a.piece.at0 < max(p[0] for p in b.outline):
+                        halve(a, b)
+        if part == "bridge":
+            for a in flats:
+                for b in flats:
+                    if a.piece.name == "Web of the leg" and b.piece.name in ("Rib of the leg", "Nut plate") and min(p[0] for p in b.outline) < a.piece.at0 < max(p[0] for p in b.outline):
                         halve(a, b)
         n = 0
         for mine, others, only_open in rules:

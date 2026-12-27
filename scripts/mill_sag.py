@@ -3,8 +3,8 @@
 """How the browser machine sags under its own weight as its axes move, and under a workpiece.
 
 The solids and joints are those of scripts/mill_structure.py, moved to where the axes are.
-Every pose is solved on its own; the A motor holds the angle that its encoder reads, on the
-motor's side of the cradle.
+Every pose is solved on its own; the two motors of A, one at each end of the cradle, hold
+the angle that the encoder at the right end reads.
 
   python scripts/mill_sag.py            all poses, a table of micrometres and microradians
   python scripts/mill_sag.py --size 60  with smaller elements
@@ -121,9 +121,11 @@ def pose(x=0.0, y=0.0, z=0.0, a=0.0, size=70.0):
         return f.Assemble().vec
     table = [vec(e) for e in rigid(ng.dx(definedon=mesh.Materials("table")), tuple(np.array(face) - 15 * np.array((0, -sn, cs))))]
     tool = [vec(e) for e in rigid(ng.ds("nose"), nose)]
-    # The angle of A at the motor: how far the left stub turns against the base there.
-    left = rigid(ng.dx(definedon=mesh.Materials("aL")), (-187.0, 0.0, PIVOT))[3]
-    held = vec(left)
+    # The angle of A: how far the right stub, where the encoder is, turns against the base.
+    # The two motors share one drive, so they push alike.
+    ends = [vec(rigid(ng.dx(definedon=mesh.Materials(n)), (at, 0.0, PIVOT))[3]) for n, at in (("aL", 1 - ms.STUB), ("aR", ms.STUB - 1))]
+    held, both = ends[1], ends[0].CreateVector()
+    both.data = ends[0] + ends[1]
     kg = 9.81 * WORK[0]
     up = WORK[1]
     area = ng.Integrate(ng.CoefficientFunction(1) * ng.ds("face"), mesh)
@@ -138,7 +140,7 @@ def pose(x=0.0, y=0.0, z=0.0, a=0.0, size=70.0):
         g = ng.GridFunction(V)
         g.vec.data = inv * f
         return g
-    grip = answer(held)                                # the motor takes back what its encoder sees
+    grip = answer(both)                                # the motors take back what its encoder sees
     soft = float(ng.InnerProduct(grip.vec, held))
     out = []
     for f in loads:
@@ -163,7 +165,8 @@ def main():
     ap.add_argument("--size", type=float, default=70.0)
     ap.add_argument("--workers", type=int, default=4)
     q = ap.parse_args()
-    todo = [dict(x=x, y=y, z=z) for x, y, z in ((0, 0, 0), (-78, 0, 0), (78, 0, 0), (0, -100, 0), (0, 100, 0), (0, 0, 140), (78, 100, 140))] + [dict(a=a) for a in (-30, 30, 60, 90)]
+    todo = [dict(x=x, y=y, z=z) for x, y, z in ((0, 0, 0), (-78, 0, 0), (78, 0, 0), (0, -100, 0), (0, 100, 0), (0, 0, 140), (78, 100, 140))] \
+        + [dict(z=140, a=a) for a in (0, -30, 30, 60, 90)]          # up, or the table would reach into the spindle
     for t in todo:
         t["size"] = q.size
     with ProcessPoolExecutor(q.workers) as pool:

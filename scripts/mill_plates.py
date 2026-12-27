@@ -7,22 +7,37 @@ Y away from the operator, Z up; zero is the middle of the table face.
 """
 import math
 
-from netgen.occ import Axes, Box, Cylinder, Pnt, WorkPlane, X, Y, Z
+from netgen.occ import Axes, Box, Cylinder, Pnt, Vec, WorkPlane, X, Y, Z
 
-WALL, HALF, PIVOT = 250.0, 357.0, 25.0
+WALL, HALF, PIVOT = 250.0, 388.0, 25.0
 TOP = 334.0                                            # top of the side walls, where the Y rails lie
+# The side walls are weldments of their own, bolted to the base in the plane on which the
+# tilting table's housings stand: the base is milled there in one go, the walls on both ends.
+JOINT, CENTRE = -90.0, 231.0                           # that plane; inside of the plates at the sides of the floor
+PITS, BOLT_X = (160.0, 287.0, 397.0, 507.0, 632.0), (291.0, 351.0)      # middles of the five pockets of a wall
+BOLT_Y = tuple(y + k for y in PITS for k in (-24.0, 24.0))             # four M12 in each: twenty for a wall
+WALL_RIBS = (226.0, 336.0, 446.0, 556.0)               # above and below the joint
+PIN_X, PIN_Y, POCKET = 321.0, (160.0, 632.0), 45.0     # pins of 12 mm; roof of the pockets
 
-# Linear guides: THK SPS20LR, a caged ball guide with eight rows, as stiff to the side as
+# Linear guides of X and Z: THK SPS20LR, a caged ball guide with eight rows, as stiff to the side as
 # downwards. Sizes from THK's tables (catalogue 362E): height, width, length over the end
 # plates and of the steel block; rail; pitch of its bolts.
-LM = {"M": 28.0, "W": 60.0, "L": 150.5, "L1": 131.5, "H3": 4.0, "W1": 30.0, "M1": 16.0, "F": 30.0, "G": 15.0, "B": 40.0, "C": 90.0, "C1": 30.0}
+LM = {"M": 28.0, "W": 60.0, "L": 150.5, "L1": 131.5, "H3": 4.0, "W1": 30.0, "M1": 16.0, "F": 30.0, "G": 15.0, "B": 40.0, "C": 90.0, "C1": 30.0, "D2": 11.0, "H": 9.0}
 # Half of the rail's cross section from its middle, (across, up): the eight ball grooves.
 # Drawn after the catalogue's picture; THK gives no sizes for it.
 LM_RAIL = [(15, 0), (15, 4.4), (13.4, 6.2), (13.2, 7.4), (14.0, 8.2), (13.3, 9.1), (14.4, 10.0), (13.8, 10.9), (14.8, 11.9), (14.7, 13.0),
            (13.5, 13.7), (12.5, 13.4), (12.0, 14.4), (10.9, 14.1), (10.1, 15.3), (8.6, 16)]
+# Y carries everything above it: SPS25LR, sizes from the table of catalogue 362-3E.
+LY = {"M": 31.0, "W": 72.0, "L": 180.1, "L1": 158.1, "H3": 4.5, "W1": 35.0, "M1": 18.2, "F": 40.0, "G": 20.0, "B": 47.0, "C": 120.0, "C1": 40.0, "D2": 14.0, "H": 12.0}
+LY_RAIL = [(round(x * LY["W1"] / LM["W1"], 2), round(z * LY["M1"] / LM["M1"], 2)) for x, z in LM_RAIL]
 # Where they are: the middle of a rail across, its ends, and the middles of its blocks. The
 # blocks stay on the rails over the whole travel, or they would lose their balls.
-Y_RAIL, Y_ENDS, Y_BLOCKS = 282.0, (-110.0, 670.0), (183.0, 345.0)
+# On Y the blocks are flush with the inside of the walls, as far in as the arm that swaps the
+# tools lets them. The rest of the wall's top belongs to the screw, its bearings and its motor.
+Y_RAIL, Y_ENDS, Y_BLOCKS = 286.0, (-150.0, 690.0), (142.0, 344.0)
+Y_BOLTS = [(x, y + v) for x in (-LY["B"] / 2, LY["B"] / 2) for y in Y_BLOCKS for v in (-60.0, -20.0, 20.0, 60.0)]      # M8, from the middle of the rail
+Y_SCREW, Y_HIGH, Y_THREAD = 356.0, 372.0, (-20.0, 500.0)    # middle of the Y screws, their height, their thread
+Y_NUT = (211.0, 231.0)                                 # the plate that holds the nut, under the front of the bridge
 Z_ENDS, Z_LOW, RAM_TOP = (166.0, 856.0), 593.0, 860.0
 Z_IN = 16.0                                            # the middle of a Z rail from the side of the ram
 STEEL = 7.85e-6                                        # kg/mm3
@@ -31,6 +46,16 @@ CARTRIDGE = 46.0                                       # radius of the spindle
 # The chip conveyor lies in a tunnel through the base: half its width and its ceiling.
 # LIP: where the floor ends and lets the chips fall on it, behind the front plate.
 TUNNEL, CEILING, LIP = 134.0, -424.0, -190.0
+# The tilting table. BED: half the channel it swings in, in front of the side walls. ARM_OUT:
+# half the cradle, the widest that turns between them. The motors of A stand outside of that,
+# under the overhang of the walls, one on each side.
+BED, ARM_OUT, TABLE = 244.0, 228.0, 170.0
+A_R, A_LEFT, A_RIGHT, A_STUB = 78.0, (-368.0, -250.0), (250.0, 368.0), 60.0      # housings, and the bearing on its stub
+C_R = 105.0                                            # housing of the motor of C
+# Slides of the bed: half the width they leave, how far back they begin, how steeply they
+# rise to the side; and how steeply those over the ledges fall to the middle.
+SLIDE, SLIDE_IN = (117.0, 60.0, 0.9), 0.55
+KNEE = -116.0                                          # below the A axis: from here the arms get narrower, clear of the bed
 
 
 def fall(y):
@@ -68,11 +93,12 @@ def rod(axis, at, r, a, b):
 class Piece:
     """kind: plate, sheet, section, milled or turned. `flat`: outline and round holes to cut."""
 
-    def __init__(self, part, name, kind, t, solid, flat, holes=(), folds=(), note="", stock="", frame=None, at0=0.0):
+    def __init__(self, part, name, kind, t, solid, flat, holes=(), folds=(), note="", stock="", frame=None, at0=0.0, windows=()):
         self.part, self.name, self.kind, self.t, self.solid = part, name, kind, t, solid
         self.flat, self.holes, self.folds, self.note, self.stock = flat, list(holes), list(folds), note, stock
         self.frame, self.at0 = frame, at0              # origin and directions of the flat pattern in the machine
         self.slots, self.bores = [], []                # outlines cut inside it; holes bored after welding
+        self.windows = [list(w) for w in windows]      # large openings, as outlines
 
     def size(self):
         u, v = [p[0] for p in self.flat], [p[1] for p in self.flat]
@@ -87,13 +113,15 @@ class Shop:
         self.pieces, self.cut = [], holes
         self.gap = 1 if joints else 0                  # bevelled corners: 1 leaves the groove for the weld, 0 is welded
 
-    def plate(self, part, name, t, axis, at, outline, holes=(), note=""):
+    def plate(self, part, name, t, axis, at, outline, holes=(), note="", windows=()):
         """A flat plate square to an axis, from `at` to at + t."""
         solid = poly(list(outline), axis, at, t)
         for u, v, r in holes if self.cut else ():
             solid -= rod(axis, (u, v), r, at - 1, at + t + 1)
+        for w in windows:
+            solid -= poly(list(w), axis, at - 1, t + 2)
         at3 = {"x": ((at, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0)), "y": ((0, at, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0)), "z": ((0, 0, at), (1, 0, 0), (0, 1, 0), (0, 0, 1))}
-        self.pieces.append(Piece(part, name, "plate", t, solid, list(outline), holes, note=note, frame=at3[axis], at0=at))
+        self.pieces.append(Piece(part, name, "plate", t, solid, list(outline), holes, note=note, frame=at3[axis], at0=at, windows=windows))
 
     def rect(self, part, name, t, axis, at, u0, v0, u1, v1, holes=(), note=""):
         self.plate(part, name, t, axis, at, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], holes, note)
@@ -107,6 +135,26 @@ class Shop:
         lift = (lambda along, g: (along, *g)) if axis == "x" else (lambda along, g: (g[0], along, g[1]))
         frame = lift(a, p), lift(1, (0, 0)), lift(0, ((q[0] - p[0]) / l, (q[1] - p[1]) / l)), lift(0, (n[0] / t, n[1] / t))
         self.pieces.append(Piece(part, name, "plate", t, solid, [(0, 0), (b - a, 0), (b - a, l), (0, l)], note=note, frame=frame))
+
+    def facet(self, part, name, t, points, note=""):
+        """A flat sheet with its upper side through these points of the machine, in one plane."""
+        p = [tuple(map(float, q)) for q in points]
+        sub, cross = lambda a, b: tuple(x - y for x, y in zip(a, b)), lambda a, b: (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+        unit = lambda a: tuple(x / math.sqrt(sum(y * y for y in a)) for x in a)
+        u, n = unit(sub(p[1], p[0])), unit(cross(sub(p[1], p[0]), sub(p[2], p[0])))
+        if n[2] < 0:
+            n = tuple(-x for x in n)
+        v = cross(n, u)
+        flat = [tuple(sum(a * b for a, b in zip(sub(q, p[0]), w)) for w in (u, v)) for q in p]
+        if max(abs(sum(a * b for a, b in zip(sub(q, p[0]), n))) for q in p) > 0.01:
+            raise ValueError(f"{name} is not flat")
+        if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(flat, flat[1:] + flat[:1])) < 0:
+            flat, p = flat[::-1], p[::-1]
+        o = tuple(points[0][i] - n[i] * t for i in range(3))
+        wp = WorkPlane(Axes(Pnt(*o), n=Vec(*n), h=Vec(*u))).MoveTo(*flat[0])
+        for q in flat[1:]:
+            wp.LineTo(*q)
+        self.pieces.append(Piece(part, name, "plate", t, wp.Close().Face().Extrude(t), flat, note=note, frame=(o, u, v, n)))
 
     def fold(self, part, name, t, axis, line, a, b, radius=None, note=""):
         """Sheet folded along `axis`: `line` is the middle of its thickness. The flat
@@ -172,59 +220,52 @@ class Shop:
 
 
 def base(shop, d):
-    """Bed and side walls: double skins with ribs between, open inside for a filling."""
-    P, s, q = "base", d["skin"], d["rib"]
-    O, I = HALF - s, WALL + s                          # inside of the outer skin, outside of the inner
-    lean = lambda y: 232 - (y + 150) * 114 / 242       # under the front of a wall
-    ledge = lambda y: -90 + (y + 62) * math.tan(SLOPE)
+    """The bed: floor, ledges and the lower half of the walls, milled in one plane on top."""
+    P, s, q, t = "base", d["skin"], d["rib"], d["seat"]
+    O, C, low, lip = HALF - s, CENTRE, JOINT - t, -66.0          # inside of the outer skin; front edge of the seat plates
+    ledge = lambda y: JOINT + (y + 62) * math.tan(SLOPE)
     drop = s / math.cos(SLOPE)
-    pad = TOP - d["pad"]
     # Where a sloping plate ends: its lower edge touches the level one, and the weld fills the groove above.
     meet = lambda y, side=1: y + side * s * math.tan(SLOPE / 2) - shop.gap * s * math.sin(SLOPE)
     shop.rect(P, "Bottom", 20, "z", -600, -HALF, -330, HALF, 700,
-              [(x, y, 13) for x in (-315, 315) for y in (-285, 185, 655)] + [(x, y, 40) for x in (-198, 198) for y in (300, 520)], "holes: feet, filling")
-    outer = [(-330, -580), (700, -580), (700, pad), (-150, pad), (-150, 232), (92, 118), (92, -90), (-62, -90), (-330, ledge(-330))]
-    inner = [(92, -580), (700, -580), (700, pad), (-150, pad), (-150, 232), (92, 118)]
+              [(x, y, 13) for x in (-315, 315) for y in (-285, 185, 655)] + [(x, y, 40) for x in (-198, 198) for y in (300, 520)] + [(x, y, 30) for x in (-309, 309) for y in (287, 507)], "holes: feet, filling")
     for x in (-HALF, O):
-        shop.plate(P, "Outer side", s, "x", x, outer)
-    for x in (-I, WALL):
-        shop.plate(P, "Inner side", s, "x", x, inner, [(200, 115, 21.5)], "round hole: the laser of the tool setter")
-    for x in (-184 - s, 184):
-        shop.plate(P, "Ledge side", s, "x", x, [(-330 + s, -580), (92, -580), (92, -90), (-62, -90), (-330 + s, ledge(-330 + s))])
-    for a, b in ((-O, -I), (I, O)):                    # each wall between its skins
-        lo, hi = min(a, b), max(a, b)
-        shop.slant(P, "Wall underside", s, "x", (92, 118), (-150, 232), lo, hi, "stands at 25 degrees")
-        shop.rect(P, "Wall nose", s, "y", -150, lo, lean(-150) + s / math.cos(math.radians(25.2)), hi, pad)
-        shop.rect(P, "Wall front", s, "y", 92, lo, -580, hi, 118)
-        shop.rect(P, "Wall back", s, "y", 700 - s, lo, -580, hi, pad)
-        m = (lo + hi) / 2
-        for y in (232, 330, 430, 530, 620):
-            shop.rect(P, "Wall rib", q, "y", y, lo, -580, hi, pad, [(m, z, 24) for z in (-460, -300, -140, 20, 180)], "holes let the filling through")
-        shop.rect(P, "Wall rib, front", q, "y", 0, lo, lean(0) + s / math.cos(math.radians(25.2)), hi, pad)
-    for a, b in ((-HALF, -WALL), (WALL, HALF)):
-        shop.rect(P, "Rail pad", d["pad"], "z", pad, a, -150, b, 700, note="milled after welding")
-    L = 184 + s
-    for a, b in ((-O, -L), (L, O)):
-        shop.rect(P, "Ledge top", s, "z", -90 - s, a, -62 + s * math.tan(SLOPE / 2), b, 92)
-        shop.slant(P, "Ledge slope", s, "x", (-330 + s, ledge(-330 + s)), (meet(-62), ledge(meet(-62))), a, b, "stands at 35 degrees")
-        shop.rect(P, "Ledge back", s, "y", 92 - s, a, -580, b, -90 - s)
+        shop.plate(P, "Outer side", s, "x", x, [(-330, -580), (700, -580), (700, low), (lip, low), (lip, ledge(lip)), (-330, ledge(-330))])
+    level = (JOINT - 2 - fall(0)) / math.tan(SLOPE)              # there the floor comes up to the joint
+    for x in (-C - s, C):
+        shop.plate(P, "Centre side", s, "x", x, [(101, -580), (700, -580), (700, fall(610)), (610, fall(610)), (level, JOINT - 2), (92, JOINT - 2), (92, fall(92)), (101, fall(92) - 12)], note="4 mm clear of the side wall; the gap is sealed")
+    for x in (-BED - s, BED):
+        shop.plate(P, "Ledge side", s, "x", x, [(-330 + s, -580), (92, -580), (92, low), (lip, low), (lip, ledge(lip)), (-330 + s, ledge(-330 + s))])
+    L = BED + s
+    for side in (-1, 1):
+        rng = lambda u, v: (u, v) if side > 0 else (-v, -u)
+        lo, hi = rng(C + s, O)
+        shop.rect(P, "Wall back", s, "y", 700 - s, lo, -580, hi, low)
+        for y in WALL_RIBS:
+            shop.rect(P, "Wall rib", q, "y", y, lo, -580, hi, low, [((lo + hi) / 2, z, 24) for z in (-460, -320, -190)], "holes let the filling through")
+        a, b = rng(L, O)
+        shop.slant(P, "Ledge slope", s, "x", (-330 + s, ledge(-330 + s)), (lip - shop.gap * s * math.sin(SLOPE), ledge(lip - shop.gap * s * math.sin(SLOPE))), a, b, "stands at 35 degrees")
+        shop.rect(P, "Ledge back", s, "y", 92 - s, a, -580, b, low)
         shop.rect(P, "Ledge rib", q, "y", -130, a, -580, b, ledge(-130) - drop, [((a + b) / 2, -400, 35)])
+        shop.plate(P, "Seat plate", t, "z", low, [(side * x, y) for x, y in ((C + s, lip), (HALF, lip), (HALF, 700), (C + s, 700))],
+                   [(side * x, y, 5.1) for x in BOLT_X for y in BOLT_Y] + [(side * PIN_X, y, 5.9) for y in PIN_Y] if shop.gap else [],
+                   "for the side wall and the A housing, both milled in one plane after stress relief; tapped M12, pin holes reamed in the same clamping")
     front = ledge(-330)
     shop.rect(P, "Front", s, "y", -330, -O, -580, O, front, [(x, -505, 50) for x in (-68, 68)], "hand holes at the chain tensioner of the conveyor")
-    shop.slant(P, "Floor, front", s, "x", (LIP, fall(LIP)), (92, fall(92)), -184, 184, "stands at 35 degrees; chips fall off its lower edge")
-    shop.slant(P, "Floor, rear", s, "x", (92, fall(92)), (meet(610, -1), fall(meet(610, -1))), -WALL, WALL, "stands at 35 degrees")
-    shop.rect(P, "Back shelf", s, "z", fall(610) - s, -WALL, 610 - s * math.tan(SLOPE / 2), WALL, 700)
+    shop.slant(P, "Floor, front", s, "x", (LIP, fall(LIP)), (92, fall(92)), -BED, BED, "stands at 35 degrees; chips fall off its lower edge")
+    shop.slant(P, "Floor, rear", s, "x", (92, fall(92)), (meet(610, -1), fall(meet(610, -1))), -C, C, "stands at 35 degrees")
+    shop.rect(P, "Back shelf", s, "z", fall(610) - s, -C, 610 - s * math.tan(SLOPE / 2), C, 700)
     way = [(-TUNNEL, -580), (-TUNNEL, CEILING), (TUNNEL, CEILING), (TUNNEL, -580)]       # of the conveyor
-    shop.plate(P, "Back", s, "y", 700 - s, [(-WALL, -580)] + way + [(WALL, -580), (WALL, fall(610) - s), (-WALL, fall(610) - s)], note="the chip conveyor goes through")
+    shop.plate(P, "Back", s, "y", 700 - s, [(-C, -580)] + way + [(C, -580), (C, fall(610) - s), (-C, fall(610) - s)], note="the chip conveyor goes through")
     under = lambda y: fall(y) - drop
     for x in (-TUNNEL - q, TUNNEL):                    # the sides of the tunnel
         shop.plate(P, "Floor rib, long", q, "x", x, [(-330 + s, -580), (700 - s, -580), (700 - s, fall(610) - s), (610, under(610)), (LIP, under(LIP)), (LIP, CEILING - 8), (-330 + s, CEILING - 8)],
                    [(-150, -490, 40), (100, -425, 75), (316, -400, 75), (555, -330, 110)], "holes save weight")
-    for y, wide in ((-20, 184), (210, WALL), (410, WALL)):
+    for y, wide in ((-20, BED), (210, C), (410, C)):
         side, low, over = (TUNNEL + q + wide) / 2, (-580 + under(y)) / 2, (CEILING + under(y)) / 2
         shop.plate(P, "Floor rib, cross", q, "y", y, [(-wide, -580)] + way + [(wide, -580), (wide, under(y)), (-wide, under(y))],
-                   [(x, low, 36) for x in (-side, side)] + [(x, over, 50) for x in (-60, 60)] if wide == WALL else [], "over the conveyor; halved with the long ribs")
-    for name, x0, x1, w, R in (("drive", -306, -192, 62, 78), ("bearing", 192, 290, 52, 62)):
+                   [(x, low, 36) for x in (-side, side)] + [(x, over, 50) for x in (-60, 60)] if wide == C else [], "over the conveyor; halved with the long ribs")
+    for name, x0, x1, w, R in (("drive", *A_LEFT, 62, A_R), ("second drive", *A_RIGHT, 62, A_R)):
         lap = math.asin(w / R)                         # the round housing lies in three plates
         n = 12 if shop.cut else 4
         bow = [(R * math.sin(lap * (1 - k / n)), PIVOT - R * math.cos(lap * (1 - k / n))) for k in range(2 * n + 1)]
@@ -236,14 +277,54 @@ def base(shop, d):
                 shop.rect(P, f"Side of the A {name} saddle", s, "y", y, x, -90, x + (x1 - x0 - 3 * s) / 2, top)
 
 
+def walls(shop, d):
+    """The two side walls that carry the Y rails: closed boxes, bolted to the base from five
+    pockets that open to the outside of the machine, four bolts in each."""
+    P, s, q, t = "walls", d["skin"], d["rib"], d["joint"]
+    O, I, foot, pad = HALF - s, WALL + s, JOINT + t, TOP - d["pad"]
+    lean = lambda y: 232 - (y + 150) * 114 / 242       # under the front of a wall
+    skin = [(92, foot), (700, foot), (700, pad), (-150, pad), (-150, 232), (92, 118)]
+    a, b, c = foot + 7, POCKET - 7, 10                 # the windows, with their corners cut off
+    windows = [[(y - 42 + c, a), (y + 42 - c, a), (y + 42, a + c), (y + 42, b - c), (y + 42 - c, b), (y - 42 + c, b), (y - 42, b - c), (y - 42, a + c)] for y in PITS]
+    for side in (-1, 1):
+        rng = lambda u, v: (u, v) if side > 0 else (-v, -u)
+        shop.plate(P, "Outer side", s, "x", O if side > 0 else -HALF, skin, note="a window for each pocket", windows=windows)
+        shop.plate(P, "Inner side", s, "x", WALL if side > 0 else -I, skin, [(200, 115, 21.5)], "round hole: the laser of the tool setter")
+        lo, hi = rng(I, O)
+        m = (lo + hi) / 2
+        shop.slant(P, "Wall underside", s, "x", (92, 118), (-150, 232), lo, hi, "stands at 25 degrees")
+        shop.rect(P, "Wall nose", s, "y", -150, lo, lean(-150) + s / math.cos(math.radians(25.2)), hi, pad)
+        shop.rect(P, "Wall front", s, "y", 92, lo, foot, hi, 118)
+        shop.rect(P, "Wall back", s, "y", 700 - s, lo, foot, hi, pad)
+        for y in WALL_RIBS:
+            shop.rect(P, "Wall rib", q, "y", y, lo, foot, hi, pad, [(m, z, 24) for z in (120, 220)], "holes let the filling through")
+        shop.rect(P, "Wall rib, front", q, "y", 0, lo, lean(0) + s / math.cos(math.radians(25.2)), hi, pad, [(m, 236, 24)])
+        ends = [92 + s] + [v for y in WALL_RIBS for v in (y, y + q)] + [700 - s]
+        for y0, y1 in zip(ends[::2], ends[1::2]):
+            shop.rect(P, "Pocket roof", q, "z", POCKET, lo, y0, hi, y1, [(m, (y0 + y1) / 2, 24)], "keeps the filling out of the pocket; it is poured through the hole with the wall upside down")
+        a, b = rng(WALL, HALF)
+        shop.rect(P, "Joint plate", t, "z", JOINT, a, 92, b, 700, [(side * x, y, 6.75) for x in BOLT_X for y in BOLT_Y] + [(side * PIN_X, y, 5.9) for y in PIN_Y] if shop.gap else [],
+                  "milled after stress relief and filling; twenty hexagon bolts M12 x 50, 10.9, and two pins of 12, their holes reamed in the same clamping")
+        shop.rect(P, "Rail pad", d["pad"], "z", pad, a, -150, b, 700, note="milled with its shoulder while the wall stands on its joint face and pins")
+    # Bearings and motor of the Y screws stand on the pad beside the blocks, screwed from above.
+    y0, y1 = Y_THREAD
+    for side in (-1, 1):
+        x = side * Y_SCREW
+        shop.milled(P, "Mount of the Y motor", "x", x - 30, x + 30, [(y1 - 14, TOP), (y1 + 78, TOP), (y1 + 78, Y_HIGH + 30), (y1 + 63, Y_HIGH + 30), (y1 + 63, TOP + 15), (y1 - 14, TOP + 15)],
+                    "holds the fixed bearing and the motor in one line; four M8 from above and two pins")
+        if shop.cut:
+            shop.pieces[-1].solid -= rod("y", (x, Y_HIGH), 19.1, y1 + 60, y1 + 80)
+        shop.milled(P, "Seat of the front Y bearing", "x", x - 30, x + 30, [(y0 - 44, TOP), (y0 + 10, TOP), (y0 + 10, TOP + 15), (y0 - 44, TOP + 15)], "four M8 from above; ground to height")
+        if shop.gap:                                   # small holes only where a drawing shows them
+            for k, ys in ((-2, (y1 - 6, y1 + 48)), (-1, (y0 - 37, y0 + 3))):
+                for u in (-24, 24):
+                    for y in ys:
+                        shop.pieces[k].solid -= rod("z", (x + u, y), 4.5, TOP - 1, TOP + 16)
+
+
 def bridge(shop, d):
     P, t, n = "bridge", d["bridge"], int(d["cells"])
     L = reach(d)
-    for s in (-1, 1):                                  # under the foot, beside the screw and its nut
-        for y in Y_BLOCKS:
-            u, v = Y_RAIL - 30, Y_RAIL + 30
-            shop.milled(P, "Riser of the Y block", "y", y - LM["L1"] / 2, y + LM["L1"] / 2,
-                        [(s * p, z) for p, z in ((u, 362), (v, 362), (v, 372), (u + 34, 372), (u + 34, 462 - d["foot"]), (u, 462 - d["foot"]))], "both faces ground to one height; bolted")
     shop.rect(P, "Front, for the rails", d["face"], "y", 205, -L, 462, L, 680, note="milled after welding")
     shop.rect(P, "Back", t, "y", 350 - t, -L, 462, L, 680, [(-L + (i + 0.5) * 2 * L / n, 571, 42) for i in range(n)], "holes under the covers")
     y0, y1 = 205 + d["face"], 350 - t
@@ -254,11 +335,22 @@ def bridge(shop, d):
         shop.rect(P, "Rib" if 0 < i < n else "End", t, "x", x, y0, 462 + t, y1, 680 - t, [((y0 + y1) / 2, 571, 30)])
     # The ear carries the X motor and passes between the X blocks of the carriage.
     shop.rect(P, "Ear for the X motor", 15, "x", L - 15, 156, 526, 205, 614)
+    # Each end stands on a leg: a foot on the two Y blocks, one web over the middle of the rail
+    # and ribs across it, right under the front and the back of the box. The pockets between
+    # them are open to both sides, so that a key gets at every bolt of the blocks.
+    low = TOP + LY["M"]
+    foot = low + d["foot"]
+    y0, y1 = Y_BLOCKS[0] - LY["L1"] / 2 - 1, Y_BLOCKS[1] + LY["L1"] / 2 + 1
     for s in (-1, 1):
-        a = -340 if s < 0 else 250
-        shop.rect(P, "Foot", d["foot"], "z", 462 - d["foot"], a, 115, a + 90, 400, note="milled after welding")
-        for x in (a + 10, a + 37.5, a + 65):
-            shop.plate(P, "Gusset", 15, "x", x, [(350, 462), (400, 462), (350, 580)])
+        m, w, web = s * Y_RAIL, LY["W"] / 2, d["web"]
+        shop.rect(P, "Foot", d["foot"], "z", low, m - w, y0, m + w, y1, [(m + x, y, 4.5) for x, y in Y_BOLTS] if shop.gap else [], "milled after welding, with a shoulder for the blocks; M8 x 45 from above")
+        shop.plate(P, "Web of the leg", web, "x", m - web / 2, [(y0, foot), (y1, foot), (y1, foot + 25), (350, 580), (350, 462), (y0, 462)])
+        for y in (96, 336):
+            shop.rect(P, "Rib of the leg", 12, "y", y, m - w, foot, m + w, 462)
+        q = lambda x, z: (s * x, z)
+        shop.plate(P, "Nut plate", Y_NUT[1] - Y_NUT[0], "y", Y_NUT[0], [q(Y_RAIL - w, foot), q(Y_RAIL + w, foot), q(Y_RAIL + w, Y_HIGH - 28), q(Y_SCREW + 30, Y_HIGH - 28), q(Y_SCREW + 30, Y_HIGH + 40), q(Y_SCREW - 4, 462), q(Y_RAIL - w, 462)],
+                   [(s * Y_SCREW, Y_HIGH, 18.2)] + ([(s * Y_SCREW + 23.5 * math.cos(k * math.pi / 3 + math.pi / 6), Y_HIGH + 23.5 * math.sin(k * math.pi / 3 + math.pi / 6), 2.5) for k in range(6)] if shop.gap else []),
+                   "the push of the screw goes straight into the front plate; bored after welding, six M6 for the nut")
 
 
 def reach(d):
@@ -316,38 +408,44 @@ def ram(shop, d):
 
 
 def cradle(shop, d):
-    """The yoke is a closed box: two U-shaped sides with skins between them."""
-    P, k, s, t = "cradle", d["cradle"], d["yside"], d["yskin"]
+    """The yoke is a closed box: two U-shaped sides with skins between them. Its floor is
+    deeper than its arms are thick, as it spans the whole width between the motors."""
+    P, k, f, s, t, w = "cradle", d["cradle"], d["floor"], d["yside"], d["yskin"], d["yoke"]
+    X, top, low = ARM_OUT, 48, -d["depth"]
+    m = X - k                                          # the floor goes from corner to corner, -m to m
     up = lambda pts: [(x, z + PIVOT) for x, z in pts]
-    out = [(-168, 48), (-168, -130), (-130, -176), (130, -176), (168, -130), (168, 48)]
-    inn = [(168 - k, 48), (168 - k, -130 + 0.4 * k), (130 - 0.6 * k, -176 + k), (-130 + 0.6 * k, -176 + k), (-168 + k, -130 + 0.4 * k), (-168 + k, 48)]
-    for y in (-62, 62 - s):
+    dx, dz = X - m, KNEE - low
+    l = math.hypot(dx, dz)
+    knee, foot = KNEE + 0.4 * k, m - 0.6 * k
+    out = [(-X, top), (-X, KNEE), (-m, low), (m, low), (X, KNEE), (X, top)]
+    inn = [(X - k, top), (X - k, knee), (foot, low + f), (-foot, low + f), (-X + k, knee), (-X + k, top)]
+    for y in (-w, w - s):
         shop.plate(P, "Side of the yoke", s, "y", y, up(out + inn))
-    a, b = -62 + s, 62 - s
-    Q = PIVOT
-    gx, gz = (shop.gap * t * c / math.hypot(38, 46) for c in (46, 38))
-    for x in (-168, 168 - t):
-        shop.rect(P, "Arm, outside", t, "x", x, a, -130 + gz + Q, b, 48 + Q)
-    for x in (-168 + k - t, 168 - k):
-        shop.rect(P, "Arm, inside", t, "x", x, a, -130 + 0.4 * k + Q, b, 48 + Q)
-    for x0, x1 in ((-168 + t, -168 + k - t), (168 - k + t, 168 - t)):
-        shop.rect(P, "Arm, end", t, "z", 48 - t + Q, x0, a, x1, b)
-    shop.rect(P, "Floor, outside", t, "z", -176 + Q, -130 + gx, a, 130 - gx, b)
-    shop.rect(P, "Floor, inside", t, "z", -176 + k - t + Q, -130 + 0.6 * k, a, 130 - 0.6 * k, b)
-    shop.slant(P, "Corner, outside", t, "y", (-130, -176 + Q), (-168, -130 + Q), a, b)
-    shop.slant(P, "Corner, outside", t, "y", (168, -130 + Q), (130, -176 + Q), a, b)
-    shop.slant(P, "Corner, inside", t, "y", (-168 + k, -130 + 0.4 * k + Q), (-130 + 0.6 * k, -176 + k + Q), a, b)
-    shop.slant(P, "Corner, inside", t, "y", (130 - 0.6 * k, -176 + k + Q), (168 - k, -130 + 0.4 * k + Q), a, b)
-    shop.turned(P, "Boss of the A drive", "x", (0, PIVOT), 45 - t, -168 + t, -168 + k - t, 14, "turned after welding; water and cables pass through")
-    shop.turned(P, "Boss of the A bearing", "x", (0, PIVOT), 45 - t, 168 - k + t, 168 - t, note="turned after welding")
-    for x in (-60, 60 - t):
-        shop.rect(P, "Floor rib", t, "x", x, a, -176 + t + Q, b, -176 + k - t + Q)
+    a, b, Q = -w + s, w - s, PIVOT
+    gx, gz = shop.gap * t * dz / l, shop.gap * t * dx / l
+    for x in (-X, X - t):
+        shop.rect(P, "Arm, outside", t, "x", x, a, KNEE + gz + Q, b, top + Q)
+    for x in (-X + k - t, X - k):
+        shop.rect(P, "Arm, inside", t, "x", x, a, knee + Q, b, top + Q)
+    for x0, x1 in ((-X + t, -X + k - t), (X - k + t, X - t)):
+        shop.rect(P, "Arm, end", t, "z", top - t + Q, x0, a, x1, b)
+    shop.rect(P, "Floor, outside", t, "z", low + Q, -m + gx, a, m - gx, b)
+    shop.rect(P, "Floor, inside", t, "z", low + f - t + Q, -foot, a, foot, b)
+    shop.slant(P, "Corner, outside", t, "y", (-m, low + Q), (-X, KNEE + Q), a, b)
+    shop.slant(P, "Corner, outside", t, "y", (X, KNEE + Q), (m, low + Q), a, b)
+    shop.slant(P, "Corner, inside", t, "y", (-X + k, knee + Q), (-foot, low + f + Q), a, b)
+    shop.slant(P, "Corner, inside", t, "y", (foot, low + f + Q), (X - k, knee + Q), a, b)
+    for side, x0, x1 in (("left", -X + t, -X + k - t), ("right", X - k + t, X - t)):
+        shop.turned(P, f"Boss of the A drive, {side}", "x", (0, PIVOT), A_STUB - 4, x0, x1, 14, "turned after welding; water and cables pass through")
+    for x in (-130, -60, 60 - t, 130 - t):
+        shop.rect(P, "Floor rib", t, "x", x, a, low + t + Q, b, low + f - t + Q)
 
 
 # The tool changer; the same numbers are in CHANGER of machines/sim_tools.js. Its arm
 # turns on ARM (y) and takes a tool ARM_REACH to either side, its face at ARM_FACE.
 ARM, ARM_REACH, ARM_FACE = 450.0, 215.0, 400.0
 CHAIN_X, CHAIN_Z = 138.0, (518.6, 748.6)               # wheels of the chain
+CHAIN_MOTOR = (10.0, 700.0)                            # its motor inside the loop; 137 mm from the driven wheel, for a belt of 525 mm
 
 
 def rack(shop):
@@ -355,7 +453,7 @@ def rack(shop):
     the chain, and a stand on the floor between them for the arm."""
     P = "rack"
     wheels = [(x, z, 24) for x in (-CHAIN_X, CHAIN_X) for z in CHAIN_Z]
-    shop.rect(P, "Plate of the chain", 10, "y", 622, -238, 430, 238, 850, wheels, "milled where the four bearings sit")
+    shop.rect(P, "Plate of the chain", 10, "y", 622, -238, 430, 238, 850, wheels + [(*CHAIN_MOTOR, 20)], "milled where the four bearings sit; the motor is moved in slots to tighten the belt")
     for s in (-1, 1):
         x = lambda u, v: (u, v) if s > 0 else (-v, -u)
         u0, u1 = x(230, 238)
@@ -382,11 +480,12 @@ def swap_arm(shop):
         return [(cx + r * math.cos(math.radians(a + (b - a) * i / n)), r * math.sin(math.radians(a + (b - a) * i / n))) for i in range(n + 1)]
     R = ARM_REACH
     half = [(40, -27), (R - 27, -20)] + ring(R, 24, 225, 360) + [(R + 24, 7), (R + 16.6, 7)] + ring(R, 16.6, 0, -180) + [(R - 16.6, 7), (R - 25, 16), (40, 27)]
+    e = 14.05                                          # the groove of a holder is four straight cuts: three of them sit in the jaw
     out = [(x, y + ARM) for x, y in half + [(-x, -y) for x, y in half]]
     shop.plate(P, "Swap arm", 12, "z", ARM_FACE - 14, out, [(0, ARM, 20)], "high-strength aluminium; two spring pins lock each jaw while the arm is down")
     for s in (1, -1):
-        lip = [(R + 18, 5)] + [(R + 18, 0)] + ring(R, 18, 0, -180) + [(R - 18, 5), (R - 14.05, 5)] + ring(R, 14.05, -180, 0) + [(R + 14.05, 5)]
-        shop.plate(P, "Jaw", 4, "z", ARM_FACE - 8, [(s * x, s * y + ARM) for x, y in lip], note="hardened; its edges fit the V of the groove")
+        lip = [(R + 18, 5)] + [(R + 18, 0)] + ring(R, 18, 0, -180) + [(R - 18, 5), (R - e, 5), (R - e, -7), (R - 7, -e), (R + 7, -e), (R + e, -7), (R + e, 5)]
+        shop.plate(P, "Jaw", 4, "z", ARM_FACE - 8, [(s * x, s * y + ARM) for x, y in lip], note="hardened; its three straight edges fit the grooves of the holder")
     shop.turned(P, "Hub", "z", (0, ARM), 40, ARM_FACE - 34, ARM_FACE - 14, 20)
     shop.turned(P, "Splined shaft", "z", (0, ARM), 20, ARM_FACE - 160, ARM_FACE + 4, note="bought; turned by the belt wheel, lifted by the cylinder below it")
 
@@ -394,20 +493,77 @@ def swap_arm(shop):
 def covers(shop, d):
     """Folded sheet: keeps swarf and water where they belong and carries no load."""
     L = reach(d)
+    # Everything that falls into the bed ends on the conveyor. Its floor runs out to the lip at
+    # 35 degrees; SLIDE closes it in to the width of the trough, the slides over the ledges
+    # fall inwards as well as to the front. No sheet lies under the edge of the one before it.
+    ledge, tan = (lambda y: JOINT + (y + 62) * math.tan(SLOPE)), math.tan(SLOPE)
+    n, back, rise = SLIDE
+    lip, side_ = fall(LIP) + 3, BED - 2
     for s in (-1, 1):
-        shop.fold("covers", "Chute beside the conveyor", 3, "y", [(s * 182, -290), (s * 182, -345), (s * 116, -430), (s * 116, -452)], -314, LIP, note="stainless; hangs in the opening behind the front")
+        shop.facet("covers", "Corner slide of the bed", 3, [(s * n, LIP, lip), (s * side_, LIP, lip + (side_ - n) * rise), (s * side_, back, fall(back) + 3)], "stainless; brings chips from the sides of the floor to the trough")
+        shop.fold("covers", "Chute beside the conveyor", 3, "y", [(s * side_, lip + (side_ - n) * rise + 40), (s * side_, lip + (side_ - n) * rise - 5), (s * (n - 1), lip - 5), (s * (n - 1), -455)], -314, LIP, note="stainless; its lower edge hangs in the trough")
+        a, b = (JOINT - fall(0)) / tan, 610
+        shop.plate("covers", "Strip over the joint", 2, "x", 248 if s > 0 else -250, [(108, JOINT + 2), (a, JOINT + 2), (b, fall(b) + 2), (684, fall(b) + 2), (684, fall(b) + 45), (b - 14, fall(b) + 45), (a - 14, JOINT + 45), (108, JOINT + 45)],
+                   note="stainless, screwed to the side wall over a bead of sealant: keeps swarf and water out of the gap")
+        shop.fold("covers", "Slide over the side plate", 2, "y", [(s * 247, JOINT + 16), (s * (CENTRE - 1), JOINT + 1), (s * (CENTRE - 1), JOINT - 10)], 93, (JOINT - 2 - fall(0)) / tan, note="stainless; covers the level edge between the floor and the side wall")
+        up = lambda x: 3 + (x - side_) * SLIDE_IN
+        o = HALF - 3
+        shop.facet("covers", "Slide over the front ledge", 3, [(s * side_, -329, ledge(-329) + up(side_)), (s * o, -329, ledge(-329) + up(o)), (s * o, -64, ledge(-64) + up(o)), (s * side_, -64, ledge(-64) + up(side_))],
+                   "stainless; falls to the front and to the middle")
+        shop.facet("covers", "Slide behind the A motor", 3, [(s * side_, 63, JOINT + up(side_)), (s * o, 63, JOINT + up(o)), (s * o, 91, JOINT + up(o)), (s * side_, 91, JOINT + up(side_))], "stainless; nothing stays between the motor and the wall")
+        high = up(o) + 45
+        shop.plate("covers", "Drip rim, side", 3, "x", s * (HALF + 1.5) - 1.5, [(-333, ledge(-333) - 25), (-66, ledge(-66) - 25), (-66, ledge(-66) + high), (-333, ledge(-333) + high)], note="stainless, sealed and screwed to the outside")
+        shop.rect("covers", "Drip rim, rear", 3, "x", s * (HALF + 1.5) - 1.5, 66, JOINT - 25, 92, JOINT + high, note="stainless, sealed and screwed to the outside")
+        x0, x1 = (A_RIGHT[1] - 2, HALF + 18) if s > 0 else (-HALF - 18, A_LEFT[0] + 2)
+        shop.fold("covers", "Hood of the " + ("ring encoder" if s > 0 else "brake") + " of A", 2, "x", [(-64, JOINT), (-64, 66), (-34, 108), (34, 108), (64, 66), (64, JOINT)], x0, x1, note="stainless, stands in a bead of sealant; keeps coolant out. Its end is a clear lid")
+        shop.rect("covers", "Drip rim, middle", 3, "x", s * (HALF + 1.5) - 1.5, -66, JOINT - 25, 66, JOINT + 10, note="stainless, sealed and screwed to the outside; closes the rim below the hood")
+        shop.plate("covers", "Drip collar of a hood", 3, "x", s * (HALF + 1.5) - 1.5, [(-85, JOINT + 30), (-85, 75), (-43, 130), (43, 130), (85, 75), (85, JOINT + 30)],
+                   windows=[[(-65, JOINT + 29), (-65, 66.5), (-34.5, 109), (34.5, 109), (65, 66.5), (65, JOINT + 29)]], note="stainless, soldered on: water on the hood drops off inside the rim")
+    z0, high = ledge(-330), 3 + (HALF - 3 - side_) * SLIDE_IN + 45
+    shop.plate("covers", "Drip rim, front", 3, "y", -333, [(-HALF, z0 - 25), (HALF, z0 - 25), (HALF, z0 + high), (BED, z0 + 48), (-BED, z0 + 48), (-HALF, z0 + high)], note="stainless, sealed and screwed to the front")
+    shop.fold("covers", "Cap of the front plate", 2, "x", [(-329, z0 + 20), (-311, z0 + 6), (-311, z0 - 16)], 1 - side_, side_ - 1, note="stainless; nothing stays on the level edge of the front plate")
+    shop.fold("covers", "Drip edge of the front", 2, "x", [(-313.5, -385), (-306, -400), (-306, -455)], 1 - n, n - 1, note="stainless; what runs down the front plate ends in the trough, not before it")
+    shop.fold("covers", "Drip edge of the floor", 2, "x", [(LIP - 1.5, fall(LIP) - 2), (LIP - 1.5, -455)], 1 - n, n - 1, note="stainless; nothing runs back under the floor")
     shop.rect("covers", "Lid of the hand holes", 3, "y", -333, -134, -570, 134, -440, note="with a seal, bolted on")
-    shop.fold("covers", "Shelf of the Y chain", 3, "y", [(358.5, 225), (358.5, 279.5), (393, 279.5)], -20, 260)
+    shop.fold("covers", "Shelf of the Y chain", 3, "y", [(HALF + 1.5, 225), (HALF + 1.5, 279.5), (HALF + 36, 279.5)], -20, 260)
+    x = Y_SCREW + 31.5                                 # on the edge of the nut plate
+    shop.fold("bridge covers", "Bracket of the Y chain", 3, "y", [(x, Y_HIGH + 36), (x, 362), (HALF + 34, 362)], Y_NUT[0], 272, note="carries the moving end of the chain")
     shop.fold("bridge covers", "Rear cover", 2, "x", [(351, 480), (364, 480), (364, 662), (351, 662)], -244, 244)
     shop.fold("bridge covers", "Hood of the X motor", 2, "x", [(134, 530), (134, 634), (222, 634), (222, 530)], L + 2, L + 100)
-    shop.rect("covers", "Wall under the shutter", 2, "y", 362, -249, fall(364) + 1, 249, 150, note="stainless; keeps swarf from the arm")
+    shop.rect("covers", "Wall under the shutter", 2, "y", 362, -247, fall(364) + 1, 247, 150, note="stainless; keeps swarf from the arm")
     # Its two leaves slide down behind each other, or the floor would be in their way.
     shop.fold("shutter", "Upper leaf of the shutter", 2, "x", [(331, 455), (341, 455), (341, 304)], -224, 224, note="stainless")
     shop.fold("shutter lower", "Lower leaf of the shutter", 2, "x", [(346, 310), (346, 160), (356, 160)], -224, 224, note="stainless")
     for s in (-1, 1):
         shop.rect("magazine cover", "Side of the magazine", 2, "x", 292 if s > 0 else -294, 764, 420, 945, 892)
         shop.rect("magazine cover", "Floor of the magazine", 2, "z", 420, 45 if s > 0 else -292, 764, 292 if s > 0 else -45, 945, note="the pot tips down between the two")
+    shop.fold("magazine cover", "Guard of the chain belt", 2, "y", [(-22, 670), (-22, 814), (202, 814), (202, 670)], 594, 622, note="in front of the plate, with a lid; the motor is inside")
+    shop.rect("magazine cover", "Lid of the belt guard", 2, "y", 592, -24, 668, 204, 816)
     shop.rect("magazine cover", "Roof of the magazine", 2, "z", 892, -294, 712, 294, 945)
+
+
+# The electric cabinet hangs on the back of the base, over the level part of the conveyor and
+# under the magazine. The conveyor climbs right behind the middle of it, so only the two
+# outer thirds have doors: they open beside it.
+CABINET = {"x": 382.0, "door": 142.0, "y": (716.0, 922.0), "z": (-415.0, 112.0), "plate": 727.0}
+
+
+def cabinet(shop):
+    P, (y0, y1), (z0, z1), X, D = "cabinet", CABINET["y"], CABINET["z"], CABINET["x"], CABINET["door"]
+    shop.rect(P, "Back of the cabinet", 2, "y", y0, -X, z0, X, z1)
+    shop.rect(P, "Mounting plate", 3, "y", CABINET["plate"] - 3, -X + 10, z0 + 12, X - 10, z1 - 12, note="galvanised, on eight bolts")
+    shop.rect(P, "Bottom of the cabinet", 2, "z", z0, -X, y0 + 2, X, y1 - 3, [(x, 780, 22) for x in (-250, 250)], "cable glands")
+    shop.fold(P, "Roof of the cabinet", 2, "x", [(y0 - 8, z1 + 26), (y0 - 8, z1 + 16), (y1 + 14, z1 + 1), (y1 + 14, z1 - 12)], -X - 10, X + 10, note="falls to the rear and hangs over the doors: what drips from a tool runs off behind them")
+    for s in (-1, 1):
+        shop.rect(P, "Side of the cabinet", 2, "x", s * (X - 1) - 1, y0 + 2, z0 + 2, y1 - 3, z1)
+        shop.fold(P, "Post beside the door", 2, "z", [(s * (D - 12), 880), (s * (D - 12), y1 - 4), (s * (D + 10), y1 - 4)], z0 + 2, z1, note="the seal of the door lies on it")
+        shop.rect(P, "Foot of the bracket", 10, "y", 700, *((250, -575, 350, -420) if s > 0 else (-350, -575, -250, -420)), [(s * x, z, 7) for x in (268, 332) for z in (-555, -440)], "four M12 into the back of the base")
+        shop.plate(P, "Bracket of the cabinet", 10, "x", s * 300 - 5, [(710, -575), (740, -575), (905, -435), (905, -425), (710, -425)])
+        shop.rect(P, "Rail of the bracket", 10, "z", -425, s * 300 - 25, 710, s * 300 + 25, 905, note="rubber mounts between this and the cabinet keep the machine's shaking out of it")
+        x0, x1 = sorted((s * D, s * X))
+        shop.plate("door right" if s > 0 else "door left", "Door", 2, "y", y1 - 2, [(x0, z0 + 2), (x1, z0 + 2), (x1, z1 - 2), (x0, z1 - 2)], windows=[[(x0 + 28, 0), (x1 - 28, 0), (x1 - 28, 70), (x0 + 28, 70)], [(x0 + 28, -260), (x1 - 28, -260), (x1 - 28, -190), (x0 + 28, -190)]],
+                   note="hinges outside, sealed all round; polycarbonate in the windows")
+    shop.rect(P, "Middle panel", 2, "y", y1 - 2, -D + 2, z0 + 2, D - 2, z1 - 2, note="screwed on: roll the conveyor out to take it off. Carries the cooler")
 
 
 # The conveyor's way in (y, z), along the bottom of its trough: level through the base,
@@ -456,27 +612,30 @@ def bought(d):
 
     def add(name, solid, stock, note="", part="bought"):
         shop.pieces.append(Piece(part, name, "bought", 0, solid, [(0, 0), (1, 0), (1, 1), (0, 1)], stock=stock, note=note))
-    guide = "THK SPS20LR"
 
-    def rail(name, axis, at, base, up, a, b):
+    def rail(name, axis, at, base, up, a, b, LM=LM, line=LM_RAIL, guide="THK SPS20LR", bolt="M6"):
         """`at`: its middle across; `base`: where it lies; `up`: which way its blocks are."""
-        half = LM_RAIL + [(-x, z) for x, z in LM_RAIL[::-1]]
+        half = line + [(-x, z) for x, z in line[::-1]]
         long = b - a
         solid = poly([(at + x, base + up * z) for x, z in half] if axis != "x" else [(base + up * z, at + x) for x, z in half], axis, a, long)
-        add(name, solid, f"{guide}, rail {long:g} long", f"{long / LM['F']:.0f} bolts M6, {LM['F']:g} apart")
+        add(name, solid, f"{guide}, rail {long:g} long", f"{long / LM['F']:.0f} bolts {bolt}, {LM['F']:g} apart")
 
-    def block(name, axis, at, base, up, mid):
-        w, h, l = LM["W"] / 2, LM["M"], LM["L"] / 2
-        hole = [(x + 0.8, z) if z < 13.2 else (x + 0.3, z + 0.9) for x, z in LM_RAIL if z > 4]
-        out = [(w, 4), (w, h), (-w, h), (-w, 4), (-hole[0][0], 4)] + [(-x, z) for x, z in hole] + hole[::-1] + [(hole[0][0], 4)]
+    def block(name, axis, at, base, up, mid, LM=LM, line=LM_RAIL, guide="THK SPS20LR", note="26 kN dynamic, 65 kN static in each direction; preload C0; eight bolts M6"):
+        w, h, l, f, k = LM["W"] / 2, LM["M"], LM["L"] / 2, LM["H3"], LM["M1"] / 16
+        hole = [(x + 0.8, z) if z < 13.2 * k else (x + 0.3, z + 0.9) for x, z in line if z > 4.2 * k]
+        out = [(w, f), (w, h), (-w, h), (-w, f), (-hole[0][0], f)] + [(-x, z) for x, z in hole] + hole[::-1] + [(hole[0][0], f)]
         solid = poly([(at + x, base + up * z) for x, z in out] if axis != "x" else [(base + up * z, at + x) for x, z in out], axis, mid - l, 2 * l)
-        add(name, solid, guide, "26 kN dynamic, 65 kN static in each direction; preload C0")
+        add(name, solid, guide, note)
     for s in (-1, 1):
-        rail("Rail, Y", "y", s * Y_RAIL, TOP, 1, *Y_ENDS)
+        rail("Rail, Y", "y", s * Y_RAIL, TOP, 1, *Y_ENDS, LY, LY_RAIL, "THK SPS25LR", "M8")
         for y in Y_BLOCKS:
-            block("Block, Y", "y", s * Y_RAIL, TOP, 1, y)
-        add("Ballscrew, Y", rod("y", (s * 316, 400), 10, 53, 630), "20 x 5, 490 threaded", "two of them move the bridge together")
-        add("Servo motor, Y", box(s * 316 - 29, 643, 371, s * 316 + 29, 743, 429), "ClearPath-EC, NEMA 23")
+            block("Block, Y", "y", s * Y_RAIL, TOP, 1, y, LY, LY_RAIL, "THK SPS25LR", "42.4 kN dynamic, 110 kN static in each direction; preload C0; eight bolts M8")
+        x, (a, b) = s * Y_SCREW, Y_THREAD
+        add("Ballscrew, Y", rod("y", (x, Y_HIGH), 10, a - 22, b + 62), f"20 x 5, {b - a:g} threaded", "two of them move the bridge together")
+        for y in (a - 28, b + 4):
+            add("Bearing of the screw, Y", box(x - 23, y, Y_HIGH - 23, x + 23, y + 22, Y_HIGH + 23) - rod("y", (x, Y_HIGH), 10, y - 1, y + 23), "46 x 46 x 22", "fixed at the motor, free to slide in front")
+        add("Nut, Y", rod("y", (x, Y_HIGH), 18, Y_NUT[1] - 40, Y_NUT[1]) + rod("y", (x, Y_HIGH), 27, Y_NUT[1], Y_NUT[1] + 11) - rod("y", (x, Y_HIGH), 10, 0, 400), "20 x 5, preloaded", "its flange lies on the back of the nut plate")
+        add("Servo motor, Y", box(x - 29, b + 78, Y_HIGH - 29, x + 29, b + 178, Y_HIGH + 29), "ClearPath-EC, NEMA 23")
         for z in (Z_LOW, d["upper"]):
             block("Block, Z", "z", s * zr, 62, 1, z)
         rail("Rail, Z", "z", s * zr, 62, 1, *Z_ENDS)
@@ -488,10 +647,10 @@ def bought(d):
     add("Servo motor, X", box(361, 148, 541, 461, 206, 599), "ClearPath-EC, NEMA 23")
     add("Ballscrew, Z", rod("z", (0, 101), 10, 518, 1060), "20 x 5, 460 threaded", "with a spring-applied brake")
     add("Servo motor, Z", box(-36, 65, 1080, 36, 137, 1180), "ClearPath-EC, NEMA 23")
-    add("Torque motor, A", rod("x", (0, PIVOT), 78, -306, -188), "direct drive, 156 diameter", "same motor as C; brake disc on its end")
-    add("Bearing with ring encoder, A", rod("x", (0, PIVOT), 62, 188, 290), "crossed roller, RESA30 ring of 115 mm")
-    add("Torque motor, C", rod("z", (0, 0), 78, -176 + d["cradle"] + PIVOT, -32), "direct drive, 156 diameter")
-    add("Table with ring encoder, C", rod("z", (0, 0), 100, -30, 0), "200 diameter, RESA30 ring of 200 mm")
+    add("Torque motor, A", rod("x", (0, PIVOT), A_R, *A_LEFT), "direct drive, 156 diameter", "brake disc on its end")
+    add("Second torque motor, A", rod("x", (0, PIVOT), A_R, *A_RIGHT), "direct drive, 156 diameter", "aligned with the first and wired in parallel to the same drive; RESA30 ring of 115 mm on its end")
+    add("Torque motor, C", rod("z", (0, 0), C_R, -d["depth"] + d["floor"] + PIVOT, -32), "direct drive, 210 diameter")
+    add("Table with ring encoder, C", rod("z", (0, 0), TABLE, -30, 0), "340 diameter, on a YRTC120-XL bearing, 900 rpm; RESA30 ring of 255 mm")
     belt = beside(WAY, 88), beside(WAY, 18)
     trim = lambda q: [(-262.0, q[0][1]), *q[1:3], (1455.0, q[3][1])]
     for q, name in zip(belt, ("Hinged belt, upper run", "Hinged belt, lower run")):
@@ -504,8 +663,11 @@ def bought(d):
     for x in (-CHAIN_X, CHAIN_X):
         for z in CHAIN_Z:
             add("Wheel of the chain", rod("y", (x, z), 52, 642, 654), "8 teeth, 46 mm pitch", "on two ball bearings in the plate", chain)
-    add("Servo motor, chain", box(CHAIN_X - 29, 480, CHAIN_Z[1] - 29, CHAIN_X + 29, 580, CHAIN_Z[1] + 29), "ClearPath-EC, NEMA 23", "one turn for one pocket", chain)
-    add("Gearbox, chain", box(CHAIN_X - 30, 580, CHAIN_Z[1] - 30, CHAIN_X + 30, 622, CHAIN_Z[1] + 30), "planetary, 8:1", "", chain)
+    x, z = CHAIN_MOTOR
+    add("Servo motor, chain", box(x - 29, 674, z - 29, x + 29, 774, z + 29), "ClearPath-EC, NEMA 23", "inside the loop of the chain; three turns for one pocket", chain)
+    add("Gearbox, chain", box(x - 30, 632, z - 30, x + 30, 674, z + 30), "planetary, 8:1", "", chain)
+    add("Small wheel of the chain belt", rod("y", (x, z), 19, 598, 632), "24 teeth, HTD 5M", "", chain)
+    add("Large wheel of the chain belt", rod("y", (CHAIN_X, CHAIN_Z[1]), 57, 600, 618) + rod("y", (CHAIN_X, CHAIN_Z[1]), 10, 618, 642), "72 teeth, HTD 5M", "3:1; belt 525 long, 15 wide", chain)
     add("Pot of the chain", box(-21, 677, 439, 21, 725, 481), "30 pots, C3", "holds the tool by three balls behind the shank; tips down by 90 degrees at the change place", chain)
     add("Cylinder of the pot", rod("z", (0, 655), 16, 520, 640), "bore 25, stroke 60", "with a switch at each end", chain)
     add("Servo motor, arm", box(84, ARM - 29, 125, 142, ARM + 29, 225), "ClearPath-EC, NEMA 23", "its three angles are taught on the panel", chain)
@@ -521,7 +683,7 @@ def bought(d):
     return shop.pieces
 
 
-PARTS = ("base", "bridge", "carriage", "ram", "cradle", "rack", "arm", "conveyor", "covers", "bridge covers", "shutter", "shutter lower", "magazine cover")
+PARTS = ("base", "walls", "bridge", "carriage", "ram", "cradle", "rack", "arm", "conveyor", "covers", "bridge covers", "shutter", "shutter lower", "magazine cover", "cabinet", "door left", "door right")
 
 
 def seats(d):
@@ -529,13 +691,19 @@ def seats(d):
     zs, xs, zr = (570 - d["rails"], 570 + d["rails"]), d["apart"], d["ramw"] - Z_IN
     out = []
     for s in (-1, 1):
-        out.append(((s * Y_RAIL - 18, -125, TOP - 10), (s * Y_RAIL + 18, 710, TOP + 20)))
-        out += [((s * Y_RAIL - 32, y - 68, 400), (s * Y_RAIL + 32, y + 68, 464)) for y in Y_BLOCKS]
+        m, w = s * Y_RAIL, LY["W1"] / 2 + 3
+        out.append(((m - w, -160, TOP - 10), (m + w, 710, TOP + 20)))
+        out += [((m - 38, y - 80, TOP + 20), (m + 38, y + 80, TOP + LY["M"] + 60)) for y in Y_BLOCKS]
+        for a, b in ((Y_THREAD[0] - 46, Y_THREAD[0] + 12), (Y_THREAD[1] - 16, Y_THREAD[1] + 80)):
+            out.append(((s * Y_SCREW - 32, a, TOP - 10), (s * Y_SCREW + 32, b, TOP + 16)))
         out.append(((s * zr - 17, 50, 160), (s * zr + 17, 78, RAM_TOP + 2)))
         for z in zs:
             out.append(((s * xs - 68, 140, z - 32), (s * xs + 68, 195, z + 32)))
         for z in (Z_LOW, d["upper"]):
             out.append(((s * zr - 32, 66, z - 68), (s * zr + 32, 126, z + 68)))
+    for x in BOLT_X + (PIN_X,):
+        for y in BOLT_Y if x != PIN_X else PIN_Y:
+            out += [((s * x - 14, y - 14, JOINT - 40), (s * x + 14, y + 14, JOINT + 40)) for s in (-1, 1)]
     out += [((-362, 187, z - 17), (362, 207, z + 17)) for z in zs]
     out += [((-36, 110, 480), (36, 126, 990)), ((reach(d) - 226, 110, 524), (d["apart"] + 74, 126, 616))]      # nut of Z; bolts of the X motor
     return out
@@ -547,6 +715,7 @@ def pieces(d, holes=True, joints=False):
     welded shut."""
     shop = Shop(holes, joints)
     base(shop, d)
+    walls(shop, d)
     bridge(shop, d)
     carriage(shop, d)
     ram(shop, d)
@@ -554,6 +723,7 @@ def pieces(d, holes=True, joints=False):
     rack(shop)
     swap_arm(shop)
     conveyor(shop)
+    cabinet(shop)
     covers(shop, d)
     if joints:
         import mill_joints
@@ -570,18 +740,23 @@ def welded(list_, part):
     return whole.UnifySameDomain() if hasattr(whole, "UnifySameDomain") else whole
 
 
-def filling(d, whole):
-    """What polymer concrete or dry sand would fill: the side walls, or all of the base."""
+def filling(d, steel):
+    """What polymer concrete or dry sand would fill: the walls above and below the joint, or
+    all of the base. `steel`: the solids round it."""
     s = d["skin"]
-    pad = TOP - d["pad"]
-    room = []
-    for x in (-HALF + s, WALL + s):
-        room.append(poly([(92 + s, -580), (700 - s, -580), (700 - s, pad), (-150 + s, pad), (-150 + s, 250), (92 + s, 136)], "x", x, HALF - WALL - 2 * s))
+    O, C, low, pad = HALF - s, CENTRE + s, JOINT - d["seat"], TOP - d["pad"]
+    room, over = [], POCKET + d["rib"]
+    for side in (-1, 1):
+        rng = lambda u, v: u if side > 0 else -v
+        room.append(poly([(92, -580), (700 - s, -580), (700 - s, low), (92, low)], "x", rng(C, O), O - C))
+        room.append(poly([(92 + s, over), (700 - s, over), (700 - s, pad), (-150 + s, pad), (-150 + s, 250), (92 + s, 136)], "x", rng(WALL + s, O), O - WALL - s))
     if d["fill"] == "all":
         tunnel = box(-TUNNEL, -400, -600, TUNNEL, 800, CEILING)
-        room.append(poly([(92, -580), (700 - s, -580), (700 - s, fall(610) - s), (610, fall(610) - 1.3 * s), (92, fall(92) - 1.3 * s)], "x", -WALL, 2 * WALL) - tunnel)
-        room.append(poly([(LIP, -580), (92, -580), (92, fall(92) - 1.3 * s), (LIP, fall(LIP) - 1.3 * s)], "x", -184, 368) - tunnel)
+        room.append(poly([(92, -580), (700 - s, -580), (700 - s, fall(610) - s), (610, fall(610) - 1.3 * s), (92, fall(92) - 1.3 * s)], "x", -CENTRE, 2 * CENTRE) - tunnel)
+        room.append(poly([(LIP, -580), (92, -580), (92, fall(92) - 1.3 * s), (LIP, fall(LIP) - 1.3 * s)], "x", -BED, 2 * BED) - tunnel)
     out = []
     for q in room:
-        out += [k for k in (q - whole).solids if k.mass > 2e4]
+        for k in steel:
+            q = q - k
+        out += [k for k in q.solids if k.mass > 2e4]
     return out

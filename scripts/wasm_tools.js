@@ -27,14 +27,14 @@ pockets.forEach((p, i) => {
   text += row("station", { pod: "magazine", index: i, position: i * 3600000 / C.pockets, physical_tool: i + 1, virtual_tool: i + 1,
     library: p.id, ext: p.ext, angle: p.angle, name: library[p.id].name });
 });
-text += row("changer", { pod: "magazine", arm_axis: 7, park: C.park, grip: C.grip, swap: C.swap, x: C.x, y: C.y, z: C.z, z_safe: C.safe, longest: C.longest, angle: 0,
+text += row("changer", { pod: "magazine", arm_axis: 7, park: C.park, grip: C.grip, swap: C.swap, x: C.x, y: C.y, z: C.z, z_safe: C.safe, longest: C.longest, angle: C.angle,
   lower: "arm_lower", arm_up: "arm_is_up", arm_down: "arm_is_down", pot: "pot_lower", pot_up: "pot_is_up", pot_down: "pot_is_down",
   unclamp: "tool_unclamp", clamped: "tool_clamped", unclamped: "tool_unclamped", door: "magazine_door", door_opened: "magazine_open", door_shut: "magazine_shut" });
 text += row("setter", { kind: "laser", x: S.x, y: S.y, z: S.z, radius: 0, z_safe: C.safe, signal: "tool_setter" });
 text += row("probe", { output: "probe_on", signal: "probe_touch", error: "probe_error", battery: "probe_battery" });
 text += row("lock", { output: "spindle_lock", locked: "spindle_locked", unlocked: "spindle_unlocked", teeth: 48 });
 // The cradle under its own weight, by scripts/mill_sag.py: nanoradians and nanometres.
-text += row("sag", { twist: -7200, twist_level: 0, droop: 240, twist_sure: 4000, droop_sure: 150 });
+text += row("sag", { twist: -4200, twist_level: 0, droop: 240, twist_sure: 4000, droop_sure: 150 });
 // Each insert must have the area that ISO 1832 gives its shape and inscribed circle, and
 // end where the holder's reach and length say.
 const cot = (deg) => 1 / Math.tan(deg * Math.PI / 180), AREA = { C: 1 / Math.sin(80 * Math.PI / 180), D: 1 / Math.sin(55 * Math.PI / 180), V: 1 / Math.sin(35 * Math.PI / 180),

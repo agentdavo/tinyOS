@@ -28,7 +28,7 @@ const SimPhysics = ((Stock, Heat) => {
   const TEETH = { mill: 4, ball: 2, drill: 2, shell: 6 }, HELIX = Math.tan(35 / 360 * TAU), POINT = Math.sin(59 / 360 * TAU);
   // What gives way under the tool, N/um: the frame between spindle and table, the least it
   // takes to swing it (both as in sim_parts.js), and the spindle on its bearings.
-  const FRAME = { x: 12.0, y: 14.1, z: 37.2 }, SWING = 0.9, NOSE_K = { side: 87, along: 255 };
+  const FRAME = { x: 12.81, y: 14.57, z: 39.45 }, SWING = 0.81, NOSE_K = { side: 87, along: 255 };
   const CARBIDE = { E: 6e5, rho: 14.5e-6 }, STEEL = { E: 2.1e5, rho: 7.85e-6 }, DAMP = 0.03;      // N/mm2, kg/mm3
   const DROPS = 5000, CHIPS = 1400, NOZZLES = 8, NOSE = { r: 33, z: 26 };       // on the face of the ram, above the spindle face
 
@@ -195,11 +195,11 @@ const SimPhysics = ((Stock, Heat) => {
       const make = (n) => ({ n, p: new Float32Array(n * 3), v: new Float32Array(n * 3), age: new Float32Array(n), state: new Uint8Array(n), next: 0, live: 0 });
       this.drops = make(DROPS); this.chips = make(CHIPS);
       this.size = new Float32Array(CHIPS); this.born = new Float32Array(CHIPS); this.spin = new Float32Array(CHIPS * 3);
-      const water = new THREE.MeshStandardMaterial({ color: 0xe6f4ef, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false });
+      const water = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xe6f4ef).convertSRGBToLinear(), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false });
       this.dropMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), water, DROPS);
       const curl = new THREE.TorusGeometry(1, 0.34, 3, 9, 4.6); curl.scale(1, 1, 1.9);
       this.hot = new THREE.InstancedBufferAttribute(new Float32Array(CHIPS * 3), 3).setUsage(THREE.DynamicDrawUsage); curl.setAttribute("hot", this.hot);
-      const swarf = new THREE.MeshStandardMaterial({ color: 0xdbdee3, roughness: 0.32, metalness: 0.75, side: THREE.DoubleSide });
+      const swarf = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xe2e5e8).convertSRGBToLinear(), roughness: 0.28, metalness: 0.9, side: THREE.DoubleSide });
       // Steel keeps the colour of the hottest it has been: straw at 220 degrees, violet,
       // blue at 300, then grey. Above 500 it glows until it has cooled.
       swarf.onBeforeCompile = (s) => {
@@ -227,11 +227,11 @@ const SimPhysics = ((Stock, Heat) => {
       })() : null;
       this.mist = make(260);
       this.mistGeo = new THREE.BufferGeometry(); this.mistGeo.setAttribute("position", new THREE.BufferAttribute(this.mist.p, 3));
-      this.mistCloud = new THREE.Points(this.mistGeo, new THREE.PointsMaterial({ size: 34, map: fog, transparent: true, opacity: 0.16, depthWrite: false, color: 0xf4fbff }));
+      this.mistCloud = new THREE.Points(this.mistGeo, new THREE.PointsMaterial({ size: 34, map: fog, transparent: true, opacity: 0.16, depthWrite: false, color: new THREE.Color(0xf4fbff).convertSRGBToLinear() }));
       this.mistCloud.frustumCulled = false; this.mistCloud.visible = false; this.group.add(this.mistCloud);
       this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.a = new THREE.Vector3(); this.b = new THREE.Vector3(); this.c = new THREE.Vector3(); this.e = new THREE.Euler();
       this.inv = new THREE.Matrix4();
-      this.owed = 0; this.owedChips = 0; this.tray = 0; this.hits = 0; this.detail = 1;
+      this.way = [0, 0]; this.owed = 0; this.owedChips = 0; this.tray = 0; this.hits = 0; this.detail = 1;
     }
     clear() { for (const k of [this.drops, this.chips, this.mist]) k.state.fill(0); this.tray = 0; this.dropMesh.count = this.chipMesh.count = 0; }
     add(k, x, y, z, vx, vy, vz, state = 1) {
@@ -243,7 +243,7 @@ const SimPhysics = ((Stock, Heat) => {
     ground(x, y, z) {
       const e = this.inv.elements, lx = e[0] * x + e[4] * y + e[8] * z + e[12], ly = e[1] * x + e[5] * y + e[9] * z + e[13], lz = e[2] * x + e[6] * y + e[10] * z + e[14];
       this.lx = lx; this.ly = ly; this.lz = lz;
-      if (lz < 0.6 && lz > -30 && lx * lx + ly * ly < 1e4) return 2;
+      if (lz < 0.6 && lz > -30 && lx * lx + ly * ly < this.mill.tableR * this.mill.tableR) return 2;
       if (lz < 60 && lz > 0 && this.mill.block.height(lx, ly) > lz) return 1;
       return z < this.mill.bedAt(x, y) ? 3 : 0;
     }
@@ -306,7 +306,9 @@ const SimPhysics = ((Stock, Heat) => {
             }
             v[o + 2] -= G * h;
             if (chip) for (let c = 0; c < 3; ++c) v[o + c] *= 1 - 1.6 * h;
+            const x0 = p[o], y0 = p[o + 1];
             p[o] += v[o] * h; p[o + 1] += v[o + 1] * h; p[o + 2] += v[o + 2] * h;
+            if (mill.keepIn(p, v, o, x0, y0) && !chip) { k.state[i] = 2; k.age[i] = Math.min(k.age[i], 1); }
             const tx = p[o] - tip.x, ty = p[o + 1] - tip.y, d2 = tx * tx + ty * ty;
             if (!chip && st === 1 && p[o + 2] > tip.z && p[o + 2] < base && d2 < reach * reach) {
               // On the turning tool: thrown off along its way round.
@@ -319,18 +321,19 @@ const SimPhysics = ((Stock, Heat) => {
             const on = this.ground(p[o], p[o + 1], p[o + 2]);
             if (!on) { if (p[o + 2] < mill.floor) k.state[i] = 0; continue; }
             if (on === 3) {
+              // Down whatever it fell on, to the conveyor. Coolant carries chips along; dry
+              // ones slide more slowly.
               if (chip) {
-                // Down the slope to the conveyor; coolant carries them.
                 const belt = mill.conveyor;
                 if (p[o + 1] > belt.bin.y0) { k.state[i] = 11; continue; }
-                if (p[o + 1] < belt.lip || rnd() < (flood ? 0.02 : 0.004)) {
-                  if (p[o + 1] > belt.lip) p[o + 1] = belt.lip - rnd() * 115;
-                  p[o] = Math.max(-100, Math.min(100, p[o] * 0.55)); p[o + 2] = belt.top + 1 + rnd() * Math.min(26, this.tray / 60);
+                if (p[o + 1] < belt.lip && p[o + 1] > -315 && Math.abs(p[o]) < 118) {
+                  p[o] = Math.max(-100, Math.min(100, p[o])); p[o + 2] = belt.top + 1 + rnd() * Math.min(26, this.tray / 60);
                   k.state[i] = 9; ++this.tray; continue;
                 }
-              } else if (rnd() < 0.05 || k.age[i] > 3) { k.state[i] = 0; continue; }
+              } else if (rnd() < 0.03 || k.age[i] > 3) { k.state[i] = 0; continue; }
+              const [fx, fy] = mill.flow(p[o], p[o + 1], this.way), fast = chip ? (flood ? 420 : 160) : 700;
               p[o + 2] = mill.bedAt(p[o], p[o + 1]) + 0.5;
-              v[o] *= 0.8; v[o + 1] = -(chip ? (flood ? 420 : 60) : 700); v[o + 2] = 0; k.state[i] = 3;
+              v[o] = v[o] * 0.3 + fx * fast; v[o + 1] = v[o + 1] * 0.3 + fy * fast; v[o + 2] = 0; k.state[i] = 3;
               continue;
             }
             // On the work or the table: up, and off with whatever turns under it.

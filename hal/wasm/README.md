@@ -31,16 +31,17 @@ not from what the program asked for.
 ## The machine
 
 X, Y and Z run on 20 mm ballscrews with 5 mm pitch; a drive counts 51,200 per
-turn, so 1 mm is 10,240 encoder counts. A and C have the same torque motor, without a gear.
-No ClearPath can run one: it needs an EtherCAT servo drive made for torque motors.
+turn, so 1 mm is 10,240 encoder counts. A and C have torque motors without a gear,
+A one at each end of the cradle, both on one drive. No ClearPath can run one: it needs an EtherCAT
+servo drive made for torque motors. The table is 340 mm across; a part of 350 mm swings with it.
 
 | Axis | Motion axis | Travel | Drives |
 |---|---|---|---|
 | X | 0 | ±165 mm | 1 |
 | Y | 1, and 5 following it | ±200 mm | 2, one per side wall |
 | Z | 2 | −20..350 mm | 1, with a brake on the screw |
-| A (tilt) | 3 | −110..30° | 1, direct, with a brake |
-| C (table) | 4 | ±3600°, or turning at up to 1,200 rpm | 1, direct |
+| A (tilt) | 3 | −110..30° | 1 with two motors, direct, with a brake |
+| C (table) | 4 | ±3600°, or turning at up to 900 rpm | 1, direct |
 | Spindle | 16 | up to 15,000 rpm, held every 22.5° | 1 |
 | Tool chain, arm | 6, 7 | 30 pockets, any angle | 2 |
 
@@ -102,7 +103,8 @@ on a real machine. The drive keeps its torque until the brake has closed (object
 | `../../machines/sim_heat.js` | Heat flowing through the work: shaders on the graphics card, or the same on the processor |
 | `../../machines/sim_map.js` | The accuracy map in the 3D view |
 | `../../machines/sim_water.js` | Shaders that draw the coolant as a liquid (WebGL2) |
-| `../../machines/sim_shop.js` | The workshop and the light |
+| `../../machines/sim_surface.js` | Colours and surfaces: paint, ground and brushed steel, rubber, concrete |
+| `../../machines/sim_shop.js` | The plain room, the light, what is in the electric cabinet and stands behind the machine |
 | `../../machines/minios.js` | Loader; also works in Node |
 
 The model has one source. After changing a moving part in `sim_mill.js`, run

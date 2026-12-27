@@ -447,7 +447,7 @@ const SimStock = ((Gear, Heat) => {
       shape.absarc(0, 0, b, 0, TAU);
       hole.absarc(0, 0, a, 0, TAU, true);
       shape.holes.push(hole);
-      this.under = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: foot, bevelEnabled: false, curveSegments: 64 }), new THREE.MeshStandardMaterial({ color: 0x39444a, roughness: 0.55, metalness: 0.3 }));
+      this.under = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: foot, bevelEnabled: false, curveSegments: 64 }), new THREE.MeshStandardMaterial({ color: new THREE.Color(0x39444a).convertSRGBToLinear(), roughness: 0.55, metalness: 0.3 }));
       this.under.castShadow = this.under.receiveShadow = true;
       this.under.userData.os = false;
       this.group.add(this.under);

@@ -17,7 +17,19 @@
 "use strict";
 
 const SimTools = (() => {
-  const PSC = { flange: 32, width: 15, groove: 6, grooveBottom: 27.9, balls: 39, ball: 5, shank: 19, dm: 22, e: 0.7, bore: 16.5 };
+  // The outline has its size `dm` on the gauge line, 2.3 mm behind the face, and tapers 1:20 of
+  // its diameter. `receiver`: the spindle's end of it (ISO 26623-2): mouth, where the polygon
+  // begins and ends, and the pin, from the axis and from the face. The groove inside the
+  // shank is not in what is public of the standard: only its bore is, so it is drawn by eye.
+  const PSC = { flange: 32, width: 15, groove: 6, grooveBottom: 27.9, balls: 39, ball: 5, shank: 19, dm: 22, e: 0.7, bore: 16.5, gauge: 2.3,
+    receiver: { mouth: 25.2, lead: 1, land: 18.4, pin: [9.4, 16.5] } };
+  /** `n` points of the polygon `z` mm above the face, larger by `more`: always as wide as its
+   *  diameter, its lobes `e` further out than half of that and the flats as much closer. A
+   *  flat faces +Y: the edge of a turning tool, at +X, is 90 degrees from it. */
+  PSC.lobes = (z, n, more = 0) => Array.from({ length: n }, (_, i) => {
+    const a = i / n * 2 * Math.PI, b = 3 * (a - Math.PI / 2), r = (PSC.dm - (z - PSC.gauge) / 20) / 2 + more - PSC.e * Math.cos(b), k = 3 * PSC.e * Math.sin(b);
+    return [r * Math.cos(a) - k * Math.sin(a), r * Math.sin(a) + k * Math.cos(a)];
+  });
   const ZERO_LENGTH = 120;                       // gauge length of T1: machine zero is its tip
   const EXTENSIONS = [0, 35, 60, 80];
 
@@ -207,7 +219,7 @@ const SimTools = (() => {
   // of the lowest one. The pot in the middle of it tips down, `pot` below its hinge is the
   // face of the tool. The arm turns on `pivot`, `reach` to either side, and goes down by
   // `lift`. x, y, z: machine position for the change. longest: tool, from the face of the spindle.
-  const CHANGER = { pockets: 30, pitch: 46, across: 6, up: 5, row: 460, pot: 60, x: 0, y: 235, z: 280, safe: 350, longest: 185, pivot: 450, reach: 215, lift: 35, park: 0, grip: 90, swap: 270, gear: 20 };
+  const CHANGER = { pockets: 30, pitch: 46, across: 6, up: 5, row: 460, pot: 60, x: 0, y: 235, z: 280, safe: 350, longest: 185, pivot: 450, reach: 215, lift: 35, park: 0, grip: 90, swap: 270, gear: 20, turns: 3, angle: 45 };
   // Renishaw NC4 in two units, let into the side walls 500 mm apart: a beam along X behind
   // everything the tilting table reaches, and so low that the head never comes down to it:
   // only a tool can break it, and only behind the work. Housings 30 x 30 after the NC4+
@@ -275,34 +287,48 @@ const SimTools = (() => {
     const lathe = (points, n = 40) => new THREE.LatheGeometry(points.flatMap(([r, z], i) => Array.from({ length: i > 0 && i < points.length - 1 ? 2 : 1 }, () => new THREE.Vector2(r, z))), n).rotateX(Math.PI / 2);
     const add = (g, geo, m, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.z = z; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
     const rod = (g, m, r0, r1, z0, z1, n = 32) => add(g, lathe([[0, z0], [r0, z0], [r1, z1], [0, z1]], n), m);
-    /** The three-lobed polygon of ISO 26623 at the diameter d. */
-    const lobe = (a, d) => {
-      const r = d / 2 - PSC.e * Math.cos(3 * a), k = 3 * PSC.e * Math.sin(3 * a);
-      return [r * Math.cos(a) - k * Math.sin(a), r * Math.sin(a) + k * Math.cos(a)];
-    };
-    const shank = (() => {
-      const N = 60, pos = [], idx = [];
-      for (const [d, z] of [[PSC.dm, 0], [PSC.dm - PSC.shank / 20, PSC.shank], [PSC.bore, PSC.shank], [PSC.bore, 4]]) {
-        for (let i = 0; i < N; ++i) {
-          const a = i / N * TAU, [x, y] = d === PSC.bore ? [d / 2 * Math.cos(a), d / 2 * Math.sin(a)] : lobe(a, d);
-          pos.push(x, y, z);
-        }
+    const { lobes } = PSC;
+    /** Rings of points, each a list of [x, y, z], joined to a skin; `flip` turns it inside out. */
+    const skin = (rings, flip = false) => {
+      const N = rings[0].length, pos = [], idx = [];
+      // Every ring twice, so that the edges between two faces stay edges.
+      for (let k = 0; k + 1 < rings.length; ++k) for (let i = 0; i < N; ++i) {
+        const a = 2 * k * N + i, b = 2 * k * N + (i + 1) % N;
+        idx.push(...(flip ? [a, a + N, b, b, a + N, b + N] : [a, b, a + N, b, b + N, a + N]));
       }
-      for (let k = 0; k < 3; ++k) for (let i = 0; i < N; ++i) {
-        const a = k * N + i, b = k * N + (i + 1) % N;
-        idx.push(a, b, a + N, b, b + N, a + N);
-      }
+      for (let k = 0; k + 1 < rings.length; ++k) for (const r of [rings[k], rings[k + 1]]) for (const p of r) pos.push(...p);
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
       return g;
-    })();
-    // The V groove is as deep as published and as wide as makes a 5 mm ball stand
-    // out to 39 mm over two of them, at 60 degrees.
+    };
+    const N = 96, round = (r, z) => Array.from({ length: N }, (_, i) => [r * Math.cos(i / N * TAU), r * Math.sin(i / N * TAU), z]);
+    /** The polygon at `z` above the face, larger by `more`. */
+    const three = (z, more = 0) => lobes(z, N, more).map(([x, y]) => [x, y, z]);
+    // The shank: polygon outside, then its bore with the groove that the segments pull at.
+    const shank = skin([round(PSC.flange / 2 - 1, 0), three(0), three(PSC.shank - 0.8), three(PSC.shank, -0.8), round(PSC.bore / 2 + 0.6, PSC.shank), round(PSC.bore / 2, PSC.shank - 1),
+      round(PSC.bore / 2, 15.5), round(PSC.bore / 2 + 0.9, 14.4), round(PSC.bore / 2 + 0.9, 12.6), round(PSC.bore / 2, 11.5), round(PSC.bore / 2, 5), round(5.2, 4.4), round(5.2, 1), round(0.01, 1)]);
+    // The flange with its four gripper grooves: straight cuts, 45 degrees from the flats of
+    // the polygon, as deep as published and as wide as makes 5 mm pins stand out to 39 mm.
     const R = PSC.flange / 2, rb = PSC.grooveBottom / 2;
     const apex = (PSC.balls - PSC.ball) / 2 - PSC.ball / 2 / Math.sin(TAU / 12);
     const half = (r) => (r - apex) * Math.tan(TAU / 12);
-    const flange = lathe([[0, 0], [R - 0.5, 0], [R, -0.5], [R, -PSC.groove + half(R)], [rb, -PSC.groove + half(rb)],
-      [rb, -PSC.groove - half(rb)], [R, -PSC.groove - half(R)], [R, -PSC.width], [0, -PSC.width]], 48);
+    const cut = (z) => Math.max(rb, apex + Math.abs(z + PSC.groove) / Math.tan(TAU / 12));                 // from the axis to the groove
+    const heights = [-0.5, ...Array.from({ length: 13 }, (_, i) => -PSC.groove + half(R) * (1 - i / 6)), -PSC.groove + half(rb), -PSC.groove - half(rb), -PSC.width].sort((a, b) => b - a);
+    const flange = skin([round(0.01, 0), round(R - 0.5, 0), ...heights.map((z) => Array.from({ length: N }, (_, i) => {
+      const a = i / N * TAU, off = ((a / TAU * 4 + 0.5) % 1 - 0.5) * TAU / 4, r = Math.min(R, cut(z) / Math.cos(Math.abs(off) - TAU / 8));
+      return [r * Math.cos(a), r * Math.sin(a), z];
+    })), round(0.01, -PSC.width)], true);
+    /** The nose of the spindle, `r` round and `long` high, its face at 0: the receiver of ISO
+     *  26623-2 with the pin that lets a holder in only one way, and the clamp behind it. */
+    function nose(r, long) {
+      const g = new THREE.Group(), S = PSC.receiver;
+      add(g, skin([round(r, long), round(r, 0.4), round(r - 0.4, 0), round(S.mouth / 2, 0), round(S.mouth / 2, 0.5), three(S.lead), three(S.land), round(11.6, S.land), round(11.6, S.land + 2), round(9.5, S.land + 2), round(9.5, long)], true), M.steel);
+      add(g, skin([round(9.5, long - 1), round(0.01, long - 1)], true), M.black);
+      rod(g, M.ground, 5, 5, 12, long - 1);                                       // the drawbar, and the six segments round it
+      for (let i = 0; i < 6; ++i) { const a = (i + 0.5) / 6 * TAU, m = add(g, new THREE.BoxGeometry(2.6, 6.4, 14), M.ground, 15); m.position.x = 6.4 * Math.cos(a); m.position.y = 6.4 * Math.sin(a); m.rotation.z = a; }
+      const pin = rod(g, M.black, 1, 1, 0, 1.6, 12); pin.position.set(0, S.pin[0], S.pin[1]); pin.rotation.x = -TAU / 4;
+      return g;
+    }
 
     const fluted = (d, l, n, lead) => {
       const g = new THREE.CylinderGeometry(d / 2, d / 2, l, 40, Math.max(6, Math.round(l)));
@@ -348,7 +374,7 @@ const SimTools = (() => {
           rod(g, M.steel, 15, 15, end + 50, top);                               // the collar, four screws hold the spigot
           for (let i = 0; i < 4; ++i) { const a = i / 4 * TAU, m = rod(g, M.black, 2.5, 2.5, -0.4, 0.4, 6), d = new THREE.Vector3(Math.cos(a), Math.sin(a), 0); m.position.set(15 * d.x, 15 * d.y, end + 60); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d); }
           for (let i = 0; i < 6; ++i) {
-            const m = add(g, new THREE.BoxGeometry(1.2, 5, 3), M.lamp || (M.lamp = new THREE.MeshStandardMaterial({ color: 0x20302a, emissive: 0x000000, roughness: 0.3 })), end + 16), a = i / 6 * TAU;
+            const m = add(g, new THREE.BoxGeometry(1.2, 5, 3), M.lamp || (M.lamp = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x20302a).convertSRGBToLinear(), emissive: 0x000000, roughness: 0.3 })), end + 16), a = i / 6 * TAU;
             m.position.x = (p.d / 2) * Math.cos(a); m.position.y = (p.d / 2) * Math.sin(a); m.rotation.z = a; m.name = "lamp";
           }
         }
@@ -410,7 +436,7 @@ const SimTools = (() => {
       }
       return g;
     }
-    return { build, shank, flange };
+    return { build, shank, flange, nose };
   }
   return { library, pockets, EXTENSIONS, PSC, ZERO_LENGTH, CHANGER, SETTER, outline, solids, edge, meshes };
 })();

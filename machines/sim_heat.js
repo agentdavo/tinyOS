@@ -184,7 +184,7 @@ void main() {
       this.two = [0, 1].map(() => target(this.n * this.wide, this.n * this.layers / this.wide)); this.few = target(8, 8);
       this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), this.step);
       this.quad.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.quad); this.eye = new THREE.Camera();
-      this.gl = renderer.getContext(); this.pbo = this.gl.createBuffer(); this.fence = null;
+      this.gl = renderer.getContext(); this.pbo = this.gl.createBuffer(); this.fence = null; this.unread = false; this.next = 0;
       this.gl.bindBuffer(this.gl.PIXEL_PACK_BUFFER, this.pbo); this.gl.bufferData(this.gl.PIXEL_PACK_BUFFER, 8 * 8 * 16, this.gl.STREAM_READ); this.gl.bindBuffer(this.gl.PIXEL_PACK_BUFFER, null);
     }
     get texture() { return this.two[0].texture; }
@@ -198,7 +198,7 @@ void main() {
     /** Works off what `add` has collected. */
     flush() {
       const { renderer: r, steps, step, two, m } = this;
-      if (!this.wipe && !steps.length && !this.fence) return;
+      if (!this.wipe && !steps.length && !this.fence && !this.unread) return;
       const was = r.getRenderTarget(), auto = r.autoClear, u = step.uniforms;
       if (this.wipe) { r.setClearColor(0, 0); for (const t of two) { r.setRenderTarget(t); r.clear(); } this.wipe = false; }
       r.autoClear = false; this.map.needsUpdate = true;
@@ -212,18 +212,28 @@ void main() {
       steps.length = 0;
       r.autoClear = auto; r.setRenderTarget(was);
     }
-    /** The numbers come back a few pictures later, so that nothing waits for the card. */
+    /** Whether numbers are there to be fetched. Whoever draws then lets the card finish first. */
+    ready() {
+      const { gl } = this;
+      if (!this.fence) return false;
+      const s = gl.clientWaitSync(this.fence, 0, 0);
+      return s === gl.ALREADY_SIGNALED || s === gl.CONDITION_SATISFIED;
+    }
+    /** The numbers come back a few pictures later, and at most every two seconds while something
+     *  is cut: fetching them holds everything up until the card has done all it was given. */
     look(more) {
       const { gl } = this;
       if (this.fence) {
-        const s = gl.clientWaitSync(this.fence, 0, 0);
-        if (s !== gl.ALREADY_SIGNALED && s !== gl.CONDITION_SATISFIED) return;
+        if (!this.ready()) return;
         this.drop();
         const p = new Float32Array(8 * 8 * 4);
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, p); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
         this.sum(p);
       }
-      if (!more) return;
+      const now = performance.now();
+      if (more) this.unread = true;
+      if (!this.unread || now < this.next) return;
+      this.next = now + 2000; this.unread = more;
       this.total.uniforms.prev.value = this.two[0].texture; this.draw(this.total, this.few);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pbo); gl.readPixels(0, 0, 8, 8, gl.RGBA, gl.FLOAT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();

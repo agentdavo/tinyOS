@@ -51,7 +51,7 @@ function panel(os) {
   return (...ids) => { for (const id of ids) { if (!at.has(id)) throw new Error(`no button ${id}`); tap(...at.get(id)); const c = os.state().changer_crash; if (c !== crash) check(`crash ${c} after ${id}`, false, `arm ${angle(os).toFixed(2)}`); crash = c; } };
 }
 const angle = (os) => { const s = os.state(); return s.enc_arm / s.cpr_arm * 360 / Tools.CHANGER.gear; };
-const pocketAt = (s) => ((Math.round(s.enc_chain / s.cpr_chain) % 30) + 30) % 30 + 1;
+const pocketAt = (s) => ((Math.round(s.enc_chain / s.cpr_chain / 3) % 30) + 30) % 30 + 1;
 
 const parts = {
   // The beam: coolant in it, calibrating it, and a cutter that is not what the table says.

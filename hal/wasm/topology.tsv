@@ -3,26 +3,29 @@
 #
 # units_per_rev: miniOS motion units one motor turn makes. A linear axis has 10000
 # units per mm and a 5 mm pitch screw on the motor shaft: 50000. A rotary axis
-# has 10000 units per degree. A and C have the same torque motor, without a gear: 3600000
-# units a turn. Such a motor needs an EtherCAT drive made for it; a ClearPath cannot run
-# one. The spindle is commanded in units per second = rpm, so one turn is 60.
+# has 10000 units per degree. A and C have torque motors without a gear: 3600000 units a
+# turn. A has two, one at each end of the cradle, aligned and wired to one drive. Such motors
+# need EtherCAT drives made for them; a ClearPath cannot run one. The spindle is commanded
+# in units per second = rpm, so one turn is 60.
 #
 # Nothing but the motor holds A, so a spring closes a brake on it when the power goes, as
 # on Z. The drive of each works its brake (0x2170 keeps the torque on until it has closed).
 #
-# C can also turn like the chuck of a lathe, at up to turn_rpm: M3 P2. The
+# C can also turn like the chuck of a lathe, at up to turn_rpm, the limit of its bearing
+# (YRTC120-XL): M3 P2. The
 # spindle can be held at any of orient_steps angles, 22.5 degrees apart: M19.
 #
 # home: where G28 sends the axis, mm or degrees. Machine zero is the middle of the table's
 # face, so that would be no place for the tool: it goes up and to the back.
 #
-# The chain of the tool magazine moves by one of its 30 pockets for a motor turn, 12 of its
-# 360 degrees. The arm that swaps the tools is on a servo with a 20:1 gearbox.
+# The chain of the tool magazine moves by one of its 30 pockets, 12 of its 360 degrees, for
+# three motor turns: an 8:1 gearbox and a 3:1 belt. The arm that swaps the tools is on a
+# servo with a 20:1 gearbox.
 #
 # gantry: Y has a motor and a screw on each side wall. Axis 5 follows axis 1; the
 # machine stops if their encoders disagree by more than max_skew units (0.3 mm).
 #
-# role=encoder: Renishaw RESOLUTE readheads, BiSS-C with 26 bits, on RESA30 rings: 200 mm
+# role=encoder: Renishaw RESOLUTE readheads, BiSS-C with 26 bits, on RESA30 rings: 255 mm
 # under the table at input 1 of a Beckhoff EL5042, 115 mm on the spindle at input 2.
 # Gear skiving (M86) checks the two angles with them. reversed=1 if it counts the other way round than the axis. On a real bus an EK1100
 # coupler goes in front of the terminal and is a slave of its own: count it.
@@ -31,9 +34,9 @@ binding	role=servo	master=0	slave=1	axis=1	axis_name=Y	channel=0	units_per_rev=5
 binding	role=servo	master=0	slave=2	axis=5	axis_name=Y2	channel=0	units_per_rev=50000	gantry=1	max_skew=3000	name=y2_servo
 binding	role=servo	master=0	slave=3	axis=2	axis_name=Z	channel=0	units_per_rev=50000	home=350	name=z_servo
 binding	role=servo	master=0	slave=4	axis=3	axis_name=A	channel=0	units_per_rev=3600000	home=0	name=a_servo
-binding	role=servo	master=0	slave=5	axis=4	axis_name=C	channel=0	units_per_rev=3600000	turn_rpm=1200	turn_accel=1500	home=0	name=c_servo
+binding	role=servo	master=0	slave=5	axis=4	axis_name=C	channel=0	units_per_rev=3600000	turn_rpm=900	turn_accel=900	home=0	name=c_servo
 binding	role=servo	master=0	slave=6	axis=16	axis_name=S	channel=1	units_per_rev=60	orient_steps=16	name=main_spindle
-binding	role=servo	master=0	slave=7	axis=6	axis_name=CHAIN	channel=0	units_per_rev=120000	name=chain_servo
+binding	role=servo	master=0	slave=7	axis=6	axis_name=CHAIN	channel=0	units_per_rev=40000	name=chain_servo
 binding	role=servo	master=0	slave=8	axis=7	axis_name=ARM	channel=0	units_per_rev=180000	name=arm_servo
 binding	role=encoder	master=0	slave=9	axis=4	axis_name=C	input=1	bits=26	name=table_ring
 binding	role=encoder	master=0	slave=9	axis=16	axis_name=S	input=2	bits=26	name=spindle_ring
