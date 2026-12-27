@@ -259,7 +259,7 @@ def pieces():
     turned("Plug of the shaft", 14.2, 8, TAIL - PLUG, TAIL, "screwed in after the springs, M30 x 1.5; guides the drawbar")
     turned("Claws on the shaft", 26, 20.2, TAIL - 4, t + 5, "take the force of the release piston, so the bearings feel nothing of it")
     turned("Target on the drawbar", 13, 7, t + 0.5, t + 4, "tells the sensor where the drawbar is")
-    part("Sensor of the drawbar", plates.box(27, -6, FACE + t + 5.5, 45, 6, FACE + t + 15), 18, "analogue, 0.01 mm: released, clamped on a tool, clamped on nothing, and how far the springs have sunk")
+    part("Sensor of the drawbar", plates.box(27, -6, FACE + t + 5.5, 45, 6, FACE + t + 15), 18, "analogue, 0.01 mm: released, clamped on a tool, clamped on nothing; a worn gripper or a chip shows as another place")
     turned("Release piston", 20, 6, t + 6, t + 18, f"{STROKE['release']:g} mm; pushes the drawbar with {OIL * 10:.0f} bar and the tool out by the last 0.5 mm; springs keep it 1.5 mm off the drawbar while it turns")
     turned("Release cylinder", 26, 20, t + 6, t + 34, "floats by 1 mm: it hooks into the claws and pulls the shaft up as hard as it pushes the drawbar down")
     cage = rod("z", at, 52, FACE + 310, FACE + t + 34) - rod("z", at, 44, FACE + 309, FACE + t + 26) - rod("z", at, 26.5, FACE + 309, FACE + t + 35) - plates.box(30, -13, FACE + 309, 60, 13, FACE + t + 18)
@@ -267,7 +267,7 @@ def pieces():
         cage -= plates.box(30, -14, FACE + 318, 60, 14, FACE + t + 18).Rotate(Axis(Pnt(0, 0, 0), Vec(0, 0, 1)), math.degrees(a) + 20)
     part("Lantern", cage, 104, "carries the release cylinder and the readhead", "turned", "round 104, bore 88")
     bought("Rotary union", 15, 3, t + 36, t + 62, "coolant and, for a tool change, air through the spindle")
-    for name, x, y, z, note in (("Temperature of the front bearings", -43.8, 0, 79, "Pt1000 at the outer ring of the third bearing: warning, slower, stop"), ("Temperature of the rear bearings", -32.5, 0, 294, "Pt1000"),
+    for name, x, y, z, note in (("Temperature of the front bearings", -43.8, 0, 79, "Pt1000 at the outer ring of the third bearing: a warning, then a stop"), ("Temperature of the rear bearings", -32.5, 0, 294, "Pt1000"),
                                 ("Vibration sensor", -47.8, 0, 58, "IEPE or MEMS, 10 kHz, on the front housing: imbalance, bearings, chatter, a crash")):
         part(name, rod("z", (x, y), 1.2 if "Temp" in name else 4, FACE + z - 5, FACE + z + 5), 10, note)
     return shop.pieces

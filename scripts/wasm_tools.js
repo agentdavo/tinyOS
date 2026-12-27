@@ -33,6 +33,11 @@ text += row("changer", { pod: "magazine", arm_axis: 7, park: C.park, grip: C.gri
 text += row("setter", { kind: "laser", x: S.x, y: S.y, z: S.z, radius: 0, z_safe: C.safe, signal: "tool_setter" });
 text += row("probe", { output: "probe_on", signal: "probe_touch", error: "probe_error", battery: "probe_battery" });
 text += row("lock", { output: "spindle_lock", locked: "spindle_locked", unlocked: "spindle_unlocked", teeth: 48 });
+// The spindle's sensors and their limits. The motor's are those of Siemens for the 1FE1 (150 and 160 degrees, 4.5 mm/s);
+// 60 and 70 degrees at the bearings and 2.8 mm/s are usual figures, not SKF's. The springs of the clamp move the drawbar at
+// 61.5 bar when new (scripts/mill_spindle.py), 62.5 when it is seen to move; at 80 % of that the tool is held with 12 kN.
+text += row("health", { front: "spindle_temp_front", rear: "spindle_temp_rear", winding: "spindle_temp_winding", vibration: "spindle_vibration", drawbar: "drawbar_place", oil: "release_oil",
+  bearing_warn: 60, bearing_stop: 70, winding_warn: 150, winding_stop: 160, vibration_warn: 2.8, vibration_stop: 4.5, on_tool: 6.2, tolerance: 0.3, release_bar: 62.5, weak: 80 });
 // The cradle under its own weight, by scripts/mill_sag.py: nanoradians and nanometres.
 text += row("sag", { twist: 1500, twist_level: 0, droop: 240, twist_sure: 4000, droop_sure: 150 });
 // Each insert must have the area that ISO 1832 gives its shape and inscribed circle, and

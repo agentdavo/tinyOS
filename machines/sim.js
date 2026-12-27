@@ -95,7 +95,9 @@
   let near = false, stood = 0;                                 // is this a close view, and from how far
   const whole = () => Math.min(orbit.maxDistance, 2900 * Math.max(1, 1.6 / camera.aspect));
   let fly = null, doors = 0, doorsTo = 0;                       // the cabinet opens for its own view
+  let place = "machine", home = null, landed = false;           // the view chosen last, and where its camera stands
   function goTo(name, now) {
+    place = name; home = null; landed = !!now;
     doorsTo = name === "cabinet" ? 1 : 0;
     mill.openChain(name === "pot"); shop.tower.visible = name !== "pot"; renderer.shadowMap.needsUpdate = true;
     near = !["machine", "cabinet", "screen"].includes(name); stood = 0;
@@ -139,6 +141,49 @@
   resize();
   goTo("machine", true);
 
+  // ----- the address says what is shown, and a link brings it back (sim_link.js)
+  const asked = SimLink.read(location.hash, [...$("demo").options].map((o) => o.value), Object.keys(VIEWS));
+  if (asked.demo) $("demo").value = asked.demo;
+  if (asked.speed) $("speed").value = asked.speed;
+  for (const [id, on] of [["cabin", asked.enclosure], ["clear", asked.clear]]) if (location.hash.length > 1) $(id).checked = !!on;
+  let shown = "", ran = false, starting = false, said = null;  // the demo in miniOS, and whether it was started
+  // A narrow window stands further back: a link holds the distance for a wide one.
+  const back = () => (place === "screen" ? 1 : Math.max(1, 1.6 / camera.aspect));
+  function visit() {
+    if (asked.view) goTo(asked.view, true);
+    if (!asked.eye) return;
+    const at = new THREE.Vector3(...asked.at);
+    camera.position.set(...asked.eye).sub(at).multiplyScalar(back()).add(at); orbit.target.copy(at);
+    fly = null; landed = false; home = null; stood = 0;
+    if (!["cabinet", "screen"].includes(place)) near = camera.position.distanceTo(at) < 0.62 * whole();
+  }
+  function address() {
+    if (last) ran = starting || running(last) || (ran && !stopped && [6, 8].includes(last.program_state));      // done, or waiting at M0
+    const s = { demo: shown, view: place, run: ran && !!shown, speed: $("speed").value, enclosure: $("cabin").checked, clear: $("clear").checked };
+    if (!fly && !(home && home[0].distanceTo(camera.position) < 3 && home[1].distanceTo(orbit.target) < 3)) {
+      s.eye = camera.position.clone().sub(orbit.target).divideScalar(back()).add(orbit.target).toArray(); s.at = orbit.target.toArray();
+    }
+    const now = SimLink.write(s);
+    // Only when it stands still: browsers allow a page about three changes a second.
+    if (now === said && now !== location.hash) history.replaceState(history.state, "", now);
+    said = now;
+  }
+  // Another link put into the same tab: begin again with it.
+  window.addEventListener("hashchange", () => location.reload());
+  // RESET, wait for the drives, START. Gives up after 20 s, or when somebody presses something.
+  function startAsked() {
+    starting = true;
+    const until = performance.now() + 20000;
+    call((o) => o.reset());
+    const wait = setInterval(() => {
+      const ready = last && !last.estop && AXES.every((a) => last["cia_" + a] === 4 && !last["fault_" + a]);
+      if (starting && !ready && performance.now() < until && !dead) return;
+      clearInterval(wait);
+      if (starting && ready) press.start();
+      setTimeout(() => { starting = false; }, 1000);
+    }, 250);
+  }
+
   // ----- miniOS
   const get = async (url) => {
     const r = await fetch(url, { cache: "no-cache" });       // asks whether it is still the latest
@@ -151,6 +196,7 @@
     const [bin, demo] = await Promise.all([get("miniOS.wasm"), get($("demo").value)]);
     wasm = await bin.arrayBuffer();
     $("program").value = await demo.text();
+    shown = $("demo").value;
   } catch (e) {
     $("hint").textContent = `miniOS did not load (${e.message}). Build it with "make wasm" and open this page through machines/serve.sh.`;
     $("hint").className = "stop";
@@ -170,6 +216,7 @@
     os = null; dead = ""; mill.forget(); crash = ""; flying.clear(); if (water) water.clear();
     os = await MiniOS.load(wasm, (l) => console.debug(l));
     os.fitBrake($("brake").checked);
+    os.spindleFault(+$("spindle_fault").value);
     os.truth(truth);
     load();
     $("mains").textContent = "Cut the power";
@@ -190,11 +237,12 @@
     $("loaded").textContent = ok ? `Loaded ${file.name} (${mb < 1 ? Math.ceil(file.size / 1024) + " KB" : mb.toFixed(1) + " MB"}).`
       : file.size > 1024 * 1048576 ? "Not loaded: the file is over 1024 MB."
       : "Not loaded: a program is running, or the file cannot be read.";
+    if (ok) shown = "";
     if (ok) $("program").value = os.readProgram().slice(0, 4000) + (file.size > 4000 ? "\n(the rest is in the file)" : "");
   }
   $("open").addEventListener("click", () => $("file").click());
   $("file").addEventListener("change", (e) => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ""; });
-  $("program").addEventListener("input", () => { refused = false; $("loaded").textContent = "Changed. Load it to use it."; });
+  $("program").addEventListener("input", () => { refused = false; shown = ""; $("loaded").textContent = "Changed. Load it to use it."; });
   $("load").addEventListener("click", load);
 
   const running = (s) => !!s && s.program_state >= 2 && s.program_state <= 5;
@@ -208,7 +256,7 @@
     hold: () => call((o) => o.hold()),
     estop: () => call((o) => o.estop()),
   };
-  for (const k of Object.keys(press)) $(k).addEventListener("click", press[k]);
+  for (const k of Object.keys(press)) $(k).addEventListener("click", () => { starting = false; press[k](); });
   // Crooked: up to 1.5 mm and 1.5 degrees from where the program expects it.
   const askew = () => { const r = () => (Math.random() * 2 - 1) * 1.5; return $("crooked").checked ? { x: r(), y: r(), turn: r() } : {}; };
   // A machine as it comes from assembly: lines up to 0.03 mm beside their place, axes up
@@ -240,6 +288,7 @@
   $("demo").addEventListener("change", async () => {
     const d = $("demo");
     try { $("program").value = await (await get(d.value)).text(); } catch (e) { $("loaded").textContent = `Not loaded (${e.message}).`; return; }
+    shown = d.value; ran = starting = false;
     set = d.selectedOptions[0].dataset;
     if (load()) setUp();                                      // else the work in the machine stays
   });
@@ -282,6 +331,7 @@
   $("clear").addEventListener("change", (e) => mill.seeThrough(e.target.checked));
   $("path").addEventListener("change", (e) => { mill.path.line.visible = mill.lathePath.line.visible = e.target.checked; });
   $("brake").addEventListener("change", (e) => call((o) => o.fitBrake(e.target.checked)));
+  $("spindle_fault").addEventListener("change", (e) => call((o) => o.spindleFault(+e.target.value)));
   $("fault").addEventListener("click", () => call((o) => o.driveFault(3)));
   $("slip").addEventListener("click", () => call((o) => o.slip()));
   $("square").addEventListener("click", () => {
@@ -362,6 +412,7 @@
     if (s.fault_y && Math.abs(s.skew) > s.max_skew) return ["The two sides of Y are out of square, so Y is locked. Press “Square the bridge”, then RESET.", true];
     if (AXES.some((a) => s["fault_" + a])) return ["An axis has a fault. Press RESET to clear it.", true];
     if (AXES.some((a) => s["cia_" + a] !== 4)) return ["The drives are off. Press RESET to switch them on.", false];
+    if (s.spin_held) return [`miniOS holds the machine because of its spindle: ${(call((o) => o.spindleText()) || "").toLowerCase()}. See SERVICE, SPINDLE on its panel.`, true];
     if (s.door > 0) return ["The door is open, so miniOS starts nothing by itself. Close it, then press START.", false];
     if (s.hold) return ["Held on the path. Press START to go on.", false];
     if (s.program_state === 7) return [`The program stopped in line ${s.program_fault_line}: ${call((o) => o.faultText()) || "stopped by the machine"}.`, true];
@@ -427,7 +478,7 @@
       call((o) => mill.feel(o, last));
       // The cut loads the motors, and miniOS's panel shows their torque.
       const c = cutting.step(SLICE / 1000, last, mill.block, mill.held, mill.tip);
-      if (c.power > 0 || loaded) { loaded = c.power > 0; call((o) => o.cutLoad(c.onTable ? 0 : c.torque, c.onTable ? c.torque : 0, c.f)); }
+      if (c.power > 0 || loaded) { loaded = c.power > 0; call((o) => o.cutLoad(c.onTable ? 0 : c.torque, c.onTable ? c.torque : 0, c.f)); if (!c.onTable) call((o) => o.shake(c.shake)); }
     }
   }
   // Whoever loads a tool of the library on the panel also puts it in the pocket.
@@ -487,10 +538,11 @@
       const k = fly.t * fly.t * (3 - 2 * fly.t);
       camera.position.lerpVectors(fly.eye0, fly.eye, k);
       orbit.target.lerpVectors(fly.at0, fly.target, k);
-      if (fly.t === 1) fly = null;
+      if (fly.t === 1) { fly = null; landed = true; }
     }
     const turned = orbit.update() || !!fly;
     SimShop.inside(orbit.target); SimShop.inside(camera.position); camera.lookAt(orbit.target);
+    if (landed) { landed = false; home = [camera.position.clone(), orbit.target.clone()]; }
     cutAway();
     if (turned) lastTurn = now;
     const gone = last && Object.entries(MOVING).some(([a, much]) => Math.abs((last[a] || 0) - (shadowAt[a] || 0)) >= much);
@@ -524,7 +576,12 @@
     if (card) { const mark = card.fenceSync(card.SYNC_GPU_COMMANDS_COMPLETE, 0); if (mark) { sent.push([mark, now]); card.flush(); } }
   }
   await powerUp();
+  if (asked.demo) { set = $("demo").selectedOptions[0].dataset; setUp(); }
+  if (asked.clear) mill.seeThrough(true);
+  visit();
   requestAnimationFrame(frame);
+  setInterval(address, 400);
+  if (asked.run) startAsked();
 
   // For the browser's console and for tests.
   window.sim = { mill, cutting, flying, water, shop, picture, camera, orbit, goTo, renderer, scene, run: runMachine, state: () => last, os: () => os,

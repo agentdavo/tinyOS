@@ -26,6 +26,7 @@
 #include "machine/motion_wiring.hpp"
 #include "machine/toolchanger.hpp"
 #include "machine/toollife.hpp"
+#include "machine/spindlehealth.hpp"
 #include "machine/toollibrary.hpp"
 #include "machine/toolpods.hpp"
 #include "machine/toolsetter.hpp"
@@ -204,6 +205,7 @@ constexpr double HEAD_NM  = 0.59;                           // 75 kg on a 5 mm p
 struct CutLoad { double spindle, table, x, y, z; uint32_t cycles; };
 CutLoad g_cut{};
 
+double g_spindle_nm = 0.0;                                      // what the spindle motor gives, for its heat
 void tick_torque() noexcept {
     if (g_cut.cycles != 0 && --g_cut.cycles == 0) g_cut = {};
     constexpr double SCREW = 0.005 / 6.283185307179586 / 0.9;  // Nm per N, 5 mm pitch
@@ -230,6 +232,7 @@ void tick_torque() noexcept {
             if (i == SPINDLE || i == C) nm += (i == C ? g_cut.table : g_cut.spindle) * (m[i].speed > 1.0 ? 1.0 : m[i].speed < -1.0 ? -1.0 : 0.0);
             if (i == A) nm += TABLE_NM * kernel::util::math::sin_approx(static_cast<float>(pos / static_cast<double>(FINE_CPR) * TWO_PI)) + g_cut.y * CUT_ARM;
         }
+        if (i == SPINDLE) g_spindle_nm += (nm - g_spindle_nm) * 0.05;
         const double permille = nm / LOADS[i].peak * 1000.0;
         d.cia_set_torque(static_cast<int16_t>(permille > 1000.0 ? 1000.0 : permille < -1000.0 ? -1000.0 : permille));
     }
@@ -286,6 +289,7 @@ public:
     // The pot: how far it may be from an end for the switch there still to see its lever.
     static constexpr float SEEN = 0.04f;
     static constexpr float DRAWBAR_MS = 150.0f, SHUTTER_MS = 400.0f, ARM_MS = 250.0f, POT_MS = 460.0f;   // typical, not published
+    static constexpr float RELEASE_BAR = 61.5f;
     // What a tool really measures. A new one is never quite as the list says; the
     // tool setter finds out. T1 is the one that machine zero was set with.
     struct Real { double length, side; cnc::offsets::ToolKind kind; bool known; int16_t library; uint8_t ext; double corner, width; char insert; };
@@ -327,7 +331,15 @@ public:
         put_in();
         const auto want = [](const char* name) { bool v = false; (void)machine::g_registry.get_bool(name, v); return v ? 1.0f : 0.0f; };
         const float clamp = clamp_, low = low_, pot = pot_;
-        clamp_ = step(clamp_, want("tool_unclamp"), 1.0f / DRAWBAR_MS);
+        // The oil has to press as hard as the springs pull before the drawbar moves, and twice that at the end.
+        const float begin = RELEASE_BAR * springs_;
+        if (want("tool_unclamp") > 0.0f) {
+            if (clamp_ <= 0.0f && oil_ < begin) oil_ += 1.0f;
+            else { clamp_ = step(clamp_, 1.0f, 1.0f / DRAWBAR_MS); oil_ = clamp_ < 1.0f ? begin * (1.0f + 0.96f * clamp_) : step(oil_, 140.0f, 1.0f); }
+        } else {
+            clamp_ = step(clamp_, 0.0f, 1.0f / DRAWBAR_MS);
+            oil_ = step(oil_, 0.0f, 3.0f);
+        }
         door_  = step(door_, want("magazine_door"), 1.0f / SHUTTER_MS);
         low_   = cushioned(low_, want("arm_lower"), ARM_MS);
         // Its valve has two coils and stays where it was put. The air in the cylinder is shut in, so
@@ -489,6 +501,10 @@ public:
     float pot() const noexcept { return pot_; }
     enum class PotFault : uint8_t { None = 0, NoAir, Leak, NoUp, NoDown, Belt, Count };
     void spoil_pot(PotFault f) noexcept { pot_fault_ = f; }
+    // From released, mm: 6.2 on a tool, a little more or less with each, 7.4 on nothing.
+    float drawbar() const noexcept { return (1.0f - clamp_) * (held_ != 0 ? 6.2f + static_cast<float>((held_ * 7) % 11 - 5) * 0.01f + chip_ : 7.4f); }
+    float oil() const noexcept { return oil_; }
+    void springs(float part, float chip) noexcept { springs_ = part; chip_ = chip; }
     void lose_tool(size_t from) noexcept { if (from == 0) held_ = 0; else pocket_[from - 1] = 0; }
     int jaw(size_t end) const noexcept { return jaw_[end]; }
     const uint8_t* pockets() const noexcept { return pocket_; }
@@ -544,6 +560,7 @@ private:
     uint8_t jaw_[2]{};                                      // tools in the arm
     float clamp_ = 0.0f, door_ = 0.0f, low_ = 0.0f, pot_ = 0.0f, valve_ = 0.0f;
     PotFault pot_fault_ = PotFault::None;
+    float oil_ = 0.0f, springs_ = 1.0f, chip_ = 0.0f;
     double arm_ = 0.0, chain_ = 0.0;
     bool touching_ = false, wet_ = false, felt_ = false;
     int awake_ = 0, radio_ = 0, spun_ = 0;
@@ -602,6 +619,55 @@ private:
     int32_t tooth_ = 0, last_ = 0;
 };
 SpindleLock g_lock;
+
+// What the sensors of the spindle see: heat from the bearings and the motor against the cooling
+// water, and how it shakes. An estimate: four bearings lose 160 W at 15,000 rpm, the motor warms
+// by 105 degrees at its 11 Nm, and the housing takes about ten minutes. miniOS gets only the readings.
+class SpindleSense {
+public:
+    enum Fault { None = 0, NoWater, WornBearing, Imbalance, WeakSprings, Chip, DeadSensor, COUNT };
+    void tick() noexcept {                                      // every ms
+        constexpr double DT = 1e-3, WATER = 22.0;
+        auto& d = *g_drives[SPINDLE];
+        const int32_t pos = d.cia_actual_pos();
+        const double raw = static_cast<double>(static_cast<int32_t>(static_cast<uint32_t>(pos) - static_cast<uint32_t>(last_))) / CPR[SPINDLE] * 60000.0;
+        last_ = pos;
+        rpm_ += ((raw < 0.0 ? -raw : raw) - rpm_) * 0.05;
+        const double part = rpm_ / 15000.0, root = kernel::util::math::sqrt_approx(static_cast<float>(part)), fast = part * root;      // to the power of 1.5
+        const double nm = g_spindle_nm;
+        const double cool = fault_ == NoWater ? 0.08 : 1.0;
+        const double motor = nm * nm / 121.0 * 105.0 + 15.0 * part;
+        heat_[2] += (motor - (heat_[2]) * cool) / 240.0 * DT;
+        heat_[0] += ((20.0 * fast * (fault_ == WornBearing ? 4.0 : 1.0) + 0.05 * heat_[2]) - heat_[0] * cool) / 600.0 * DT;
+        heat_[1] += ((16.0 * fast + 0.09 * heat_[2]) - heat_[1] * cool) / 500.0 * DT;
+        if (shake_ms_ != 0 && --shake_ms_ == 0) shake_ = 0.0;
+        double v = 0.08 + 0.9 * fast + (rpm_ > 1.0 ? shake_ : 0.0);
+        if (fault_ == WornBearing) v += rpm_ > 1.0 ? 0.3 + 3.0 * part : 0.0;
+        if (fault_ == Imbalance) v += 13.0 * part * part;
+        spread_ = spread_ * 1103515245u + 12345u;
+        v *= 0.97 + 0.06 * static_cast<double>((spread_ >> 16) & 1023u) / 1023.0;
+        seen_ += (v - seen_) * 0.02;                            // the effective value over 50 ms
+        const auto put = [](const char* name, double x) { (void)machine::g_registry.set_int(name, static_cast<int32_t>(x + (x < 0.0 ? -0.5 : 0.5))); };
+        if (++wait_ >= 100) wait_ = 0;                          // a Pt1000 terminal is no faster
+        if (wait_ == 0) put("spindle_temp_front", fault_ == DeadSensor ? 8500.0 : (WATER + heat_[0]) * 10.0);
+        if (wait_ == 0) put("spindle_temp_rear", (WATER + heat_[1]) * 10.0);
+        if (wait_ == 0) put("spindle_temp_winding", (WATER + heat_[2]) * 10.0);
+        put("spindle_vibration", seen_ * 100.0);
+        put("drawbar_place", g_gear.drawbar() * 100.0);
+        put("release_oil", g_gear.oil() * 10.0);
+    }
+    void fail(int how) noexcept { fault_ = how; g_gear.springs(how == WeakSprings ? 0.74f : 1.0f, how == Chip ? -0.6f : 0.0f); }
+    void warm(double front, double rear, double winding) noexcept { heat_[0] = front - 22.0; heat_[1] = rear - 22.0; heat_[2] = winding - 22.0; }
+    // From the page's model of the cut, mm/s; holds for 200 ms.
+    void shake(double v) noexcept { shake_ = v; shake_ms_ = 200; }
+    int fault() const noexcept { return fault_; }
+private:
+    double heat_[3]{}, rpm_ = 0.0, shake_ = 0.0, seen_ = 0.0;
+    int fault_ = None;
+    int32_t last_ = 0;
+    uint32_t shake_ms_ = 0, spread_ = 1, wait_ = 99;
+};
+SpindleSense g_sense;
 
 // The door of the enclosure: lifted by hand, with a switch and a lock. Springs keep the lock
 // shut, so without power it stays shut. The safety relay opens it once every encoder has stood
@@ -667,7 +733,8 @@ Door g_door;
     X(setter_on) X(setter_state) X(probe_on) X(probe_touch) X(probe_state) X(lock_mdeg) X(lock_ring) X(lock_state) X(table_turning) X(table_rpm) X(css) X(per_rev) \
     X(sync_on) X(sync_error) X(sync_peak) X(sync_limit) \
     X(gear_teeth) X(gear_module) X(gear_helix) X(gear_pressure) X(gear_side) X(gear_top) X(gear_bottom) X(gear_phase) X(gear_step) \
-    X(coolant) X(door) X(door_locked)
+    X(coolant) X(door) X(door_locked) \
+    X(spin_held) X(spin_fault) X(spin_front) X(spin_rear) X(spin_winding) X(spin_shake) X(spin_springs)
 
 struct SimState {
 #define X(f) int32_t f;
@@ -781,6 +848,13 @@ void refresh_state() {
     s.sync_on       = link.on.load(std::memory_order_acquire);
     s.sync_error    = link.error.load(std::memory_order_relaxed);
     s.sync_peak     = link.peak.load(std::memory_order_relaxed);
+    {
+        const auto h = machine::spindlehealth::g_service.snapshot();
+        using namespace machine::spindlehealth;
+        s.spin_held = h.inhibit; s.spin_fault = g_sense.fault();
+        s.spin_front = h.value[Front]; s.spin_rear = h.value[Rear]; s.spin_winding = h.value[Winding];
+        s.spin_shake = h.value[Vibration]; s.spin_springs = h.value[Springs];
+    }
     s.coolant = 0;
     static constexpr const char* kFluids[] = {"coolant_flood", "coolant_mist", "air_blast_cmd", "chip_conveyor"};
     for (int i = 0; i < 4; ++i) {
@@ -859,6 +933,7 @@ void run_services(uint64_t tick) noexcept {
     tick_torque();
     if (tick % 4 == 0) {                                    // 1 ms
         g_gear.tick();
+        g_sense.tick();
         g_door.tick();
         cnc::interp::g_runtime.tick();
         macros::g_runtime.tick();
@@ -1045,6 +1120,25 @@ SIM_EXPORT(sim_damage) const uint32_t* sim_damage() { return &g_damage.x; }
 // Torque in 0.001 Nm, force in 0.1 N. Holds for 50 ms.
 SIM_EXPORT(sim_cut_load) void sim_cut_load(int32_t spindle, int32_t table, int32_t x, int32_t y, int32_t z) {
     g_cut = {spindle * 1e-3, table * 1e-3, x * 0.1, y * 0.1, z * 0.1, 200};
+}
+// How the cut shakes the spindle, 0.01 mm/s. Holds for 200 ms.
+SIM_EXPORT(sim_shake) void sim_shake(int32_t v) { g_sense.shake(v * 0.01); }
+// What is wrong with the spindle: 0 nothing, 1 no cooling water, 2 a worn bearing, 3 out of balance,
+// 4 weak springs of the clamp, 5 a chip in the gripper, 6 a broken sensor.
+SIM_EXPORT(sim_spindle_fault) void sim_spindle_fault(int32_t how) { if (how >= 0 && how < SpindleSense::COUNT) g_sense.fail(how); }
+SIM_EXPORT(sim_test_warm) void sim_test_warm(int32_t front, int32_t rear, int32_t winding) { g_sense.warm(front, rear, winding); }
+SIM_EXPORT(sim_spindle_text) const char* sim_spindle_text() {
+    static char text[96];
+    machine::spindlehealth::g_service.message(text, sizeof(text));
+    return text;
+}
+SIM_EXPORT(sim_test_health) const int32_t* sim_test_health() {
+    static int32_t v[8];
+    const auto h = machine::spindlehealth::g_service.snapshot();
+    v[0] = static_cast<int32_t>(h.clamps); v[1] = h.spring_bar10; v[2] = h.new_bar10; v[3] = static_cast<int32_t>(h.turned_s);
+    v[4] = static_cast<int32_t>(h.fast_s); v[5] = h.peak[machine::spindlehealth::Vibration]; v[6] = h.value[machine::spindlehealth::Drawbar];
+    v[7] = static_cast<int32_t>(machine::spindlehealth::g_service.samples());
+    return v;
 }
 SIM_EXPORT(sim_fit_brake) void sim_fit_brake(int32_t on) { g_head.fit(on != 0); }
 // The mains go, and with them the drives; miniOS stays up on its own supply. The

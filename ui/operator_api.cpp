@@ -16,6 +16,7 @@
 #include "../machine/machine_topology.hpp"
 #include "../motion/motion.hpp"
 #include "../render/kinematic_model.hpp"
+#include "../machine/spindlehealth.hpp"
 #include "../machine/toolchanger.hpp"
 #include "../machine/toollibrary.hpp"
 #include "../machine/toolpods.hpp"
@@ -356,6 +357,9 @@ void refresh_machine_snapshot_locked() {
     for (size_t ch = 0; ch < cnc::programs::MAX_CHANNELS; ++ch) {
         if (program_alarm_text(ch, g_machine.program_alarm, sizeof(g_machine.program_alarm))) break;
     }
+    // Held because of the spindle: the header says so on every page.
+    if (!g_machine.program_alarm[0] && machine::spindlehealth::g_service.snapshot().inhibit)
+        machine::spindlehealth::g_service.message(g_machine.program_alarm, sizeof(g_machine.program_alarm));
     g_machine.hold = (g_machine.mode == Mode::Hold);
     g_machine.feed = static_cast<int32_t>(current_feed_locked());
     g_machine.spindle_override = current_spindle_override_locked();
@@ -1400,6 +1404,14 @@ static void refresh_alarm_journal_locked() {
         if (due != 0) raise_alarm_locked(400u, msg, "TL", AlarmsSnapshot::Severity::Warning, now_ns);
         else deassert_alarm_locked(400u);
     }
+    // The spindle's sensors. A warning stops nothing; an error holds the machine.
+    for (uint32_t s = 0; s < machine::spindlehealth::SENSORS; ++s) {
+        char msg[64];
+        bool stops = false;
+        if (machine::spindlehealth::g_service.warning(static_cast<machine::spindlehealth::Sensor>(s), msg, sizeof(msg), stops))
+            raise_alarm_locked(410u + s, msg, "SPN", stops ? AlarmsSnapshot::Severity::Error : AlarmsSnapshot::Severity::Warning, now_ns);
+        else deassert_alarm_locked(410u + s);
+    }
     bool macro_fault = false;
     int32_t macro_fault_code = 0;
     if (machine::g_registry.get_bool("macro_fault", macro_fault) && macro_fault &&
@@ -1876,7 +1888,7 @@ void probe_wizard_start() {
         return;
     }
     if (!motion::Kernel::cycle_permitted()) {
-        g_probe_wiz.status_message = "Door open or cycle inhibited";
+        g_probe_wiz.status_message = motion::Kernel::cycle_refusal();
         return;
     }
     if (g_probe_wiz.state != ProbeWizardState::Confirming &&

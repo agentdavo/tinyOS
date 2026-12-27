@@ -18,6 +18,7 @@
 #include "../machine/mcodes.hpp"
 #include "../machine/toolchanger.hpp"
 #include "../machine/toollife.hpp"
+#include "../machine/spindlehealth.hpp"
 #include "../machine/toolpods.hpp"
 #include "../machine/toolsetter.hpp"
 #include "../machine/workprobe.hpp"
@@ -3746,6 +3747,7 @@ void Runtime::tick() noexcept {
     machine::spindlelock::g_service.tick();
     machine::toolchanger::g_service.tick();
     machine::toollife::g_service.tick();
+    machine::spindlehealth::g_service.tick();
     machine::toolsetter::g_service.tick();
     machine::workprobe::g_service.tick();
     machine::kincal::g_service.tick();

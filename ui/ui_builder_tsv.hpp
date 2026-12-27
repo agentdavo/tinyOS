@@ -84,7 +84,8 @@ namespace ui_builder {
 // every page rendered the blank-fallback. Bump to 1536 for headroom;
 // add ~140 KB to .bss against the 128 MB image. The next time
 // bottom_nav grows another row, raise here.
-constexpr uint32_t MAX_WIDGETS = 2560;
+// 3072 since the page SPINDLE: 2560 were full, and one widget too many leaves the panel without any page.
+constexpr uint32_t MAX_WIDGETS = 3072;
 constexpr uint32_t MAX_PAGES = 40;
 constexpr uint32_t MAX_ACTIONS = 768;
 constexpr uint32_t MAX_CHILD_LINKS = 256;

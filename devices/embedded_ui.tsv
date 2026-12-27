@@ -78,7 +78,7 @@ action	widget=nav_offsets	event=click	target=goto:offsets
 action	widget=nav_service	event=click	target=goto:service
 
 # ============================================================
-# setup_tabs -- shared 7-tab commissioning & setup strip.
+# setup_tabs -- shared 8-tab commissioning & setup strip.
 # Included across Service / EtherCAT / Homing / Network / Comp /
 # Alarms / Lights-Out / Probe / Macros so operators switch between
 # setup workflows in a single tap without bouncing back to Service.
@@ -86,13 +86,14 @@ action	widget=nav_service	event=click	target=goto:service
 # ============================================================
 page	id=setup_tabs	title=Setup Tabs
 panel	id=stabs_root	x=20	y=72	w=1040	h=76	bg=#0C1322	border=#2D3B50
-button	id=stab_service	parent=stabs_root	x=26	y=78	w=140	h=64	text=SERVICE	bg=#182234	color=#CBD5E1	action=goto:service	scale=1	focus=850
-button	id=stab_ethercat	parent=stabs_root	x=174	y=78	w=140	h=64	text=ETHERCAT	bg=#182234	color=#CBD5E1	action=goto:ethercat	scale=1	focus=851
-button	id=stab_homing	parent=stabs_root	x=322	y=78	w=140	h=64	text=HOMING	bg=#182234	color=#CBD5E1	action=goto:homing	scale=1	focus=852
-button	id=stab_network	parent=stabs_root	x=470	y=78	w=140	h=64	text=NETWORK	bg=#182234	color=#CBD5E1	action=goto:network	scale=1	focus=853
-button	id=stab_comp	parent=stabs_root	x=618	y=78	w=140	h=64	text=COMP	bg=#182234	color=#CBD5E1	action=goto:pec	scale=1	focus=854
-button	id=stab_alarms	parent=stabs_root	x=766	y=78	w=140	h=64	text=ALARMS	bg=#182234	color=#CBD5E1	action=goto:alarms	scale=1	focus=855
-button	id=stab_batch	parent=stabs_root	x=914	y=78	w=140	h=64	text=BATCH	bg=#182234	color=#CBD5E1	action=goto:lights_out	scale=1	focus=856
+button	id=stab_service	parent=stabs_root	x=26	y=78	w=122	h=64	text=SERVICE	bg=#182234	color=#CBD5E1	action=goto:service	scale=1	focus=850
+button	id=stab_spindle	parent=stabs_root	x=155	y=78	w=122	h=64	text=SPINDLE	bg=#182234	color=#CBD5E1	action=goto:spindle	scale=1	focus=857
+button	id=stab_ethercat	parent=stabs_root	x=284	y=78	w=122	h=64	text=ETHERCAT	bg=#182234	color=#CBD5E1	action=goto:ethercat	scale=1	focus=851
+button	id=stab_homing	parent=stabs_root	x=413	y=78	w=122	h=64	text=HOMING	bg=#182234	color=#CBD5E1	action=goto:homing	scale=1	focus=852
+button	id=stab_network	parent=stabs_root	x=542	y=78	w=122	h=64	text=NETWORK	bg=#182234	color=#CBD5E1	action=goto:network	scale=1	focus=853
+button	id=stab_comp	parent=stabs_root	x=671	y=78	w=122	h=64	text=COMP	bg=#182234	color=#CBD5E1	action=goto:pec	scale=1	focus=854
+button	id=stab_alarms	parent=stabs_root	x=800	y=78	w=122	h=64	text=ALARMS	bg=#182234	color=#CBD5E1	action=goto:alarms	scale=1	focus=855
+button	id=stab_batch	parent=stabs_root	x=929	y=78	w=122	h=64	text=BATCH	bg=#182234	color=#CBD5E1	action=goto:lights_out	scale=1	focus=856
 
 # ============================================================
 # comp_tabs -- shared 3-tab compensation sub-strip (y=156..220).
@@ -1646,6 +1647,86 @@ action	widget=service_geometry	event=click	target=goto:geometry
 action	widget=service_sphere	event=click	target=goto:sphere
 action	widget=service_network	event=click	target=goto:network
 action	widget=service_lights_out	event=click	target=goto:lights_out
+include	page=bottom_nav
+
+# ============================================================
+# spindle -- SPINDLE HEALTH: temperatures, vibration, the tool clamp and hours; every
+# health: bind and action is in ui/spindle_page.cpp, the limits in machine/spindlehealth.
+# ============================================================
+page	id=spindle	title=Spindle
+panel	id=sph_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=sph_title	parent=sph_root	x=40	y=20	w=1000	h=40	text=SPINDLE HEALTH	color=#F8FAFC	bg=#080D18	align=center	scale=2
+include	page=setup_tabs
+
+# --- how it is (y=164, h=152) ---
+panel	id=sph_state_panel	parent=sph_root	x=20	y=164	w=1040	h=152	bg=#111827	border=#2D3B50
+label	id=sph_state	parent=sph_root	x=40	y=176	w=1000	h=56	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=health:state	active_if=health:state_bad:1	align=center	scale=2
+label	id=sph_s_l0	parent=sph_root	x=40	y=240	w=241	h=20	text=SPEED	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_s_v0	parent=sph_root	x=40	y=262	w=241	h=44	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:speed	align=center	scale=2
+label	id=sph_s_l1	parent=sph_root	x=293	y=240	w=241	h=20	text=LOAD	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_s_v1	parent=sph_root	x=293	y=262	w=241	h=44	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:load	align=center	scale=2
+label	id=sph_s_l2	parent=sph_root	x=546	y=240	w=241	h=20	text=TOOL CLAMP	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_s_v2	parent=sph_root	x=546	y=262	w=241	h=44	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:clamp	align=center	scale=2
+label	id=sph_s_l3	parent=sph_root	x=799	y=240	w=241	h=20	text=SHAFT LOCK	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_s_v3	parent=sph_root	x=799	y=262	w=241	h=44	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:lock	align=center	scale=2
+
+# --- six sensors (y=332, h=404) ---
+panel	id=sph_sens_panel	parent=sph_root	x=20	y=332	w=1040	h=404	bg=#111827	border=#2D3B50
+label	id=sph_n_0	parent=sph_root	x=40	y=344	w=322	h=30	text=FRONT BEARINGS	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_0	parent=sph_root	x=40	y=378	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:0	active_if=health:bad:0:1	align=center	scale=3
+progress	id=sph_b_0	parent=sph_root	x=40	y=454	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:0
+label	id=sph_l_0	parent=sph_root	x=40	y=480	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:0	align=center	scale=1
+label	id=sph_n_1	parent=sph_root	x=379	y=344	w=322	h=30	text=REAR BEARINGS	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_1	parent=sph_root	x=379	y=378	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:1	active_if=health:bad:1:1	align=center	scale=3
+progress	id=sph_b_1	parent=sph_root	x=379	y=454	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:1
+label	id=sph_l_1	parent=sph_root	x=379	y=480	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:1	align=center	scale=1
+label	id=sph_n_2	parent=sph_root	x=718	y=344	w=322	h=30	text=MOTOR WINDING	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_2	parent=sph_root	x=718	y=378	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:2	active_if=health:bad:2:1	align=center	scale=3
+progress	id=sph_b_2	parent=sph_root	x=718	y=454	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:2
+label	id=sph_l_2	parent=sph_root	x=718	y=480	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:2	align=center	scale=1
+label	id=sph_n_3	parent=sph_root	x=40	y=538	w=322	h=30	text=VIBRATION	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_3	parent=sph_root	x=40	y=572	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:3	active_if=health:bad:3:1	align=center	scale=3
+progress	id=sph_b_3	parent=sph_root	x=40	y=648	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:3
+label	id=sph_l_3	parent=sph_root	x=40	y=674	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:3	align=center	scale=1
+label	id=sph_n_4	parent=sph_root	x=379	y=538	w=322	h=30	text=DRAWBAR, FROM OPEN	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_4	parent=sph_root	x=379	y=572	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:4	active_if=health:bad:4:1	align=center	scale=3
+progress	id=sph_b_4	parent=sph_root	x=379	y=648	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:4
+label	id=sph_l_4	parent=sph_root	x=379	y=674	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:4	align=center	scale=1
+label	id=sph_n_5	parent=sph_root	x=718	y=538	w=322	h=30	text=CLAMP SPRINGS	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_5	parent=sph_root	x=718	y=572	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:5	active_if=health:bad:5:1	align=center	scale=3
+progress	id=sph_b_5	parent=sph_root	x=718	y=648	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:5
+label	id=sph_l_5	parent=sph_root	x=718	y=674	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:5	align=center	scale=1
+
+# --- the last hour (y=752, h=568) ---
+graph	id=sph_c_0	parent=sph_root	x=20	y=752	w=514	h=276	bind=health:chart:0
+graph	id=sph_c_1	parent=sph_root	x=546	y=752	w=514	h=276	bind=health:chart:1
+graph	id=sph_c_2	parent=sph_root	x=20	y=1040	w=514	h=276	bind=health:chart:2
+graph	id=sph_c_3	parent=sph_root	x=546	y=1040	w=514	h=276	bind=health:chart:3
+
+# --- what it has done (y=1332, h=228) ---
+panel	id=sph_life_panel	parent=sph_root	x=20	y=1332	w=1040	h=228	bg=#111827	border=#2D3B50
+label	id=sph_h_l0	parent=sph_root	x=40	y=1342	w=322	h=20	text=HOURS TURNED	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v0	parent=sph_root	x=40	y=1364	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:hours	align=center	scale=2
+label	id=sph_h_l1	parent=sph_root	x=379	y=1342	w=322	h=20	text=OF THESE OVER 10,000 rpm	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v1	parent=sph_root	x=379	y=1364	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:fast_hours	align=center	scale=2
+label	id=sph_h_l2	parent=sph_root	x=718	y=1342	w=322	h=20	text=HIGHEST VIBRATION	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v2	parent=sph_root	x=718	y=1364	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:peak	align=center	scale=2
+label	id=sph_h_l3	parent=sph_root	x=40	y=1420	w=322	h=20	text=CLAMP OPENED, TIMES	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v3	parent=sph_root	x=40	y=1442	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:clamps	align=center	scale=2
+label	id=sph_h_l4	parent=sph_root	x=379	y=1420	w=322	h=20	text=OIL WHEN THE DRAWBAR MOVED	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v4	parent=sph_root	x=379	y=1442	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:force	align=center	scale=2
+label	id=sph_h_l5	parent=sph_root	x=718	y=1420	w=322	h=20	text=RELEASE OIL NOW	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v5	parent=sph_root	x=718	y=1442	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:oil	align=center	scale=2
+label	id=sph_note	parent=sph_root	x=40	y=1504	w=1000	h=44	text=Every tool change measures the springs: the oil that first moves the drawbar equals their pull.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
+
+button	id=sph_springs	parent=sph_root	x=40	y=1576	w=322	h=96	text=NEW SPRINGS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1960
+button	id=sph_bearings	parent=sph_root	x=379	y=1576	w=322	h=96	text=NEW BEARINGS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1962
+button	id=sph_peaks	parent=sph_root	x=718	y=1576	w=322	h=96	text=CLEAR HIGHEST	bg=#334155	color=#F8FAFC	scale=2	focus=1964
+label	id=sph_hold	parent=sph_root	x=40	y=1680	w=1000	h=24	text=After a repair, hold: the next tool change is the 100 % of new springs, hours start at zero.	color=#64748B	bg=#080D18	scale=1
+
+action	widget=sph_springs	event=click	target=health:springs
+action	widget=sph_bearings	event=click	target=health:bearings
+action	widget=sph_peaks	event=click	target=health:peaks
 include	page=bottom_nav
 
 # ============================================================

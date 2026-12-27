@@ -98,7 +98,7 @@ bool Service::submit(const char* line) {
         return false;
     }
     if (!motion::Kernel::cycle_permitted()) {
-        copy_clamped(message_, sizeof(message_), "door open or cycle inhibited");
+        copy_clamped(message_, sizeof(message_), motion::Kernel::cycle_refusal());
         status_ = Status::Error;
         return false;
     }

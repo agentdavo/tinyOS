@@ -110,6 +110,7 @@ public:
         SAFETY_LIMIT_A_POS    = 1u << 9,
         SAFETY_CYCLE_INHIBIT  = 1u << 10,   // the ladder's cycle_inhibit coil
         SAFETY_DOOR_OPEN      = 1u << 11,   // door_closed reads 0
+        SAFETY_SPINDLE        = 1u << 12,   // spindle_inhibit: too hot, or it shook (machine/spindlehealth)
     };
 
     void sync_from_runtime() noexcept;

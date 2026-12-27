@@ -78,6 +78,7 @@ void Service::reset() noexcept {
     changer_ = Changer{};
     setter_ = Setter{};
     ring_ = Lock{};
+    health_ = Health{};
     sag_ = Sag{};
     probe_ = Probe{};
 }
@@ -252,6 +253,27 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             // A lock that is there but cannot be watched must not go unnoticed.
             if (!l.used) early_uart_puts("[toolpods] the lock line needs output, locked, unlocked and teeth\n");
             else ring_ = l;
+        }
+        if (kernel::util::kstrcmp(line, "health") == 0) {
+            Health w{};
+            struct { const char* key; char* to; } names[] = {{"front", w.front}, {"rear", w.rear}, {"winding", w.winding},
+                                                             {"vibration", w.vibration}, {"drawbar", w.drawbar}, {"oil", w.oil}};
+            for (auto& n : names) {
+                const char* v = field_value(rest, n.key, d, sizeof(d));
+                kernel::util::k_snprintf(n.to, sizeof(w.front), "%s", v ? v : "");
+            }
+            struct { const char* key; int32_t* to; float by; } numbers[] = {
+                {"bearing_warn", &w.bearing_warn, 10.0f}, {"bearing_stop", &w.bearing_stop, 10.0f}, {"winding_warn", &w.winding_warn, 10.0f},
+                {"winding_stop", &w.winding_stop, 10.0f}, {"vibration_warn", &w.vibration_warn, 100.0f}, {"vibration_stop", &w.vibration_stop, 100.0f},
+                {"on_tool", &w.on_tool, 100.0f}, {"tolerance", &w.tolerance, 100.0f}, {"release_bar", &w.release_bar10, 10.0f}, {"weak", &w.weak, 10.0f}};
+            for (auto& n : numbers) *n.to = static_cast<int32_t>(parse_float(field_value(rest, n.key, c, sizeof(c)), 0.0f) * n.by + 0.5f);
+            // A sensor without its limits would watch nothing, or stop everything.
+            const auto pair = [](const char* name, int32_t warn, int32_t stop) { return name[0] == '\0' || (warn > 0 && stop > warn); };
+            w.used = pair(w.front, w.bearing_warn, w.bearing_stop) && pair(w.rear, w.bearing_warn, w.bearing_stop) &&
+                     pair(w.winding, w.winding_warn, w.winding_stop) && pair(w.vibration, w.vibration_warn, w.vibration_stop) &&
+                     (w.drawbar[0] == '\0' || (w.on_tool > 0 && w.tolerance > 0)) && (w.oil[0] == '\0' || (w.drawbar[0] != '\0' && w.release_bar10 > 0 && w.weak > 0 && w.weak < 1000));
+            if (!w.used) early_uart_puts("[toolpods] the health line lacks a limit: the spindle is not watched\n");
+            else health_ = w;
         }
         if (kernel::util::kstrcmp(line, "sag") == 0) {
             const auto number = [&](const char* key) { return static_cast<int32_t>(parse_long(field_value(rest, key, b, sizeof(b)), 0)); };

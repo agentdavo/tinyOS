@@ -163,6 +163,9 @@ const SimPhysics = ((Stock, Heat) => {
       const side = Math.hypot(f[0], f[1]), soft = this.bar ? this.bar.flex * 1000 : 0;                      // um/N
       o.bend = power ? Math.hypot(f[0] * (1 / FRAME.x + 1 / NOSE_K.side), f[1] * (1 / FRAME.y + 1 / NOSE_K.side), f[2] * (1 / FRAME.z + 1 / NOSE_K.along)) + side * soft : 0;
       if (!power) { o.edge = AIR; o.chip = AIR; }
+      // What the sensor at the front bearings makes of it, mm/s: more with the force of each tooth, and
+      // with a cut that is deeper than any speed bears. An estimate: such a cut warns, it stops nothing.
+      o.shake = power ? Math.min(2.6, 0.002 * peak + (limit > 0 && ap > limit ? Math.min(1.5, ap / limit - 1) : 0)) : 0;
       Object.assign(o, { rate: this.rate, power, torque, force, peak, vc: vc * 60, h, ap, ae, limit, share, f, onTable: turn, tool: AIR + this.tool,
         work: AIR + heat.stats.mean, hot: AIR + heat.stats.top, grow: heat.stats.mean * m.grow * block.size * 1000 });
       return o;

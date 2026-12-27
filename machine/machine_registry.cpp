@@ -326,6 +326,7 @@ void Registry::bind_builtins() noexcept {
     (void)define_symbol("macro_fault", SymbolType::Bool, bool_value(false), true, true);
     (void)define_symbol("macro_fault_code", SymbolType::Int, int_value(0), true, true);
     (void)define_symbol("cycle_inhibit", SymbolType::Bool, bool_value(false), true, true);
+    (void)define_symbol("spindle_inhibit", SymbolType::Bool, bool_value(false), true, true);
     (void)define_symbol("cycle_allowed", SymbolType::Bool, bool_value(true), true, true);
     (void)define_symbol("door_closed", SymbolType::Bool, bool_value(true), true, true);
     (void)define_symbol("door_open", SymbolType::Bool, bool_value(false), true, true);
@@ -433,6 +434,7 @@ void Registry::update_safety_bit_locked(const char* name, bool value) noexcept {
     else if (streq(name, "limit_a_neg"))    bit = SAFETY_LIMIT_A_NEG;
     else if (streq(name, "limit_a_pos"))    bit = SAFETY_LIMIT_A_POS;
     else if (streq(name, "cycle_inhibit"))  bit = SAFETY_CYCLE_INHIBIT;
+    else if (streq(name, "spindle_inhibit")) bit = SAFETY_SPINDLE;
     else if (streq(name, "door_closed"))  { bit = SAFETY_DOOR_OPEN; value = !value; }
     else return;
     uint32_t m = safety_mask_.load(std::memory_order_relaxed);
@@ -457,6 +459,7 @@ void Registry::refresh_safety_mask_locked() noexcept {
     check("limit_a_neg",    SAFETY_LIMIT_A_NEG);
     check("limit_a_pos",    SAFETY_LIMIT_A_POS);
     check("cycle_inhibit",  SAFETY_CYCLE_INHIBIT);
+    check("spindle_inhibit", SAFETY_SPINDLE);
     if (find_locked("door_closed", idx) && !entries_[idx].value.bool_value) m |= SAFETY_DOOR_OPEN;
     safety_mask_.store(m, std::memory_order_release);
 }
@@ -928,6 +931,7 @@ void Registry::update_derived_locked() noexcept {
     bool cycle_inhibit = false;
     bool macro_busy = false;
     if (find_locked("cycle_inhibit", idx)) cycle_inhibit = entries_[idx].value.bool_value;
+    if (find_locked("spindle_inhibit", idx)) cycle_inhibit = cycle_inhibit || entries_[idx].value.bool_value;
     if (find_locked("macro_busy", idx)) macro_busy = entries_[idx].value.bool_value;
     if (find_locked("cycle_allowed", idx)) entries_[idx].value = bool_value(!cycle_inhibit && door_closed && !macro_busy);
     bool drawer_cmd = false;

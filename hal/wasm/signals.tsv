@@ -27,6 +27,15 @@ signal	name=tool_clamped	source=ec.do	master=0	slave=20	bit=10	writable=1
 signal	name=tool_unclamped	source=ec.do	master=0	slave=20	bit=11	writable=1
 # The third switch of the drawbar: it went to its end, so there is no tool. A second block of inputs.
 signal	name=tool_missing	source=ec.do	master=0	slave=21	bit=16	writable=1
+# What watches the spindle (the health line of toolpods.tsv): tenths of a degree, hundredths of mm/s,
+# the drawbar in hundredths of a mm from released, and the pressure of its oil in tenths of a bar.
+# On a real machine these are inputs, for example an EL3204 for the Pt1000s: source=ec.tx_s16.
+signal	name=spindle_temp_front	source=ec.rx_s16	master=0	slave=22	offset=0	value_type=int	writable=1
+signal	name=spindle_temp_rear	source=ec.rx_s16	master=0	slave=22	offset=2	value_type=int	writable=1
+signal	name=spindle_temp_winding	source=ec.rx_s16	master=0	slave=22	offset=4	value_type=int	writable=1
+signal	name=spindle_vibration	source=ec.rx_s16	master=0	slave=22	offset=6	value_type=int	writable=1
+signal	name=drawbar_place	source=ec.rx_s16	master=0	slave=22	offset=8	value_type=int	writable=1
+signal	name=release_oil	source=ec.rx_s16	master=0	slave=22	offset=10	value_type=int	writable=1
 signal	name=magazine_open	source=ec.do	master=0	slave=20	bit=12	writable=1
 signal	name=magazine_shut	source=ec.do	master=0	slave=20	bit=13	writable=1
 signal	name=tool_setter	source=ec.do	master=0	slave=20	bit=14	writable=1

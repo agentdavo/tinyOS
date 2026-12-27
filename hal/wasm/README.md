@@ -13,6 +13,10 @@ python3 -m http.server 8765 -d machines
 
 Then open http://localhost:8765/sim.html. Press RESET, then START.
 
+The address follows the demo and the camera, so it can be copied as a link to what is on the screen, for
+example `sim.html#demo=tools&view=pot&run=1`. `run=1` is there while the demo runs or has finished, and starts it
+for whoever opens the link. `machines/sim_link.js` lists the other parts.
+
 ## What is real and what is emulated
 
 | Real miniOS code | Emulated in the page |
@@ -74,6 +78,11 @@ beyond the limit it stops both.
 The drawbar of the spindle has three switches: released, closed on a tool, closed on nothing (`tool_missing`).
 M6 stops if the pocket was empty, and everything stops if a clamped tool comes out. [`machines/spindle.html`](../../machines/spindle.html)
 shows the spindle cut open.
+
+Its sensors (temperatures, vibration, place of the drawbar, pressure of the release oil) are modelled by
+`SpindleSense` in `sim.cpp` and reach miniOS as signals. The page's list "What is wrong" under Spindle breaks
+something: no cooling water, a worn bearing, imbalance, weak springs, a chip, a broken sensor. miniOS shows it
+on its page SPINDLE (SERVICE), warns, and stops the machine at the second limit.
 
 The laser is calibrated with T30, a pin of 6.0000 mm with a certified length: `M37 P3` finds the beam's
 height, its place across and the width at which it breaks, `M37 P7` only the height, for when the

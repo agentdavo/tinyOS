@@ -181,6 +181,11 @@
     <p id="skew" class="note" style="margin-top:6px"></p>
   </div>
   <div>
+    <h2>Spindle</h2>
+    <label>What is wrong <select id="spindle_fault"><option value="0">Nothing</option><option value="1">No cooling water</option><option value="2">A worn bearing</option><option value="3">Out of balance</option><option value="4">Weak clamp springs</option><option value="5">A chip in the gripper</option><option value="6">A broken sensor</option></select></label>
+    <p class="note" style="margin-top:6px">See what its sensors say on miniOS's panel: SERVICE, then SPINDLE.</p>
+  </div>
+  <div>
     <h2>Z brake</h2>
     <label><input type="checkbox" id="brake" checked> Brake fitted to the Z screw</label>
     <div class="row" style="margin-top:8px">
@@ -218,6 +223,7 @@
 <script src="sim_water.js"></script>
 <script src="sim_shop.js"></script>
 <script src="sim_map.js"></script>
+<script src="sim_link.js"></script>
 <script src="sim.js"></script>
 <script src="version.js"></script>
 </body>

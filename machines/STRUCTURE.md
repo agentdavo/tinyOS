@@ -343,7 +343,19 @@ moves in it. `python scripts/mill_spindle.py` prints the calculation.
 - **Encoder**: Renishaw RESOLUTE on a RESA30 ring of 75 mm with its taper mount, BiSS-C with 26 bits. A ring of 115 mm would
   not fit, and is made for 15,000 rpm at most; this one for 25,000. It is good to +/-9.5 arc seconds.
 - **Sensors**: where the drawbar is (released, on a tool, on nothing), the two of the lock, Pt1000 at both sets of bearings and in
-  the winding, vibration at the front bearings. miniOS uses those of the drawbar and the lock; temperatures and vibration are only drawn.
+  the winding, vibration at the front bearings, and the pressure of the release oil. miniOS watches all of them
+  (`machine/spindlehealth.cpp`, page SPINDLE under SERVICE): first a warning, then the axes and the spindle stop.
+
+  | | Warning | Stop | Where from |
+  |---|---|---|---|
+  | Bearings, outer ring | 60 °C | 70 °C | usual figures, not from the maker of the bearings |
+  | Motor winding | 150 °C | 160 °C | Siemens, 1FE1 manual |
+  | Vibration, effective value | 2.8 mm/s | 4.5 mm/s | the stop is Siemens' limit for the motor, the warning a usual figure |
+  | Drawbar on a tool | 6.2 ± 0.3 mm | | the design; a chip or a worn gripper |
+  | Springs of the clamp | 80 % | | 12 kN on the tool, the least the design allows |
+
+  The place of the drawbar does not show weak springs: the tool stops it at the same place. Their force shows in the oil
+  pressure at which the drawbar begins to move, so every tool change measures it.
 
 Data: [Siemens 1FE1 manual](https://cache.industry.siemens.com/dl/files/294/109771294/att_1001473/v1/1FE1_config_man_0919_en-US.pdf),
 [Siemens NC 61](https://files.kempstoncontrols.com/files/fd00f3defce8060190beab7d02c4b5a4/1FT6082-8AF71-1AA1.pdf) (dimensions),

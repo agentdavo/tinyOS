@@ -3,7 +3,7 @@
 // Tests the tool changer, the tool setter and the table as a lathe spindle of the
 // simulated machine. Its chain, arm, clamp and setter know nothing of the control's
 // plans: a step in the wrong order is a crash code. Parts run on their own:
-// Usage: node scripts/wasm_tools_test.js [change|arm|picked|teach|by_hand|pot|life|stops|stops2|measure1|measure2|measure3|laser|pin|cycles1|cycles2|turning|lock|alarms ...]
+// Usage: node scripts/wasm_tools_test.js [change|arm|picked|teach|by_hand|pot|life|stops|stops2|measure1|measure2|measure3|laser|pin|cycles1|cycles2|turning|lock|alarms|health|health2 ...]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -313,6 +313,83 @@ const parts = {
     check("E-STOP leaves the pot down with the arm at it", b.state().pot_low === 1000 && !b.state().changer_crash, `${b.state().pot_low}`);
   },
   // The third switch of the drawbar: closed on nothing.
+  // The sensors of the spindle: what a healthy one says, and what each fault does.
+  async health() {
+    const os = await machine();
+    const more = () => { const [clamps, spring, fresh, turned, fast, peak, place, samples] = new Int32Array(os.x.memory.buffer, os.x.sim_test_health(), 8); return { clamps, spring, fresh, turned, fast, peak, place, samples }; };
+    let s = os.state();
+    check("a cold spindle has the temperature of its water", [s.spin_front, s.spin_rear, s.spin_winding].every((v) => Math.abs(v - 220) < 10) && !s.spin_held, `${s.spin_front} ${s.spin_rear} ${s.spin_winding}`);
+    check("its springs are not known before the clamp has opened", s.spin_springs === 0);
+    s = run(os, "T5 M6");
+    check("a tool change measures them", s.program_state === 6 && s.spin_springs > 980 && s.spin_springs < 1030, `${s.spin_springs / 10} % at ${more().spring / 10} bar`);
+    check("and counts the clamping", more().clamps === 1, `${more().clamps}`);
+    check("the drawbar ends where it should on a tool", Math.abs(more().place - 620) <= 10, `${more().place / 100} mm`);
+    os.x.sim_test_warm(42, 38, 60);
+    let worst = 0;
+    s = run(os, "M3 S15000\nG4 P12000", (q) => { worst = Math.max(worst, q.spin_shake); });
+    check("at 15,000 rpm it runs quietly and warns of nothing", s.program_state === 6 && worst > 60 && worst < 150 && os.spindleText() === "", `${worst / 100} mm/s, "${os.spindleText()}"`);
+    check("the hours count, those over 10,000 rpm too", more().turned >= 11 && more().fast >= 10 && more().fast <= more().turned, `${more().turned} s, ${more().fast} s`);
+
+    // Too hot: held like an open door, and free again when it is cool.
+    let at = -1;
+    s = run(os, "M3 S6000\nG91 G1 X60 F900", (q, ms) => { if (ms === 2000) os.x.sim_test_warm(75, 40, 60); if (q.spin_held && at < 0) at = ms; return at < 0 || ms < at + 4000; }, 30);
+    const x = os.state().enc_x; os.step(1000); s = os.state();
+    check("a bearing of 75 degrees stops the axes and the spindle", at > 2000 && at < 4500 && s.hold === 1 && Math.abs(s.enc_x - x) < 100 && Math.abs(s.spindle_rpm) < 3, `${at} ms, ${os.spindleText()}`);
+    check("and says why", /FRONT BEARINGS TOO HOT/.test(os.spindleText()));
+    os.start(); os.step(1000);
+    check("START is refused while it is hot", os.state().hold === 1);
+    os.x.sim_test_warm(58, 40, 60); os.step(1500);
+    check("just below the warning it is still held", os.state().spin_held === 1);
+    os.x.sim_test_warm(45, 40, 60); os.step(1500);
+    check("cool, it is free, but nothing moves by itself", os.state().spin_held === 0 && os.state().hold === 1);
+    os.start();
+    for (let i = 0; i < 40 && os.state().program_state !== 6; ++i) os.step(500);
+    check("START goes on to the end", os.state().program_state === 6, `state ${os.state().program_state} ${os.faultText()}`);
+
+    // Hot before the program begins.
+    os.x.sim_test_warm(30, 30, 165); os.step(1500);
+    s = run(os, "T9 M6", null, 5);
+    check("nothing starts with a hot motor", s.program_state !== 6 && os.state().tool_held === 5 && /MOTOR TOO HOT/.test(os.spindleText()), os.spindleText());
+  },
+  async health2() {
+    let os = await machine();
+    os.spindleFault(3);
+    let s = run(os, "M3 S6000\nG4 P2000\nS12000\nG91 G1 X60 F900", (q, ms) => !q.spin_held, 30);
+    const rpm = Math.abs(s.spindle_rpm);
+    os.step(4000); s = os.state();
+    check("out of balance: it stops on its way to 12,000 rpm", s.spin_held === 1 && rpm > 6000 && s.spindle_rpm === 0 && /SHOOK/.test(os.spindleText()), `${rpm} rpm, ${os.spindleText()}`);
+    os.start(); os.step(1000);
+    check("standing still is no proof that it is well", os.state().spin_held === 1);
+    os.reset(); os.step(1500);
+    check("after RESET it may be tried again", os.state().spin_held === 0 && !/SHOOK/.test(os.spindleText()), os.spindleText());
+    os.spindleFault(0);
+    s = run(os, "M3 S12000\nG4 P4000");
+    check("and runs when it is balanced", s.program_state === 6 && !s.spin_held, os.faultText());
+
+    os = await machine();
+    os.spindleFault(4);
+    s = run(os, "T5 M6");
+    check("weak springs warn and do not stop", s.program_state === 6 && s.spin_springs < 800 && !s.spin_held && /SPRINGS AT 7\d %/.test(os.spindleText()), os.spindleText());
+    os.spindleFault(0);
+    const press = panel(os);
+    press("nav_service", "stab_spindle", "sph_springs");
+    s = run(os, "T9 M6");
+    check("NEW SPRINGS: the next change is their 100 %", s.program_state === 6 && s.spin_springs === 1000 && os.spindleText() === "", `${s.spin_springs / 10} % ${os.spindleText()}`);
+    check("and their clampings count from zero", new Int32Array(os.x.memory.buffer, os.x.sim_test_health(), 1)[0] === 1);
+    run(os, "M3 S3000\nG4 P3000");
+    const turned = () => new Int32Array(os.x.memory.buffer, os.x.sim_test_health(), 8)[3], some = turned();
+    press("sph_bearings", "sph_peaks");
+    check("NEW BEARINGS sets the hours to zero", some >= 3 && turned() === 0, `${some} s, ${turned()} s`);
+
+    os.spindleFault(5); os.step(1000);
+    check("a drawbar that stops short is seen", /DRAWBAR STOPS SHORT/.test(os.spindleText()) && !os.state().spin_held, os.spindleText());
+    os.spindleFault(6); os.step(1000);
+    s = run(os, "M3 S3000\nG4 P1500");
+    check("a broken sensor warns and does not stop", s.program_state === 6 && /FRONT BEARINGS: THE SENSOR GIVES NO SENSE/.test(os.spindleText()), os.spindleText());
+    os.spindleFault(1); os.step(100); os.x.sim_test_warm(59, 40, 60);
+    s = run(os, "M3 S12000\nG4 P60000");
+    check("without water it warns while the program goes on", s.program_state === 6 && /WARM/.test(os.spindleText()), os.spindleText());
+  },
   async clamp() {
     const os = await machine();
     let s = run(os, "T5 M6");

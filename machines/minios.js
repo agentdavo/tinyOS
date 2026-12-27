@@ -130,6 +130,11 @@
     probeText() { return this.cstr(this.x.sim_probe_text()); }
     /** What the cut asks of the motors: Nm at spindle and table, N on the tool. */
     cutLoad(spindle, table, f) { this.x.sim_cut_load(Math.round(spindle * 1000), Math.round(table * 1000), ...f.map((v) => Math.round(v * 10))); }
+    /** How the cut shakes the spindle, mm/s. Holds for 200 ms. */
+    shake(v) { this.x.sim_shake(Math.round(v * 100)); }
+    /** 0 healthy, 1 no cooling water, 2 a worn bearing, 3 out of balance, 4 weak springs, 5 a chip in the gripper, 6 a broken sensor. */
+    spindleFault(n) { this.x.sim_spindle_fault(n); }
+    spindleText() { return this.cstr(this.x.sim_spindle_text()); }
     slip() { this.x.sim_test_slip(); }
     squareY() { return this.x.sim_square_y() === 1; }
     fitBrake(on) { this.x.sim_fit_brake(on ? 1 : 0); }

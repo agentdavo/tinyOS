@@ -67,6 +67,16 @@ struct Sag {
     bool    used = false;
     int32_t twist = 0, twist_level = 0, droop = 0, twist_sure = 0, droop_sure = 0;
 };
+// What watches the spindle, the `health` line: names of signals, empty = there is none, and limits.
+// machine/spindlehealth.cpp works with it. Tenths of a degree, hundredths of mm/s and of a mm,
+// tenths of a bar, per mille.
+struct Health {
+    bool    used = false;
+    char    front[32]{}, rear[32]{}, winding[32]{}, vibration[32]{}, drawbar[32]{}, oil[32]{};
+    int32_t bearing_warn = 0, bearing_stop = 0, winding_warn = 0, winding_stop = 0, vibration_warn = 0, vibration_stop = 0;
+    int32_t on_tool = 0, tolerance = 0;        // where the drawbar ends on a tool, from released
+    int32_t release_bar10 = 0, weak = 0;       // what new springs take to open, and when they are to be changed
+};
 struct Lock {
     bool    used = false;
     int32_t teeth = 0;
@@ -140,6 +150,7 @@ public:
     const Setter& setter() const noexcept { return setter_; }
     const Probe& probe() const noexcept { return probe_; }
     const Lock& lock() const noexcept { return ring_; }
+    const Health& health() const noexcept { return health_; }
     const Sag& sag() const noexcept { return sag_; }
     void set_setter_place(float x, float y, float z) noexcept { setter_.x = x; setter_.y = y; setter_.z = z; }
     void set_setter_radius(float r) noexcept { setter_.radius = r; }
@@ -181,6 +192,7 @@ private:
     Changer changer_{};
     Setter  setter_{};
     Lock    ring_{};
+    Health  health_{};
     Sag     sag_{};
     Probe probe_{};
     mutable kernel::core::Spinlock lock_;

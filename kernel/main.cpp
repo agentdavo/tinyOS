@@ -24,6 +24,7 @@
 #include "machine/toollibrary.hpp"
 #include "machine/toolchanger.hpp"
 #include "machine/toollife.hpp"
+#include "machine/spindlehealth.hpp"
 #include "machine/toolpods.hpp"
 #include "machine/toolsetter.hpp"
 #include "machine/kincal.hpp"
@@ -251,6 +252,7 @@ void load_runtime_tsvs() {
         }
     }
     machine::toollife::g_service.load();
+    machine::spindlehealth::g_service.load();
     {
         const char* pl_data = nullptr; size_t pl_len = 0;
         if (kernel::vfs::lookup("system/machine/embedded_pallets.tsv", pl_data, pl_len) && pl_len > 0) {

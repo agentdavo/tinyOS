@@ -18,6 +18,7 @@
 #include "ui/gear_page.hpp"
 #include "ui/measure_page.hpp"
 #include "ui/axes_page.hpp"
+#include "ui/spindle_page.hpp"
 #include "ui/tool_pages.hpp"
 #include "machine/toolchanger.hpp"
 #include "ui/ui.hpp"
@@ -745,6 +746,8 @@ enum class BindKind : uint16_t {
     MeasureFirst, MeasureLast = MeasureFirst + kernel::ui::measure_page::kBinds - 1,
     // 5-AXIS under COMPENSATION; ui/axes_page.cpp.
     Axes5First, Axes5Last = Axes5First + kernel::ui::axes_page::kBinds - 1,
+    // SPINDLE under SERVICE; ui/spindle_page.cpp.
+    HealthFirst, HealthLast = HealthFirst + kernel::ui::spindle_page::kBinds - 1,
     // Compensation operator surface (cal_*, cal_geometry, sphere_*) backed by
     // ui::operator_api::calibration_snapshot(). PEC table rows are
     // axis-major: the snapshot already filters to the operator-selected
@@ -821,7 +824,16 @@ int axes5_bind(BindKind bind) {
     return at >= 0 && at < kernel::ui::axes_page::kBinds ? at : -1;
 }
 
+int health_bind(BindKind bind) {
+    const int at = static_cast<int>(bind) - static_cast<int>(BindKind::HealthFirst);
+    return at >= 0 && at < kernel::ui::spindle_page::kBinds ? at : -1;
+}
+
 BindKind parse_bind(const char* s) {
+    if (strncmp(s, "health:", 7) == 0) {
+        const int at = kernel::ui::spindle_page::bind_index(s + 7);
+        return at < 0 ? BindKind::None : static_cast<BindKind>(static_cast<int>(BindKind::HealthFirst) + at);
+    }
     if (strncmp(s, "axes5:", 6) == 0) {
         const int at = kernel::ui::axes_page::bind_index(s + 6);
         return at < 0 ? BindKind::None : static_cast<BindKind>(static_cast<int>(BindKind::Axes5First) + at);
@@ -1198,6 +1210,7 @@ int32_t bound_numeric_value(BindKind bind) {
     if (const int at = gear_bind(bind); at >= 0) return kernel::ui::gear_page::value(at);
     if (const int at = measure_bind(bind); at >= 0) return kernel::ui::measure_page::value(at);
     if (const int at = axes5_bind(bind); at >= 0) return kernel::ui::axes_page::value(at);
+    if (const int at = health_bind(bind); at >= 0) return kernel::ui::spindle_page::value(at);
     switch (bind) {
         case BindKind::CycleProgress: {
             const auto snap = cached_machine_snapshot();
@@ -1749,6 +1762,7 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
     if (const int at = gear_bind(bind); at >= 0) { kernel::ui::gear_page::text(at, buf, buf_size); return; }
     if (const int at = measure_bind(bind); at >= 0) { kernel::ui::measure_page::text(at, buf, buf_size); return; }
     if (const int at = axes5_bind(bind); at >= 0) { kernel::ui::axes_page::text(at, buf, buf_size); return; }
+    if (const int at = health_bind(bind); at >= 0) { kernel::ui::spindle_page::text(at, buf, buf_size); return; }
     const auto offsets = cached_offsets_snapshot();
     switch (bind) {
         case BindKind::ProgramName:
@@ -3174,6 +3188,10 @@ void run_action_target(const char* target) {
         else if (strcmp(command, "reject") == 0) probe_wizard_reject();
         return;
     }
+    if (strncmp(target, "health:", 7) == 0) {
+        kernel::ui::spindle_page::action(target + 7);
+        return;
+    }
     if (strncmp(target, "axes5:", 6) == 0) {
         kernel::ui::axes_page::action(target + 6);
         return;
@@ -3867,7 +3885,7 @@ static bool is_nav_or_tab_active(const char* widget_id, const char* target) {
                strcmp(cur, "pec") == 0 || strcmp(cur, "geometry") == 0 ||
                strcmp(cur, "sphere") == 0 || strcmp(cur, "straight") == 0 || strcmp(cur, "lean") == 0 || strcmp(cur, "lights_out") == 0 ||
                strcmp(cur, "probe") == 0 || strcmp(cur, "macros") == 0 ||
-               strcmp(cur, "mcodes") == 0;
+               strcmp(cur, "mcodes") == 0 || strcmp(cur, "spindle") == 0;
     }
     if (id_has_substr(widget_id, "nav_jog") && strcmp(dst, "jog") == 0) {
         return strcmp(cur, "axis_status") == 0;
@@ -4479,6 +4497,27 @@ public:
     void poll_bind_dirty() override { if (kernel::ui::axes_page::changes() != drawn_) mark_dirty(); }
 
 private:
+    int chart_;
+    uint32_t drawn_ = 0;
+};
+
+// The last hour of the spindle: bind=health:chart:<n>.
+class BuilderHealthChart final : public Widget {
+public:
+    explicit BuilderHealthChart(const WidgetSpec& spec)
+        : Widget(spec.x, spec.y, spec.w > 0 ? static_cast<uint32_t>(spec.w) : 480U, spec.h > 0 ? static_cast<uint32_t>(spec.h) : 220U), chart_(of(spec)) {}
+    static bool wants(const WidgetSpec& spec) { return of(spec) >= 0; }
+    void render(Framebuffer& fb) override {
+        drawn_ = kernel::ui::spindle_page::changes();
+        kernel::ui::spindle_page::draw(fb, chart_, x_, y_, width_, height_);
+    }
+    void poll_bind_dirty() override { if (kernel::ui::spindle_page::changes() != drawn_) mark_dirty(); }
+
+private:
+    static int of(const WidgetSpec& spec) {
+        const int at = health_bind(parse_bind(spec.bind));
+        return at >= 0 ? kernel::ui::spindle_page::chart(at) : -1;
+    }
     int chart_;
     uint32_t drawn_ = 0;
 };
@@ -6017,7 +6056,7 @@ template <typename... Ts> constexpr size_t max_sizeof() {
 }
 constexpr size_t kWidgetSlotBytes =
     (max_sizeof<BuilderLabel, BuilderButton, BuilderContainer, BuilderPanel, BuilderSlider,
-                BuilderInput, BuilderProgress, BuilderImage, BuilderGraph, BuilderAxesChart>() + 15u) & ~size_t{15};
+                BuilderInput, BuilderProgress, BuilderImage, BuilderGraph, BuilderAxesChart, BuilderHealthChart>() + 15u) & ~size_t{15};
 constexpr size_t kUiArenaBytes = kWidgetSlotBytes * MAX_WIDGETS;
 alignas(64) static unsigned char g_ui_arena[kUiArenaBytes];
 static size_t g_ui_arena_used = 0;
@@ -6048,7 +6087,7 @@ Widget* create_widget(const WidgetSpec& spec, int page) {
         case WidgetType::Input: widget = arena_new<BuilderInput>(spec); break;
         case WidgetType::Progress: widget = arena_new<BuilderProgress>(spec); break;
         case WidgetType::Image: widget = arena_new<BuilderImage>(spec); break;
-        case WidgetType::Graph: widget = BuilderAxesChart::wants(spec) ? arena_new<BuilderAxesChart>(spec) : arena_new<BuilderGraph>(spec); break;
+        case WidgetType::Graph: widget = BuilderAxesChart::wants(spec) ? arena_new<BuilderAxesChart>(spec) : BuilderHealthChart::wants(spec) ? arena_new<BuilderHealthChart>(spec) : arena_new<BuilderGraph>(spec); break;
         default: break;
     }
     if (widget && (spec.type == WidgetType::Button || spec.type == WidgetType::Slider || spec.type == WidgetType::Input)) {

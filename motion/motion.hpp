@@ -1229,6 +1229,8 @@ public:
     // False while the door is open or the ladder inhibits the cycle. Checked
     // by everything that starts a program, macro, probe cycle or spindle.
     [[nodiscard]] static bool cycle_permitted() noexcept;
+    // Why not, for the operator.
+    static const char* cycle_refusal() noexcept;
     // An axis runs in velocity mode that is neither a jog nor the handwheel.
     [[nodiscard]] bool spindle_commanded() const noexcept;
     bool spindle_missing() const noexcept;

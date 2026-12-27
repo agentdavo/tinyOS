@@ -20,6 +20,7 @@
     if (tag.querySelector("a")) return;
     const a = document.createElement("a");
     a.href = url; a.textContent = "Load the newer version";
+    a.addEventListener("click", () => { a.hash = location.hash; });                  // what is shown now, not when it was found
     tag.append(" ", a);
   }
   check(true);

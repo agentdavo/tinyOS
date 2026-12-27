@@ -2208,7 +2208,15 @@ bool Kernel::cycle_permitted() noexcept {
     using machine::Registry;
     return (machine::g_registry.safety_mask() &
             (Registry::SAFETY_DOOR_INTERLOCK | Registry::SAFETY_CYCLE_INHIBIT |
-             Registry::SAFETY_DOOR_OPEN)) == 0;
+             Registry::SAFETY_DOOR_OPEN | Registry::SAFETY_SPINDLE)) == 0;
+}
+
+const char* Kernel::cycle_refusal() noexcept {
+    using machine::Registry;
+    const uint32_t m = machine::g_registry.safety_mask();
+    return (m & (Registry::SAFETY_DOOR_OPEN | Registry::SAFETY_DOOR_INTERLOCK)) != 0 ? "the door is open"
+         : (m & Registry::SAFETY_SPINDLE) != 0 ? "the spindle is held: see page SPINDLE"
+         : (m & Registry::SAFETY_CYCLE_INHIBIT) != 0 ? "the ladder holds the machine" : "";
 }
 
 bool Kernel::spindle_commanded() const noexcept {

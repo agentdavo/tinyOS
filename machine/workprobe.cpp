@@ -229,7 +229,7 @@ const char* Service::start(long cycle, const Words& w, const Place& p) noexcept 
     if (const char* why = wrong()) return why;
     if (!is_probe(p.row) && (c->on || cycle == 9832)) return "the probe is not in the spindle";
     if (c->on || cycle == 9832) {
-        if (!motion::Kernel::cycle_permitted()) return "the door is open";
+        if (!motion::Kernel::cycle_permitted()) return motion::Kernel::cycle_refusal();
         if (m.estop_latched() || m.stop_active() || m.hold_active()) return "the machine is stopped";
         if (toolsetter::g_service.busy() || toolchanger::g_service.busy()) return "a tool is being changed or measured";
     }

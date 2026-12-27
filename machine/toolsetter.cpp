@@ -91,7 +91,7 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
     if (!present()) return "no tool setter";
     if (busy()) return "already measuring";
     if (row >= cnc::offsets::TOOL_OFFSET_COUNT) return "not in the tool table";
-    if (!motion::Kernel::cycle_permitted()) return "the door is open";
+    if (!motion::Kernel::cycle_permitted()) return motion::Kernel::cycle_refusal();
     if (m.estop_latched() || m.stop_active() || m.hold_active()) return "the machine is stopped";
     for (size_t i = 0; i < 3; ++i) {
         const auto& a = m.axis(i);

@@ -59,6 +59,7 @@ jobs:
           node scripts/sim_physics_test.js
           node scripts/sim_flow_test.js
           node scripts/sim_door_test.js
+          node scripts/sim_link_test.js
           node scripts/wasm_mill_clearance.js
 
       - uses: actions/upload-artifact@v4
@@ -102,6 +103,7 @@ jobs:
               wasm_tools_test.js stops2
               wasm_tools_test.js life
               wasm_tools_test.js clamp
+              wasm_tools_test.js health
           - shard: 2
             jobs: |
               wasm_cut.js after3
@@ -138,6 +140,7 @@ jobs:
               wasm_tools_test.js alarms
               wasm_tools_test.js cycles2
               wasm_tools_test.js lock
+              wasm_tools_test.js health2
               wasm_tools_test.js teach
               wasm_tools_test.js pot
           - shard: 4

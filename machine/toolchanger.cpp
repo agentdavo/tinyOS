@@ -122,7 +122,7 @@ const char* Service::start(uint16_t tool) noexcept {
     if (tool == tool_) return nullptr;
     // Its own pocket is the empty one.
     if (tool == 0 && (!toolpods::g_service.lookup_virtual_tool(tool_, pod, station_) || pod != ch.pod)) return "no pocket for the old tool";
-    if (!motion::Kernel::cycle_permitted()) return "the door is open";
+    if (!motion::Kernel::cycle_permitted()) return motion::Kernel::cycle_refusal();
     for (const size_t axis : {kX, kY, kZ, chain(), static_cast<size_t>(ch.arm_axis), spindle()}) {
         const auto& a = motion::g_motion.axis(axis);
         if (a.fault_latched || !a.enabled || !a.drive || !a.drive->live()) return "the drives are off";
@@ -144,7 +144,7 @@ const char* Service::start(uint16_t tool) noexcept {
 
 const char* Service::carry_on() noexcept {
     if (state() != State::Stopped) return "nothing to go on with";
-    if (!motion::Kernel::cycle_permitted()) return "the door is open";
+    if (!motion::Kernel::cycle_permitted()) return motion::Kernel::cycle_refusal();
     if (motion::g_motion.estop_latched() || motion::g_motion.stop_active()) return "press RESET first";
     epoch_      = motion::g_motion.stop_epoch();
     entered_    = false;
@@ -238,7 +238,7 @@ const char* Service::by_hand(Hand what) noexcept {
     if (!present()) return "no tool changer";
     if (busy()) return "a tool change is not finished";
     if (m.estop_latched() || m.stop_active() || m.hold_active()) return "the machine is stopped";
-    if (!motion::Kernel::cycle_permitted()) return "the door is open";
+    if (!motion::Kernel::cycle_permitted()) return motion::Kernel::cycle_refusal();
     const auto& s = m.axis(spindle());
     if (s.mode == motion::Mode::CSV && (s.velocity_goal != 0 || s.target_velocity != 0)) return "stop the spindle first";
     const bool raised = arm_up(), lowered = on(ch.arm_down) && !on(ch.arm_up), home = parked(), grip = gripping(), reach = in_reach();
@@ -312,7 +312,7 @@ const char* Service::nudge(float degrees) noexcept {
     if (!present()) return "no tool changer";
     if (busy()) return "a tool change is not finished";
     if (m.estop_latched() || m.stop_active() || m.hold_active()) return "the machine is stopped";
-    if (!motion::Kernel::cycle_permitted()) return "the door is open";
+    if (!motion::Kernel::cycle_permitted()) return motion::Kernel::cycle_refusal();
     if (!arm_up()) return "lift the arm first";
     if (!door_open()) return "open the shutter first";
     if (!all_still()) return "an axis is off, or moving";
