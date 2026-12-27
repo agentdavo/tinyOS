@@ -313,6 +313,9 @@ mill with a tool carousel, whose table is also a lathe spindle. The `sim_*.js` f
 the model, `sim.js` the page, `minios.js` the loader. The `demo_*.ngc` files are its sample
 programs: five-axis milling, turning, and skived gears. See `hal/wasm/README.md`.
 
+`frame.html` shows its frame and spindle in pieces, with a parts list, weights and a flat pattern
+(DXF) for every plate. `cad/` has the welded parts as STEP. See `STRUCTURE.md`.
+
 ## Known limitations
 
 - The toolpods TSV has no per-pod XYZ field, so pod gizmos anchor at the

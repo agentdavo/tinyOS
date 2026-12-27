@@ -245,14 +245,15 @@ async function ready() {
   d = await swing((o) => o.estop());
   check("E-STOP: A's brake closes before the torque goes", !d.blind && d.deg < 0.001 && d.s.brake_a_closed === 1 && !d.s.torque_a, `${d.deg.toFixed(4)} degrees`);
   d = await swing((o) => o.cutMains());
-  check("power cut: the brake catches the tilted table", d.s.brake_a_closed === 1 && d.deg > 0 && d.deg < 0.5, `swung ${d.deg.toFixed(3)} degrees`);
+  // 26 Nm on 0.45 kg m2 for the 25 ms that the brake takes: 1.03 degrees.
+  check("power cut: the brake catches the tilted table", d.s.brake_a_closed === 1 && d.deg > 0 && d.deg < 1.1, `swung ${d.deg.toFixed(3)} degrees`);
 
   // Torque, from each drive's own process data. The head hangs on Z all the time.
   os = await ready();
   const trq = () => { const t = os.state(); return ["x", "y", "y2", "z", "a", "c", "s"].map((a) => t["trq_" + a]); };
   os.reset(); os.step(1000);
   let t = trq();
-  check("at rest only Z has a load to hold", t[3] > 100 && t[3] < 160 && t.every((v, i) => i === 3 || Math.abs(v) < 10), t.join(" "));
+  check("at rest only Z has a load to hold", t[3] > 160 && t[3] < 210 && t.every((v, i) => i === 3 || Math.abs(v) < 10), t.join(" "));
   os.loadProgram("G90\nG1 Y-100 F15000\nM30\n"); os.start(); os.step(2);
   const peak = [0, 0, 0, 0, 0, 0, 0], low = [0, 0, 0, 0, 0, 0, 0];
   for (let i = 0; i < 1500 && os.state().program_state !== COMPLETE; ++i) { os.step(1); trq().forEach((v, k) => { peak[k] = Math.max(peak[k], v); low[k] = Math.min(low[k], v); }); }

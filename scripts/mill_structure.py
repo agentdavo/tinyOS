@@ -1,0 +1,625 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""The structure of the browser machine as OCCT solids, and what it does under load.
+
+Base, bridge, carriage, ram, cradle and table are built as solids in the pose in which
+the machine is weakest: Z right down, X and Y in the middle. Guides, screws and bearings
+are layers with the stiffness of the real part. Finite elements then give the stiffness
+between spindle and table, the sag, the first natural frequencies with their damping, and
+how far the tool moves on the table when parts get warmer.
+
+  python scripts/mill_structure.py                 the design: solids and all figures
+  python scripts/mill_structure.py --set ram=18    with another size (see DESIGN)
+  python scripts/mill_structure.py --step DIR      writes one STEP file per part
+  python scripts/mill_structure.py --mesh FILE     writes the shapes for machines/sim_mill.js
+
+Needs `pip install netgen-mesher ngsolve scipy`. Units: mm, N, t, s, so stress is MPa.
+"""
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import tempfile
+
+import numpy as np
+from netgen.occ import Glue, OCCGeometry, Pnt, Vertex
+
+import mill_plates as plates
+import mill_joints
+import mill_spindle
+from mill_plates import PIVOT, box, filling, rod, welded
+
+# ----- sizes, mm. The outside keeps to what machines/sim_mill.js leaves room for.
+DESIGN = {
+    # Base
+    "skin": 15.0,             # its plates
+    "rib": 12.0,
+    "pad": 25.0,              # under the Y rails
+    "fill": "walls",          # polymer concrete in the side walls; or "all", "none"
+    # Bridge
+    "bridge": 12.0,           # its plates
+    "face": 25.0,             # plate with the X rails
+    "cells": 6,               # chambers, with a rib between any two
+    "foot": 35.0,             # plate over the Y blocks
+    # Carriage
+    "carriage": 25.0,
+    "tower": 20.0,            # its plate above the bridge
+    "cheek": 25.0,            # sides next to the ram
+    "flange": 64.0,           # and how deep they are
+    # Ram
+    "ram": 15.0,
+    "back": 20.0,             # plate with the Z rails
+    "ramw": 74.0,             # half its width
+    "damper": 7.5,            # tuned damper inside it, kg; 0 = none
+    # Cradle: height of the box, its U-shaped sides, its skins
+    "cradle": 46.0,
+    "yside": 15.0,
+    "yskin": 12.0,
+    # Bought parts
+    "screw": 20.0,            # diameter of the ballscrews
+    "apart": 140.0,           # X blocks, from the middle
+    "rails": 80.0,            # X rails, from the middle of the bridge
+    "upper": 760.0,           # height of the upper Z blocks
+    "guide": "roller",        # or "ball"
+}
+
+# E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
+# the damping of a mineral casting and of guides varies most from maker to maker.
+STEEL = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.0015)
+WELDED = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.002)      # S355, stress relieved
+MINERAL = (35e3, 0.22, 2.35e-9, 12.5e-6, 0.012)      # polymer concrete cast into the steel
+# Stiffness of the bought parts, N/um: across the layer, sideways, and how much they damp.
+# Guides of size 25, preloaded: vertical, sideways.
+GUIDES = {"ball": ((550, 400),) * 3, "roller": ((1100, 850),) * 3}
+A_BEARING, C_BEARING = (900, 900), (1800, 1000)
+JOINT_DAMPING = 0.03
+FOOT = 1000.0                                         # one levelling foot, N/um
+SPAN = {"y": 230.0, "x": 290.0, "z": 230.0}          # free length of each screw
+
+
+def screw_stiffness(d, span):
+    """One ballscrew along its axis, N/um: shaft, nut and bearing one behind the other."""
+    core = math.pi / 4 * (d - 3.2) ** 2
+    shaft, nut, bearing = 210e3 * core / span / 1e3, 14.0 * d, 9.0 * d + 40
+    return 1 / (1 / shaft + 1 / nut + 1 / bearing)
+
+
+def build(d, bare=False):
+    """The parts: {name: (solids, material)}, and the layers between them. `bare` gives
+    the weldments alone, without rails, blocks and motors."""
+    THIN = 4.0                                         # height of the layer between a block and its rail
+    pieces = plates.pieces(d)
+    made = {n: welded(pieces, n) for n in ("base", "bridge", "carriage", "ram", "cradle")}
+    if bare:
+        return {n: ([q], WELDED) for n, q in made.items()}, {}
+    fill = filling(d, made["base"]) if d["fill"] != "none" else []
+    zs, xs, W, c = (570 - d["rails"], 570 + d["rails"]), d["apart"], d["ramw"], d["carriage"]
+    zr, end, k = W - 12, 165 + xs + 43, d["cradle"]
+    made["base"] += rod("x", (0, PIVOT), 78, -306, -188) + rod("x", (0, PIVOT), 62, 188, 290)
+    for z in zs:
+        made["bridge"] += box(-end, 190, z - 11, end, 205, z + 11)
+    for s in (-1, 1):
+        for y in (165, 365):
+            made["bridge"] += box(s * 275 - 23, y - 32, 381 + THIN, s * 275 + 23, y + 32, 462 - d["foot"])
+        for z in zs:
+            made["carriage"] += box(s * xs - 40, 124 + c, z - 24, s * xs + 40, 190 - THIN, z + 24)
+        for z in (512, d["upper"]):
+            made["carriage"] += box(s * zr - 23, 78 + THIN, z - 36, s * zr + 23, 124, z + 36)
+        made["ram"] += box(s * zr - 11, 62, 166, s * zr + 11, 78, 805)
+    zmotor = box(-36, 65, 1010, 36, 137, 1102)
+    spindle = rod("z", (0, 0), plates.CARTRIDGE, 166, 420) + rod("z", (0, 0), 40, 150, 166) + rod("z", (0, 0), 23, 120, 150)
+    housing = rod("z", (0, 0), 78, -176 + k + PIVOT, -32)
+    made["cradle"] += housing + rod("x", (0, PIVOT), 50, -186, -168) + rod("x", (0, PIVOT), 46, 168, 186)
+    parts = {n: ([q], WELDED) for n, q in made.items()}
+    parts.update({"spindle": ([spindle], STEEL), "zmotor": ([zmotor], (70e3, 0.3, 4.2 / 1000 / (72 * 72 * 92), 20e-6, 0.01)),
+                  "table": ([rod("z", (0, 0), 100, -30, 0)], STEEL)})
+    if fill:
+        parts["filling"] = (fill, MINERAL)
+    for s, name in ((-1, "railL"), (1, "railR")):
+        parts[name] = ([box(s * 275 - 11, -85, 360, s * 275 + 11, 600, 381)], STEEL)
+    # Layers: solid, direction across it, direction of travel, height, stiffness of one.
+    layers = {}
+    drive = {a: screw_stiffness(d["screw"], SPAN[a]) for a in SPAN}
+    Y_BLOCK, X_BLOCK, Z_BLOCK = GUIDES[d["guide"]]
+    for s in (-1, 1):
+        for y in (165, 365):
+            layers[f"y{s}{y}"] = (box(s * 275 - 11, y - 32, 381, s * 275 + 11, y + 32, 381 + THIN), "z", "y", Y_BLOCK, drive["y"] / 2)
+        for z in zs:
+            layers[f"x{s}{z}"] = (box(s * xs - 40, 190 - THIN, z - 11, s * xs + 40, 190, z + 11), "y", "x", X_BLOCK, drive["x"] / 4)
+        for z in (512, d["upper"]):
+            layers[f"z{s}{z}"] = (box(s * zr - 11, 78, z - 36, s * zr + 11, 78 + THIN, z + 36), "y", "z", Z_BLOCK, drive["z"] / 4)
+    layers["aL"] = (rod("x", (0, PIVOT), 50, -188, -186), "x", None, A_BEARING, 0)
+    layers["aR"] = (rod("x", (0, PIVOT), 46, 186, 188), "x", None, A_BEARING, 0)
+    layers["c"] = (rod("z", (0, 0), 78, -32, -30), "z", None, C_BEARING, 0)
+    return parts, layers
+
+
+def layer_law(solid, across, travel, k, drive):
+    """Nine moduli (xx yy zz yz xz xy) of a layer that has the wanted stiffness."""
+    lo, hi = solid.bounding_box
+    axis = "xyz".index(across)
+    h = hi[axis] - lo[axis]
+    unit = h / (solid.mass / h) * 1e3                 # N/um over the area and height -> MPa
+    normal, shear = k[0] * unit, k[1] * unit
+    m = [normal] * 3 + [shear] * 3
+    if travel:
+        t = "xyz".index(travel)
+        m[6 - axis - t] = drive * unit                # yz is 3, xz 4, xy 5
+    return m
+
+
+def solve(d, size=42.0, modes=24, quiet=False, where=False):
+    import ngsolve as ng
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as sla
+    ng.ngsglobals.msg_level = 0
+    parts, layers = build(d)
+    law, mass = {}, {}
+    solids = []
+    for name, (own, m) in parts.items():
+        for s in own:
+            if len(s.solids) != 1 or s.mass <= 0:
+                sys.exit(f"{name} is not one solid piece but {len(s.solids)}")
+            s.mat(name)
+            solids.append(s)
+        E, nu, rho, _, _ = m
+        G, lam = E / 2 / (1 + nu), E * nu / (1 + nu) / (1 - 2 * nu)
+        law[name] = (lam, [2 * G] * 3 + [G] * 3, rho, m[3], m[4])
+        mass[name] = sum(s.mass for s in own) * rho * 1e3
+    for name, (s, across, travel, k, drive) in layers.items():
+        s.mat(name)
+        solids.append(s)
+        law[name] = (0.0, layer_law(s, across, travel, k, drive), 1e-9, 11.5e-6, JOINT_DAMPING)
+    # What the A motor has to hold with the table on its side, Nm.
+    tilts = [(parts[n][0][0].mass * parts[n][1][2], parts[n][0][0].center) for n in ("cradle", "table")]
+    hang = sum(m * q.y for m, q in tilts), sum(m * (q.z - PIVOT) for m, q in tilts)
+    hold = 9810 * math.hypot(*hang) / 1e3
+    whole = Glue(solids)
+    for f in whole.faces:
+        c = f.center
+        if abs(c.z + 600) < 1e-3:
+            f.name = "floor"
+        elif abs(c.z - 120) < 1e-3 and abs(c.x) + abs(c.y) < 1:
+            f.name = "nose"
+        elif abs(c.z) < 1e-3 and abs(c.x) + abs(c.y) < 1:
+            f.name = "face"
+    for finer in (1.0, 0.93, 0.85, 0.75):              # the mesher now and then trips over one size
+        try:
+            mesh = ng.Mesh(OCCGeometry(whole).GenerateMesh(maxh=size * finer, grading=0.4))
+            break
+        except Exception:
+            mesh = None
+    if mesh is None:
+        sys.exit("no mesh for these sizes")
+    V = ng.VectorH1(mesh, order=2)
+    u, v = V.TnT()
+    by = lambda i: mesh.MaterialCF({n: q[i] for n, q in law.items()})
+    lam, rho, alpha = by(0), by(2), by(3)
+    C = [mesh.MaterialCF({n: q[1][i] for n, q in law.items()}) for i in range(6)]
+
+    def strain(w):
+        g = ng.Grad(w)
+        return [g[0, 0], g[1, 1], g[2, 2], g[1, 2] + g[2, 1], g[0, 2] + g[2, 0], g[0, 1] + g[1, 0]]
+
+    def energy(a, b):
+        ea, eb = strain(a), strain(b)
+        return sum(C[i] * ea[i] * eb[i] for i in range(6)) + lam * (ea[0] + ea[1] + ea[2]) * (eb[0] + eb[1] + eb[2])
+
+    feet = ng.CoefficientFunction(0)
+    for x in (-315, 315):
+        for y in (-285, 185, 655):
+            feet += ng.IfPos(45 ** 2 - (ng.x - x) ** 2 - (ng.y - y) ** 2, 1, 0)
+    foot_k = FOOT * 1e3 / (math.pi * 45 ** 2)
+    a = ng.BilinearForm(V, symmetric=True)
+    a += energy(u, v) * ng.dx + foot_k * feet * u * v * ng.ds("floor")
+    a.Assemble()
+    m = ng.BilinearForm(V, symmetric=True)
+    m += rho * u * v * ng.dx
+    m.Assemble()
+    inv = a.mat.Inverse(V.FreeDofs(), inverse="sparsecholesky")
+    area = {n: ng.Integrate(ng.CoefficientFunction(1) * ng.ds(n), mesh) for n in ("nose", "face")}
+
+    def form(load):
+        f = ng.LinearForm(V)
+        f += load
+        return f.Assemble().vec
+
+    def answer(f):
+        g = ng.GridFunction(V)
+        g.vec.data = inv * f
+        return g
+
+    # Tool against table, as three functionals. Used as loads too, they are the cutting
+    # force and its reaction, and by reciprocity they read any other load's answer.
+    unit = [ng.CoefficientFunction(tuple(1.0 if j == i else 0.0 for j in range(3))) for i in range(3)]
+    ask = [form(e / area["nose"] * v * ng.ds("nose") - e / area["face"] * v * ng.ds("face")) for e in unit]
+    shape = [answer(f) for f in ask]                   # mm for 1 N
+    names = mesh.GetMaterials()
+    gap = lambda f: [float(ng.InnerProduct(g.vec, f)) * 1e3 for g in shape]
+
+    def shares(per):
+        got = {}
+        for n, q in zip(names, per):
+            key = {"y": "Y guides, screws", "x": "X guides, screw", "z": "Z guides, screw", "a": "A bearings", "c": "C bearing"}[n[0]] if n in layers else n
+            got[key] = got.get(key, 0) + q
+        total = sum(got.values())
+        return {n: q / total for n, q in sorted(got.items(), key=lambda q: -q[1]) if q / total > 0.03}
+
+    out = {"mass": mass, "hold": hold, "dofs": V.ndof, "stiffness": {}, "share": {}, "heat": {}}
+    for i, axis in enumerate("xyz"):
+        out["stiffness"][axis] = 1 / (float(ng.InnerProduct(shape[i].vec, ask[i])) * 1e3)
+        # Where the energy sits is where it gives way.
+        out["share"][axis] = shares(ng.Integrate(energy(shape[i], shape[i]), mesh, region_wise=True))
+    weight = form(-9810 * rho * v[2] * ng.dx)
+    out["sag"] = gap(weight)
+    room = ng.Integrate(ng.CoefficientFunction(1), mesh, element_wise=True).NumPy()
+    where_is = np.array([el.mat for el in mesh.Elements(ng.VOL)])
+
+    def stress(g):
+        """The highest mean stress of an element, in the filling and in steel."""
+        e = strain(g)
+        s = [C[i] * e[i] + (lam * (e[0] + e[1] + e[2]) if i < 3 else 0) for i in range(6)]
+        mises = ng.sqrt(0.5 * ((s[0] - s[1]) ** 2 + (s[1] - s[2]) ** 2 + (s[2] - s[0]) ** 2) + 3 * (s[3] ** 2 + s[4] ** 2 + s[5] ** 2))
+        q = ng.Integrate(mises, mesh, element_wise=True).NumPy() / room
+        return float(q[where_is == "filling"].max(initial=0.0)), float(q[np.isin(where_is, [n for n in parts if n != "filling"])].max())
+    out["stress_weight"] = stress(answer(weight))
+    cut = [stress(g) for g in shape]
+    out["stress_cut"] = [max(q[k] for q in cut) * 1000 for k in (0, 1)]
+    # Warmer by one kelvin: everything, then only what carries the spindle.
+    lift = ("bridge", "carriage", "ram", "spindle", "zmotor")
+    ev = strain(v)
+    for name, warm in (("all by 1 K", None), ("bridge to spindle by 1 K", lift), ("base alone by 1 K", ("base",))):
+        on = mesh.MaterialCF({n: 1.0 if warm is None or n in warm else 0.0 for n in names})
+        out["heat"][name] = gap(form(alpha * on * (sum(C[i] * ev[i] for i in range(3)) + 3 * lam * (ev[0] + ev[1] + ev[2])) * ng.dx))
+    # Natural frequencies: inverse iteration on the pencil K x = w2 M x.
+    rows = lambda q: sp.csr_matrix((np.array(q[2]), (np.array(q[0]), np.array(q[1]))), shape=(V.ndof, V.ndof))
+    K, M = rows(a.mat.COO()), rows(m.mat.COO())
+    lower = lambda q: q + sp.tril(q, -1).T if abs(q - q.T).max() > 1e-6 * abs(q).max() else q
+    K, M = lower(K), lower(M)
+    p, q = a.mat.CreateColVector(), a.mat.CreateColVector()
+
+    def apply(x):
+        p.FV().NumPy()[:] = np.ravel(x)
+        q.data = inv * p
+        return q.FV().NumPy().copy()
+    w, vec = sla.eigsh(K, k=modes, M=M, sigma=0, OPinv=sla.LinearOperator(K.shape, matvec=apply), tol=1e-6)
+    order = np.argsort(w)
+    out["modes"], lively = [], []
+    # Where a damper could sit: how far that place moves, in each mode.
+    places = {"tower, at its top": ("carriage", ng.IfPos(ng.z - 930, 1, 0)), "ram, behind the spindle": ("ram", ng.IfPos(ng.z - 437, ng.IfPos(564 - ng.z, 1, 0), 0)),
+              "ram, above the spindle": ("ram", ng.IfPos(ng.z - 660, ng.IfPos(790 - ng.z, 1, 0), 0))}
+    touch = {}
+    for n, (part, on) in places.items() if d["damper"] else ():
+        at = mesh.Materials(part)
+        size_of = ng.Integrate(on, mesh, definedon=at)
+        fs = [form(on / size_of * v[i] * ng.dx(definedon=at)) for i in (0, 1)]
+        touch[n] = (fs, [], [float(ng.InnerProduct(answer(f).vec, f)) for f in fs], [float(ng.InnerProduct(shape[i].vec, f)) for i, f in enumerate(fs)])
+    g = ng.GridFunction(V)
+    for i in order:
+        g.vec.FV().NumPy()[:] = vec[:, i]
+        if w[i] <= 0:
+            sys.exit("a part is loose: a natural frequency of zero")
+        per = np.array(list(ng.Integrate(energy(g, g), mesh, region_wise=True)))
+        zeta = float(per @ np.array([law[n][4] for n in names]) / per.sum())
+        r = [float(ng.InnerProduct(g.vec, f)) for f in ask]
+        lively.append((w[i], zeta, r))
+        for fs, amount, _, _ in touch.values():
+            amount.append([float(ng.InnerProduct(g.vec, f)) for f in fs])
+        out["modes"].append((float(np.sqrt(w[i]) / 2 / math.pi), zeta, max(range(3), key=lambda j: abs(r[j])), shares(per)))
+        if where:
+            mean = {n: [float(q) for q in ng.Integrate(g, mesh, definedon=mesh.Materials(n))] for n in ("base", "bridge", "carriage", "ram", "spindle", "zmotor", "cradle", "table")}
+            out.setdefault("motion", []).append({n: [q / float(ng.Integrate(ng.CoefficientFunction(1), mesh, definedon=mesh.Materials(n))) for q in m] for n, m in mean.items()})
+    # How the tool answers a force that swings: the modes, and what lies above them.
+    om = 2 * math.pi * np.arange(20.0, 0.8 * out["modes"][-1][0], 0.5)
+    out["dynamic"] = {}
+    rest_of = lambda i: 1 / (out["stiffness"]["xyz"[i]] * 1e3) - sum(r[i] ** 2 / q for q, _, r in lively)
+    for i, axis in enumerate("xyz"):
+        g = rest_of(i) + sum(r[i] ** 2 / (q - om ** 2 + 2j * z * math.sqrt(q) * om) for q, z, r in lively)
+        k = int(np.argmax(abs(g)))
+        out["dynamic"][axis] = (float(1 / abs(g[k]) / 1e3), float(om[k] / 2 / math.pi))
+    if d["damper"]:
+        out["damper"] = tune(d["damper"], om, lively, {i: rest_of(i) for i in (0, 1)}, touch)
+    if not quiet:
+        report(d, out)
+    return out
+
+
+def tune(kg, om, lively, rest, touch):
+    """A block on springs with damping between: the best spring and damping for X and Y,
+    each found by trying, at each place. Returns the weakest dynamic stiffness with it."""
+    q = np.array([v[0] for v in lively])
+    z = np.array([v[1] for v in lively])
+    tool = np.array([v[2] for v in lively])
+    swing = 1 / (q[:, None] - om ** 2 + 2j * z[:, None] * np.sqrt(q)[:, None] * om)
+    got, m = {}, kg / 1000
+    for name, (_, amount, own, cross) in touch.items():
+        a = np.array(amount)
+        got[name] = {}
+        for i, axis in enumerate("xy"):
+            t, p = tool[:, i], a[:, i]
+            tt = rest[i] + (t ** 2) @ swing
+            tp = cross[i] - (t * p / q).sum() + (t * p) @ swing
+            pp = own[i] - (p ** 2 / q).sum() + (p ** 2) @ swing
+            best = (0, 0, 0)
+            for f in np.geomspace(40, 220, 60):
+                w0 = 2 * math.pi * f
+                for zeta in (0.05, 0.08, 0.12, 0.17, 0.24, 0.33, 0.45):
+                    k = m * w0 ** 2 + 2j * zeta * m * w0 * om
+                    pull = m * om ** 2 * k / (k - m * om ** 2)
+                    g = tt + tp ** 2 * pull / (1 - pull * pp)
+                    best = max(best, (float(1 / abs(g).max() / 1e3), float(f), zeta))
+            got[name][axis] = best
+    return got
+
+
+def report(d, r):
+    print("sizes   " + " ".join(f"{k}={v:g}" if isinstance(v, (int, float)) else f"{k}={v}" for k, v in d.items()))
+    print("mass kg " + " ".join(f"{k} {v:.0f}" for k, v in r["mass"].items()) + f"; moving in Y {sum(r['mass'][k] for k in ('bridge', 'carriage', 'ram', 'spindle', 'zmotor')):.0f}; A holds {r['hold']:.0f} Nm")
+    print("stiffness between spindle and table, N/um: " + " ".join(f"{k.upper()} {v:.1f}" for k, v in r["stiffness"].items()))
+    for k, q in r["share"].items():
+        print(f"  what gives way in {k.upper()}: " + ", ".join(f"{n} {100 * v:.0f} %" for n, v in q.items()))
+    print("modes   " + ", ".join(f"{f:.0f} Hz ({100 * z:.1f} %, {'XYZ'[i]})" for f, z, i, _ in r["modes"][:8]))
+    print("weakest against a swinging force, N/um: " + ", ".join(f"{k.upper()} {v:.2f} at {f:.0f} Hz" for k, (v, f) in r["dynamic"].items()))
+    for f, _, _, q in r["modes"][:2]:
+        print(f"  what gives way at {f:.0f} Hz: " + ", ".join(f"{n} {100 * v:.0f} %" for n, v in q.items()))
+    print(f"weight  tool moves by {', '.join(f'{v:.1f}' for v in r['sag'])} um")
+    for n, q in r.get("damper", {}).items():
+        print(f"  with {d['damper']:g} kg damped in the {n}: " + ", ".join(f"{a.upper()} {v:.2f} (tuned to {f:.0f} Hz, {100 * z:.0f} %)" for a, (v, f, z) in q.items()))
+    print("stress  weight {:.1f} MPa in the filling, {:.1f} in the steel; 1000 N at the tool {:.2f} and {:.1f}".format(*r["stress_weight"], *r["stress_cut"]))
+    for k, q in r["heat"].items():
+        print(f"warmer: {k}: " + ", ".join(f"{a} {v:+.2f}" for a, v in zip("XYZ", q)) + " um")
+    print(f"({r['dofs']} unknowns)")
+
+
+# What the search may change, and how far there is room for it in the machine.
+ROOM = {"bridge": (8, 20), "face": (15, 30), "foot": (20, 38), "carriage": (15, 25), "tower": (12, 25), "cheek": (10, 24), "flange": (30, 100),
+        "ram": (10, 20), "back": (12, 25), "cradle": (34, 50), "yside": (10, 20), "yskin": (8, 15)}
+
+
+def score(r):
+    """Higher is better: stiff against a steady and a swinging force, light, and a table
+    that its motor can hold."""
+    moving = sum(r["mass"][k] for k in ("bridge", "carriage", "ram", "spindle", "zmotor"))
+    return (sum(math.log(v) for v in r["stiffness"].values()) / 3 + sum(math.log(v) for v, _ in r["dynamic"].values()) / 3
+            - 0.5 * math.log(moving) - 0.25 * math.log(r["hold"]))
+
+
+def trial(d):
+    import ngsolve
+    ngsolve.SetNumThreads(3)
+    try:
+        with ngsolve.TaskManager():
+            r = solve(d, 70.0, modes=12, quiet=True)
+        return score(r), r
+    except (Exception, SystemExit) as e:               # a shape that cannot be built or meshed
+        return -1e9, str(e)
+
+
+def search(d, rounds):
+    """Up the slope: every size a little, then all together, as far as it gets better."""
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(3) as pool:
+        best, r = trial(d)
+        print(f"start {best:.4f}", flush=True)
+        reach = 0.35
+        for n in range(rounds):
+            step = {k: 0.12 * (hi - lo) * (1 if d[k] + 0.12 * (hi - lo) <= hi else -1) for k, (lo, hi) in ROOM.items()}
+            got = pool.map(trial, [dict(d, **{k: d[k] + q}) for k, q in step.items()])
+            slope = {k: (g - best) / step[k] * (hi - lo) if g > -1e8 else 0.0 for (k, (lo, hi)), (g, _) in zip(ROOM.items(), got)}
+            print("  worth " + " ".join(f"{k} {v:+.3f}" for k, v in slope.items()), flush=True)
+            top = max(abs(v) for v in slope.values()) or 1.0
+            tries = [{**d, **{k: round(min(hi, max(lo, d[k] + f * slope[k] / top * (hi - lo))), 1) for k, (lo, hi) in ROOM.items()}} for f in (reach / 3, reach, 2 * reach)]
+            g, i = max((g, i) for i, (g, _) in enumerate(pool.map(trial, tries)))
+            if g > best + 1e-3:
+                best, d = g, tries[i]
+                reach *= (0.5, 1.0, 1.5)[i]
+            else:
+                reach /= 4
+            print(f"round {n + 1}: {best:.4f} " + " ".join(f"{k}={d[k]:g}" for k in ROOM), flush=True)
+    return d
+
+
+def triangles(solid, outside=False):
+    """OCCT's own triangles, all facing outwards: points in 0.01 mm, corners. With
+    `outside` the walls of closed chambers are left out."""
+    solid.MakeTriangulation()
+    index, points, tri = {}, [], []
+    places = []
+    for face in solid.faces:                           # a file has the face where it was drawn; its placement is kept apart
+        move = face.location.Transformation()
+        at = [np.array(list(move(Vertex(Pnt(*q))).vertices[0].p)) for q in ((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1))]
+        places.append((at[0], np.array([q - at[0] for q in at[1:]])))
+    one = all(np.allclose(q, 0) and np.allclose(turn, np.eye(3)) for q, turn in places)
+    with tempfile.TemporaryDirectory() as tmp:
+        for k, face in enumerate([solid] if one else solid.faces):
+            at, turn = places[k]
+            name = os.path.join(tmp, f"{k}.brep")
+            face.WriteBrep(name)
+            with open(name, encoding="ascii") as f:
+                text = f.read()
+            # The neighbours' triangles are there too, as they share edges; the record
+            # of the face says which ones are its own.
+            wanted = {int(q) for q in re.findall(r"\nFa\s+\S+\s+\S+\s+\S+\s+\S+\s+2\s+(\d+)", text)[:None if one else 1]}
+            words = iter(text.split("\nTriangulations ", 1)[1].split())
+            next(words)
+            for n in range(max(wanted)):
+                nodes, count, uv, normals = (int(next(words)) for _ in range(4))
+                next(words)                            # how far it may be from the surface
+                local = [float(next(words)) for _ in range(3 * nodes)]
+                for _ in range(2 * nodes if uv else 0):
+                    next(words)
+                corners = [int(next(words)) - 1 for _ in range(3 * count)]
+                for _ in range(3 * nodes if normals else 0):
+                    next(words)
+                if n + 1 not in wanted:
+                    continue
+                local = np.array(local).reshape(-1, 3)
+                ids = []
+                for q in np.floor((local @ turn + at) * 100 + 0.5 + 1e-4).astype(int).tolist():
+                    if tuple(q) not in index:
+                        index[tuple(q)] = len(points)
+                        points.append(q)
+                    ids.append(index[tuple(q)])
+                for i in range(0, len(corners), 3):
+                    t = [ids[c] for c in corners[i:i + 3]]
+                    if len(set(t)) == 3:
+                        tri.append(t)
+    # Neighbours run along their common edge in opposite directions.
+    edge = {}
+    for i, t in enumerate(tri):
+        for a, b in zip(t, t[1:] + t[:1]):
+            edge.setdefault(frozenset((a, b)), []).append(i)
+    # Four of them meet where two chambers touch along a corner.
+    if any(len(q) % 2 for q in edge.values()):
+        sys.exit("the triangles of a part do not close")
+    seen, drop = set(), set()
+    for start in range(len(tri)):
+        if start in seen:
+            continue
+        seen.add(start)
+        shell, todo = [], [start]
+        while todo:
+            i = todo.pop()
+            shell.append(i)
+            t = tri[i]
+            for a, b in zip(t, t[1:] + t[:1]):
+                both = edge[frozenset((a, b))]
+                j = both[both[0] == i]
+                if len(both) > 2 or j in seen:
+                    continue
+                seen.add(j)
+                o = tri[j]
+                if (a, b) in zip(o, o[1:] + o[:1]):
+                    o.reverse()
+                todo.append(j)
+        size = sum(float(np.dot(points[tri[i][0]], np.cross(points[tri[i][1]], points[tri[i][2]]))) for i in shell)
+        inside = shell_is_hollow(points, tri, shell, start)
+        if inside and outside:
+            drop.update(shell)
+        elif (size < 0) != inside:
+            for i in shell:
+                tri[i].reverse()
+    tri = [t for i, t in enumerate(tri) if i not in drop]
+    used = {k: n for n, k in enumerate(dict.fromkeys(k for t in tri for k in t))}
+    return [points[k] for k in used], [[used[k] for k in t] for t in tri]
+
+
+def shell_is_hollow(points, tri, shell, start):
+    """True for the wall of a chamber: it lies within the first, outer shell's box."""
+    if len(shell) == len(tri):
+        return False
+    q = np.array(points)
+    mine = q[[k for i in shell for k in tri[i]]]
+    return bool((mine.min(0) > q.min(0)).all() and (mine.max(0) < q.max(0)).all())
+
+
+SHOWN = ("base", "bridge", "carriage", "ram", "cradle", "rack", "covers", "bridge covers", "shutter")
+
+
+def write_mesh(d, name):
+    list_ = plates.pieces(d, holes=False)
+    text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The frame of the machine, welded from the plates of scripts/mill_plates.py; made by\n"
+            "// scripts/mill_structure.py --mesh. Do not edit. p: points in 0.01 mm, t: triangles.\n\"use strict\";\n\nconst Frame = {\n")
+    for n in SHOWN:
+        p, t = [], []
+        for solid in welded(list_, n).solids:
+            q, own = triangles(solid, outside=True)
+            t += [[k + len(p) for k in c] for c in own]
+            p += q
+        text += f"  {json.dumps(n)}: {{ p: {json.dumps([c for q in p for c in q], separators=(',', ':'))}, t: {json.dumps([c for q in t for c in q], separators=(',', ':'))} }},\n"
+        print(f"{n:<14}{len(p):6} points {len(t):6} triangles")
+    text += "};\n\nif (typeof module !== \"undefined\") module.exports = Frame;\n"
+    with open(name, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+GROUPS = {"base": "Base", "bridge": "Bridge", "carriage": "X carriage", "ram": "Z ram", "cradle": "Tilting cradle", "rack": "Rack of the magazine",
+          "covers": "Trays and covers", "bridge covers": "Bridge covers", "shutter": "Shutter", "spindle": "Spindle", "bought": "Guides and drives"}
+
+CODES = dict(zip(GROUPS, ("A", "B", "C", "D", "E", "F", "G", "H", "J", "S", "X")))
+
+
+def write_page(d, r, name):
+    """Every piece with its shape and flat pattern, for machines/frame.html. Pieces that
+    are the same share a line of the parts list."""
+    whole = plates.pieces(d, joints=True)
+    lines, shapes, count, like = {}, [], {}, {}
+    for p in whole + mill_spindle.pieces() + plates.bought(d):
+        key = (p.part, p.name, p.kind, p.t, p.stock, tuple(round(q, 1) for q in p.size()), round(p.solid.mass, -1))
+        if p.kind in ("plate", "sheet"):
+            key = (p.part, p.name, p.kind, p.t)
+            twin = next((i for i, q in enumerate(like.setdefault(key, [])) if mill_joints.same(q, p)), None)
+            if twin is None:
+                twin = len(like[key])
+                like[key].append(p)
+            key += (twin,)
+        if key not in lines:
+            count[p.part] = count.get(p.part, 0) + 1
+            flat = [[round(u, 2), round(v, 2)] for u, v in p.flat]
+            cut = p.kind in ("plate", "sheet")
+            lines[key] = {"id": f"{CODES[p.part]}{count[p.part]:02d}", "part": p.part, "name": p.name, "kind": p.kind, "t": p.t, "size": [round(q, 1) for q in p.size()],
+                          "kg": round(p.kg(), 2) if p.kind != "bought" else None, "stock": p.stock, "note": p.note, "n": 0,
+                          "flat": flat if cut else [], "holes": [[round(q, 2) for q in h] for h in p.holes] if cut else [],
+                          "slots": [[[round(u, 2), round(v, 2)] for u, v in s] for s in p.slots],
+                          "mark": mill_joints.mark(p, f"{CODES[p.part]}{count[p.part]:02d}") if p.kind == "plate" else None, "folds": [[round(a, 1), b] for a, b in p.folds]}
+            lines[key]["i"] = len(lines) - 1
+        lines[key]["n"] += 1
+        q, t = triangles(p.solid)
+        shapes.append({"i": lines[key]["i"], "p": [c // 10 for k in q for c in k], "t": [c for k in t for c in k]})
+    fill = filling(d, welded(plates.pieces(d), "base")) if d["fill"] != "none" else []
+    out = {"design": d, "result": r, "spindle": mill_spindle.figures(), "groups": GROUPS, "order": mill_joints.ORDER, "fill": round(sum(q.mass for q in fill) / 1e6, 1),
+           "lines": [{k: v for k, v in q.items() if k != "i"} for q in lines.values()], "shapes": shapes}
+    text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The parts of the frame and the spindle, made by scripts/mill_structure.py --page. Do not edit.\n"
+            "// shapes: line of the parts list, points in 0.1 mm, triangles.\n\"use strict\";\n\nconst Parts = ")
+    with open(name, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text + json.dumps(out, separators=(",", ":")).replace('{"i":', '\n{"i":').replace('{"id":', '\n{"id":') + ";\n")
+    print(f"{len(lines)} lines, {len(shapes)} pieces")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
+    ap.add_argument("--size", type=float, default=42.0, help="largest element, mm")
+    ap.add_argument("--step", metavar="DIR")
+    ap.add_argument("--mesh", metavar="FILE")
+    ap.add_argument("--page", metavar="FILE", help="solve, then write the data of machines/frame.html")
+    ap.add_argument("--search", type=int, metavar="ROUNDS", help="look for better sizes; about two minutes a round")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--result", metavar="FILE", help="with --page: take what --json printed instead of solving again")
+    q = ap.parse_args()
+    d = dict(DESIGN)
+    for s in q.set:
+        k, v = s.split("=")
+        if k not in d:
+            sys.exit(f"no size called {k}")
+        d[k] = v if isinstance(d[k], str) else type(d[k])(float(v))
+    if q.step:
+        os.makedirs(q.step, exist_ok=True)
+        list_ = plates.pieces(d)
+        for name in SHOWN[:6]:
+            welded(list_, name).WriteStep(os.path.join(q.step, name + ".step"))
+    if q.mesh:
+        write_mesh(d, q.mesh)
+    if q.step or q.mesh:
+        return
+    if q.search:
+        search(d, q.search)
+        return
+    if q.page and q.result:
+        with open(q.result, encoding="utf-8") as f:
+            write_page(d, json.load(f), q.page)
+        return
+    import ngsolve
+    ngsolve.SetNumThreads(4)
+    with ngsolve.TaskManager():
+        r = solve(d, q.size, quiet=q.json)
+    if q.page:
+        write_page(d, r, q.page)
+    if q.json:
+        print(json.dumps(r))
+
+
+if __name__ == "__main__":
+    main()

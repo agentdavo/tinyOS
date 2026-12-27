@@ -36,15 +36,34 @@ const world = new THREE.Box3(), other = new THREE.Box3();
 const inside = (m, v) => { ray.set(v, up); return ray.intersectObject(m, false).length % 2 === 1; };
 Object.values(mill.links).forEach(([g]) => g.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); }));
 const hits = new Set();
+// Corners, and points along the long edges of large faces.
+const points = new Map();
+const pointsOf = (g) => {
+  if (points.has(g)) return points.get(g);
+  const pos = g.attributes.position, idx = g.index, n = idx ? idx.count : pos.count, out = [], seen = new Set();
+  const put = (v) => { const k = v.toArray().map((q) => q.toFixed(1)).join(); if (!seen.has(k)) { seen.add(k); out.push(v); } };
+  const corner = (i) => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(i) : i);
+  for (let i = 0; i < n; i += 3) {
+    const t = [0, 1, 2].map((k) => corner(i + k));
+    t.forEach((v, k) => {
+      const w = t[(k + 1) % 3], parts = Math.ceil(v.distanceTo(w) / 40);
+      for (let q = 0; q < parts; ++q) put(v.clone().lerp(w, q / parts));
+    });
+  }
+  const step = Math.max(1, out.length / 600);
+  const some = out.length <= 600 ? out : Array.from({ length: 600 }, (_, i) => out[Math.floor(i * step)]);
+  points.set(g, some);
+  return some;
+};
 const check = (a, b, at) => {
   for (const m of parts[a]) for (const n of parts[b]) {
+    if (m.userData.guide && n.userData.guide) continue;      // a block round its rail
     world.setFromObject(m); other.setFromObject(n);
     if (!world.intersectsBox(other)) continue;
     for (const [s, t] of [[m, n], [n, m]]) {
-      const pos = s.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 400));
       const box = new THREE.Box3().setFromObject(t).expandByScalar(-0.5);
-      for (let i = 0; i < pos.count; i += step) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(s.matrixWorld);
+      for (const q of pointsOf(s.geometry)) {
+        p.copy(q).applyMatrix4(s.matrixWorld);
         if (box.containsPoint(p) && inside(t, p)) { hits.add(`${a} and ${b} at ${at}: ${p.toArray().map((v) => v.toFixed(0)).join(", ")}`); return; }
       }
     }
@@ -60,6 +79,9 @@ for (const x of [-165, 0, 165]) for (const y of [-200, 0, 200]) for (const z of 
   for (const l of ["Z", "spindle"]) { check(l, "A", at); check(l, "C", at); }
   for (const l of ["Y", "Z", "X", "spindle"]) for (const k of ["slide", "disc"]) check(l, k, `${at}, carousel in`);
 }
+// The slides against each other, to the ends of their travel.
+for (let x = -165; x <= 165; x += 15) { pose(x, 0, 200, 0, 0); check("X", "Y", `X${x}`); check("Z", "Y", `X${x}`); }
+for (const z of [-20, 0, 50, 100, 150, 200, 250, 300, 350]) { pose(0, 0, z, 0, 0); check("Z", "X", `Z${z}`); }
 // At the laser: the spindle on both sides of the beam, with the shortest and the longest
 // tool. Its noses in the walls belong to the base.
 for (const dy of [-50, 0, 50]) for (const drop of [0, -5]) {

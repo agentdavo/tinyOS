@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>miniOS mill: frame and parts</title>
+<style>
+  :root {
+    --ink:#1d2326; --muted:#5d676b; --paper:#eceeeb; --card:#f8f9f7; --rule:#c9cfcb; --focus:#0b63b0; --pick:#d9601a;
+    --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; }
+  body { display:grid; grid-template-columns:minmax(0,1fr) minmax(420px,40%); background:var(--paper); color:var(--ink);
+         font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif; }
+  main { position:relative; min-width:0; min-height:0; overflow:hidden; }
+  #view { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  h1 { font-size:17px; margin:0; font-weight:650; }
+  h2 { font-size:14px; margin:0 0 6px; font-weight:650; }
+  p { margin:0; }
+  a { color:var(--focus); }
+  button,select,input { font:inherit; color:inherit; }
+  button,select { background:var(--card); border:1px solid #8d9793; border-radius:4px; padding:6px 10px; cursor:pointer; }
+  button:hover { background:#fff; }
+  :focus-visible { outline:3px solid var(--focus); outline-offset:1px; }
+  .note { color:var(--muted); font-size:12.5px; }
+  .row { display:flex; gap:8px 14px; align-items:center; flex-wrap:wrap; }
+  label { display:flex; gap:7px; align-items:center; }
+  #bar { position:absolute; left:12px; right:12px; top:12px; padding:10px 12px; background:var(--card); border:1px solid var(--rule); border-radius:4px; }
+  #bar input[type=range] { width:190px; }
+  #piece { position:absolute; left:12px; bottom:12px; width:min(380px,calc(100% - 24px)); padding:10px 12px; background:var(--card); border:1px solid var(--rule); border-radius:4px; }
+  #piece ol { margin:0 0 8px; padding-left:20px; }
+  #piece svg { display:block; width:100%; height:190px; margin:8px 0; background:#fff; border:1px solid var(--rule); }
+  aside { overflow-y:auto; border-left:1px solid var(--rule); padding:16px; display:flex; flex-direction:column; gap:18px; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; }
+  th { text-align:left; font-weight:600; color:var(--muted); position:sticky; top:-16px; background:var(--paper); }
+  th,td { padding:4px 8px 4px 0; border-bottom:1px solid var(--rule); vertical-align:top; }
+  td.n,th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tbody tr.line { cursor:pointer; }
+  tbody tr.line:hover { background:#fff; }
+  tbody tr.on { background:#fbe6d9; }
+  tr.group td { font-weight:650; padding-top:14px; }
+  td button { all:unset; cursor:pointer; color:var(--focus); font-family:var(--mono); }
+  td button:focus-visible { outline:3px solid var(--focus); }
+  @media (max-width:900px) {
+    html,body { height:auto; }
+    body { display:block; }
+    main { height:78vh; }
+    aside { border-left:0; }
+    .wide { overflow-x:auto; }
+    th { position:static; }
+    #piece svg { height:110px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="view" aria-label="The machine's frame in three dimensions"></canvas>
+  <div id="bar" class="row">
+    <label>Show <select id="group"></select></label>
+    <label>Pull apart <input id="apart" type="range" min="0" max="100" value="0"></label>
+    <label><input id="cut" type="checkbox"> Cut open</label>
+    <button id="fit" type="button">Reset view</button>
+  </div>
+  <section id="piece" aria-live="polite"><p class="note">Click a part here or in the list to see its flat pattern.</p></section>
+</main>
+<aside>
+  <header>
+    <h1>Frame, spindle and parts list</h1>
+    <p class="note">The mill of the <a href="sim.html">simulator</a>, welded from laser-cut plate. Drawn and calculated by
+      <code>scripts/mill_structure.py</code>. A design study: nobody has built it.</p>
+  </header>
+  <section><h2>What the calculation says</h2><div class="wide"><table id="facts"></table></div></section>
+  <section><h2>Steel to order</h2><div class="wide"><table id="steel"></table></div>
+    <p class="note">Weight is the finished part, without the offcuts.</p></section>
+  <section>
+    <div class="row"><h2 style="margin:0">Parts</h2><button id="csv" type="button">List as CSV</button><button id="dxf" type="button">All flat patterns as DXF</button></div>
+    <p class="note" style="margin-top:6px">CAD solids: <a href="cad/base.step">base</a>, <a href="cad/bridge.step">bridge</a>, <a href="cad/carriage.step">carriage</a>,
+      <a href="cad/ram.step">ram</a>, <a href="cad/cradle.step">cradle</a>, <a href="cad/rack.step">rack</a> (STEP).</p>
+    <div class="wide"><table id="list"></table></div>
+  </section>
+</aside>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="sim_parts.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

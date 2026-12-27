@@ -40,7 +40,7 @@ No ClearPath can run one: it needs an EtherCAT servo drive made for torque motor
 | Z | 2 | −20..350 mm | 1, with a brake on the screw |
 | A (tilt) | 3 | −110..30° | 1, direct, with a brake |
 | C (table) | 4 | ±3600°, or turning at up to 1,200 rpm | 1, direct |
-| Spindle | 16 | up to 6,000 rpm, held every 22.5° | 1 |
+| Spindle | 16 | up to 15,000 rpm, held every 22.5° | 1 |
 | Carousel, slide | 6, 7 | 30 pockets, 550 mm | 2 |
 
 The spindle takes Capto C3 (PSC 32) holders. `machines/sim_tools.js` lists the tools;
@@ -66,6 +66,8 @@ on a real machine. The drive keeps its torque until the brake has closed (object
 | `include/` | The few C headers the C++ ones ask for |
 | `../../machines/sim.html`, `sim.js` | The page |
 | `../../machines/sim_mill.js` | The 3D model |
+| `../../machines/sim_frame.js`, `cad/` | The welded frame, from CAD |
+| `../../machines/frame.html`, `frame.js`, `sim_parts.js` | The page with the exploded view, the parts list and the flat patterns |
 | `../../machines/sim_tools.js` | Holders, cutters and the tool library |
 | `../../machines/sim_stock.js` | The workpieces and how a tool cuts them |
 | `../../machines/sim_gear.js` | Shape of gears and skiving cutters |
@@ -77,6 +79,10 @@ on a real machine. The drive keeps its torque until the brake has closed (object
 The model has one source. After changing a moving part in `sim_mill.js`, run
 `node scripts/wasm_machine_obj.js` and `make wasm`, and the panel shows the same
 machine. miniOS takes at most 1024 points per part; the script checks.
+
+The frame is not drawn in JavaScript: `scripts/mill_plates.py` describes every plate, fold
+and tube, `scripts/mill_spindle.py` the spindle. [STRUCTURE.md](../../machines/STRUCTURE.md)
+says how to change it and what the stress model found.
 
 ## Test
 
@@ -110,6 +116,9 @@ Paste one into the page, or use **Open a file…** for anything over 256 KB, up 
   show cause and effect and do not move the tool: do not take cutting data from them.
 - The gear test measures the control and the lock of spindle and table. It knows no bending,
   heat, runout or cutter error, so it does not prove the quality of a real gear.
+- The frame and the spindle are a design study with calculated stiffness. Nothing was built or
+  measured. The simulator moves them as if they were rigid, and holds the spindle for turning by
+  its motor: the face-tooth lock of the drawing is not in the control yet.
 - Limit switches, the touch probe and the door are not wired to the 3D scene.
 - At the ends of X with the tool below about 100 mm above the table, the spindle
   meets the drive or the bearing of the tilting table. miniOS does not check for

@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// The page of the machine's frame: exploded view, parts list and flat patterns, from
+// the data that scripts/mill_structure.py --page writes to sim_parts.js.
+"use strict";
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const { lines, shapes, groups, order, result, spindle, design } = Parts;
+  const text = (tag, s, cls) => { const e = document.createElement(tag); e.textContent = s; if (cls) e.className = cls; return e; };
+  const f1 = (v) => v.toFixed(1), whole = (v) => Math.round(v).toLocaleString("en");
+  const material = (q) => (q.kind === "bought" ? "" : q.kind === "turned" ? (q.part === "spindle" ? "steel, see note" : "S355J2")
+    : /stainless/.test(q.note) ? "1.4301" : q.kind === "sheet" ? "DC01" : "S355J2");
+  const sizeOf = (q) => (q.kind === "plate" || q.kind === "sheet" ? `${q.t} × ${f1(q.size[0])} × ${f1(q.size[1])}`
+    : q.kind === "section" ? `${q.stock}, ${f1(q.size[0])} long` : q.kind === "turned" ? `${q.stock}, ${f1(q.t)} long` : q.stock);
+
+  // ----- the picture
+  const canvas = $("view");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xdfe3e1);
+  const camera = new THREE.PerspectiveCamera(32, 1, 10, 30000);
+  camera.up.set(0, 0, 1);
+  const orbit = new THREE.OrbitControls(camera, canvas);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8d9793, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.65);
+  camera.add(sun); sun.position.set(-600, 900, 400); scene.add(camera);
+
+  const tint = { plate: 0x9fb0b8, sheet: 0xc9d2d2, section: 0x7f98a8, turned: 0xb9b4a4, bought: 0x53626b };
+  const mats = {};
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  for (const [k, c] of Object.entries(tint)) mats[k] = new THREE.MeshStandardMaterial({ color: c, metalness: 0.25, roughness: 0.6, side: THREE.DoubleSide });
+  const picked = new THREE.MeshStandardMaterial({ color: 0xd9601a, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x2c363b });
+
+  // Where each assembly goes when the machine is pulled apart; bought parts go with
+  // the axis they belong to.
+  const away = { base: [0, 0, 0], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260],
+    covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], spindle: [620, -1000, 700] };
+  const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
+  const pieces = shapes.map((s) => {
+    const q = lines[s.i], at = new Float32Array(s.t.length * 3);
+    s.t.forEach((k, i) => { for (let c = 0; c < 3; ++c) at[3 * i + c] = s.p[3 * k + c] / 10; });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(at, 3));
+    g.computeVertexNormals(); g.computeBoundingBox();
+    const mesh = new THREE.Mesh(g, mats[q.kind]);
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), edgeMat));
+    scene.add(mesh);
+    const mid = g.boundingBox.getCenter(new THREE.Vector3());
+    return { i: s.i, q, mesh, mid, out: new THREE.Vector3(...(q.part === "bought" ? byAxis[q.name.slice(-1)] : away[q.part])) };
+  });
+  const centre = {};
+  for (const part of Object.keys(groups)) {
+    const b = new THREE.Box3();
+    pieces.filter((p) => p.q.part === part).forEach((p) => b.union(p.mesh.geometry.boundingBox));
+    centre[part] = b.getCenter(new THREE.Vector3());
+  }
+  let shown = "", chosen = -1, dirty = true;
+  const move = new THREE.Vector3();
+  function place() {
+    const f = $("apart").value / 100, one = shown && shown !== "bought";
+    // First the assemblies part, then their pieces.
+    const far = one ? 0 : Math.min(1, f * 1.6), wide = one ? f : Math.max(0, (f - 0.35) / 0.65);
+    for (const p of pieces) {
+      p.mesh.visible = !shown || p.q.part === shown;
+      move.copy(p.mid).sub(centre[p.q.part]).multiplyScalar(p.q.part === "bought" ? 0 : wide * (one ? 1.1 : 0.55));
+      if (p.q.part === "spindle") move.set(0, 0, move.z * 1.6);
+      p.mesh.position.copy(p.out).multiplyScalar(far).add(move);
+      p.mesh.material = p.i === chosen ? picked : mats[p.q.kind];
+    }
+    dirty = true;
+  }
+  function fit() {
+    place();
+    const b = new THREE.Box3();
+    for (const p of pieces) if (p.mesh.visible) b.union(p.mesh.geometry.boundingBox.clone().translate(p.mesh.position));
+    const c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
+    const half = Math.atan(Math.tan(camera.fov / 360 * Math.PI) * Math.min(1, camera.aspect));
+    orbit.target.copy(c);
+    camera.position.set(-0.62, -1, 0.5).normalize().multiplyScalar(r / Math.sin(half) * (shown ? 1.15 : 0.95)).add(c);
+    orbit.update();
+    dirty = true;
+  }
+  function draw() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (w && h && (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio()))) {
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); dirty = true;
+    }
+    if (dirty) { renderer.render(scene, camera); dirty = false; }
+    requestAnimationFrame(draw);
+  }
+  orbit.addEventListener("change", () => { dirty = true; });
+
+  // ----- a part: what it is, its flat pattern, its file
+  const NS = "http://www.w3.org/2000/svg";
+  function pattern(q) {
+    const us = q.flat.map((p) => p[0]), vs = q.flat.map((p) => p[1]);
+    const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs), pad = Math.max(u1 - u0, v1 - v0) * 0.05;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", `${u0 - pad} ${-v1 - pad} ${u1 - u0 + 2 * pad} ${v1 - v0 + 2 * pad}`);
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `Flat pattern of ${q.name}`);
+    const add = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries({ fill: "none", stroke: "#1d2326", "vector-effect": "non-scaling-stroke", ...attrs })) e.setAttribute(k, v); svg.append(e); };
+    add("polygon", { points: q.flat.map(([u, v]) => `${u},${-v}`).join(" "), fill: "#e4eaec" });
+    for (const s of q.slots) add("polygon", { points: s.map(([u, v]) => `${u},${-v}`).join(" "), fill: "#fff" });
+    for (const [u, v, r] of q.holes) add("circle", { cx: u, cy: -v, r, fill: "#fff" });
+    for (const [v] of q.folds) add("line", { x1: u0, x2: u1, y1: -v, y2: -v, stroke: "#0b63b0", "stroke-dasharray": "6 4" });
+    return svg;
+  }
+  /** DXF R12: outline, slots and holes on the layer CUT, fold lines on BEND, the part's number on MARK. */
+  function dxf(q) {
+    const out = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"];
+    const line = (a, b, layer) => out.push("0", "LINE", "8", layer, "10", a[0], "20", a[1], "30", 0, "11", b[0], "21", b[1], "31", 0);
+    for (const loop of [q.flat, ...q.slots]) loop.forEach((p, i) => line(p, loop[(i + 1) % loop.length], "CUT"));
+    if (q.mark) out.push("0", "TEXT", "8", "MARK", "10", q.mark[0], "20", q.mark[1], "30", 0, "40", q.mark[2], "1", q.id);
+    for (const [u, v, r] of q.holes) out.push("0", "CIRCLE", "8", "CUT", "10", u, "20", v, "30", 0, "40", r);
+    const us = q.flat.map((p) => p[0]);
+    for (const [v] of q.folds) line([Math.min(...us), v], [Math.max(...us), v], "BEND");
+    return out.concat("0", "ENDSEC", "0", "EOF").join("\r\n") + "\r\n";
+  }
+  const fileOf = (q) => `${q.id}_${q.t}mm_x${q.n}.dxf`;
+  function save(name, data, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+    a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function choose(i, scroll) {
+    chosen = i === chosen && !scroll ? -1 : i;
+    document.querySelectorAll("#list tr.on").forEach((r) => r.classList.remove("on"));
+    const box = $("piece");
+    box.textContent = "";
+    if (chosen < 0) {
+      if (order[shown]) {
+        const list = document.createElement("ol");
+        order[shown].forEach((s) => list.append(text("li", s)));
+        box.append(text("h2", "Putting it together"), list);
+      }
+      box.append(text("p", "Click a part here or in the list to see its flat pattern.", "note")); place(); return;
+    }
+    const q = lines[chosen], row = $("line" + chosen);
+    row.classList.add("on");
+    if (scroll) row.scrollIntoView({ block: "center" });
+    box.append(text("h2", `${q.id}  ${q.name}`), text("p", `${q.n} × ${sizeOf(q)}${material(q) ? ", " + material(q) : ""}${q.kg ? `, ${q.kg} kg each` : ""}`));
+    if (q.flat.length) {
+      box.append(pattern(q));
+      if (q.folds.length) box.append(text("p", "Fold lines from the lower edge: " + q.folds.map(([v, a]) => `${v} mm (${Math.abs(a)}° ${a > 0 ? "up" : "down"})`).join(", "), "note"));
+      const b = text("button", "Flat pattern as DXF"); b.type = "button"; b.onclick = () => save(fileOf(q), dxf(q), "application/dxf");
+      box.append(b);
+    }
+    if (q.note) box.append(text("p", q.note, "note"));
+    if (shown && shown !== q.part) { shown = q.part; $("group").value = shown; fit(); } else place();
+  }
+
+  // ----- the tables
+  const rowOf = (cells, tag = "td") => { const r = document.createElement("tr"); cells.forEach((c, i) => { const e = text(tag, c[0] === undefined ? "" : String(c[0]), c[1]); if (tag === "th") e.scope = "col"; r.append(e); }); return r; };
+  {
+    const head = document.createElement("thead"), body = document.createElement("tbody");
+    head.append(rowOf([["No."], ["Part"], ["Qty", "n"], ["Size, mm"], ["Material"], ["kg each", "n"]], "th"));
+    for (const [part, name] of Object.entries(groups)) {
+      const own = lines.map((q, i) => [q, i]).filter(([q]) => q.part === part), kg = own.reduce((s, [q]) => s + (q.kg || 0) * q.n, 0);
+      const r = document.createElement("tr"); r.className = "group";
+      const c = text("td", name + (kg ? `, ${kg < 10 ? f1(kg) : whole(kg)} kg` : "")); c.colSpan = 6; r.append(c); body.append(r);
+      for (const [q, i] of own) {
+        const t = rowOf([[""], [q.name], [q.n, "n"], [sizeOf(q)], [material(q)], [q.kg ? q.kg.toFixed(q.kg < 1 ? 2 : 1) : "", "n"]]);
+        const b = text("button", q.id); b.type = "button"; b.setAttribute("aria-label", `${q.id}, show ${q.name}`);
+        t.firstChild.append(b); t.id = "line" + i; t.className = "line"; t.onclick = () => choose(i);
+        body.append(t);
+      }
+    }
+    $("list").append(head, body);
+  }
+  {
+    const by = new Map();
+    for (const q of lines) {
+      if (!["plate", "sheet", "section"].includes(q.kind)) continue;
+      const key = q.kind === "section" ? `Hollow section ${q.stock}` : `${q.kind === "sheet" ? "Sheet" : "Plate"} ${q.t} mm, ${material(q)}`;
+      const v = by.get(key) || { n: 0, kg: 0, area: 0, long: 0, t: q.t, kind: q.kind };
+      v.n += q.n; v.kg += q.kg * q.n; v.area += q.n * q.size[0] * q.size[1] / 1e6; v.long += q.n * q.size[0] / 1000;
+      by.set(key, v);
+    }
+    const body = document.createElement("tbody"), head = document.createElement("thead");
+    head.append(rowOf([["Stock"], ["Pieces", "n"], ["Rectangles", "n"], ["Weight", "n"]], "th"));
+    const rank = { plate: 0, sheet: 1, section: 2 };
+    let kg = 0;
+    for (const [k, v] of [...by].sort((a, b) => rank[a[1].kind] - rank[b[1].kind] || a[1].t - b[1].t)) {
+      kg += v.kg;
+      body.append(rowOf([[k], [v.n, "n"], [v.kind === "section" ? `${f1(v.long)} m` : `${v.area.toFixed(2)} m²`, "n"], [`${v.kg < 10 ? f1(v.kg) : whole(v.kg)} kg`, "n"]]));
+    }
+    body.append(rowOf([["Together"], ["", "n"], ["", "n"], [`${whole(kg)} kg`, "n"]]));
+    if (Parts.fill) body.append(rowOf([["Polymer concrete in the side walls"], ["", "n"], [`${whole(Parts.fill)} litres`, "n"], [`${whole(Parts.fill * 2.35)} kg`, "n"]]));
+    $("steel").append(head, body);
+  }
+  {
+    const body = document.createElement("tbody"), s = result.stiffness || {}, y = result.dynamic || {}, fact = (a, b) => { const r = rowOf([[a], [b]]); body.append(r); };
+    const xyz = (o, g) => ["x", "y", "z"].map((k) => `${k.toUpperCase()} ${g(o[k])}`).join(", ");
+    if (s.x) {
+      const chain = (v, k) => 1 / (1 / v + 1 / k);
+      fact("Frame between spindle and table", `${xyz(s, f1)} N/µm`);
+      fact("With the spindle turning on its bearings", `X ${f1(chain(s.x, spindle.k_face))}, Y ${f1(chain(s.y, spindle.k_face))}, Z ${f1(chain(s.z, spindle.k_axial))} N/µm`);
+      fact("First natural frequencies", result.modes.slice(0, 4).map((m) => Math.round(m[0])).join(", ") + " Hz");
+      fact("Weakest against a swinging force", `${xyz(y, (v) => v[0].toFixed(1))} N/µm`);
+      const damped = result.damper && result.damper[Object.keys(result.damper).find((k) => /behind/.test(k))];
+      if (damped) fact(`The same with the ${design.damper} kg damper`, `X ${damped.x[0].toFixed(1)}, Y ${damped.y[0].toFixed(1)} N/µm`);
+      fact("Highest stress in the steel", `${f1(result.stress_weight[1])} MPa from its weight, ${f1(result.stress_cut[1])} MPa from 1,000 N at the tool`);
+      fact("A axis with the table on its side", `${Math.round(result.hold)} Nm to hold`);
+    }
+    fact("Spindle nose on its bearings", `${Math.round(spindle.k_face)} N/µm sideways, ${Math.round(spindle.k_axial)} N/µm along the axis`);
+    fact("First bending of the spindle", `${Math.round(spindle.hz[0])} Hz; it turns at ${Math.round(spindle.rpm / 60)} Hz`);
+    fact("Speed its bearings allow", `${whole(spindle.oil[0])} rpm with oil-air, ${whole(spindle.grease[0])} rpm with grease`);
+    fact("Lock for turning", `${f1(spindle.lock / 1000)} kN on 48 face teeth, ${spindle.lock_safety.toFixed(1)} times what 2,000 N of cutting force needs`);
+    fact("Tool clamp, Capto C3", `12 kN from disc springs, let go with ${f1(spindle.release / 1000)} kN of oil pressure`);
+    $("facts").append(body);
+  }
+
+  // ----- controls
+  $("group").append(new Option("the whole machine", ""), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
+  $("group").onchange = () => { shown = $("group").value; choose(-1); fit(); };
+  $("apart").oninput = place; $("apart").onchange = fit;
+  $("fit").onclick = fit;
+  $("cut").onchange = () => {
+    renderer.localClippingEnabled = $("cut").checked;
+    for (const m of [...Object.values(mats), picked, edgeMat]) m.clippingPlanes = $("cut").checked ? [plane] : null;
+    dirty = true;
+  };
+  $("csv").onclick = () => {
+    const cell = (v) => `"${String(v === null || v === undefined ? "" : v).replace(/"/g, '""')}"`;
+    save("miniOS_mill_parts.csv", "\ufeff" + [["No.", "Assembly", "Part", "Quantity", "Size, mm", "Material", "kg each", "Note"],
+      ...lines.map((q) => [q.id, groups[q.part], q.name, q.n, sizeOf(q), material(q), q.kg, q.note])].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n", "text/csv");
+  };
+  $("dxf").onclick = async () => {
+    const zip = new JSZip();
+    for (const q of lines) if (q.flat.length) zip.file(fileOf(q), dxf(q));
+    save("miniOS_mill_dxf.zip", await zip.generateAsync({ type: "blob" }));
+  };
+  // A press that does not turn the view chooses a part.
+  let down = null;
+  canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+  canvas.addEventListener("pointerup", (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
+    const hit = ray.intersectObjects(pieces.filter((p) => p.mesh.visible).map((p) => p.mesh), false)
+      .find((h) => !$("cut").checked || h.point.y >= 0);
+    if (hit) choose(pieces.find((p) => p.mesh === hit.object).i, true);
+  });
+  const want = new URLSearchParams(location.search);
+  if (groups[want.get("show")]) { shown = want.get("show"); $("group").value = shown; }
+  if (want.has("apart")) $("apart").value = want.get("apart");
+  draw(); choose(-1); fit();
+})();

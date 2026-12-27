@@ -12,7 +12,7 @@
 // that is too fine for it (false = leave out).
 "use strict";
 
-const Mill = ((Tools, Stock) => {
+const Mill = ((Tools, Stock, Frame) => {
   const PITCH = 5, SCREW_R = 10;                 // 20 x 5 mm, right-hand thread
   const STOCK = Stock.SIZE;
   const TOOL_LEN = Tools.ZERO_LENGTH;            // face of the spindle to the tip of tool 1
@@ -155,6 +155,32 @@ const Mill = ((Tools, Stock) => {
     many(parent, new THREE.BoxGeometry(71.6, 60, 2), M.black, [0, 1, 2, 3, 4, 5, 6].map((i) => [0, 0, z0 + 32 + i * 8]));
     many(parent, new THREE.CylinderGeometry(6, 6, 12, 20), M.steel, [[-13, 58, z0 + 66], [13, 58, z0 + 66]]);
     add(parent, new THREE.SphereGeometry(2.2, 12, 8), M.optic, 0, 54.5, z0 + 78).userData.os = false;
+  }
+
+  /** A weldment or folded part of the frame, from CAD (scripts/mill_plates.py). Faces that
+   *  meet at less than 40 degrees are shaded as one, the others keep their edge. */
+  function cast(parent, name, z = 0, material = M.casting) {
+    const geometry = ({ p, t }) => {
+      const at = new Float32Array(t.length * 3), n = new Float32Array(t.length * 3), faces = [], round = new Map();
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      t.forEach((q, i) => { for (let k = 0; k < 3; ++k) at[3 * i + k] = p[3 * q + k] / 100 + (k === 2 ? z : 0); });
+      for (let i = 0; i < t.length; i += 3) {
+        a.fromArray(at, 3 * i); b.fromArray(at, 3 * i + 3).sub(a); c.fromArray(at, 3 * i + 6).sub(a);
+        const face = b.clone().cross(c), area = face.length();
+        faces.push(face.divideScalar(area || 1));
+        for (let k = 0; k < 3; ++k) { if (!round.has(t[i + k])) round.set(t[i + k], []); round.get(t[i + k]).push([face, area]); }
+      }
+      t.forEach((q, i) => {
+        const own = faces[Math.floor(i / 3)];
+        a.set(0, 0, 0);
+        for (const [f, area] of round.get(q)) if (f.dot(own) > 0.766) a.addScaledVector(f, area);
+        a.normalize().toArray(n, 3 * i);
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.BufferAttribute(n, 3));
+      return g;
+    };
+    return add(parent, geometry(Frame[name]), material);
   }
 
   /** A driven ballscrew along local +Z: bearings, coupling and ClearPath. What
@@ -316,48 +342,22 @@ void main() {
     // ----- base: bed, two side walls and the wall behind. The walls lean out over
     // the motor and the bearing of the tilting table, which stand on a ledge of the
     // bed, so the machine is only as wide as the travel of X and the magazine need.
-    const WALL = 250, RAIL = 275, SCREW = 316, HALF = 357;               // inner face and what runs on top
+    const WALL = 250, RAIL = 275, SCREW = 316, HALF = 357, XRAILS = [490, 650];               // inner face and what runs on top
     const BED = 280;                                         // top of the bed under the walls
     const SLOPE = 35 / 360 * TAU, SWING = 235;               // the table and its motor reach 200 mm from the A axis
     const base = group(root);
-    // Extrudes a shape in Y and Z along X, from 0.
-    const alongX = (shape, depth, n) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: n })
-      .applyMatrix4(new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1));
-    for (const x of [-HALF, WALL]) box(base, M.casting, x, -330, -600, x + HALF - WALL, 700, -BED);
+    cast(base, "base");
     // Between the walls the floor falls to the front, so that the
     // table clears it when it tilts forward, and swarf and coolant run out into the tray.
     const fall = (y) => PIVOT - SWING / Math.cos(SLOPE) + y * Math.tan(SLOPE);
-    const floor = new THREE.Shape();
-    [[-330, -600], [700, -600], [700, fall(610)], [610, fall(610)], [-330, fall(-330)]].forEach(([a, b], i) => (i ? floor.lineTo(a, b) : floor.moveTo(a, b)));
-    add(base, alongX(floor, 2 * WALL, 1), M.casting, -WALL, 0, 0);
     box(base, M.castingDark, -HALF - 2, -332, -600, HALF + 2, 702, -562);
-    for (const x of [-290, 290]) for (const y of [-260, 620]) { const f = rod(base, M.black, 32, FLOOR, -600, 24, 16); f.position.x = x; f.position.y = y; }
-    // Level only under the drive and the bearing, then falling at the same angle.
-    const ledge = new THREE.Shape();
-    [[92, -600], [92, -90], [-62, -90], [-330, -90 - 268 * Math.tan(SLOPE)], [-330, -600]].forEach(([a, b], i) => (i ? ledge.lineTo(a, b) : ledge.moveTo(a, b)));
-    for (const x of [-HALF, 184]) add(base, alongX(ledge, HALF - 184, 1), M.casting, x, 0, 0);
-    // Chip tray
-    box(base, M.steel, -200, -510, -672, 200, -300, -666);
-    for (const x of [-200, 194]) box(base, M.steel, x, -510, -666, x + 6, -333, -590).userData.os = false;
-    box(base, M.steel, -200, -510, -666, 200, -504, -590);
-    const profile = (columns, r) => {                         // in Y and Z
-      const s = new THREE.Shape();
-      [[92, -BED], [92, 118], [-150, 232], [-150, 360], [700, 360], [700, -BED]].forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b)));
-      const window = (y, z) => { if (z - r < fall(y) + 10) return; const h = new THREE.Path(); h.absarc(y, z, r, 0, TAU, true); s.holes.push(h); };
-      for (let i = 0; i < columns; ++i) {                     // the cast windows
-        for (const z of [-145, -20, 105]) window(165 + i * 460 / (columns - 1), z);
-      }
-      for (let i = 0; i <= columns; ++i) window(-85 + i * 710 / columns, 285);
-      return s;
-    };
-    for (const side of [-1, 1]) {
-      add(base, alongX(profile(5, 32), 90, 16), M.casting, side < 0 ? -WALL - 90 : WALL, 0, 0).userData.os = alongX(profile(3, 40), 90, 2);
-    }
-    box(base, M.casting, -WALL, 610, -100, WALL, 700, 110);   // low, for the carousel to pass
+    for (const x of [-315, 315]) for (const y of [-285, 185, 655]) { const f = rod(base, M.black, 32, FLOOR, -600, 24, 16); f.position.x = x; f.position.y = y; }
+    cast(base, "rack");
+    cast(base, "covers", 0, M.steel).userData.os = false;    // chip tray, drip pan, shelf of the Y chain
 
     // ----- Y: a rail and a driven screw on each wall
     const ys = [-1, 1].map((side) => {
-      box(base, M.rail, side * RAIL - 10, -85, 360, side * RAIL + 10, 600, 381);
+      box(base, M.rail, side * RAIL - 10, -85, 360, side * RAIL + 10, 600, 381).userData.guide = true;
       const s = ballscrew(base, 450);
       point(s.group, VY);
       s.group.rotateZ(side * Math.PI / 2);                    // connectors outwards
@@ -369,28 +369,25 @@ void main() {
     // ----- the bridge
     const bridge = group(root);
     for (const side of [-1, 1]) {
-      const x0 = side < 0 ? -WALL - 90 : WALL;
-      box(bridge, M.casting, x0, 130, 432, x0 + 90, 400, 462);
-      for (const y of [165, 365]) box(bridge, M.black, side * RAIL - 23, y - 32, 372, side * RAIL + 23, y + 32, 432);
+      for (const y of [165, 365]) box(bridge, M.black, side * RAIL - 23, y - 32, 372, side * RAIL + 23, y + 32, 432).userData.guide = true;
       const n = ballnut(bridge); point(n, VY); n.position.set(side * SCREW, 270, 400);
       box(bridge, M.casting, side * SCREW - 20, 250, 416, side * SCREW + 20, 275, 434);
     }
-    box(bridge, M.casting, -WALL - 90, 205, 462, WALL + 90, 350, 680);
-    for (let i = -2; i <= 2; ++i) box(bridge, M.castingDark, i * 118 - 40, 350, 500, i * 118 + 40, 352, 640);
-    for (const z of [495, 645]) box(bridge, M.rail, -262, 190, z - 10, 262, 205, z + 10);
-    const x = ballscrew(bridge, 400);
+    cast(bridge, "bridge");
+    cast(bridge, "bridge covers", 0, M.castingDark).userData.os = false;
+    for (const z of XRAILS) box(bridge, M.rail, -348, 190, z - 11, 348, 205, z + 11).userData.guide = true;
+    const x = ballscrew(bridge, 575);                        // so long that the carriage never reaches the motor
     point(x.group, VX);
-    x.group.position.set(-265, 178, 570);                    // the nut sits left of the middle, so the motor stays over the wall
+    x.group.rotateZ(Math.PI / 2);                            // plugs upwards
+    x.group.position.set(-300, 177, 570);
 
     // ----- X carriage with the tower for the Z screw
     const carriage = group(bridge);
-    box(carriage, M.castingDark, -92, 124, 475, 92, 150, 1010);
-    for (const s of [-1, 1]) for (let k = 0; k < 4; ++k) box(carriage, M.castingDark, s * 60 - 6, 150, 700 + k * 80, s * 60 + 6, 190 - k * 8, 712 + k * 80);
-    box(carriage, M.castingDark, -8, 150, 690, 8, 180, 1005);
-    for (const s of [-1, 1]) for (const z of [495, 645]) box(carriage, M.black, s * 62 - 26, 150, z - 20, s * 62 + 26, 192, z + 20);
-    for (const s of [-1, 1]) for (const z of [510, 700]) box(carriage, M.black, s * 58 - 20, 78, z - 32, s * 58 + 20, 124, z + 32);
-    const xnut = ballnut(carriage); point(xnut, VX); xnut.position.set(-66, 178, 570);
-    box(carriage, M.casting, -86, 148, 552, -52, 164, 588);
+    cast(carriage, "carriage");
+    for (const s of [-1, 1]) for (const z of XRAILS) box(carriage, M.black, s * 140 - 40, 149, z - 24, s * 140 + 40, 192, z + 24).userData.guide = true;
+    for (const s of [-1, 1]) for (const z of [512, 760]) box(carriage, M.black, s * 62 - 23, 78, z - 36, s * 62 + 23, 124, z + 36).userData.guide = true;
+    const xnut = ballnut(carriage); point(xnut, VX); xnut.position.set(-66, 177, 570);
+    box(carriage, M.casting, -86, 148, 552, -52, 163, 588);
 
     // ----- Z ram: the screw stands in the carriage, the nut is in the ram
     const z = ballscrew(carriage, 460, 62);
@@ -398,16 +395,16 @@ void main() {
     for (const zz of [523, 1015]) box(carriage, M.casting, -26, 112, zz - 11, 26, 126, zz + 11);
     const ram = group(carriage);
     const N = TOOL_LEN;
-    box(ram, M.casting, -66, -66, N + 46, 66, 62, N + 690);
+    cast(ram, "ram");
     for (const s of [-1, 1]) {
-      box(ram, M.rail, s * 58 - 9, 62, N + 46, s * 58 + 9, 80, N + 685);
-      for (let k = 0; k < 9; ++k) box(ram, M.castingDark, s * 66 - 3, -50, N + 70 + k * 66, s * 66 + 3, 46, N + 100 + k * 66);
+      box(ram, M.rail, s * 62 - 11, 62, N + 46, s * 62 + 11, 80, N + 685).userData.guide = true;
+      for (let k = 0; k < 9; ++k) box(ram, M.castingDark, s * 72.6 - 2, -50, N + 70 + k * 66, s * 72.6 + 2, 46, N + 100 + k * 66);
     }
-    const znut = ballnut(ram); znut.position.set(0, 101, N + 440);
-    box(ram, M.casting, -30, 60, N + 418, 30, 84, N + 456);
+    const znut = ballnut(ram); znut.position.set(0, 101, N + 464);
+    box(ram, M.casting, -30, 60, N + 442, 30, 84, N + 480);
     rod(ram, M.castingDark, 40, N + 30, N + 46);              // slim, to pass over the shanks in the carousel
-    box(ram, M.black, -46, -46, N + 690, 46, 46, N + 810);
-    box(ram, M.mark, -47, -47, N + 710, 47, 47, N + 718);
+    // Spindle, motor, tool clamp and damper are all inside (scripts/mill_spindle.py).
+    rod(ram, M.black, 30, N + 690, N + 722); rod(ram, M.steel, 15, N + 722, N + 740);      // oil, air and coolant
     // Eight coolant nozzles in the face of the nose, aimed at the tip, and their pipe.
     for (let i = 0; i < 8; ++i) {
       const a = (i + 0.5) / 8 * TAU, q = group(ram, 33 * Math.cos(a), 33 * Math.sin(a), N + 30);
@@ -415,14 +412,8 @@ void main() {
       add(q, new THREE.SphereGeometry(3.6, 20, 12), M.brass, 0, 0, 0.5).userData.os = false;
       rod(q, M.brass, 1.4, -5, 0, 2.6, 20);
     }
-    hose(ram, M.copper, 4, [[-45, -60, N + 60], [-60, -72, N + 90], [-60, -73, N + 380], [-60, -72, N + 660], [-40, -58, N + 742], [-30, -46, N + 752]]);
+    hose(ram, M.copper, 4, [[-45, -60, N + 60], [-60, -72, N + 90], [-60, -73, N + 380], [-60, -72, N + 660], [-52, -56, N + 716], [-24, -14, N + 712]]);
     many(ram, screwHead(4), M.steel, [-1, 1].flatMap((q) => [0, 1, 2, 3, 4, 5].map((i) => [q * 50, -66, N + 70 + i * 116])), VY.clone().negate());
-    // The spindle's ring encoder: a RESA30 of 115 mm on the end of the motor.
-    const spinRing = group(ram, 0, 0, N + 810);
-    rod(spinRing, M.steel, 57.5, 6, 16, 57.5, 128).userData.os = false; rod(spinRing, M.ground, 24, 0, 22).userData.os = false;
-    many(spinRing, new THREE.BoxGeometry(0.5, 0.5, 8), M.black, Array.from({ length: 90 }, (_, i) => [57.6 * Math.cos(i / 90 * TAU), 57.6 * Math.sin(i / 90 * TAU), 11]));
-    box(ram, M.black, -18, -73, N + 812, 18, -59, N + 828).userData.os = false; box(ram, M.castingDark, -14, -73, N + 790, 14, -46, N + 812).userData.os = false;
-
     // Spring-applied brake: the disc turns with the screw, the two plates do not.
     const brake = group(z.group);
     const B0 = 460 + 30;
@@ -488,16 +479,11 @@ void main() {
     for (const a of [0, Math.PI]) { const m = add(dTurn, new THREE.BoxGeometry(4, 6, 12), M.mark, 13 * Math.cos(a), 13 * Math.sin(a), 8); m.rotation.z = a; }
     servo(dMotor, 24);
     for (const y of [262, 338]) for (const s of [-1, 1]) box(slide, M.black, s * 36 - 14, y - 22, 86, s * 36 + 14, y + 22, 96);
-    // Its frame: a beam with the rails, on the side walls in front and on posts behind.
-    const RAILS = FACE + 96, BACK = C.parked - 995, POST = WALL + 15;
+    // It hangs from the beam of the rack.
+    const RAILS = FACE + 96, BACK = C.parked - 995;
     for (const s of [-1, 1]) {
       box(base, M.rail, s * 36 - 8, 670 + BACK, RAILS, s * 36 + 8, 1385 + BACK, RAILS + 12);
-      box(base, M.casting, s * POST - 12, 620, 360, s * POST + 12, 680, RAILS + 62);
-      box(base, M.casting, s * POST - 25, 1390 + BACK, FLOOR, s * POST + 25, 1440 + BACK, RAILS + 62);
-      box(base, M.casting, s * POST - 60, 1355 + BACK, FLOOR, s * POST + 60, 1475 + BACK, FLOOR + 14);
     }
-    box(base, M.casting, -70, 620, RAILS + 12, 70, 1440 + BACK, RAILS + 62);
-    for (const y of [620, 1390 + BACK]) for (const s of [-1, 1]) box(base, M.casting, s < 0 ? 12 - POST : 70, y, RAILS + 12, s < 0 ? -70 : POST - 12, y + (y < 700 ? 60 : 50), RAILS + 62);
     const slideScrew = ballscrew(base, 640, 0, C.pitch);
     point(slideScrew.group, VY);
     slideScrew.group.position.set(112, 690 + BACK, FACE + 66);
@@ -507,7 +493,7 @@ void main() {
     box(slide, M.casting, 50, 290, 66, 96, 316, 86);
     // The shutter keeps swarf out of the magazine. It opens downwards.
     const shutter = group(root);
-    const door = box(shutter, M.steel, 2 - WALL, 703, 112, WALL - 2, 707, FACE + 70);
+    const door = cast(shutter, "shutter", 0, M.steel);
     for (let k = 0; k < 5; ++k) box(shutter, M.castingDark, 2 - WALL, 701.5, 150 + k * 62, WALL - 2, 703, 156 + k * 62).userData.os = false;
     door.userData.os = false;
     for (const s of [-1, 1]) box(base, M.castingDark, s * (WALL + 3) - 5, 700, -230, s * (WALL + 3) + 5, 712, 360).userData.os = false;
@@ -588,17 +574,10 @@ void main() {
     many(aRing, new THREE.BoxGeometry(0.5, 0.5, 8), M.black, Array.from({ length: 90 }, (_, i) => [57.6 * Math.cos(i / 90 * TAU), 57.6 * Math.sin(i / 90 * TAU), 299]));
     box(base, M.black, 291, -18, PIVOT + 59, 308, 18, PIVOT + 73).userData.os = false;
     box(base, M.castingDark, 278, -14, PIVOT + 55, 291, 14, PIVOT + 73).userData.os = false;
-    box(base, M.casting, -306, -62, -90, -192, 62, PIVOT - 30);
-    box(base, M.casting, 192, -52, -90, 290, 52, PIVOT - 30);
     const cradle = group(root, 0, 0, PIVOT);
     const boss = group(cradle); point(boss, VX);
     rod(boss, M.ground, 50, -186, -168); rod(boss, M.ground, 46, 168, 186);
-    const yoke = new THREE.Shape();                           // in X and Z
-    [[-168, 48], [-168, -130], [-130, -176], [130, -176], [168, -130], [168, 48], [138, 48], [138, -118], [112, -148], [-112, -148], [-138, -118], [-138, 48]]
-      .forEach(([a, b], i) => (i ? yoke.lineTo(a, b) : yoke.moveTo(a, b)));
-    const yokeGeo = new THREE.ExtrudeGeometry(yoke, { depth: 124, bevelEnabled: false });
-    yokeGeo.applyMatrix4(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 62, 0, 1, 0, 0, 0, 0, 0, 1));
-    add(cradle, yokeGeo, M.casting);
+    cast(cradle, "cradle", -PIVOT);
     rod(cradle, M.castingDark, 78, -150, -PIVOT - 32);
     // C: a torque motor in the round housing, right under the table. Coolant for the
     // motor and its cables come through the hollow trunnion on the left.
@@ -633,14 +612,13 @@ void main() {
 
     // ----- screws of the rails, and the cable chains that follow the axes
     for (const q of [-1, 1]) many(base, screwHead(4.5), M.steel, Array.from({ length: 12 }, (_, i) => [q * RAIL, -60 + i * 58, 381]));
-    for (const zz of [495, 645]) many(bridge, screwHead(4), M.steel, Array.from({ length: 11 }, (_, i) => [-245 + i * 49, 190, zz]), VY.clone().negate());
+    for (const zz of XRAILS) many(bridge, screwHead(4), M.steel, Array.from({ length: 11 }, (_, i) => [-330 + i * 66, 190, zz]), VY.clone().negate());
     many(base, screwHead(9), M.steel, [-1, 1].flatMap((q) => [120, 300, 480, 640].map((y) => [q * (WALL + 45), y, 360])));
-    many(bridge, screwHead(6), M.steel, [-1, 1].flatMap((q) => [480, 660].map((zz) => [q * (WALL + 45), 350, zz])), VY);
+    many(bridge, screwHead(6), M.steel, [-1, 1].flatMap((q) => [570, 660].map((zz) => [q * (WALL + 45), 350, zz])), VY);
     const chainY = group(base, HALF + 17, -60, 288), chainX = group(bridge, -250, 285, 690);
     // On edge outside the right wall: it lies along Y and folds upwards.
     chainY.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), VX, VY)); chainX.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), VX); chainX.rotateZ(Math.PI);
     const chains = { y: new Chain(chainY, 780, 34, 34), x: new Chain(chainX, 620, 30, 34) };
-    box(base, M.castingDark, WALL + 88, -20, 270, HALF + 36, 260, 281).userData.os = false;
 
     // ----- operator panel: 19 inch portrait touchscreen and four hard keys
     const panel = group(shop, 690, -420, 470);
@@ -813,5 +791,6 @@ void main() {
     };
   }
   return { build, PITCH, STOCK, SCREEN };
-})(typeof SimTools !== "undefined" ? SimTools : require("./sim_tools.js"), typeof SimStock !== "undefined" ? SimStock : require("./sim_stock.js"));
+})(typeof SimTools !== "undefined" ? SimTools : require("./sim_tools.js"), typeof SimStock !== "undefined" ? SimStock : require("./sim_stock.js"),
+  typeof Frame !== "undefined" ? Frame : require("./sim_frame.js"));
 if (typeof module !== "undefined") module.exports = Mill;
