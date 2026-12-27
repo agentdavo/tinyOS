@@ -253,7 +253,8 @@ async function ready() {
   const trq = () => { const t = os.state(); return ["x", "y", "y2", "z", "a", "c", "s"].map((a) => t["trq_" + a]); };
   os.reset(); os.step(1000);
   let t = trq();
-  check("at rest only Z has a load to hold", t[3] > 160 && t[3] < 210 && t.every((v, i) => i === 3 || Math.abs(v) < 10), t.join(" "));
+  // 75 kg on a screw of 5 mm: 0.59 Nm of the 4.38 that its motor has.
+  check("at rest only Z has a load to hold", t[3] > 125 && t[3] < 145 && t.every((v, i) => i === 3 || Math.abs(v) < 10), t.join(" "));
   os.loadProgram("G90\nG1 Y-100 F15000\nM30\n"); os.start(); os.step(2);
   const peak = [0, 0, 0, 0, 0, 0, 0], low = [0, 0, 0, 0, 0, 0, 0];
   for (let i = 0; i < 1500 && os.state().program_state !== COMPLETE; ++i) { os.step(1); trq().forEach((v, k) => { peak[k] = Math.max(peak[k], v); low[k] = Math.min(low[k], v); }); }

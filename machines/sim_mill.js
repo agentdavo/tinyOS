@@ -158,6 +158,27 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     return g;
   }
 
+  /** Teknic's CPM-ECHP-3436J (NEMA 34) or 2346F (NEMA 23), after their drawings; the plugs at local +Y look forward. */
+  function servoLarge(parent, z0, { half: h, long, holes, plug }) {
+    const inside = h - 1.2, rear = z0 + long, k = h / 43.43;
+    add(parent, new THREE.BoxGeometry(2 * h, 2 * h, 9), M.black, 0, 0, z0 + 4.5);
+    const body = rod(parent, M.black, inside, z0 + 9, rear - 38);
+    add(parent, new THREE.BoxGeometry(2 * h - 8, 2 * h - 8, long - 47), M.black, 0, 0, z0 + 9 + (long - 47) / 2);
+    add(parent, new THREE.BoxGeometry(2 * h - 3.6, 2 * h - 3.6, 7), M.mark, 0, 0, z0 + 24);
+    rod(parent, M.black, inside, rear - 38, rear - 9);
+    add(parent, new THREE.BoxGeometry(Math.min(70, 2 * h - 2), plug - 4, 30), M.black, 0, (plug - 4) / 2, rear - 24);
+    body.userData.os = false;
+    many(parent, screwHead(4.5), M.steel, [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * holes, b * holes, z0 + 13.5])));
+    const ribs = [];                                       // along the body, and pins on the back of its electronics
+    for (let i = -6; i <= 6; ++i) for (const [x, y] of [[i * 5.4 * k, h - 3.4], [i * 5.4 * k, 3.4 - h], [h - 3.4, i * 5.4 * k], [3.4 - h, i * 5.4 * k]]) ribs.push([x, y, z0 + 9 + (long - 47) / 2]);
+    many(parent, new THREE.BoxGeometry(2.2, 2.2, long - 49), M.black, ribs);
+    const pins = [], step = 11 * k;
+    for (let i = -3; i <= 3; ++i) for (let k = -3; k <= 3; ++k) if (i * i + k * k < 13) pins.push([i * step, k * step, rear - 5]);
+    many(parent, new THREE.CylinderGeometry(2.4, 3, 10, 12), M.black, pins, new THREE.Vector3(0, 1, 0));
+    many(parent, new THREE.CylinderGeometry(7.5, 7.5, 14, 20), M.steel, [-15.5, 15.5].map((x) => [x, plug - 13, rear - 45]), new THREE.Vector3(0, 1, 0));
+    add(parent, new THREE.SphereGeometry(2.2, 12, 8), M.optic, 0, plug - 4, rear - 18).userData.os = false;
+  }
+
   /** A ClearPath servo along local +Z with its flange at z0. */
   function servo(parent, z0) {
     add(parent, new THREE.BoxGeometry(72, 72, 8), M.steel, 0, 0, z0 - 4);
@@ -297,7 +318,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     rod(turn, M.ground, 10.5, -17, -8).userData.os = false;
     ring(g, M.mark, 15, 10.6, -16.8, -8.2); ring(g, M.ground, 16, 15, -17, -8);
     // Fixed end: the double row bearing and the slotted locknut. The one of Z is screwed on.
-    const b = seat + wide, n = b + wn, c0 = motor - 30, inner = re + 4.5, seal = big ? rb - 5 : 17.5;
+    const b = seat + wide, n = b + wn, c0 = motor - ends.coupling[axis], inner = re + 4.5, seal = big ? rb - 5 : 17.5;
     rod(turn, M.steel, 7, length, length + c0 + 14);
     rod(turn, M.ground, R, length, length + seat);
     ring(g, M.ground, rb, seal, length + seat, length + b);
@@ -316,7 +337,9 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
       const s = add(turn, new THREE.BoxGeometry(3, 6, 6), M.black, 14.4 * Math.cos(a), 14.4 * Math.sin(a), length + c0 + 6);
       s.rotation.z = a;
     }
-    servo(g, length + motor);
+    const drive = big ? ends.servo : ends.servoZ;
+    rod(turn, M.ground, drive.shaft[0], length + motor - drive.shaft[1], length + motor);
+    servoLarge(g, length + motor, drive);
     return { group: g, turn, length };
   }
   /** Its flange begins at 16. `wide`: the nut of a 32 mm screw, with flats at +-X. */
@@ -589,10 +612,10 @@ void main() {
       rail(base, VZ, VY, side * GY.at, GY.ends[0], TOP, GY.ends[1] - GY.ends[0], LARGE);
       const s = ballscrew(base, GY.thread[1] - GY.thread[0], "y", ENDS);
       point(s.group, VY);
-      s.group.rotateZ(side * Math.PI / 2);                    // connectors outwards
+      s.group.rotateZ(Math.PI);                               // plugs upwards
       s.group.position.set(side * SCREW, GY.thread[0], GY.high);
       const [a, b] = GY.thread;                               // what holds its bearings and the motor down
-      many(base, screwHead(6), M.steel, [-1, 1].flatMap((q) => [[24, a - 37, 15], [24, a + 3, 15], [24, b + ENDS.motor.y - 25, 11]].map(([u, y, h]) => [side * SCREW + q * u, y, TOP + h])));
+      many(base, screwHead(6), M.steel, [-24, 10].flatMap((u) => [[a - 37, 15], [a + 3, 15], [b + ENDS.motor.y - 25, 11]].map(([y, h]) => [side * (SCREW + u), y, TOP + h])));
       return s;
     });
 
@@ -646,24 +669,30 @@ void main() {
     }
     hose(ram, M.copper, 4, [[-45, -60, N + 60], [-60, -72, N + 90], [-60, -73, N + 380], [-60, -72, N + 660], [-52, -56, N + 716], [-24, -14, N + 712]]);
     many(ram, screwHead(4), M.steel, [-1, 1].flatMap((q) => [0, 1, 2, 3, 4, 5].map((i) => [q * 50, -66, N + 70 + i * 116])), VY.clone().negate());
-    // Spring-applied brake: the disc turns with the screw, the two plates do not.
+    // Spring-applied brake (mayr ROBA-stop-M, size 2): the disc turns with the screw. Springs in the
+    // coil's body push the armature down on it, and it on the wall of the lantern.
     const brake = group(z.group);
-    const B0 = z1 - z0 + ENDS.seat.z + 34;                    // from the locknut of the bearing on
-    rod(z.turn, M.ground, 34, B0 + 26, B0 + 32);
+    const B0 = z1 - z0 + ENDS.brake.from;
+    rod(z.turn, M.ground, 28.5, B0 + 0.5, B0 + 6.5);
     for (let k = 0; k < 6; ++k) {
       const a = k / 6 * TAU;
-      const t = add(z.turn, new THREE.BoxGeometry(12, 5, 7), M.mark, 31 * Math.cos(a), 31 * Math.sin(a), B0 + 29);
+      const t = add(z.turn, new THREE.BoxGeometry(6, 5, 5), M.mark, 26.5 * Math.cos(a), 26.5 * Math.sin(a), B0 + 3.5);
       t.rotation.z = a;
       t.userData.os = false;
     }
-    const plate = (z0) => {
-      const shape = new THREE.Shape(); shape.absarc(0, 0, 38, 0, TAU);
-      const hole = new THREE.Path(); hole.absarc(0, 0, 11, 0, TAU, true); shape.holes.push(hole);
-      const m = add(brake, new THREE.ExtrudeGeometry(shape, { depth: 13, bevelEnabled: false, curveSegments: 40 }), M.brakeShut, 0, 0, z0);
-      m.userData.os = osRod(38, 0, 13);
+    const plate = (r, z0, depth, inner) => {
+      const shape = new THREE.Shape(); shape.absarc(0, 0, r, 0, TAU);
+      const hole = new THREE.Path(); hole.absarc(0, 0, inner, 0, TAU, true); shape.holes.push(hole);
+      const m = add(brake, new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 40 }), M.brakeShut, 0, 0, z0);
+      m.userData.os = osRod(r, 0, depth);
       return m;
     };
-    const lower = plate(B0 + 12), upper = plate(B0 + 33);
+    const lower = plate(29.5, B0 + 7, 4, 16), upper = plate(ENDS.brake.r, B0 + 13, ENDS.brake.long - 13, 11);
+    for (const q of [90, 210, 330]) {
+      const x = 33 * Math.cos(q / 360 * TAU), y = 33 * Math.sin(q / 360 * TAU);
+      rod(group(brake, x, y, 0), M.steel, 3.4, B0, B0 + 13).userData.os = false;
+      many(brake, screwHead(4), M.steel, [[x, y, B0 + ENDS.brake.long]]);
+    }
 
     // ----- spindle and tool; origin at the tip
     const spindle = group(ram);
@@ -1068,7 +1097,7 @@ void main() {
 
     // ----- screws, and the cable chains that follow the axes
     many(bridge, screwHead(6), M.steel, [-1, 1].flatMap((q) => [546, 636].map((zz) => [q * (WALL + 45), 350, zz])), VY);
-    const chainY = group(base, HALF + 17, -60, 288), chainX = group(bridge, -250, 285, 666);
+    const chainY = group(base, HALF + 46, -60, 288), chainX = group(bridge, -250, 285, 666);
     // On edge outside the right wall: it lies along Y and folds upwards.
     chainY.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), VX, VY)); chainX.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), VX); chainX.rotateZ(Math.PI);
     const chains = { y: new Chain(chainY, 780, 34, 34), x: new Chain(chainX, 620, 30, 34) };
@@ -1337,7 +1366,7 @@ void main() {
         aPads.forEach((p, i) => { p.material = tilt ? M.brakeShut : M.brakeOpen; p.position.z = (i ? 14 : 0) + (tilt ? 0 : i ? 1.5 : -1.5); });
         brake.visible = fitted;
         pads += ((closed ? 0 : 5) - pads) * 0.35;
-        lower.position.z = B0 + 12 - pads; upper.position.z = B0 + 33 + pads;
+        lower.position.z = B0 + 7 + pads * 0.36;            // much more than the 0.15 mm it really lifts
         lower.material = upper.material = closed ? M.brakeShut : M.brakeOpen;
       },
     };

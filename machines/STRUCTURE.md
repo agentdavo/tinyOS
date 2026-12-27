@@ -221,8 +221,23 @@ X and the two of Y are 32 x 5 mm, Z is 20 x 5. Each is held at its motor and flo
 
 - **To check in Schaeffler's TPI 123 before ordering**: the screws of the ZKLF1560 (we drew three M6), the torque
   of the ZM20 and both limiting speeds. The screws turn at up to 3000 rpm.
-- After the locknut come a coupling without play (30 x 30) and the motor, which carries no push. On Z
-  the spring-applied brake sits between locknut and coupling.
+- **Motors of X and Y**: Teknic's [CPM-ECHP-3436J-ELNB](https://teknic.com/model-info/CPM-ECHP-3436J-ELNB/?model_voltage=75VDC),
+  NEMA 34, at 75 V. It keeps its 4.27 Nm to beyond 3,200 rpm; for good it gives 1.7 Nm at standstill and
+  1.15 at 3,000 rpm. The slower 3446F would have more, but ends at 1,800 rpm: 9 m/min, and the rapids here are
+  15. Its face is tight against water only with the shaft seal, which that number does not include.
+- After the locknut come a coupling without play (30 x 30) and the motor, which carries no push. The shaft of the
+  3436J is 31.75 mm long, so its coupling begins 47 mm before the motor's face.
+- **Motor of Z**: Teknic's [CPM-ECHP-2346F-ELNB](https://teknic.com/model-info/CPM-ECHP-2346F-ELNB/?model_voltage=75VDC),
+  NEMA 23: 4.38 Nm at its peak, 2.86 of it still at 3,000 rpm, 0.99 for good. The head with a tool weighs 75 kg,
+  which is 0.59 Nm on the screw at rest, and 1.1 Nm to lift it at 2 m/s². A 3436J would be stronger, but the ram and
+  its rails rise past the motor up to 1186 mm, 9 mm in front of this one; an 87 mm motor would have to stand
+  above that, and the whole machine would be 140 mm higher.
+- **Brake of Z**: mayr [ROBA-stop-M](https://cl.urany.net/assets/img/k_891_v17_en_26_03_2018.pdf) 2/891.011.0, 76 mm across and 39 long, 24 V, 19 W.
+  Its springs hold 2 Nm (1.6 at the least), 2.7 times what the head needs; Teknic's own NEMA 23 brake holds only 0.5. It sits on the
+  screw, between locknut and coupling, so it also holds if the coupling lets go. It rubs on an inner wall of the
+  lantern, which has to be ground. **Switch it on the DC side**: then it closes in 10 ms and the head drops 0.14 mm in the
+  simulator when the power goes; on the AC side it takes 100 ms. It needs 0.8 A, so check whether the drive's output
+  can switch it or needs a relay.
 - **At the other end** a 6002 is held on the screw by a circlip and slides in a bore of 32 H7. A
   screw that gets 10 °C warmer grows by about 0.06 mm; it does so away from the motor.
 - **Nut of X and Y**: 32 x 5 to DIN 69051, body 50 mm, flange 80 mm with [flats of 62](https://nookindustries.com/ProductDetail/ProductConfig/?id=110557).
@@ -230,21 +245,28 @@ X and the two of Y are 32 x 5 mm, Z is 20 x 5. Each is held at its motor and flo
   it sits in the middle of the carriage, on a holder of 16 mm. That also made the X screw 47 mm shorter.
 - **Y**: one milled piece is the housing of the bearing and the plate for the motor. Nothing may stand
   beside it, as guide block and cable chain pass there, so its front bolts go through the bottom of the bore.
+  The motor is 87 mm square, and the blocks and feet run past it. So the screws stand 83 mm beside the
+  rails, 13 more than for a NEMA 23; the outer 13 mm of the mount hang over the edge of the wall. The motors reach
+  into a recess in each lower corner of the magazine's cover, where nothing of the chain comes.
 - **X**: one milled block, 72 mm wide, bolted to the face of the bridge between the guide blocks. The
-  carriage passes over it with a groove of 10 mm in its main plate.
+  carriage passes over it with a groove of 10 mm in its main plate. The plate for the motor is 88 mm wide and
+  stands behind the end of the bridge, 2 mm beyond where the blocks get to. For this motor the enclosure is
+  50 mm wider on the right and 16 on the left.
 - **Z**: a head of 30 mm across the top of the tower holds the bearing. A lantern with windows
-  on both sides carries the motor, 14 mm higher than before.
-- **The motors**: a screw of 32 mm has seven times the inertia of one of 20 mm. At 2 m/s² X now needs about 1.3 Nm
-  and Y the same on each side, where 0.5 did before; the model gives them 3.0 Nm at their peak. **Check the
-  curve of the motor you order.**
+  on both sides carries the brake on an inner wall and the motor on top. Tighten the locknut before the lantern goes on.
+  The back of the ram has a groove, 32 mm wide and 2 deep, where it passes the brake. The motor ends at 1286 mm, so
+  the roof of the enclosure went up from 1262 to 1310.
+- **The motors**: a screw of 32 mm has seven times the inertia of one of 20 mm. At 2 m/s² X now needs about 1.8 Nm
+  and Y the same on each side, 0.5 of it for the rotor; that is 43 % of the motor's peak. The motors of the tool chain
+  and of the swing arm are not chosen yet; the model gives them 3.0 Nm.
 
 | Along the screw, N/µm | X | Y | Z |
 | --- | --- | --- | --- |
 | Shaft, nut in the middle | 485 | 480 | 202 |
 | Nut (estimated) | 448 | 448 | 280 |
 | Bearing | 650 | 650 | 400 |
-| Mount, solved as a part of its own | 4,200 | 800 | 470 |
-| All of it | 165 | 141 | 76 |
+| Mount, solved as a part of its own | 4,250 | 710 | 470 |
+| All of it | 165 | 138 | 76 |
 
 With screws of 20 mm on X and Y it was 70 for each.
 
@@ -256,11 +278,11 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 | | X | Y | Z |
 | --- | --- | --- | --- |
 | Stiffness, N/µm | 16.9 | 17.7 | 39.9 |
-| The same with the spindle turning on its bearings | 14.2 | 14.7 | 34.5 |
-| Weakest against a swinging force, N/µm | 1.2 | 1.4 | 3.1 |
+| The same with the spindle turning on its bearings | 14.1 | 14.7 | 34.5 |
+| Weakest against a swinging force, N/µm | 1.2 | 1.4 | 3.3 |
 | The same with the 7.5 kg damper | 2.5 | 3.4 | not worked out |
 
-- Natural frequencies: 77, 85, 116 and 152 Hz.
+- Natural frequencies: 77, 86, 117 and 152 Hz.
 - **Screws of 32 mm on X and Y and SPS25LR on X did most for it**: before, it was 13.9 in X, 15.5 in Y and
   39.0 in Z. One at a time, on the frame before and with a simpler guess for the bearings:
 

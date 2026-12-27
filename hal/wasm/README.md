@@ -31,7 +31,8 @@ not from what the program asked for.
 ## The machine
 
 X and Y run on 32 mm ballscrews, Z on one of 20 mm, all with 5 mm pitch; a drive counts 51,200 per
-turn, so 1 mm is 10,240 encoder counts. A and C have torque motors without a gear,
+turn, so 1 mm is 10,240 encoder counts. The motors of X and Y are Teknic's CPM-ECHP-3436J,
+that of Z is a CPM-ECHP-2346F with a spring brake on the screw (`machines/STRUCTURE.md`). A and C have torque motors without a gear,
 A one at each end of the cradle, both on one drive. No ClearPath can run one: it needs an EtherCAT
 servo drive made for torque motors. The table is 340 mm across; a part of 350 mm swings with it.
 

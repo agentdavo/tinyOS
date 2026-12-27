@@ -71,7 +71,7 @@
     cabinet: () => [[-900, 2150, 420], [-90, 900, -110]],
     x: () => [[380, -520, 900], [110, 190, 560]],
     y: () => [[960, -330, 900], [310, 260, 380]],
-    z: () => [[mill.carriage.position.x + 480, mill.bridge.position.y - 30, 1210], [mill.carriage.position.x, mill.bridge.position.y + 101, 1070]],      // from the side, through the window at the brake
+    z: () => [[mill.carriage.position.x + 340, mill.bridge.position.y + 20, 1190], [mill.carriage.position.x, mill.bridge.position.y + 101, 1110]],      // from the side, through the window at the brake
     a: () => [[-420, -860, 300], [-40, 0, 0]],
     tools: () => [[820, 2050, 860], [0, 800, 340]],
     change: () => [[-165, -280, 390], [0, 480, 335]],          // from the front, past the spindle at the arm and the pot behind it

@@ -114,13 +114,12 @@ constexpr double CUT_ARM = 0.045;                           // m, from the A axi
 // The head hangs on the Z screw, and a 5 mm pitch ballscrew turns under a load. The
 // table hangs from the A axis like a pendulum, and a direct drive has no gear that
 // would hold it. A spring closes the brake of each; current opens it. The coil is wired to the drive's
-// enabled output, not to miniOS, so it closes whatever stops working. The
-// figures are typical for a small mill, not those of a particular part.
+// enabled output, not to miniOS, so it closes whatever stops working. That of Z is a mayr
+// ROBA-stop-M of size 2, switched on the DC side: 10 ms to close, 33 to open. A has none
+// chosen yet; its figures are typical for a small mill.
 class BrakedLoad {
 public:
-    explicit constexpr BrakedLoad(size_t drive) noexcept : drive_(drive) {}
-    static constexpr uint32_t CLOSE_US = 25'000;
-    static constexpr uint32_t OPEN_US  = 40'000;
+    constexpr BrakedLoad(size_t drive, uint32_t close_us, uint32_t open_us) noexcept : drive_(drive), close_us_(close_us), open_us_(open_us), since_us_(open_us) {}
     static constexpr uint16_t DELAY_DISABLE_MS = 50;        // torque until it has closed
 
     void tick(ethercat::FakeSlave& drive) noexcept {
@@ -138,8 +137,8 @@ public:
         torque_ = enabled || torque_left_us_ != 0;
 
         if (enabled != coil_) { coil_ = enabled; since_us_ = 0; }
-        else if (since_us_ < OPEN_US) since_us_ += DT_US;
-        if (since_us_ >= (coil_ ? OPEN_US : CLOSE_US)) closed_ = !coil_;
+        else if (since_us_ < open_us_) since_us_ += DT_US;
+        if (since_us_ >= (coil_ ? open_us_ : close_us_)) closed_ = !coil_;
 
         if (torque_ || holds()) { speed_ = 0.0; part_ = 0.0; return; }
         if (drive_ == A) {                                  // rad/s, back to level
@@ -164,35 +163,40 @@ public:
     }
     bool holds() const noexcept { return fitted_ && closed_; }
     bool torque() const noexcept { return torque_; }
+    size_t drive() const noexcept { return drive_; }
+    uint32_t open_us() const noexcept { return open_us_; }
     bool fitted() const noexcept { return fitted_; }
     void fit(bool on) noexcept { fitted_ = on; }
 private:
     size_t drive_;
+    uint32_t close_us_, open_us_;
     bool fitted_ = true;
     bool closed_ = true;
     bool coil_ = false;
     bool torque_ = false;
-    uint32_t since_us_ = OPEN_US;
+    uint32_t since_us_;
     uint32_t torque_left_us_ = 0;
     double speed_ = 0.0;
     double part_ = 0.0;
 };
-BrakedLoad g_head{Z}, g_tilt{A};
+BrakedLoad g_head{Z, 10'000, 33'000}, g_tilt{A, 25'000, 40'000};
 
 // What each motor has to give: its own and the load's inertia, friction, and the
 // weight of the head and the table. Typical figures for a machine of this size,
-// not a particular motor's, and cutting forces are not in them: an estimate.
+// not a particular motor's, and cutting forces are not in them: an estimate. X and Y have
+// Teknic's CPM-ECHP-3436J at 75 V: 4.27 Nm at its peak up to 3200 rpm, a rotor of 2.085e-4. Z has the
+// CPM-ECHP-2346F: 4.38 Nm, still 2.86 at 3000 rpm, 0.99 for good, a rotor of 3.5e-5.
 struct MotorLoad { double inertia, friction, peak; };        // kg m2, Nm, Nm, at the shaft
 constexpr MotorLoad LOADS[NUM_DRIVES] = {
-    // X and Y turn screws of 32 mm, 6.7e-4 kg m2 for each metre: three quarters of what they have to speed up.
-    {4.6e-4, 0.15, 3.0}, {4.4e-4, 0.15, 3.0}, {4.4e-4, 0.15, 3.0}, {1.5e-4, 0.10, 3.0},
+    // X and Y turn screws of 32 mm, 6.7e-4 kg m2 for each metre: half of what they have to speed up.
+    {6.8e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {1.8e-4, 0.10, 4.38},
     {TABLE_INERTIA, 3.00, 118.8},                           // A: two motors on one drive, 59.4 Nm each
     {0.34, 1.50, 58.0}, {3.0e-3, 0.40, 28.0},
     // 32 kg of chain, carriers, pots and tools on a radius of 72.8 mm, 24 motor turns for one of
     // the wheel: 0.18 kg m2 there. Friction is a tenth of the weight.
     {3.5e-4, 0.11, 3.0}, {9.0e-4, 0.15, 3.0}};
 static_assert(LOADS[ARM].peak > 0.0);                       // one for each
-constexpr double HEAD_NM  = 0.55;                           // 70 kg on a 5 mm pitch screw
+constexpr double HEAD_NM  = 0.59;                           // 75 kg on a 5 mm pitch screw
 // What the cut asks of the motors, from the page's model of the material: Nm at the
 // spindle and at the table, N on the tool along X, Y and Z. Not renewed, it ends.
 struct CutLoad { double spindle, table, x, y, z; uint32_t cycles; };
@@ -822,7 +826,7 @@ void set_axis_limits() {
             AXIS_OF[i], AXES[i].lo * UNITS_PER_MM, AXES[i].hi * UNITS_PER_MM);
     }
     // No move before the brake is open.
-    for (const size_t i : {Z, A}) motion::g_motion.axis(AXIS_OF[i]).brake.release_delay_us = BrakedLoad::OPEN_US + 10'000;
+    for (const BrakedLoad* b : {&g_head, &g_tilt}) motion::g_motion.axis(AXIS_OF[b->drive()]).brake.release_delay_us = b->open_us() + 10'000;
     motion::g_motion.axis(AXIS_OF[SPINDLE]).apply_drive_limits(SPINDLE_MAX_RPM, SPINDLE_ACCEL_RPM);
 }
 

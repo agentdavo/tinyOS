@@ -93,7 +93,7 @@ STUB = 255.0                                          # the bearing of A from th
 JOINT_DAMPING = 0.03
 FOOT = 1000.0                                         # one levelling foot, N/um
 SPAN = {"y": 285.0, "x": 282.0, "z": 230.0}          # free length of each screw
-MOUNT = {"y": 800.0, "x": 4200.0, "z": 470.0}         # the seat of its fixed bearing along the screw, N/um, each solved as a part of its own
+MOUNT = {"y": 710.0, "x": 4250.0, "z": 470.0}         # the seat of its fixed bearing along the screw, N/um, each solved as a part of its own
 
 
 def screw_stiffness(d, axis):
@@ -143,12 +143,12 @@ def build(d, bare=False):
             made["carriage"] += box(s * zr - 30, 62 + up + THIN, z - half, s * zr + 30, 62 + LM["M"], z + half)
         made["ram"] += box(s * zr - 15, 62, Z_ENDS[0], s * zr + 15, 62 + up, Z_ENDS[1])
     at = plates.Z_THREAD[1] + plates.MOTOR["z"]
-    zmotor = box(-36, 65, at, 36, 137, at + 92)
+    zmotor = box(-29.5, 71.5, at, 29.5, 130.5, at + 148)          # with the brake: 2.3 kg
     spindle = rod("z", (0, 0), plates.CARTRIDGE, 166, 420) + rod("z", (0, 0), 40, 150, 166) + rod("z", (0, 0), 23, 120, 150)
     housing = rod("z", (0, 0), plates.C_R, -d["depth"] + d["floor"] + PIVOT, -32)
     made["cradle"] += housing + rod("x", (0, PIVOT), plates.A_SEAT[0], -STUB + 2, -plates.ARM_OUT) + rod("x", (0, PIVOT), plates.A_SEAT[0], plates.ARM_OUT, STUB - 2)
     parts = {n: ([q], WELDED) for n, q in made.items()}
-    parts.update({"spindle": ([spindle], STEEL), "zmotor": ([zmotor], (70e3, 0.3, 4.2 / 1000 / (72 * 72 * 92), 20e-6, 0.01)),
+    parts.update({"spindle": ([spindle], STEEL), "zmotor": ([zmotor], (70e3, 0.3, 2.3 / 1000 / (59 * 59 * 148), 20e-6, 0.01)),
                   "table": ([rod("z", (0, 0), plates.TABLE, -30, 0)], STEEL)})
     if fill:
         parts["filling"] = (fill, MINERAL)
@@ -569,7 +569,7 @@ def write_mesh(d, name):
     guides = {"size": LM, "rail": plates.LM_RAIL, "y": {"at": Y_RAIL, "base": TOP, "ends": Y_ENDS, "blocks": Y_BLOCKS, "size": LY, "rail": plates.LY_RAIL, "bolts": [y for x, y in plates.Y_BOLTS if x > 0],
               "foot": TOP + LY["M"] + d["foot"], "screw": plates.Y_SCREW, "high": plates.Y_HIGH, "thread": plates.Y_THREAD, "nut": plates.Y_NUT[1]},
               "x": {"at": zs, "base": 205, "ends": (-360, 360), "blocks": (-xs, xs), "nut": plates.X_NUT}, "z": {"at": zr, "base": 62, "ends": Z_ENDS, "blocks": (Z_LOW, d["upper"])},
-              "screws": {"seat": plates.SEAT, "motor": plates.MOTOR, "d": plates.SCREW, "fixed": plates.FIXED, "x": (*plates.X_SCREW, *plates.X_THREAD), "z": (plates.Z_SCREW, *plates.Z_THREAD)}}
+              "screws": {"seat": plates.SEAT, "motor": plates.MOTOR, "coupling": plates.COUPLING, "servo": plates.SERVO, "servoZ": plates.SERVO_Z, "brake": plates.BRAKE, "d": plates.SCREW, "fixed": plates.FIXED, "x": (*plates.X_SCREW, *plates.X_THREAD), "z": (plates.Z_SCREW, *plates.Z_THREAD)}}
     joint = {"plane": JOINT, "top": JOINT + d["joint"], "x": BOLT_X, "y": BOLT_Y}
     tilt = {"arm": plates.ARM_OUT, "bed": plates.BED, "centre": plates.CENTRE, "table": plates.TABLE, "r": plates.A_R, "left": plates.A_LEFT, "right": plates.A_RIGHT, "stub": plates.A_STUB, "flange": plates.A_FLANGE, "seat": plates.A_SEAT,
             "motor": plates.C_R, "low": -d["depth"], "floor": -d["depth"] + d["floor"], "yoke": d["yoke"], "slide": (*plates.SLIDE, plates.SLIDE_IN)}
