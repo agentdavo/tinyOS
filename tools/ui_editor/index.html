@@ -285,7 +285,9 @@ const BIND_GROUPS = {
             "mcode:6:name","mcode:6:selected",
             "mcode:7:name","mcode:7:selected"],
   Restart: ["restart:pending","restart:line","restart:tool","restart:wcs",
-            "restart:feed","restart:spindle","restart:coolant"],
+            "restart:feed","restart:spindle","restart:coolant",
+            "restart:table","restart:place","restart:note","restart:blocked",
+            "restart:stopped","optional_stop"],
   Homing: ["homing:axis","homing:method","homing:state","homing:message",
            "homing:fast","homing:slow"],
   Offsets: ["work_name","work_offset:x","work_offset:y","work_offset:z","work_offset:a",
@@ -448,7 +450,10 @@ const ACTION_GROUPS = {
   // (line / tool / wcs / feed / spindle / coolant) to the active
   // program; cancel discards it. The staged values themselves are
   // committed via the commit:restart:line input target above.
-  Restart: ["restart:confirm","restart:cancel"],
+  // restart:stopped stages the line the program last stopped on;
+  // optional_stop:toggle switches the M1 stop.
+  Restart: ["restart:confirm","restart:cancel","restart:stopped",
+            "optional_stop:toggle"],
 };
 function actionIsValid(target, doc) {
   if (!target) return true;
