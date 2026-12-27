@@ -80,6 +80,13 @@ const check = (a, b, at) => {
 };
 if (part === "travel") {
 for (let a = -110; a <= 30; a += 5) for (const c of [0, 45]) { pose(-120, 120, 300, a, c); check("A", "base", `A${a}`); check("C", "base", `A${a} C${c}`); }
+// The largest part, 350 mm across and 400 high, swings behind the closed door.
+{
+  const part = new THREE.Mesh(new THREE.CylinderGeometry(175, 175, 400, 48, 8).rotateX(Math.PI / 2)); part.position.z = 202; mill.table.add(part);
+  parts.part = [part];
+  for (let a = -90; a <= 30; a += 5) { pose(0, 240, 350, a, 0); check("part", "base", `A${a}, the largest part`); }
+  mill.table.remove(part);
+}
 // Tool at table height: only over the table, as the A drive stands beside it.
 for (const x of [-100, 100]) { pose(x, 0, 0, 0, 0); check("spindle", "base", `X${x} Y0 Z0`); check("Z", "base", `X${x} Y0 Z0`); }
 for (const x of [-165, 0, 165]) for (const y of [-200, 0, 240]) for (const z of [150, 350]) {

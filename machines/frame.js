@@ -36,7 +36,8 @@
   // Where each assembly goes when the machine is pulled apart; bought parts go with
   // the axis they belong to.
   const away = { base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
-    conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "shutter lower": [0, 260, -60], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], spindle: [620, -1000, 700] };
+    conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "shutter lower": [0, 260, -60], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], "cabin floor": [0, -900, -420], "cabin front": [0, -1350, 0],
+    "cabin left": [-420, 0, 0], "cabin right": [420, 0, 0], "cabin top": [0, 0, 950], "cabin back": [0, 1250, 200], "cabin door": [0, -1600, 0], spindle: [620, -1000, 700] };
   const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
   const pieces = shapes.map((s) => {
     const q = lines[s.i], at = new Float32Array(s.t.length * 3);
@@ -58,12 +59,13 @@
   }
   let shown = "", chosen = -1, dirty = true;
   const move = new THREE.Vector3();
+  $("cabin").addEventListener("change", () => fit());
   function place() {
     const f = $("apart").value / 100, one = shown && shown !== "bought";
     // First the assemblies part, then their pieces.
     const far = one ? 0 : Math.min(1, f * 1.6), wide = one ? f : Math.max(0, (f - 0.35) / 0.65);
     for (const p of pieces) {
-      p.mesh.visible = !shown || p.q.part === shown;
+      p.mesh.visible = shown ? p.q.part === shown : $("cabin").checked || !p.q.part.startsWith("cabin ") || p.i === chosen;      // it would hide all the rest
       move.copy(p.mid).sub(centre[p.q.part]).multiplyScalar(p.q.part === "bought" ? 0 : wide * (one ? 1.1 : 0.55));
       if (p.q.part === "spindle") move.set(0, 0, move.z * 1.6);
       p.mesh.position.copy(p.out).multiplyScalar(far).add(move);

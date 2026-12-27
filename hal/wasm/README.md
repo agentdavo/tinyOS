@@ -127,6 +127,7 @@ node scripts/wasm_restart_test.js          # M0, M1, G28 and starting again at e
 node scripts/wasm_cut.js                   # runs each demo and measures what it cut
 node scripts/wasm_mill_clearance.js        # the model: nothing touches over the travel
 node scripts/sim_physics_test.js           # the physics of the cut, against what can be worked out by hand
+node scripts/sim_flow_test.js              # every drop and chip, from the tool to the conveyor, behind the closed door
 ```
 
 All but the first and the last two take names of single parts, so they can run side by side.
@@ -154,7 +155,10 @@ Paste one into the page, or use **Open a file…** for anything over 256 KB, up 
   measured. The simulator moves them as if they were rigid.
 - A restart does not know what the program did to the workpiece, or what an M37 measured in a run
   before the control was switched off.
-- Limit switches, the touch probe and the door are not wired to the 3D scene.
+- Limit switches are not wired to the 3D scene.
+- The enclosure is only drawn with "Show the enclosure" ticked; its walls stop coolant and chips either way.
+- The door sets `door_closed`, and its lock (`Door` in `sim.cpp`) stands for a safety relay: it is no proof of
+  one. With the door open miniOS starts nothing by itself, but it can still be jogged.
 - At the ends of X with the tool below about 100 mm above the table, the spindle
   meets the drive or the bearing of the tilting table. miniOS does not check for
   collisions.

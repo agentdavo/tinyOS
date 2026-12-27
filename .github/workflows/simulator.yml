@@ -53,87 +53,11 @@ jobs:
           for p in $parts; do echo "== $p"; cat "motion_$p.log"; done
           ! ls motion_*.failed 2>/dev/null
 
-      - name: Test tool change, tool setter, turning, skiving, restart and the demos
-        # Each demo is run and what it cut is measured.
-        run: |
-          cat > jobs.txt <<'EOF'
-          wasm_tools_test.js change
-          wasm_tools_test.js arm
-          wasm_tools_test.js picked
-          wasm_tools_test.js teach
-          wasm_tools_test.js by_hand
-          wasm_tools_test.js stops
-          wasm_tools_test.js stops2
-          wasm_tools_test.js measure1
-          wasm_tools_test.js measure2
-          wasm_tools_test.js measure3
-          wasm_tools_test.js laser
-          wasm_tools_test.js cycles1
-          wasm_tools_test.js cycles2
-          wasm_tools_test.js turning
-          wasm_tools_test.js alarms
-          wasm_tools_test.js lock
-          wasm_restart_test.js pause
-          wasm_restart_test.js home
-          wasm_restart_test.js refused
-          wasm_restart_test.js order
-          wasm_restart_test.js mill
-          wasm_restart_test.js mill2
-          wasm_restart_test.js cycles
-          wasm_restart_test.js turning
-          wasm_restart_test.js gear
-          wasm_restart_test.js demo
-          wasm_restart_test.js demo2
-          wasm_restart_test.js demo5
-          wasm_restart_test.js codes
-          wasm_restart_test.js five
-          wasm_gear_test.js spur
-          wasm_gear_test.js helix
-          wasm_gear_test.js wobble
-          wasm_gear_test.js left
-          wasm_gear_test.js ring
-          wasm_gear_test.js ringhelix
-          wasm_gear_test.js alarms
-          wasm_gear_test.js page
-          wasm_cut.js demo_5axis
-          wasm_cut.js demo_millturn
-          wasm_cut.js demo_gear
-          wasm_cut.js demo_ring
-          wasm_cut.js demo_gear_both
-          wasm_cut.js demo_probe
-          wasm_cut.js demo_probe_cal
-          wasm_cut.js demo_ball
-          wasm_cut.js bad
-          wasm_probe_test.js radio
-          wasm_probe_test.js calibrate
-          wasm_probe_test.js faces
-          wasm_probe_test.js round
-          wasm_probe_test.js corners
-          wasm_probe_test.js angles
-          wasm_probe_test.js tools
-          wasm_probe_test.js safety
-          wasm_probe_test.js cut
-          wasm_probe_test.js restart
-          wasm_probe_test.js panel
-          wasm_probe_test.js written
-          wasm_probe_test.js ball
-          wasm_probe_test.js page5
-          wasm_probe_test.js straight
-          wasm_probe_test.js lean
-          wasm_probe_test.js square
-          wasm_cut.js after1
-          wasm_cut.js after2
-          wasm_cut.js after3
-          EOF
-          xargs -P "$(nproc)" -L1 sh -c \
-            'node scripts/$0 $1 > "job_$0_$1.log" 2>&1 || touch "job_$0_$1.failed"' < jobs.txt
-          for f in job_*.log; do echo "== $f"; cat "$f"; done
-          ! ls job_*.failed 2>/dev/null
-
       - name: Test the machine model for contact
         run: |
           node scripts/wasm_tools.js --check
           node scripts/sim_physics_test.js
+          node scripts/sim_flow_test.js
           node scripts/wasm_mill_clearance.js
 
       - uses: actions/upload-artifact@v4
@@ -141,3 +65,119 @@ jobs:
           name: simulator-wasm
           path: machines/miniOS.wasm
           if-no-files-found: error
+
+  # The long ones, side by side: one runner took longer than the 30 minutes it has. A new test
+  # goes into the shard with the least to do.
+  programs:
+    needs: wasm
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            jobs: |
+              wasm_cut.js demo_ball
+              wasm_cut.js demo_ring
+              wasm_gear_test.js alarms
+              wasm_gear_test.js ring
+              wasm_gear_test.js spur
+              wasm_probe_test.js faces
+              wasm_probe_test.js page5
+              wasm_probe_test.js safety
+              wasm_probe_test.js square
+              wasm_restart_test.js codes
+              wasm_restart_test.js cycles
+              wasm_restart_test.js home
+              wasm_restart_test.js mill2
+              wasm_restart_test.js order
+              wasm_tools_test.js cycles1
+              wasm_tools_test.js measure3
+              wasm_tools_test.js stops2
+          - shard: 2
+            jobs: |
+              wasm_cut.js after3
+              wasm_cut.js demo_gear_both
+              wasm_cut.js demo_probe
+              wasm_cut.js demo_probe_cal
+              wasm_gear_test.js ringhelix
+              wasm_gear_test.js wobble
+              wasm_probe_test.js cut
+              wasm_probe_test.js lean
+              wasm_probe_test.js panel
+              wasm_probe_test.js radio
+              wasm_probe_test.js restart
+              wasm_probe_test.js round
+              wasm_restart_test.js demo5
+              wasm_tools_test.js change
+              wasm_tools_test.js measure1
+              wasm_tools_test.js stops
+          - shard: 3
+            jobs: |
+              wasm_cut.js after2
+              wasm_cut.js demo_millturn
+              wasm_gear_test.js helix
+              wasm_gear_test.js page
+              wasm_probe_test.js calibrate
+              wasm_probe_test.js corners
+              wasm_probe_test.js straight
+              wasm_probe_test.js written
+              wasm_restart_test.js gear
+              wasm_restart_test.js mill
+              wasm_restart_test.js pause
+              wasm_restart_test.js turning
+              wasm_tools_test.js alarms
+              wasm_tools_test.js cycles2
+              wasm_tools_test.js lock
+              wasm_tools_test.js teach
+          - shard: 4
+            jobs: |
+              wasm_cut.js after1
+              wasm_cut.js bad
+              wasm_cut.js demo_5axis
+              wasm_cut.js demo_gear
+              wasm_gear_test.js left
+              wasm_probe_test.js angles
+              wasm_probe_test.js ball
+              wasm_probe_test.js tools
+              wasm_restart_test.js demo
+              wasm_restart_test.js demo2
+              wasm_restart_test.js five
+              wasm_restart_test.js refused
+              wasm_tools_test.js arm
+              wasm_tools_test.js by_hand
+              wasm_tools_test.js laser
+              wasm_tools_test.js measure2
+              wasm_tools_test.js picked
+              wasm_tools_test.js turning
+    steps:
+      - name: Install Node
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git nodejs
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator-wasm
+          path: build/wasm
+
+      - name: Test tool change, tool setter, turning, skiving, probing, restart and the demos
+        # Each demo is run and what it cut is measured.
+        env:
+          JOBS: ${{ matrix.jobs }}
+        run: |
+          printf '%s' "$JOBS" > jobs.txt
+          xargs -P "$(nproc)" -L1 sh -c \
+            'node scripts/$0 $1 > "job_$0_$1.log" 2>&1 || touch "job_$0_$1.failed"' < jobs.txt
+          for f in job_*.log; do echo "== $f"; cat "$f"; done
+          test "$(ls job_*.log | wc -l)" -eq "$(grep -c . jobs.txt)"
+          ! ls job_*.failed 2>/dev/null

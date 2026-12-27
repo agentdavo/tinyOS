@@ -544,7 +544,7 @@ def shell_is_hollow(points, tri, shell, start):
     return bool((mine.min(0) > q.min(0)).all() and (mine.max(0) < q.max(0)).all())
 
 
-SHOWN = ("base", "walls", "bridge", "carriage", "ram", "cradle", "rack", "arm", "conveyor", "covers", "bridge covers", "shutter", "shutter lower", "magazine cover", "cabinet", "door left", "door right")
+SHOWN = ("base", "walls", "bridge", "carriage", "ram", "cradle", "rack", "arm", "conveyor", "covers", "bridge covers", "shutter", "shutter lower", "magazine cover", "cabinet", "door left", "door right") + plates.ENCLOSURE
 
 
 def write_mesh(d, name):
@@ -568,6 +568,7 @@ def write_mesh(d, name):
             "motor": plates.C_R, "low": -d["depth"], "floor": -d["depth"] + d["floor"], "yoke": d["yoke"], "slide": (*plates.SLIDE, plates.SLIDE_IN)}
     text += f"  joint: {json.dumps(joint, separators=(',', ':'))},\n"
     text += f"  drives: {json.dumps(plates.CABINET, separators=(',', ':'))},\n"
+    text += f"  room: {json.dumps(plates.CABIN, separators=(',', ':'))},\n"
     text += f"  tilt: {json.dumps(tilt, separators=(',', ':'))},\n"
     text += f"  chain: {json.dumps({'motor': plates.CHAIN_MOTOR}, separators=(',', ':'))},\n"
     text += f"  guides: {json.dumps(guides, separators=(',', ':'))},\n"
@@ -577,9 +578,10 @@ def write_mesh(d, name):
 
 
 GROUPS = {"base": "Base", "walls": "Side walls", "bridge": "Bridge", "carriage": "X carriage", "ram": "Z ram", "cradle": "Tilting cradle", "rack": "Tool changer", "arm": "Swap arm",
-          "conveyor": "Chip conveyor", "covers": "Chutes and covers", "bridge covers": "Bridge covers", "shutter": "Shutter, upper leaf", "shutter lower": "Shutter, lower leaf", "magazine cover": "Cover of the magazine", "cabinet": "Electric cabinet", "door left": "Cabinet door, left", "door right": "Cabinet door, right", "spindle": "Spindle", "bought": "Guides and drives"}
+          "conveyor": "Chip conveyor", "covers": "Chutes and covers", "bridge covers": "Bridge covers", "shutter": "Shutter, upper leaf", "shutter lower": "Shutter, lower leaf", "magazine cover": "Cover of the magazine", "cabinet": "Electric cabinet", "door left": "Cabinet door, left", "door right": "Cabinet door, right", "cabin floor": "Enclosure: floor and gutters", "cabin front": "Enclosure: front",
+          "cabin left": "Enclosure: left side", "cabin right": "Enclosure: right side", "cabin top": "Enclosure: roof", "cabin back": "Enclosure: back", "cabin door": "Enclosure: door", "spindle": "Spindle", "bought": "Guides and drives"}
 
-CODES = dict(zip(GROUPS, ("A", "W", "B", "C", "D", "E", "F", "L", "K", "G", "H", "J", "M", "N", "Q", "U", "V", "S", "X")))
+CODES = dict(zip(GROUPS, ("A", "W", "B", "C", "D", "E", "F", "L", "K", "G", "H", "J", "M", "N", "Q", "U", "V", "PA", "PF", "PL", "PR", "PT", "PB", "PD", "S", "X")))
 
 
 def write_page(d, r, name):

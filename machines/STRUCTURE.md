@@ -79,13 +79,40 @@ left and right, are two weldments of their own that are bolted on.
   Each sheet ends over the next one. A rim goes all round, with a collar where the hoods of the A
   motors pass through it, and drip edges keep water from creeping back under floor and front.
 - **Tested for leaks** in a grid of 2.5 mm: water dropped on everything inside the rim runs down and
-  over every edge it meets, and none gets out or into the base (the welds count as tight). In the
+  over every edge it meets, and none gets out or into the base. Welds count as tight, and so does the
+  bead of sealant under the strip along the joint of floor and side wall: without it water would creep
+  along that gap to the back. In the
   simulator 98 to 100 % of the coolant ends in the trough when milling.
-- **There is no enclosure.** With the table turning at 300 to 600 rpm, 40 to 60 % of the coolant flies
-  over the rim, and so do some chips from a fast cutter. For turning the machine needs doors.
 - **The electric cabinet** hangs on the back of the base, over the level part of the conveyor and
   under the tool chain, on rubber. The conveyor climbs right behind its middle, so it has a door on
   each side and a panel that is screwed on between them. Its weight is not in the model.
+
+## The enclosure
+
+`enclosure()` in `scripts/mill_plates.py`, sizes in `CABIN`. Sheet of 2 mm, 105 kg with the apron. It
+stands on rubber on the base, touches nothing that moves, and its stiffness and weight are not in
+the model.
+
+- **In front it is no wider than the base** and reaches 137 mm beyond it, so that a part of 350 x 400 mm
+  swings from A -110 to 30 degrees behind the closed door. Behind the bridge's front it is wider, for
+  the motor of X on the right and the caps of the walls on the left.
+- **The door lifts** by 590 mm behind the front panel, so it needs no room beside the machine. The
+  opening is 660 x 558 mm. A constant-force spring at the top of each guide carries half its weight.
+- **Windows** are 12 mm polycarbonate, held by 28 mm all round, with glass on the wet side of the
+  door's. The German accident insurers' [sheet on vision panels](https://www.dguv.de/medien/fb-holzundmetall/publikationen-dokumente/infoblaetter/infobl_englisch/040_protectivevisonpanels.pdf)
+  gives 25 mm of overlap at that thickness, for lathes. Nobody has calculated or tested what these panes stop.
+  They age in coolant and have to be replaced.
+- **What runs down the inside** of door and front lands on the apron. That falls to the base and meets the
+  slides over the ledges in one valley, which leads to the trough. A gutter outside each wall takes
+  what runs off its top and lets it out over the slide in front.
+- **Nothing gets out with the door shut**: `node scripts/sim_flow_test.js` follows every drop and chip.
+  With the table at 300 and 600 rpm 98 to 99 % of the coolant ends in the trough and the rest is still
+  on its way when the test ends. Without the enclosure 40 to 60 % flew over the rim.
+- **To get at things**: the rear sides come off with six knobs each (rail, screw and motor of Y). The bolts of
+  the walls, both ends of A, the electric cabinet and the magazine's windows are outside.
+- **The lock** is held shut by springs and opens when every encoder has stood still for 0.3 s and no
+  program, tool change or measuring is running. In the simulator that is `Door` in `hal/wasm/sim.cpp`. A
+  real machine needs a safety relay and a lock rated for it: this one is a picture of how they behave.
 
 ## Where the bridge stands on the Y guides
 

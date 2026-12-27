@@ -33,6 +33,8 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     copper: mat(0xc98650, 0.3, 0.95), hose: finish(mat(0x24303a, 0.55, 0), "rubber"), optic: mat(0x1f7a45, 0.3, 0.1),
     clear: mat(0xcfe0e4, 0.08, 0, { transparent: true, opacity: 0.18, depthWrite: false }),
     brakeOpen: mat(0x3f8f5c, 0.5, 0), brakeShut: mat(0xd8402c, 0.5, 0),
+    apron: finish(mat(0xc2c6c7, 0.36, 0.9), "brushed"),
+    panel: finish(mat(0xe3e6e2, 0.5, 0, { side: THREE.DoubleSide }), "paint"), door: finish(mat(0x2f424b, 0.46, 0, { side: THREE.DoubleSide }), "paint"),      // last: seen before what lies right behind them
   };
 
   function add(parent, geo, material, x = 0, y = 0, z = 0) {
@@ -496,30 +498,49 @@ void main() {
     // to the front and to the middle.
     const [NARROW, SLIDE_Y, RISE, SLIDE_IN] = T.slide, SIDE = T.bed - 2, LIP_Z = fall(belt.lip) + 3;
     const BACK = (fall(SLIDE_Y) + 3 - LIP_Z - (SIDE - NARROW) * RISE) / (SLIDE_Y - belt.lip);
+    const ROOM = Frame.room, APRON = (ROOM.apron[3] - ROOM.apron[1]) / (ROOM.apron[0] - ROOM.apron[2]);
     const bedAt = (px, py) => {
       const x = Math.abs(px);
       if (py >= 93 && x > T.centre - 1 && x < WALL && fall(py) < LEDGE) return LEDGE + 2 + (x - T.centre + 1) * 0.88;                // the slide over the side plate
       if (x < (py < 92 ? SIDE : WALL) && py > belt.lip && py < 610) return Math.max(fall(py), x > NARROW && py < SLIDE_Y ? LIP_Z + (x - NARROW) * RISE + (py - belt.lip) * BACK : -1e9);
       if (x < SIDE && py > -314 && py <= belt.lip) return x < NARROW - 1 ? belt.top : LIP_Z - 5 + (x - NARROW + 1) * RISE;     // the belt, or the chute beside it
-      if (x < SIDE && py > -330 && py <= -311) return LEDGE + (-330 + 62) * Math.tan(SLOPE) + 7 - (py + 314) * 0.78;          // the cap of the front plate
+      const front = py >= ROOM.apron[2] && x < EDGE ? ROOM.apron[1] + (ROOM.apron[0] - py) * APRON + Math.max(0, x - SIDE) * SLIDE_IN : -1e9;      // the apron before the base
+      if (py <= (x < SIDE ? -311 : -329) && front > -1e9) return front;
       if (x < EDGE && py > -330 && py < 92) {                 // beside the table, under the walls
         if (Math.abs(py) < 60) return x < T.right[1] - 2 ? PIVOT + Math.sqrt(T.r * T.r - py * py) : py > -34 && py < 34 ? 109 : 66 + (64 - Math.abs(py)) * 1.4;   // a motor of A, or its hood
-        return LEDGE + (Math.min(-62, py) + 62) * Math.tan(SLOPE) + 3 + (x - SIDE) * SLIDE_IN;
+        return Math.max(front, LEDGE + (Math.min(-62, py) + 62) * Math.tan(SLOPE) + 3 + (x - SIDE) * SLIDE_IN);
       }
+      if (x >= HALF && x < (px < 0 ? -ROOM.left : ROOM.right) && py > ROOM.shoulder && py < 700) return ROOM.gutter[0] + (py + 150) * ROOM.gutter[1] + (x - HALF) * 14 / ((px < 0 ? -ROOM.left : ROOM.right) - HALF);
       return x < belt.bin.x && py > belt.bin.y0 && py < belt.bin.y1 ? belt.bin.z : FLOOR;
     };
     const flow = (x, y, out = [0, 0]) => {
       // Not over the rim: from its foot there is only the way back.
-      const end = (y < 92 ? EDGE : WALL) - 0.1, X = (q) => Math.max(-end, Math.min(end, q)), Y = Math.max(-329.9, y - 2);
+      const gutter = Math.abs(x) >= HALF, end = (gutter ? 1e4 : y < 92 ? EDGE : WALL) - 0.1, least = gutter ? HALF : -end;
+      const X = (q) => gutter ? Math.sign(q) * Math.max(least, Math.abs(q)) : Math.max(-end, Math.min(end, q)), Y = Math.max(gutter ? ROOM.shoulder + 0.1 : ROOM.apron[2] + 0.1, y - 2);
       const u = bedAt(X(x - 2), y) - bedAt(X(x + 2), y), v = bedAt(x, Y) - bedAt(x, y + 2), l = Math.hypot(u, v);
       out[0] = l > 0.1 ? u / l : 0; out[1] = l > 0.1 ? v / l : 0;
       return out;
     };
-    // Top of the rim round the ledges; the collars of the hoods close it beside the motors.
-    const rim = (ax, y) => {
-      const at = (q) => LEDGE + (Math.min(-66, q) + 62) * Math.tan(SLOPE), up = (HALF - 3 - SIDE) * SLIDE_IN;
-      return y < -333 ? at(-330) + 48 + Math.max(0, ax - T.bed) / (HALF - T.bed) * up : Math.abs(y) < 66 ? 130 : at(y) + 48 + up;
-    };
+    // ----- the enclosure: panels that can be put away one by one, and the door, which lifts
+    const cabin = {}, shut = group(base), lampOn = new THREE.MeshBasicMaterial({ color: 0xffffff }), lockLamp = new THREE.MeshBasicMaterial({ color: 0x33dd66 });
+    {
+      { const m = cast(base, "cabin floor", 0, M.apron); m.userData.os = false; m.castShadow = false; }
+      for (const n of ["front", "left", "right", "top", "back", "door"]) {
+        const g = cabin[n] = n === "door" ? shut : group(base), m = cast(g, "cabin " + n, 0, n === "door" ? M.door : M.panel);
+        m.userData.os = false; m.castShadow = false;           // it would only be dark inside
+      }
+      const pane = (g, x0, y0, z0, x1, y1, z1) => { const w = box(g, M.clear, x0, y0, z0, x1, y1, z1); w.userData.os = false; w.castShadow = false; };
+      const [y, half, d0, d1] = ROOM.door, [w0, w1, z0, z1] = ROOM.window;
+      pane(shut, -half + 34, y - 6, d0 + 42, half - 34, y + 6, d1 - 34);
+      pane(cabin.left, -ROOM.side + 2, w0 - 28, z0 - 28, -ROOM.side + 14, w1 + 28, z1 + 28);
+      pane(cabin.right, ROOM.side - 14, w0 - 28, z0 - 28, ROOM.side - 2, w1 + 28, z1 + 28);
+      box(shut, M.steel, -110, y - 16, d0 + 26, 110, y - 8, d0 + 52).userData.os = false;                      // the grip, flat enough to pass behind the panel
+      const [zc, yc] = ROOM.chamfer, tilt = Math.atan2(ROOM.top - zc, yc - ROOM.front), lamp = box(cabin.front, lampOn, -260, -18, -5, 260, 18, 0);
+      lamp.geometry.translate(0, 0, -2.5); lamp.position.set(0, (ROOM.front + yc) / 2 + 3 * Math.sin(tilt), (zc + ROOM.top) / 2 - 3 * Math.cos(tilt)); lamp.rotation.x = tilt;
+      lamp.userData.os = false; lamp.castShadow = false;
+      const light = rod(cabin.front, lockLamp, 7, 0, 4, 20); point(light, VY); light.position.set(359, ROOM.front - 4, 300); light.userData.os = false; light.castShadow = false;
+    }
+    let doorUp = 0;
     // The electric cabinet on the back; what is in it is in sim_shop.js.
     cast(base, "cabinet", 0, M.casting).userData.os = false;
     const doors = [-1, 1].map((s) => {
@@ -890,6 +911,8 @@ void main() {
     box(panel, M.castingDark, -110, -60, FLOOR - 470, 110, 160, FLOOR - 450);
 
     layers(Object.values(M).filter((m) => m.isMaterial));
+    // The more a face is seen edge-on, the more that pulls it forward: thin sheet behind a panel would show through.
+    for (const m of [M.apron, M.panel, M.door]) m.polygonOffsetFactor = 0;
     const castings = [M.casting, M.castingDark, M.seats];
     const inv = new THREE.Matrix4(), vec = new THREE.Vector3();
     let pads = 0, tip = null, felt = "";
@@ -996,19 +1019,40 @@ void main() {
       /** Doors of the electric cabinet: 0 shut, 1 open. */
       openCabinet(k) { for (const d of doors) d.hinge.rotation.z = -d.side * k * 1.95; },
       bed: { wall: WALL, edge: EDGE, ledge: LEDGE, slope: Math.tan(SLOPE), side: SIDE, tilt: SLIDE_IN, lip: LIP_Z },
-      /** Keeps a drop or a chip inside the base: `p`, `v` hold it from `o` on, `x` and `y`
+      /** The door of the enclosure: 0 shut, 1 open. `locked`: its lamp is red. */
+      openDoor(k, locked) { doorUp = k * ROOM.lift; shut.position.z = doorUp; lockLamp.color.setHex(locked ? 0xff3322 : 0x33dd66).convertSRGBToLinear(); },
+      /** Puts away the panels of the enclosure that `eye` looks at from outside; none
+       *  without it, all but the floor with `all`. Returns whether that changed anything. */
+      cutAway(eye, all = false) {
+        const E = eye || { x: 0, y: 0, z: 0 }, out = { front: E.y < ROOM.front, left: E.x < ROOM.left, right: E.x > ROOM.right, top: E.z > ROOM.top, back: E.y > ROOM.back };
+        out.door = out.front;
+        let changed = false;
+        for (const n of Object.keys(cabin)) { const seen = !(all || out[n]); changed = changed || cabin[n].visible !== seen; cabin[n].visible = seen; }
+        return changed;
+      },
+      room: ROOM, cabin,
+      /** Keeps a drop or a chip inside the machine: `p`, `v` hold it from `o` on, `x` and `y`
        *  are where it was a moment ago. The side walls and the wall behind stop it, below
        *  them the sides of the opening over the conveyor, and around the ledges a rim. */
       keepIn(p, v, o, x, y) {
         const X = p[o], Y = p[o + 1], Z = p[o + 2], ax = Math.abs(X), side = X < 0 ? -1 : 1;
-        if (Y < -333 || ax > EDGE + 3 || Y > 700) {             // it may have just gone through the rim
-          if (Z > rim(ax, Y) || Z < FLOOR + 100 || y < -333 || Math.abs(x) > EDGE + 3 || y > 92) return false;
-          if (Y < -333) { p[o + 1] = -329; v[o + 1] = 0; } else { p[o] = side * (EDGE - 1); v[o] = 0; }
-          return true;
-        }
+        const was = Math.abs(x), far = X < 0 ? -ROOM.left : ROOM.right, under = Y > 92 ? LEDGE : 118 + (92 - Y) * 114 / 242;      // the walls lean out over the ledges
         const stop = (k, at, s) => { p[o + k] = at; v[o + k] = -s * Math.min(80, Math.abs(v[o + k]) * 0.12); return true; };
-        const under = Y > 92 ? LEDGE : 118 + (92 - Y) * 114 / 242;      // the walls lean out over the ledges
-        if (ax > WALL && Y > -150 && Z > under && Z < TOP) return Math.abs(x) <= WALL ? stop(0, side * (WALL - 1), side) : Y < 92 ? stop(2, under - 1, 1) : false;
+        // The enclosure. Through the open door it may leave.
+        if (y < ROOM.front) return false;
+        const [doorY, half, d0, d1] = ROOM.door;
+        if (Y < doorY + 8 && y >= doorY + 8 && ax < half && Z > d0 + doorUp && Z < d1 + doorUp) return stop(1, doorY + 9, -1);
+        if (Y < ROOM.front + 2) return doorUp && ax < ROOM.open[0] && Z > ROOM.sill && Z < Math.min(ROOM.open[1], d0 + doorUp) ? false : stop(1, ROOM.front + 3, -1);
+        if (Y > ROOM.back - 2) return stop(1, ROOM.back - 3, 1);
+        if (Z > ROOM.top - 2) return stop(2, ROOM.top - 3, 1);
+        if (Y < ROOM.shoulder || (Y < 92 && Z < under)) {
+          if (was > HALF && Z < ROOM.gutter[0] + 20) { p[o] = side * (EDGE - 8); p[o + 1] = -135; p[o + 2] = 148; v[o] = v[o + 1] = 0; return true; }      // out of the spout of the gutter
+          if (was > HALF && Y < ROOM.shoulder) return stop(1, ROOM.shoulder + 1, -1);
+          if (ax > EDGE) return stop(0, side * (EDGE - 1), side);
+        } else if (ax > far - 2) return stop(0, side * (far - 3), side);
+        // On top of a wall, beside the rail: off to the nearer side.
+        if (ax > WALL && ax < HALF && was > WALL && Y > -150 && Y < 700 && Z < TOP && Z > TOP - 60) { p[o + 2] = TOP + 0.5; v[o] = side * (ax > GY.at ? 150 : -150); v[o + 1] *= 0.3; v[o + 2] = 0; return true; }
+        if (ax > WALL && ax < HALF && Y > -150 && Z > under && Z < TOP) return was <= WALL ? stop(0, side * (WALL - 1), side) : was >= HALF ? stop(0, side * (HALF + 1), -side) : Y < 92 ? stop(2, under - 1, 1) : false;
         if (ax > SIDE && Y < 92 && Math.abs(x) <= SIDE && Z < bedAt(T.right[0] + 1, Y) - 4) return stop(0, side * (SIDE - 1), side);
         if (Z < LEDGE && ax > T.centre && Y >= 92) return stop(0, side * (T.centre - 1), side);
         if (Y > 360 && y <= 360 && ax < WALL && Z < 150) return stop(1, 359, 1);                // the wall under the shutter

@@ -113,6 +113,13 @@ const parts = {
     check("M0 waits behind the motion on its line", s.program_state === PAUSED && s.cmd_x === 200000, `${s.program_state} X${s.cmd_x} ${said()}`);
     os.step(2500); s = os.state();
     check("with spindle and coolant off", s.spindle_rpm === 0 && light() === 0 && s.program_state === PAUSED);
+    check("the lock lets go of the door at M0", os.door(true) === null);
+    os.step(1500); s = os.state();
+    check("it opens, and miniOS sees its switch", s.door === 1000 && signal(os, "door_closed") === 0 && s.hold === 0);
+    os.start(); os.step(300); s = os.state();
+    check("START does nothing while it is open", s.program_state === PAUSED && s.cmd_x === 200000);
+    os.door(false); os.step(1500);
+    check("and closes again", os.state().door === 0 && signal(os, "door_closed") === 1);
     const door = signal(os, "door_closed");
     signal(os, "door_closed", 0); os.step(300); s = os.state();
     check("the door may be opened", s.program_state === PAUSED && s.hold === 0, `hold ${s.hold}`);
@@ -121,7 +128,10 @@ const parts = {
     signal(os, "door_closed", door); os.step(100);
     os.start();
     let slow = 1e9;
+    os.step(50);
+    const locked = os.door(true) !== null && os.state().door === 0 && os.state().door_locked === 1;
     s = follow(os, (q) => { if (q.cmd_x > 200010) slow = Math.min(slow, Math.abs(q.spindle_rpm)); });
+    check("the door is locked while a program runs", locked);
     check("START brings both back before it cuts", s.program_state === COMPLETE && s.cmd_x === 400000 && slow > 1950, `${slow} rpm ${said()}`);
     s = run(os, "G90\nG0 X0\nM1\nG0 X10");
     check("M1 does nothing with its switch off", s.program_state === COMPLETE && s.cmd_x === 100000);

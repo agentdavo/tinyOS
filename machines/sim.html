@@ -51,7 +51,7 @@
   .bad { color:var(--stop); font-weight:650; }
   button { touch-action:manipulation; }
   canvas { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-  .phone { display:none; }
+  .phone, .row[hidden] { display:none; }
   /* A phone held upright: the machine fills the first screen, the four keys stay at the
      bottom under the thumb, everything else is below. 16 px and more in the fields, or
      Safari zooms in on them. */
@@ -135,6 +135,8 @@
     <div id="truth" class="note"></div>
     <label>Accuracy map <select id="map"><option value="">Not shown</option><option value="before">Before the calibration</option><option value="after">With the correction</option></select></label>
     <div id="map_text" class="note"></div>
+    <label><input type="checkbox" id="cabin"> Show the enclosure</label>
+    <div class="row" id="door_row" style="margin:4px 0" hidden><button id="door">Open the door</button> <span id="door_text" class="note" role="status"></span></div>
     <label><input type="checkbox" id="clear"> See through the castings</label>
     <label><input type="checkbox" id="path" checked> Show the tool path</label>
     <label><input type="checkbox" id="fluid" checked> Show coolant and chips</label></div>

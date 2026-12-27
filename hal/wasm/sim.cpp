@@ -563,6 +563,56 @@ private:
 };
 SpindleLock g_lock;
 
+// The door of the enclosure: lifted by hand, with a switch and a lock. Springs keep the lock
+// shut, so without power it stays shut. The safety relay opens it once every encoder has stood
+// still for a while and miniOS runs nothing that would move by itself. miniOS sees only the switch.
+class Door {
+public:
+    static constexpr int STILL_MS = 300;
+    static constexpr float LIFT_MS = 1100.0f;
+    void tick() noexcept {                                      // every ms
+        if (++ms_ % 50 == 0) {
+            bool moved = false;
+            for (size_t i = 0; i < NUM_DRIVES; ++i) {
+                const int32_t pos = g_drives[i]->cia_actual_pos(), by = pos - last_[i];
+                moved = moved || by > static_cast<int32_t>(CPR[i] / 3600) || by < -static_cast<int32_t>(CPR[i] / 3600);    // 0.1 degrees of the motor
+                last_[i] = pos;
+            }
+            still_ = moved ? 0 : still_ + 50;
+        }
+        const float before = at_;
+        if (!ask_) at_ = at_ > 1.0f / LIFT_MS ? at_ - 1.0f / LIFT_MS : 0.0f;
+        else if (at_ > 0.0f || !locked()) at_ = at_ + 1.0f / LIFT_MS < 1.0f ? at_ + 1.0f / LIFT_MS : 1.0f;
+        // Only when it changes: `symbol_set door_closed` still works.
+        if ((before > 0.0f) != (at_ > 0.0f)) (void)machine::g_registry.set_bool("door_closed", at_ <= 0.0f);
+    }
+    // What keeps it shut, or null.
+    const char* locked() const noexcept {
+        if (!g_mains_on) return "There is no power, and springs hold the lock shut.";
+        using S = cnc::interp::State;
+        const S st = cnc::interp::g_runtime.snapshot(0).state;
+        const bool held = motion::g_motion.hold_active();
+        if (!held && (st == S::Running || st == S::WaitingBarrier || st == S::WaitingMacro || st == S::Dwell)) return "A program is running. It opens at M0, at the end, or after RESET.";
+        if (!held && (machine::toolchanger::g_service.state() == machine::toolchanger::State::Working ||
+                      machine::toolsetter::g_service.state() == machine::toolsetter::State::Working ||
+                      machine::workprobe::g_service.state() == machine::workprobe::State::Working)) return "The machine is changing or measuring something.";
+        return still_ < STILL_MS ? "Something still turns or moves." : nullptr;
+    }
+    const char* ask(bool open) noexcept {
+        const char* why = open && at_ <= 0.0f ? locked() : nullptr;
+        if (!why) ask_ = open;
+        return why;
+    }
+    float at() const noexcept { return at_; }
+private:
+    bool ask_ = false;
+    float at_ = 0.0f;
+    int still_ = 0;
+    uint32_t ms_ = 0;
+    int32_t last_[NUM_DRIVES]{};
+};
+Door g_door;
+
 // ----- state for the page ----------------------------------------------------
 
 #define SIM_FIELDS(X) \
@@ -577,7 +627,7 @@ SpindleLock g_lock;
     X(setter_on) X(setter_state) X(probe_on) X(probe_touch) X(probe_state) X(lock_mdeg) X(lock_ring) X(lock_state) X(table_turning) X(table_rpm) X(css) X(per_rev) \
     X(sync_on) X(sync_error) X(sync_peak) X(sync_limit) \
     X(gear_teeth) X(gear_module) X(gear_helix) X(gear_pressure) X(gear_side) X(gear_top) X(gear_bottom) X(gear_phase) X(gear_step) \
-    X(coolant)
+    X(coolant) X(door) X(door_locked)
 
 struct SimState {
 #define X(f) int32_t f;
@@ -698,6 +748,8 @@ void refresh_state() {
         (void)machine::g_registry.get_bool(kFluids[i], on);
         if (on) s.coolant |= 1 << i;
     }
+    s.door          = static_cast<int32_t>(g_door.at() * 1000.0f);
+    s.door_locked   = g_door.at() <= 0.0f && g_door.locked() != nullptr;
     // The conveyor's motor hangs on the safety relay.
     if (s.estop || !g_mains_on) s.coolant &= ~8;
     // Lengths in um, angles in 0.001 degrees.
@@ -767,6 +819,7 @@ void run_services(uint64_t tick) noexcept {
     tick_torque();
     if (tick % 4 == 0) {                                    // 1 ms
         g_gear.tick();
+        g_door.tick();
         cnc::interp::g_runtime.tick();
         macros::g_runtime.tick();
         ladder::g_runtime.tick();
@@ -906,6 +959,13 @@ SIM_EXPORT(sim_reset) int sim_reset() { return op::reset_alarm(); }
 SIM_EXPORT(sim_estop) void sim_estop() { op::emergency_stop("panel"); }
 SIM_EXPORT(sim_hold) void sim_hold() { (void)op::engage_hold(); }
 // The feed knob, 0 to 150 %.
+// The door, moved by hand. Null, or why it does not open.
+SIM_EXPORT(sim_door) const char* sim_door(int32_t open) {
+    const char* why = g_door.ask(open != 0);
+    if (!why) return nullptr;
+    kernel::util::k_snprintf(g_text, sizeof(g_text), "%s", why);
+    return g_text;
+}
 SIM_EXPORT(sim_feed_override) void sim_feed_override(int32_t percent) { op::set_feed_override(percent); }
 SIM_EXPORT(sim_start) void sim_start() {
     op::set_operator_mode(op::OperatorMode::Auto);

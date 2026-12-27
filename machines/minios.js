@@ -93,6 +93,8 @@
     start() { this.x.sim_start(); }
     hold() { this.x.sim_hold(); }
     estop() { this.x.sim_estop(); }
+    /** Lifts the door of the enclosure or lets it down. Null, or why it stays locked. */
+    door(open) { const why = this.x.sim_door(open ? 1 : 0); return why ? this.cstr(why) : null; }
     feedOverride(percent) { this.x.sim_feed_override(percent); }
     /** The work that the probe can feel: feel() of a stock, and how it stands on the table. */
     putWork(w, at) {

@@ -87,9 +87,12 @@
       return [at(-d), at(0)];
     },
   };
+  let near = false, stood = 0;                                 // is this a close view, and from how far
+  const whole = () => Math.min(orbit.maxDistance, 2900 * Math.max(1, 1.6 / camera.aspect));
   let fly = null, doors = 0, doorsTo = 0;                       // the cabinet opens for its own view
   function goTo(name, now) {
     doorsTo = name === "cabinet" ? 1 : 0;
+    near = !["machine", "cabinet", "screen"].includes(name); stood = 0;
     $("drives").hidden = name === "screen" && !phone.matches;  // it would cover the keys
     document.body.classList.toggle("screen", name === "screen");
     if (phone.matches && !now) { resize(); scrollTo(0, 0); }
@@ -245,6 +248,29 @@
   }
   const map = new SimMap.Map3(scene);
   $("map").addEventListener("change", () => { nextTable = 0; });
+  // The enclosure is only seen if someone asks for it, but it is always there: its walls stop the
+  // coolant and its apron stays. Then it is whole in the views from afar; in the close ones, and
+  // when someone goes close, the panels between the eye and the work are out of the way.
+  function cutAway() {
+    const d = camera.position.distanceTo(orbit.target);
+    if (fly) stood = 0;
+    else if (!stood) stood = d;
+    else if (Math.abs(d / stood - 1) > 0.15) { stood = d; near = d < 0.62 * whole(); }
+    if (mill.cutAway(near ? camera.position : null, !$("cabin").checked)) renderer.shadowMap.needsUpdate = true;
+  }
+  let doorSaid = 0;
+  function showCabin() {
+    const on = $("cabin").checked;                           // a browser may remember the tick
+    $("door_row").hidden = !on;
+    if (!on && last && last.door > 0) call((o) => o.door(false));      // nobody would see why nothing starts
+  }
+  $("cabin").addEventListener("change", showCabin);
+  showCabin();
+  $("door").addEventListener("click", () => {
+    const why = call((o) => o.door(!(last && last.door > 0)));
+    doorSaid = why ? performance.now() + 6000 : 0;
+    $("door_text").textContent = why || "";
+  });
   $("clear").addEventListener("change", (e) => mill.seeThrough(e.target.checked));
   $("path").addEventListener("change", (e) => { mill.path.line.visible = mill.lathePath.line.visible = e.target.checked; });
   $("brake").addEventListener("change", (e) => call((o) => o.fitBrake(e.target.checked)));
@@ -328,6 +354,7 @@
     if (s.fault_y && Math.abs(s.skew) > s.max_skew) return ["The two sides of Y are out of square, so Y is locked. Press “Square the bridge”, then RESET.", true];
     if (AXES.some((a) => s["fault_" + a])) return ["An axis has a fault. Press RESET to clear it.", true];
     if (AXES.some((a) => s["cia_" + a] !== 4)) return ["The drives are off. Press RESET to switch them on.", false];
+    if (s.door > 0) return ["The door is open, so miniOS starts nothing by itself. Close it, then press START.", false];
     if (s.hold) return ["Held on the path. Press START to go on.", false];
     if (s.program_state === 7) return [`The program stopped in line ${s.program_fault_line}: ${call((o) => o.faultText()) || "stopped by the machine"}.`, true];
     if (s.program_state === 8) return [`The program waits in line ${s.program_line} (M0). Everything is off, so the door may be opened. Press START to go on.`, false];
@@ -364,6 +391,8 @@
     for (const k of Object.keys(say)) text($("c_" + k), say[k]);
     const which = $("map").value;
     text($("map_text"), map.show(which, which ? call((o) => o.accuracy()) || null : null));
+    text($("door"), s.door > 0 ? "Close the door" : "Open the door");
+    if (performance.now() > doorSaid) text($("door_text"), s.door > 0 ? "No program starts while it is open." : s.door_locked ? "Locked." : "");
     const [msg, bad] = hint(s);
     if ($("hint").textContent !== msg) $("hint").textContent = msg;
     $("hint").className = bad ? "stop" : "";
@@ -374,7 +403,7 @@
   let before = performance.now(), owed = 0, nextTable = 0, loaded = false;
   let quick = 0, grown = -1e9, patience = 12000;
   const shadowAt = {};
-  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, pot_low: 4, shutter: 2, jaw_0: 1, jaw_1: 1 };
+  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, pot_low: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
   let busy = 0, slow = 0, pictures = 0, lastTurn = 0, byHand = false;                              // frames in a row that took too long
   function runMachine(ms) {
     owed += ms;
@@ -438,6 +467,7 @@
         cutting.heat.flush();
         for (const skin of mill.block.skins || [mill.block.mesh.material]) cutting.paint(skin, Number($("heat").value));
         mill.refresh(last);
+        mill.openDoor(last.door / 1000, !!last.door_locked);
         mill.conveyor.run(Math.min(dt / 1000, 0.04), !!(last.coolant & 8));
         shop.update(last, now, running(last));
         if (doors !== doorsTo) { doors += Math.max(-0.03, Math.min(0.03, doorsTo - doors)); mill.openCabinet(doors); if (doors === doorsTo) renderer.shadowMap.needsUpdate = true; }
@@ -452,6 +482,7 @@
       if (fly.t === 1) fly = null;
     }
     const turned = orbit.update() || !!fly;
+    cutAway();
     if (turned) lastTurn = now;
     if (still !== now - lastTurn > 250) {
       still = !still;
