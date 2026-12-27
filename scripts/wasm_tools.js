@@ -22,7 +22,7 @@ for (const t of library) {
     ...(t.kind === "turn" ? { reach: t.reach, insert: t.head.insert, ...(t.width ? { width: t.width } : {}) } : {}), ...(t.corner ? { corner: t.corner } : {}), ...(t.kind === "skive" ? { teeth: t.teeth, helix: t.helix, module: t.module } : {}), ...(t.est ? { est: 1 } : {}) });
 }
 let text = head + "# position: 0.0001 degrees of a round of the chain. The arm puts the old tool where the\n# new one was, so this is only where the tools begin.\n";
-text += row("pod", { id: "magazine", title: "Magazine", axis: 6, motion: "rotary", clamp_required: 0, gauge_zero: ZERO_LENGTH, x: 0, y: C.pivot + C.reach, z: C.row });
+text += row("pod", { id: "magazine", title: "Magazine", axis: 6, motion: "rotary", clamp_required: 0, gauge_zero: ZERO_LENGTH, x: 0, y: C.pivot + C.reach, z: C.z + ZERO_LENGTH + C.pot });
 pockets.forEach((p, i) => {
   text += row("station", { pod: "magazine", index: i, position: i * 3600000 / C.pockets, physical_tool: i + 1, virtual_tool: i + 1,
     library: p.id, ext: p.ext, angle: p.angle, name: library[p.id].name });

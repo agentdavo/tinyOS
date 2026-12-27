@@ -73,7 +73,8 @@
     y: () => [[960, -330, 900], [310, 260, 380]],
     z: () => [[430, -330, 1180], [mill.carriage.position.x, mill.bridge.position.y + 101, 1010]],
     a: () => [[-420, -860, 300], [-40, 0, 0]],
-    tools: () => [[760, 1500, 900], [0, 620, 460]],
+    tools: () => [[820, 2050, 860], [0, 800, 340]],
+    change: () => [[-165, -280, 390], [0, 480, 335]],          // from the front, past the spindle at the arm and the pot behind it
     setter: () => [[260, -330, 420], [-60, 200, 120]],
     screen: () => {
       mill.panel.updateWorldMatrix(true, false);

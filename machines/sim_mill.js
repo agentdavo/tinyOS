@@ -641,16 +641,19 @@ void main() {
     const osTool = osRod(8, -N, -Tools.PSC.width);
     const mount = new THREE.Mesh(osTool, M.steel); mount.visible = false; inSpindle.add(mount);
 
-    // ----- the tool changer. The chain runs behind the bridge with the tools lying; the
-    // pot in the middle of its lowest row tips down, and the arm swaps its tool for the
-    // one in the spindle.
-    const C = Tools.CHANGER, FACE = C.z + N, POT = C.pivot + C.reach;                // height of the spindle's face at the change, and where the pots hang
-    const magazine = group(root), WHEEL = 8 * C.pitch / TAU, HX = C.across / 2 * C.pitch, LOW = C.row + WHEEL, HIGH = LOW + C.up * C.pitch;
-    /** Place `u` pockets along the chain from the change place: x, z and the way it goes. */
-    const along_ = (u) => {
+    // ----- the tool changer. The chain runs behind the side walls with the tools lying; the
+    // pot in the middle of its top row swings down through the loop, and the arm swaps its
+    // tool for the one in the spindle.
+    const C = Tools.CHANGER, FACE = C.z + N, PLANE = C.plane, [HY, HZ] = C.hinge;                // height of the spindle's face at the change, the plane of the chain, the hinge of the pot's lever
+    const magazine = group(root), WHEEL = 8 * C.pitch / TAU, HX = C.across / 2 * C.pitch, HIGH = C.row - WHEEL, LOW = HIGH - C.up * C.pitch, MID = LOW + HIGH;
+    /** Place `u` pockets along the chain from the change place, over the wheel on the left and
+     *  round below: x, z, and how far the pot has turned. */
+    const along_ = (u) => { const [x, z, turn] = below(u); return [-x, MID - z, turn]; };
+    const below = (u) => {                                      // the same from the middle of the lowest row, the other way round
+      const C_ROW = LOW - WHEEL;
       u = ((u % C.pockets) + C.pockets) % C.pockets;
       let turn = 0;
-      const legs = [[C.across / 2, 0, C.row], [C.up, HX + WHEEL, LOW], [C.across, HX, HIGH + WHEEL], [C.up, -HX - WHEEL, HIGH], [C.across / 2, -HX, C.row]];
+      const legs = [[C.across / 2, 0, C_ROW], [C.up, HX + WHEEL, LOW], [C.across, HX, HIGH + WHEEL], [C.up, -HX - WHEEL, HIGH], [C.across / 2, -HX, C_ROW]];
       const mid = [[HX, LOW], [HX, HIGH], [-HX, HIGH], [-HX, LOW]];
       for (let k = 0; k < 5; ++k) {
         const [long, x0, z0] = legs[k], c = Math.round(Math.cos(turn)), n = Math.round(Math.sin(turn));
@@ -659,7 +662,7 @@ void main() {
         if (u < 2) { const a = turn + u / 2 * TAU / 4; return [mid[k][0] + WHEEL * Math.sin(a), mid[k][1] - WHEEL * Math.cos(a), a]; }
         u -= 2; turn += TAU / 4;
       }
-      return [0, C.row, 0];
+      return [0, C_ROW, 0];
     };
     const pots = Array.from({ length: C.pockets }, () => { const g = group(magazine); g.rotation.order = "YXZ"; return g; });
     const nowhere = Array.from({ length: C.pockets }, () => [0, 0, 0]);
@@ -667,11 +670,11 @@ void main() {
     const potHinge = many(magazine, new THREE.BoxGeometry(26, 12, 22), M.steel, nowhere);
     const links_ = many(magazine, chamferBox(C.pitch + 12, 4, 15, 2), M.ground, nowhere);
     const wheels = [[HX, LOW], [HX, HIGH], [-HX, HIGH], [-HX, LOW]].map(([wx, wz], i) => {
-      const g = group(i === 1 ? root : magazine, wx, POT, wz); g.rotation.order = "XYZ";
+      const g = group(i === 1 ? root : magazine, wx, PLANE, wz); g.rotation.order = "XYZ";
       const t = group(g);
       add(t, new THREE.CylinderGeometry(WHEEL - 9, WHEEL - 9, 8, 32), M.castingDark, 0, -25, 0).userData.os = new THREE.CylinderGeometry(WHEEL + 4, WHEEL + 4, 8, 16);
       for (let k = 0; k < 8; ++k) { const a = (k + 0.5) / 8 * TAU, q = add(t, new THREE.BoxGeometry(16, 7, 9), M.castingDark, (WHEEL - 7) * Math.cos(a), -25, (WHEEL - 7) * Math.sin(a)); q.rotation.y = -a; q.userData.os = false; }
-      add(t, new THREE.CylinderGeometry(9, 9, 12, 20), M.steel, 0, -25, 0).userData.os = false;
+      add(t, new THREE.CylinderGeometry(12, 12, 27, 20), M.steel, 0, -29, 0).userData.os = false;
       const mark = add(t, new THREE.BoxGeometry(24, 1, 5), M.mark, 26, -20.6, 0); mark.userData.os = false;
       return g;
     });
@@ -681,38 +684,50 @@ void main() {
       if (turn === chainAt && tip === tipped) return;
       const front = ((Math.round(turn) % C.pockets) + C.pockets) % C.pockets;
       for (let i = 0; i < C.pockets; ++i) {
-        const [px, pz, way] = along_(i - turn), g = pots[i];
-        g.position.set(px, POT, pz);
-        g.rotation.set(TAU / 4 * (1 - (i === front ? tip : 0)), -way, 0);
+        const [px, pz, way] = along_(i - turn), g = pots[i], a = i === front ? tip * TAU / 4 : 0;
+        // The one in front swings about the hinge, from (PLANE, row) to over the end of the arm.
+        const dy = PLANE - HY, dz = pz - HZ;
+        g.position.set(px, a ? HY + dy * Math.cos(a) + dz * Math.sin(a) : PLANE, a ? HZ - dy * Math.sin(a) + dz * Math.cos(a) : pz);
+        g.rotation.set(TAU / 4 - a, -way, 0);
         spot.position.copy(g.position); spot.rotation.copy(g.rotation); spot.updateMatrix(); potBody.setMatrixAt(i, spot.matrix);
-        spot.rotation.set(0, -way, 0); spot.position.y = POT - 2; spot.updateMatrix(); potHinge.setMatrixAt(i, spot.matrix);
+        spot.rotation.set(0, -way, 0); spot.position.set(px, PLANE - 2, pz); spot.updateMatrix(); potHinge.setMatrixAt(i, spot.matrix);
         const [mx, mz, mid] = along_(i + 0.5 - turn);
-        spot.position.set(mx, POT - 25, mz); spot.rotation.set(0, -mid, 0); spot.updateMatrix(); links_.setMatrixAt(i, spot.matrix);
+        spot.position.set(mx, PLANE - 25, mz); spot.rotation.set(0, -mid, 0); spot.updateMatrix(); links_.setMatrixAt(i, spot.matrix);
       }
       for (const m of [potBody, potHinge, links_]) m.instanceMatrix.needsUpdate = true;
       wheels.forEach((w) => { w.rotation.y = turn * TAU / 8; });
       pinion.rotation.y = turn * TAU * 3 / 8;
+      lever.rotation.x = -tip * TAU / 4;
+      const h = tip * TAU / 4 - TAU / 8, ry = HY + 35 * Math.sin(h), rz = HZ + 35 * Math.cos(h);      // the horn of the lever, and the rod that pulls it
+      pull.position.set(0, ry, rz); pull.rotation.x = Math.atan2(551 - rz, 790 - ry);
       chainAt = turn; tipped = tip;
     }
-    // Its motor lies inside the loop, behind the plate. A belt in front of the plate, under
-    // a guard, turns the upper right wheel: 3:1 after a gearbox of 8:1.
+    // The lever holds the pot in front by a claw that is open to both sides, so that the pots
+    // of the top row run through it.
+    const lever = group(magazine, 0, HY, HZ), pull = group(root), high = C.row - HZ;
+    for (const [m, x0, y0, z0, x1, y1, z1] of [[M.steel, -20, -8, -5, 20, PLANE - HY + 40, 5], [M.steel, -20, PLANE - HY + 16, high + 21.5, 20, PLANE - HY + 20, 0], [M.steel, -20, PLANE - HY + 32, high + 21.5, 20, PLANE - HY + 36, 0]]) box(lever, m, x0, y0, z0, x1, y1, z1).userData.os = false;
+    { const h = box(lever, M.steel, -5, -5, 0, 5, 5, 40); h.rotation.x = TAU / 8; h.userData.os = false; }
+    { const r = add(pull, new THREE.CylinderGeometry(5, 5, 100, 16), M.ground, 0, 50, 0); r.userData.os = false; }
+    for (const [m, r, long, y, z] of [[M.black, 15, 90, 805, 551]]) add(base, new THREE.CylinderGeometry(r, r, long, 24), m, 0, y, z).userData.os = false;
+    { const pin = add(base, new THREE.CylinderGeometry(5, 5, 112, 16).rotateZ(TAU / 4), M.steel, 0, HY, HZ); pin.userData.os = false; }
+    // The motor of the chain stands inside the loop on a console. A belt behind the wheels
+    // turns the upper right one: 3:1 after a gearbox of 8:1.
     const [MX, MZ] = Frame.chain.motor;
-    const chainMotor = group(base, MX, 632, MZ); point(chainMotor, VY);
+    const chainMotor = group(base, MX, 768, MZ); point(chainMotor, VY);
     box(chainMotor, M.steel, -30, -30, 0, 30, 30, 42).userData.os = false;
     servo(chainMotor, 50);
     chainMotor.traverse((o) => { if (o.isMesh) o.userData.os = false; });
-    const pinion = group(base, MX, 609, MZ), big = group(wheels[1].children[0], 0, 609 - POT, 0);
-    for (const [g, r] of [[pinion, 19], [big, 57]]) {
-      add(g, new THREE.CylinderGeometry(r, r, 18, 48), M.steel).userData.os = false;
-      const m = add(g, new THREE.BoxGeometry(r * 0.7, 1, 4), M.mark, r * 0.55, -9.4, 0); m.userData.os = false;
+    const pinion = group(base, MX, 748, MZ), big = group(wheels[1].children[0], 0, 748 - PLANE, 0);
+    for (const [g, r] of [[pinion, 16], [big, 47.5]]) {
+      add(g, new THREE.CylinderGeometry(r, r, 16, 48), M.steel).userData.os = false;
+      const m = add(g, new THREE.BoxGeometry(r * 0.7, 1, 4), M.mark, r * 0.55, 8.4, 0); m.userData.os = false;
     }
     {
-      const dx = HX - MX, dz = HIGH - MZ, way = Math.atan2(dz, dx), a = Math.acos((57 - 19) / Math.hypot(dx, dz)), out = new THREE.Shape(), hole = new THREE.Path();
-      for (const [q, k] of [[out, 2.5], [hole, 0.2]]) { q.absarc(dx, dz, 57 + k, way - Math.PI + a, way + Math.PI - a, false); q.absarc(0, 0, 19 + k, way + Math.PI - a, way + Math.PI + a, false); q.closePath(); }
+      const dx = HX - MX, dz = HIGH - MZ, way = Math.atan2(dz, dx), a = Math.acos((47.5 - 16) / Math.hypot(dx, dz)), out = new THREE.Shape(), hole = new THREE.Path();
+      for (const [q, k] of [[out, 2.5], [hole, 0.2]]) { q.absarc(dx, dz, 47.5 + k, way - Math.PI + a, way + Math.PI - a, false); q.absarc(0, 0, 16 + k, way + Math.PI - a, way + Math.PI + a, false); q.closePath(); }
       out.holes.push(hole);
-      add(base, new THREE.ExtrudeGeometry(out, { depth: 15, bevelEnabled: false, curveSegments: 40 }).rotateX(TAU / 4), M.black, MX, 616.5, MZ).userData.os = false;
+      add(base, new THREE.ExtrudeGeometry(out, { depth: 15, bevelEnabled: false, curveSegments: 40 }).rotateX(TAU / 4), M.black, MX, 755.5, MZ).userData.os = false;
     }
-    for (const [m, r, z0, z1] of [[M.steel, 16, 520, 640], [M.black, 5, 480, 522]]) { const q = rod(base, m, r, z0, z1); q.position.y = 651; q.userData.os = false; }      // tips the pot
     // The arm, its stand and drives. Origin: on its axis, at the face of the tools.
     const arm = group(root, 0, C.pivot, FACE);
     const armBody = group(arm, 0, -C.pivot, -FACE);
@@ -729,10 +744,11 @@ void main() {
     for (const e of [-1, 1]) box(base, M.castingDark, e * 237 - 12.5, 334, -20, e * 237 + 12.5, 352, 455).userData.os = false;
     // Its cover: sheet round three sides, a window to load tools through at the back.
     cast(base, "magazine cover", 0, M.casting).userData.os = false;
-    const pane = box(base, new THREE.MeshStandardMaterial({ color: tint(0xbfd8e0), transparent: true, opacity: 0.16, roughness: 0.1, depthWrite: false }), -290, 945, 424, 290, 949, 888);
+    const [MW, MY, M0, M1] = Frame.chain.house;
+    const pane = box(base, new THREE.MeshStandardMaterial({ color: tint(0xbfd8e0), transparent: true, opacity: 0.16, roughness: 0.1, depthWrite: false }), -MW, MY - 4, M0 + 16, MW, MY, M1 - 4);
     pane.userData.os = false; pane.castShadow = false;
-    for (const e of [-1, 1]) box(base, M.castingDark, e * 146 - 144, 944, 422, e * 146 - 134, 952, 890).userData.os = false;
-    box(base, M.steel, -16, 949, 620, -8, 966, 690).userData.os = false;
+    for (const x of [-MW + 5, -5, 5, MW - 5]) box(base, M.castingDark, x - 5, MY - 5, M0 + 14, x + 5, MY + 3, M1 - 2).userData.os = false;
+    box(base, M.steel, -16, MY, 320, -8, MY + 17, 390).userData.os = false;
 
     // The tools, each in its pocket or in the spindle.
     const maker = Tools.meshes(M), tools = [];
@@ -933,7 +949,7 @@ void main() {
     const stands = { x: 0, y: 0, turn: 0 };                   // how the work was put on the table: mm, degrees
     const turnOf = (s, a) => s["enc_" + a] / s["cpr_" + a];
     return {
-      root, bridge, carriage, ram, spindle, cradle, table, panel, glass, keys, path, lathePath, work, still, arm, magazine, shutter, tools,
+      root, bridge, carriage, ram, spindle, cradle, table, panel, glass, keys, path, lathePath, work, still, arm, magazine, lever, shutter, tools,
       block: blocks.block,
       /** "block", "round", "gear" (teeth outside), "ring" (inside), "both", "gauge", the
        *  ring for the probe, or "ball", the ring with a ball beside it. `at`: { x, y, turn } if it stands beside its place, mm and degrees. */

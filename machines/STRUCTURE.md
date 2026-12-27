@@ -11,8 +11,8 @@ that page has every plate with its flat pattern, the parts list and the weights.
   cradle, stress relieved before the seats of guides and bearings are milled.
 - **Tabs, slots and notches** on every plate of the six kinds of weldment, so that they hold
   themselves in place before welding: see below.
-- **Hollow sections** for the rack behind the machine that carries the tool chain, and a welded box
-  for the arm that swaps the tools.
+- **One plate of 12 mm** behind the machine carries the tool chain, bolted to the ends of the side walls
+  with eight M12, and a welded box carries the arm that swaps the tools.
 - **Folded sheet**, 2 and 3 mm, for slides, covers, hoods, shutter, the electric cabinet and the
   trough of the chip conveyor, which runs under the table and out at the back. It carries no load. Flat lengths take the neutral line at 0.42 of the thickness.
 - **Polymer concrete** in the two side walls and in the base below them, poured after stress relief.
@@ -86,6 +86,12 @@ left and right, are two weldments of their own that are bolted on.
 - **The electric cabinet** hangs on the back of the base, over the level part of the conveyor and
   under the tool chain, on rubber. The conveyor climbs right behind its middle, so it has a door on
   each side and a panel that is screwed on between them. Its weight is not in the model.
+- **The tool chain** is a wide, low loop of 645 x 359 mm over the pots: 30 pockets, 57.15 mm apart, which is
+  three links of 12B chain. The change place is the middle of its top row. There a lever swings the pot
+  down through the loop and through a gap in the plate, and the tool hangs over the end of the arm. That
+  is what the height of the loop comes from: a tool of 185 mm passes 10 mm over the ones in the lowest
+  row, so no tool may be thicker than 50 mm, and none in the library is. A flatter loop needs shorter tools.
+  The plate and the 30 tools are not in the stress model.
 
 ## The enclosure
 

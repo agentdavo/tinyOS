@@ -214,12 +214,13 @@ const SimTools = (() => {
 
   // Where the holders wait and how they are changed. Machine positions of the zero
   // tool's tip; scripts/wasm_mill_clearance.js goes through the whole change.
-  // A chain with the tools lying backwards runs round an upright rounded rectangle behind
-  // the bridge: `across` and `up` are its straight stretches in pockets, `row` the height
-  // of the lowest one. The pot in the middle of it tips down, `pot` below its hinge is the
-  // face of the tool. The arm turns on `pivot`, `reach` to either side, and goes down by
+  // A chain with the tools lying backwards runs round a wide, upright rounded rectangle behind
+  // the side walls, at `plane` (y): `across` and `up` are its straight stretches in pockets,
+  // `row` the height of the top one. The pot in the middle of that swings down through the loop
+  // about `hinge` (y, z), and then hangs over the end of the arm; the face of a tool is `pot`
+  // from the plane of the chain. The numbers of the chain are also in scripts/mill_plates.py. The arm turns on `pivot`, `reach` to either side, and goes down by
   // `lift`. x, y, z: machine position for the change. longest: tool, from the face of the spindle.
-  const CHANGER = { pockets: 30, pitch: 46, across: 6, up: 5, row: 460, pot: 60, x: 0, y: 235, z: 280, safe: 350, longest: 185, pivot: 450, reach: 215, lift: 35, park: 0, grip: 90, swap: 270, gear: 20, turns: 3, angle: 45 };
+  const CHANGER = { pockets: 30, pitch: 57.15, across: 8, up: 3, row: 492, plane: 755, hinge: [694, 521], pot: 60, x: 0, y: 235, z: 280, safe: 350, longest: 185, pivot: 450, reach: 215, lift: 35, park: 0, grip: 90, swap: 270, gear: 20, turns: 3, angle: 45 };
   // Renishaw NC4 in two units, let into the side walls 500 mm apart: a beam along X behind
   // everything the tilting table reaches, and so low that the head never comes down to it:
   // only a tool can break it, and only behind the work. Housings 30 x 30 after the NC4+

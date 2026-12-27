@@ -151,7 +151,20 @@ const change = (arm, low, held, a = 0) => {
 // The pot tips down and up with the longest tool it may hold, among the longest there are.
 for (const n of [28, 29, 30, 1, 2, 3, 4]) mill.setTool(n, longest.id, most);
 Object.assign(state, { tool_held: 9, jaw_0: 0, jaw_1: 0, pockets: Array.from({ length: 30 }, (_, i) => (i === 8 ? 0 : i + 1)) });
-for (let tip = 0; tip <= 1000; tip += 100) { state.pot_low = tip; change(0, 0, {}); }
+// On its way it passes the other tools and pots of the chain.
+{
+  const T = require(path.join(root, "machines", "sim_tools.js"));
+  for (let n = 10; n <= 27; ++n) mill.setTool(n, longest.id, most);
+  const thick = library.reduce((a, b) => (T.solids(b, most).filter((q) => q.from < b.length + most).reduce((r, q) => Math.max(r, q.r), 0) > a[0] ? [T.solids(b, most).filter((q) => q.from < b.length + most).reduce((r, q) => Math.max(r, q.r), 0), b] : a), [0]);
+  if (!(thick[0] * 2 < C.pitch)) hits.add(`two tools of ${(2 * thick[0]).toFixed(0)} mm side by side in pockets ${C.pitch} mm apart`);
+}
+for (let tip = 0; tip <= 1000; tip += 50) {
+  state.pot_low = tip; if (tip % 100 === 0) change(0, 0, {}); else { pose(C.x, C.y, C.z, 0, 0, 0); collect(); }
+  const own = new Set(); mill.tools[1].group.traverse((o) => own.add(o));
+  parts.swinging = parts.magazine.filter((m) => own.has(m)); parts.chain = parts.magazine.filter((m) => !own.has(m) && !mill.lever.children.includes(m));
+  if (!parts.swinging.length) throw new Error("the tool that swings down is not there");
+  check("swinging", "chain", `the pot ${tip / 10} % down`);
+}
 for (const p of [0, 0.25, 0.5, 0.75]) { state.pot_low = 0; pose(0, 0, 300, 0, 0, 0, p); collect(); for (const l of ["base", "Y"]) check("magazine", l, `chain ${p}`); }
 state.pot_low = 1000;
 for (let q = 0; q <= 90; q += 10) change(q, 0, {});

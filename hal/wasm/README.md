@@ -47,8 +47,8 @@ servo drive made for torque motors. The table is 340 mm across; a part of 350 mm
 
 The spindle takes Capto C3 (PSC 32) holders. `machines/sim_tools.js` lists the tools;
 `node scripts/wasm_tools.js` writes the pockets and the tool library from it. Sizes marked
-`est` there are estimates, not a maker's. The arm turns above the chain and swaps the tool of the
-spindle with the one in the waiting pocket; its angles are taught on the panel's page Arm.
+`est` there are estimates, not a maker's. The arm turns in front of the chain and swaps the tool of the
+spindle with the one in the pocket that swings down from the middle of the top row; its angles are taught on the panel's page Arm.
 `longest` on the `changer` line of `toolpods.tsv` is the longest tool that passes everything
 (185 mm); the library refuses to load a longer one.
 

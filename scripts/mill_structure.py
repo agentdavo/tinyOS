@@ -570,7 +570,7 @@ def write_mesh(d, name):
     text += f"  drives: {json.dumps(plates.CABINET, separators=(',', ':'))},\n"
     text += f"  room: {json.dumps(plates.CABIN, separators=(',', ':'))},\n"
     text += f"  tilt: {json.dumps(tilt, separators=(',', ':'))},\n"
-    text += f"  chain: {json.dumps({'motor': plates.CHAIN_MOTOR}, separators=(',', ':'))},\n"
+    text += f"  chain: {json.dumps({'motor': plates.CHAIN_MOTOR, 'house': (plates.MAG_X, plates.MAG_Y, *plates.MAG_Z)}, separators=(',', ':'))},\n"
     text += f"  guides: {json.dumps(guides, separators=(',', ':'))},\n"
     text += "};\n\nif (typeof module !== \"undefined\") module.exports = Frame;\n"
     with open(name, "w", encoding="utf-8", newline="\n") as f:

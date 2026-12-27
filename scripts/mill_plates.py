@@ -448,25 +448,35 @@ def cradle(shop, d):
 # The tool changer; the same numbers are in CHANGER of machines/sim_tools.js. Its arm
 # turns on ARM (y) and takes a tool ARM_REACH to either side, its face at ARM_FACE.
 ARM, ARM_REACH, ARM_FACE = 450.0, 215.0, 400.0
-CHAIN_X, CHAIN_Z = 138.0, (518.6, 748.6)               # wheels of the chain
-CHAIN_MOTOR = (10.0, 700.0)                            # its motor inside the loop; 137 mm from the driven wheel, for a belt of 525 mm
+# The chain stands upright behind the side walls, the tools lying to the rear. The pot in the
+# middle of its top row swings down through the loop, about HINGE (y, z): there hangs the tool
+# that the arm takes. The loop is as low as a tool of 185 mm lets it be.
+PITCH, ACROSS, UP, CHAIN_Y, CHAIN_ROW = 57.15, 8, 3, 755.0, 492.0      # three links of 12B chain; straight stretches in pockets; the pots' plane; height of the top row
+WHEEL = 8 * PITCH / (2 * math.pi)
+CHAIN_X, CHAIN_Z = ACROSS / 2 * PITCH, (CHAIN_ROW - WHEEL - UP * PITCH, CHAIN_ROW - WHEEL)      # wheels of the chain
+CHAIN_LOW = CHAIN_ROW - 2 * WHEEL - UP * PITCH         # height of the lowest row
+CHAIN_MOTOR = (190.0, 333.0)                           # its motor inside the loop; 94.4 mm from the driven wheel, for a belt of 400 mm
+HINGE = (694.0, 521.0)
+MAG_X, MAG_Y, MAG_Z = 350.0, 1014.0, (126.0, 582.0)    # the housing of the magazine
 
 
 def rack(shop):
-    """What carries the tool changer: an open box on two posts behind the side walls for
-    the chain, and a stand on the floor between them for the arm."""
-    P = "rack"
+    """What carries the tool changer: a plate for the chain, bolted to the ends of the side
+    walls, and a stand on the floor between them for the arm."""
+    P, mid = "rack", 54
     wheels = [(x, z, 24) for x in (-CHAIN_X, CHAIN_X) for z in CHAIN_Z]
-    shop.rect(P, "Plate of the chain", 10, "y", 622, -238, 430, 238, 850, wheels + [(*CHAIN_MOTOR, 20)], "milled where the four bearings sit; the motor is moved in slots to tighten the belt")
-    for s in (-1, 1):
-        x = lambda u, v: (u, v) if s > 0 else (-v, -u)
-        u0, u1 = x(230, 238)
-        shop.rect(P, "Side of the chain", 8, "x", u0, 632, 430, 762, 850)
-        u0, u1 = x(238, 278)
-        shop.section(P, "Post", "z", 150, 850, u0, 712, u1, 762, 5)
-        u0, u1 = x(238, 342)
-        shop.rect(P, "Flange on the wall", 12, "y", 700, u0, 140, u1, 330, [(s * q, z, 7) for q in (300, 326) for z in (165, 285)])
-    shop.section(P, "Tie of the posts", "x", -278, 278, 712, 850, 762, 890, 5)
+    bolts = [(s * x, z, 7) for s in (-1, 1) for x in (282, 334) for z in (165, 300)]
+    half = [(342, 140), (342, 330), (275, 465), (100, 465), (100, 572), (mid, 572), (mid, 198)]
+    shop.plate(P, "Plate of the chain", 12, "y", 700, half + [(-x, z) for x, z in half[::-1]], wheels + bolts,
+               "eight M12 into the ends of the side walls; milled where the four bearings sit. The tool swings down through the gap in the middle")
+    # Its motor is inside the loop, out of the way of the tool that swings down.
+    shop.section(P, "Arm of the chain motor", "y", 712, 760, 132, 308, 166, 358, 4)
+    mx, mz = CHAIN_MOTOR
+    shop.rect(P, "Console of the chain motor", 8, "y", 760, 132, 298, 232, 368, [(mx, mz, 14)], "the motor is moved in slots to tighten the belt")
+    # The lever that swings the pot down, and its cylinder over the top row.
+    for x in (-mid, mid - 8):
+        shop.plate(P, "Cheek of the pot's lever", 8, "x", x, [(682, 505), (712, 505), (712, 536), (760, 536), (760, 572), (700, 572), (682, 540)], [(*HINGE, 5)], "holds the hinge pin of 10 mm")
+    shop.rect(P, "Flange of the pot's cylinder", 10, "y", 750, 8 - mid, 536, mid - 8, 572, [(0, 551, 8)])
     # The stand of the arm.
     y0, y1 = ARM - 65, ARM + 65
     for x in (-74, 62):
@@ -537,18 +547,18 @@ def covers(shop, d):
     # Its two leaves slide down behind each other, or the floor would be in their way.
     shop.fold("shutter", "Upper leaf of the shutter", 2, "x", [(331, 455), (341, 455), (341, 304)], -224, 224, note="stainless")
     shop.fold("shutter lower", "Lower leaf of the shutter", 2, "x", [(346, 310), (346, 160), (356, 160)], -224, 224, note="stainless")
+    m, y1, (z0, z1) = MAG_X, MAG_Y, MAG_Z
     for s in (-1, 1):
-        shop.rect("magazine cover", "Side of the magazine", 2, "x", 292 if s > 0 else -294, 764, 420, 945, 892)
-        shop.rect("magazine cover", "Floor of the magazine", 2, "z", 420, 45 if s > 0 else -292, 764, 292 if s > 0 else -45, 945, note="the pot tips down between the two")
-    shop.fold("magazine cover", "Guard of the chain belt", 2, "y", [(-22, 670), (-22, 814), (202, 814), (202, 670)], 594, 622, note="in front of the plate, with a lid; the motor is inside")
-    shop.rect("magazine cover", "Lid of the belt guard", 2, "y", 592, -24, 668, 204, 816)
-    shop.rect("magazine cover", "Roof of the magazine", 2, "z", 892, -294, 712, 294, 945)
+        shop.rect("magazine cover", "Side of the magazine", 2, "x", m if s > 0 else -m - 2, 700, z0, y1, z1)
+        shop.plate("magazine cover", "Front of the magazine", 2, "y", 712, [(s * x, z) for x, z in ((54, 463), (262, 463), (330, 332), (m, 332), (m, z1 - 2), (54, z1 - 2))], [(s * CHAIN_X, CHAIN_Z[1], 36)] if CHAIN_Z[1] + 36 > 463 else (), "over the plate of the chain")
+    shop.rect("magazine cover", "Roof of the magazine", 2, "z", z1 - 2, -m, 712, m, y1)
+    shop.fold("magazine cover", "Floor of the magazine", 2, "x", [(713, z0 + 13), (y1 - 6, z0 + 2), (y1 - 6, z0 - 10)], -m, m, note="stainless; falls to the rear: what drips from the tools runs off behind the electric cabinet, into the tank")
 
 
 # The electric cabinet hangs on the back of the base, over the level part of the conveyor and
 # under the magazine. The conveyor climbs right behind the middle of it, so only the two
 # outer thirds have doors: they open beside it.
-CABINET = {"x": 382.0, "door": 142.0, "y": (716.0, 922.0), "z": (-415.0, 112.0), "plate": 727.0}
+CABINET = {"x": 382.0, "door": 142.0, "y": (716.0, 922.0), "z": (-415.0, 96.0), "plate": 727.0}
 
 
 def cabinet(shop):
@@ -642,8 +652,8 @@ def enclosure(shop):
         x0, x1 = sorted((s * S, out))
         shop.rect("cabin front", "Shoulder", t, "y", sh - t, x0, 150, x1, top - t)
     shop.plate("cabin top", "Roof", t, "z", top - t, [(-S, yc), (S, yc), (S, sh - t), (C["right"], sh - t), (C["right"], y1), (C["left"], y1), (C["left"], sh - t), (-S, sh - t)], [(120, 560, 62)], "falls 5 mm to the back; round opening for the mist extractor")
-    shop.plate("cabin back", "Back panel", t, "y", y1 - t, [(C["left"], 142), (C["right"], 142), (C["right"], top - t), (C["left"], top - t)], windows=[[(-70, 152), (70, 152), (70, 417), (296, 417), (296, 897), (-296, 897), (-296, 417), (-70, 417)]], note="closes round the magazine; a brush seals it to the roof of the cabinet")
-    shop.fold("cabin back", "Pocket behind the pot", t, "z", [(-71, y1), (-71, 944), (71, 944), (71, y1)], 152, 418, note="room for the longest tool to swing down with its pot; open below, over the roof of the cabinet")
+    m = MAG_X + 4
+    shop.plate("cabin back", "Back panel", t, "y", y1 - t, [(C["left"], 142), (C["right"], 142), (C["right"], top - t), (C["left"], top - t)], windows=[[(-m, 150), (m, 150), (m, MAG_Z[1] + 2), (-m, MAG_Z[1] + 2)]], note="closes round the magazine; a brush seals it to the housing")
     # The door: a frame round its pane. Its sheets stand up over its top and make a channel there.
     pane = [(-half + 62, d0 + 70), (half - 62, d0 + 70), (half - 62, d1 - 62), (-half + 62, d1 - 62)]
     floor, low, tall = d1 - 8, d1 + 6, d1 + 26
@@ -754,14 +764,17 @@ def bought(d):
     chain = "rack"
     for x in (-CHAIN_X, CHAIN_X):
         for z in CHAIN_Z:
-            add("Wheel of the chain", rod("y", (x, z), 52, 642, 654), "8 teeth, 46 mm pitch", "on two ball bearings in the plate", chain)
+            add("Wheel of the chain", rod("y", (x, z), WHEEL - 8, CHAIN_Y - 29, CHAIN_Y - 21) + rod("y", (x, z), 12, 700, CHAIN_Y - 15), "24 teeth, 12B", "on two ball bearings in the plate; three links for a pocket", chain)
     x, z = CHAIN_MOTOR
-    add("Servo motor, chain", box(x - 29, 674, z - 29, x + 29, 774, z + 29), "ClearPath-EC, NEMA 23", "inside the loop of the chain; three turns for one pocket", chain)
-    add("Gearbox, chain", box(x - 30, 632, z - 30, x + 30, 674, z + 30), "planetary, 8:1", "", chain)
-    add("Small wheel of the chain belt", rod("y", (x, z), 19, 598, 632), "24 teeth, HTD 5M", "", chain)
-    add("Large wheel of the chain belt", rod("y", (CHAIN_X, CHAIN_Z[1]), 57, 600, 618) + rod("y", (CHAIN_X, CHAIN_Z[1]), 10, 618, 642), "72 teeth, HTD 5M", "3:1; belt 525 long, 15 wide", chain)
-    add("Pot of the chain", box(-21, 677, 439, 21, 725, 481), "30 pots, C3", "holds the tool by three balls behind the shank; tips down by 90 degrees at the change place", chain)
-    add("Cylinder of the pot", rod("z", (0, 655), 16, 520, 640), "bore 25, stroke 60", "with a switch at each end", chain)
+    add("Servo motor, chain", box(x - 29, 810, z - 29, x + 29, 910, z + 29), "ClearPath-EC, NEMA 23", "inside the loop of the chain; three turns for one pocket", chain)
+    add("Gearbox, chain", box(x - 30, 768, z - 30, x + 30, 810, z + 30), "planetary, 8:1", "", chain)
+    add("Small wheel of the chain belt", rod("y", (x, z), 16, 740, 768), "20 teeth, HTD 5M", "", chain)
+    add("Large wheel of the chain belt", rod("y", (CHAIN_X, CHAIN_Z[1]), 47.5, 740, 756), "60 teeth, HTD 5M", "3:1, behind the wheel of the chain; belt 400 long, 15 wide", chain)
+    add("Pot of the chain", box(-21, CHAIN_Y + 12, CHAIN_ROW - 21, 21, CHAIN_Y + 60, CHAIN_ROW + 21), "30 pots, C3", "holds the tool by three balls behind the shank; the one in the middle of the top row swings down by 90 degrees", chain)
+    y, z = HINGE
+    add("Lever of the pot", box(-20, y - 8, z - 5, 20, CHAIN_Y + 40, z + 5) + box(-20, CHAIN_Y + 16, CHAIN_ROW + 14, 20, CHAIN_Y + 20, z) + box(-20, CHAIN_Y + 32, CHAIN_ROW + 14, 20, CHAIN_Y + 36, z), "milled, 40 wide",
+        "its claw is open to both sides: the pots of the top row run through it until one is taken", chain)
+    add("Cylinder of the pot", rod("y", (0, 551), 15, 760, 850) + rod("y", (0, 551), 5, 672, 762), "bore 25, stroke 50", "with a switch at each end", chain)
     add("Servo motor, arm", box(84, ARM - 29, 125, 142, ARM + 29, 225), "ClearPath-EC, NEMA 23", "its three angles are taught on the panel", chain)
     add("Gearbox, arm", box(83, ARM - 30, 225, 143, ARM + 30, 240), "planetary, 10:1", "", chain)
     add("Belt drive of the arm", box(-44, ARM - 40, 262, 140, ARM + 40, 290), "toothed belt, 2:1", "", chain)

@@ -99,9 +99,9 @@ const SimShop = (({ tint, finish, layers }) => {
     for (const s of [-1, 1]) for (const z of [-140, -390]) { const [a, e] = s < 0 ? [-X + 12, -D] : [D, X - 12]; b.box(M.zinc, a, plate, z, e, plate + 50, z + 28); }
     b.box(M.zinc, D + 8, plate, -345, D + 84, plate + 120, -190); b.box(M.dark, D + 14, plate + 120, -330, D + 78, plate + 122, -260);   // 24 V
     for (let i = 0; i < 11; ++i) { const x = D + 94 + i * 12.5; b.box(i % 6 === 5 ? M.yellow : M.cabinet, x, plate, -320, x + 11.5, plate + 70, -220); b.box(M.green, x + 2, plate + 70, -240, x + 9, plate + 72, -230); }
-    b.box(M.black, -112, front, -190, 112, front + 58, 60);                          // cooler on the panel in the middle
-    for (let k = 0; k < 12; ++k) b.box(M.dark, -96, front + 58, -176 + k * 18, 96, front + 61, -166 + k * 18);
-    b.box(M.yellow, -28, front, 72, 28, front + 3, 104); b.box(M.red, -9, front + 3, 80, 9, front + 24, 96);          // main switch
+    b.box(M.black, -112, front, -190, 112, front + 58, 50);                          // cooler on the panel in the middle
+    for (let k = 0; k < 12; ++k) b.box(M.dark, -96, front + 58, -180 + k * 18, 96, front + 61, -170 + k * 18);
+    b.box(M.yellow, -28, front, 62, 28, front + 3, 92); b.box(M.red, -9, front + 3, 69, 9, front + 24, 85);          // main switch
     for (const x of [-250, 250]) b.pipe(M.black, 20, [[x, 780, z0 + 4], [x, 780, z0 - 40], [x * 1.04, 745, z0 - 80], [x * 1.06, 702, z0 - 84]], 20);   // cables into the base
 
     // Coolant: the conveyor's trough drains into a tank behind the machine, which also
@@ -123,7 +123,7 @@ const SimShop = (({ tint, finish, layers }) => {
     const tb = new Batch(); tb.rod(M.steel, 9, 0, 0, 0, 260); tb.rod(M.dark, 30, 0, 0, 255, 275); tb.rod(M.dark, 30, 0, 0, 455, 470); tb.build(tower);
     const lamps = [0x1fae5b, 0xe9b01e, 0xe03021].map((color, i) => {
       const m = new THREE.MeshStandardMaterial({ color: tint(color), emissive: tint(color), emissiveIntensity: 0, roughness: 0.25, transparent: true, opacity: 0.85 });
-      const o = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 56, 28).rotateX(TAU / 4), m); o.position.z = 305 + i * 60; tower.add(o); return m;
+      const o = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 56, 28).rotateX(TAU / 4), m); o.position.z = 305 + i * 60; o.castShadow = true; tower.add(o); return m;
     });
     b.build(g);
 
