@@ -158,7 +158,8 @@
     if (!["cabinet", "screen"].includes(place)) near = camera.position.distanceTo(at) < 0.62 * whole();
   }
   function address() {
-    if (last) ran = starting || running(last) || (ran && !stopped && [6, 8].includes(last.program_state));      // done, or waiting at M0
+    if (!last) return;                                        // no picture yet: a tab in the background draws none
+    ran = starting || running(last) || (ran && !stopped && [6, 8].includes(last.program_state));      // done, or waiting at M0
     const s = { demo: shown, view: place, run: ran && !!shown, speed: $("speed").value, enclosure: $("cabin").checked, clear: $("clear").checked };
     if (!fly && !(home && home[0].distanceTo(camera.position) < 3 && home[1].distanceTo(orbit.target) < 3)) {
       s.eye = camera.position.clone().sub(orbit.target).divideScalar(back()).add(orbit.target).toArray(); s.at = orbit.target.toArray();
@@ -170,12 +171,13 @@
   }
   // Another link put into the same tab: begin again with it.
   window.addEventListener("hashchange", () => location.reload());
-  // RESET, wait for the drives, START. Gives up after 20 s, or when somebody presses something.
+  // RESET, wait for the drives, START. Gives up 20 s after the first picture (a tab in the background draws none), or when somebody presses something.
   function startAsked() {
     starting = true;
-    const until = performance.now() + 20000;
+    let until = Infinity;
     call((o) => o.reset());
     const wait = setInterval(() => {
+      if (last && until === Infinity) until = performance.now() + 20000;
       const ready = last && !last.estop && AXES.every((a) => last["cia_" + a] === 4 && !last["fault_" + a]);
       if (starting && !ready && performance.now() < until && !dead) return;
       clearInterval(wait);
