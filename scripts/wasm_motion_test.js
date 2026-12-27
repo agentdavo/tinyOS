@@ -182,7 +182,7 @@ const tests = {
     bad("a drill cycle below the travel is not begun", "G81 X30 Y5 Z-71 R90 F500", /soft limit: Z/);
     for (const [line, why] of [
       ["G84 X30 Y5 Z90 R95 F500", /^G84 is not supported$/], ["G68 X0 Y0 R45", /^G68 /], ["G41 D1", /^G41 /], ["G76", /^G76 /],
-      ["G54.1 P3", /^G54.1 /], ["G43.5 H1", /^G43.5 /], ["G90.1", /^G90.1 /], ["G5.2", /G05/], ["G-1", /^G-1 /], ["G1.05 X30", /^G1.05 /], ["G30 Z0", /^G30 /], ["G91 G28 Z0", /^G28 is not/], ["G28", /^G28 is not/],
+      ["G54.1 P3", /^G54.1 /], ["G43.5 H1", /^G43.5 /], ["G90.1", /^G90.1 /], ["G5.2", /G05/], ["G-1", /^G-1 /], ["G1.05 X30", /^G1.05 /], ["G30 Z0", /^G30 /],
       ["G", /^G has no number$/], ["G1 X#100", /^X has no number$/], ["#100=5", /^#100=5 is not supported$/], ["G1 U5", /^U5 is not supported$/],
       ["G1 X[30]", /^X has no number$/], ["G1 X1,5", /^,5 is not supported$/], ["GOTO 10", /^G has no number$/], ["G1 V30", /^V30 /],
       ["G50 X0 Y0", /^G50 with/], ["G92 S2000", /^G92 needs/], ["T999", /^T999 is not in the tool table$/], ["G43 H999", /^H999 /],
@@ -330,7 +330,10 @@ const tests = {
       return got;
     };
     check("restart at line 50000 finds it", await restart(50000) === 1);
-    os.start(); os.step(20); await os.feedFile();
+    // Z goes up and comes down again before that line.
+    os.start();
+    for (let i = 0; i < 20000 && m.get("program_state") !== RUNNING; ++i) os.step(1);
+    os.step(20); await os.feedFile();
     const first = m.get("program_line");
     r = await run();
     check("and runs on from there", first >= 50000 && first < 50400 && r.state === COMPLETE && r.end[0] === 7.7777, `first line ${first}`);

@@ -67,6 +67,8 @@ bool hook_servo_axis(ethercat::Master& master,
         ax.turn.accel_rpm = static_cast<int32_t>(b->turn_accel);
         ax.turn.steps     = static_cast<uint16_t>(b->orient_steps);
         ax.turn.unit      = b->units_per_rev;
+        ax.has_reference    = b->has_home;
+        ax.reference_counts = static_cast<int32_t>(b->home * static_cast<float>(motion::COUNTS_PER_UNIT) + (b->home < 0.0f ? -0.5f : 0.5f));
     }
     return true;
 }

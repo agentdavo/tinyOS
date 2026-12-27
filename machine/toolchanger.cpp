@@ -6,6 +6,7 @@
 #include "cnc/offsets.hpp"
 #include "miniOS.hpp"
 #include "motion/motion.hpp"
+#include "spindlelock.hpp"
 #include "toolpods.hpp"
 #include "ui/operator_api.hpp"
 #include "util.hpp"
@@ -234,6 +235,7 @@ bool Service::enter() noexcept {
     switch (step()) {
         case StopSpindle:
             aligned_ = false;
+            spindlelock::g_service.begin();
             return motion::g_motion.set_axis_velocity(spindle(), 0);
         case RaiseZ:       return move(kZ, ch.z_safe);
         // The empty pocket comes round meanwhile, or the one with the new tool.
@@ -261,6 +263,7 @@ bool Service::done() noexcept {
         case StopSpindle: {
             const auto& s = motion::g_motion.axis(spindle());
             if (s.mode == motion::Mode::CSV) return false;
+            if (spindlelock::g_service.lift() != spindlelock::Got::Done) return false;
             if (s.turn.steps == 0) return true;
             if (!aligned_) { aligned_ = motion::g_motion.orient(spindle(), ch.angle_mdeg, epoch_); return false; }
             return motion::g_motion.oriented(spindle());
@@ -307,6 +310,7 @@ void Service::tick() noexcept {
     }
     if (done()) { next(); return; }
     const size_t s = step();
+    if (s == StopSpindle && spindlelock::g_service.state() == spindlelock::State::Failed) { stop(spindlelock::g_service.problem()); return; }
     if ((s == OpenDoor || s == Unclamp || s == Clamp || s == CloseDoor) && now_us() > until_us_) {
         const auto& ch = toolpods::g_service.changer();
         char why[48];

@@ -32,6 +32,7 @@ enum class State : uint8_t {
     Dwell,
     Complete,
     Fault,
+    Paused,         // at M0 or M1, until CYCLE START
 };
 
 struct ChannelSnapshot {
@@ -146,6 +147,47 @@ public:
             uint64_t since_us = 0;
         };
 
+        // What has to be there before the program may go on: after M0 what the pause
+        // switched off; at a line in its middle everything the lines before it did.
+        // bring_back() works through `step` when the operator presses CYCLE START.
+        struct Restore {
+            enum class Step : uint8_t { Up = 0, Tool, Outputs, Over, Lock, Turn, Table, Speed, Coolant, Down, Last, Done };
+            struct Output {
+                char     name[32]{};
+                bool     on = false;
+                bool     by_hand = false;    // a clamp, or part of a macro: never switched here
+                uint16_t code = 0;           // the M-code that switched it last
+            };
+            static constexpr size_t MAX_OUTPUTS = 24;
+            static constexpr size_t MAX_MACROS = 8;
+            bool     ready = false;
+            bool     whole = false;          // a restart at a line, not a pause
+            Step     step = Step::Up;
+            bool     asked = false;          // the step has given its order
+            uint8_t  next = 0;               // output
+            uint64_t until_us = 0;
+            int32_t  spindle = 0;
+            int32_t  s_word = 0;             // the last S, for an M3 without one
+            bool     table = false;
+            int32_t  table_rpm = 0;
+            bool     css = false;
+            bool     mist = false, flood = false;
+            // The rest is for a restart at a line.
+            bool     tool_known = false;     // there was an M6
+            uint16_t tool = 0;               // 0 = none
+            bool     ring = false;           // M19 holds the spindle at lock_mdeg
+            uint64_t known = 0;              // axes the lines before have placed
+            uint64_t lost = 0;               // moved by G91 from a place nobody knows
+            size_t   lost_line = 0;
+            size_t   gear_line = 0;          // of M86
+            int32_t  to[motion::MAX_AXES]{};
+            int32_t  highest = INT32_MIN;    // Z of those lines, for a machine without limits
+            Output   outputs[MAX_OUTPUTS]{};
+            uint8_t  output_count = 0;
+            uint16_t macros[MAX_MACROS]{};   // macros of those lines; none is run again
+            uint8_t  macro_count = 0;
+        };
+
         State state = State::Idle;
         size_t program_index = 0;
         size_t line = 0;
@@ -160,7 +202,8 @@ public:
         uint32_t feed = 0;               // F word, rounded for the display
         double feed_rate = 0.0;          // F word
         bool feed_default = true;        // no F yet: 1000 mm/min, in G20 too
-        int32_t spindle = 0;
+        int32_t spindle = 0;                // S, minus = backwards; it turns only if `spindle_on`
+        bool    spindle_on = false;
         bool absolute = true;
         MotionMode motion_mode = MotionMode::Rapid;
         Plane plane = Plane::XY;
@@ -208,7 +251,11 @@ public:
         // Things a line asks for that belong after its motion: they wait until
         // the machine has reached the end of everything queued.
         bool coolant_off_after = false;     // M9
-        bool ending            = false;     // M0/M1/M2/M30 or end of the text
+        bool ending            = false;     // M2/M30 or end of the text
+        bool pausing           = false;     // M0/M1
+        Restore restore{};
+        // The line the last run was stopped in, 0 if it got to its end.
+        size_t stopped_line = 0;
         uint16_t after_codes[4]{};          // the machine's own M-codes
         uint8_t  after_count = 0;
 
@@ -228,7 +275,7 @@ public:
 
         // WaitingMacro: for one of these, for a macro, or for an input if
         // `wait_signal` is set.
-        enum class For : uint8_t { Macro = 0, Changer, Setter, Lock, TableOn, TableSpeed, TableOff, GearLock };
+        enum class For : uint8_t { Macro = 0, Changer, Setter, Lock, Unlock, SpindleOn, TableOn, TableSpeed, TableOff, GearLock, Restore };
         For      wait_for = For::Macro;
         // The rest of the line, from its M-code `next_m` on, comes afterwards.
         uint8_t  next_m = 0;                // 0 = nothing is left of a line
@@ -364,18 +411,24 @@ public:
                                  int32_t a_counts, int32_t b_counts, int32_t c_counts,
                                  int32_t out_spindle_counts[3]) const noexcept;
 
-    // Mid-program restart. Reloads the selected program on `channel`, then
-    // does a motion-free scan of lines 0..target_line-1, applying only modal
-    // side effects (absolute/inch/plane/motion-mode, feed/spindle, active
-    // WCS, active tool, tool-length comp, coolant, axis targets). Axis
-    // motion, homing, barriers, macros, dwells, M3/4/5 spindle commands,
-    // and physical tool changes are deliberately skipped so the machine
-    // doesn't move during the scan. Leaves the channel in State::Ready at
-    // `target_line`; caller invokes start(channel) to begin execution.
-    // Returns false on out-of-range line or unloaded program. In a program too
-    // large for memory the scan may go on after this returns: scanning() is
-    // true until it has ended, in Ready or in Fault.
+    // Restart in the middle. Reads the selected program from its top up to the line
+    // before `target_line` (the first line is 1) and works out what each G and M code
+    // would have done, without moving or switching anything. Then the channel is Ready,
+    // and start() first brings the machine there, see ChannelState::Restore: Z up, the
+    // tool, outputs, the other axes, spindle or table, coolant, Z down, and then the
+    // program goes on with `target_line` itself. False, with the reason as the fault,
+    // if that is not possible. In a program too large for memory this returns before it
+    // is finished: scanning() is true until it has ended, in Ready or in Fault.
     bool restart_at_line(size_t channel, size_t target_line) noexcept;
+    const ChannelState::Restore& restore(size_t channel) const noexcept { return channels_[channel < programs::MAX_CHANNELS ? channel : 0].restore; }
+    const ChannelState& channel_state(size_t channel) const noexcept { return channels_[channel < programs::MAX_CHANNELS ? channel : 0]; }
+    // What the operator has to do by hand before a restart may begin. False if nothing.
+    bool restart_blocked(size_t channel, char* why, size_t size) const noexcept;
+    // The line the last run was stopped in, 0 if it was not.
+    size_t stopped_line(size_t channel) const noexcept;
+    // M1 pauses like M0 while this is on.
+    void set_optional_stop(bool on) noexcept { optional_stop_.store(on, std::memory_order_relaxed); }
+    bool optional_stop() const noexcept { return optional_stop_.load(std::memory_order_relaxed); }
 
     bool scanning(size_t channel) const noexcept;
     ChannelSnapshot snapshot(size_t channel) const noexcept;
@@ -409,7 +462,9 @@ private:
     void rewind(size_t channel) noexcept;
     // Read up to `target`, at most `max_lines` now. False if there is more to do.
     bool scan_to(size_t channel, size_t target, size_t max_lines) noexcept;
+    bool finish_scan(size_t channel) noexcept;
     kernel::core::Spinlock scan_lock_;     // a scan against loading and stopping
+    std::atomic<bool> optional_stop_{false};
 
     ChannelState channels_[programs::MAX_CHANNELS]{};
     TcpOrder     tcp_order_ = TcpOrder::CB;

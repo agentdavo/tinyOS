@@ -34,3 +34,4 @@ station	pod=carousel	index=28	position=3360000	physical_tool=29	virtual_tool=29	
 station	pod=carousel	index=29	position=3480000	physical_tool=30	virtual_tool=30	library=71	ext=0	angle=180	name=BORING C80
 changer	pod=carousel	slide_axis=7	slide_home=0	slide_out=550	x=0	y=190	z=250	lift=30	z_safe=350	angle=0	unclamp=tool_unclamp	clamped=tool_clamped	unclamped=tool_unclamped	door=magazine_door	door_opened=magazine_open	door_shut=magazine_shut
 setter	kind=laser	x=0	y=150	z=170	radius=0	z_safe=350	signal=tool_setter
+lock	output=spindle_lock	locked=spindle_locked	unlocked=spindle_unlocked	teeth=48

@@ -98,6 +98,12 @@ public:
     bool start_by_id(size_t channel, const char* id) noexcept;
     bool start_mcode(size_t channel, uint16_t mcode) noexcept;
     bool has_mcode(long mcode) const noexcept;
+    bool find_mcode(long mcode, size_t& idx_out) const noexcept;
+    // Step `k` of macro `idx`, or nullptr. `axis_of` is the axis a Move step works.
+    const Step* step(size_t idx, size_t k) const noexcept {
+        return idx < macro_count_ && k < macros_[idx].step_count ? &steps_[macros_[idx].first_step + k] : nullptr;
+    }
+    int axis_of(const Step& step) const noexcept { return resolve_axis(step.axis); }
     bool stop(size_t channel) noexcept;
     bool tick_channel(size_t channel) noexcept;
     void tick() noexcept;

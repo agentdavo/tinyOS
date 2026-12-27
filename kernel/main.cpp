@@ -24,6 +24,7 @@
 #include "machine/toollibrary.hpp"
 #include "machine/toolpods.hpp"
 #include "machine/toolsetter.hpp"
+#include "machine/spindlelock.hpp"
 #include "machine/pallet.hpp"
 #include "cnc/jobs.hpp"
 #include "machine/machine_topology.hpp"
@@ -270,6 +271,7 @@ void load_runtime_tsvs() {
     if (topology_end > topology_start) {
         (void)machine::topology::g_service.load_tsv(reinterpret_cast<const char*>(topology_start), topology_end - topology_start);
     }
+    machine::spindlelock::g_service.start_up();
     const uintptr_t placement_start = reinterpret_cast<uintptr_t>(&_binary_embedded_placement_tsv_start);
     const uintptr_t placement_end = reinterpret_cast<uintptr_t>(&_binary_embedded_placement_tsv_end);
     if (placement_end > placement_start) {

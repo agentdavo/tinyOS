@@ -440,7 +440,12 @@ bool Runtime::start_by_id(size_t channel, const char* id) noexcept {
 }
 
 bool Runtime::has_mcode(long mcode) const noexcept {
-    for (size_t i = 0; i < macro_count_; ++i) if (macros_[i].mcode == mcode && mcode > 0) return true;
+    size_t idx = 0;
+    return find_mcode(mcode, idx);
+}
+
+bool Runtime::find_mcode(long mcode, size_t& idx_out) const noexcept {
+    for (size_t i = 0; i < macro_count_; ++i) if (macros_[i].mcode == mcode && mcode > 0) { idx_out = i; return true; }
     return false;
 }
 

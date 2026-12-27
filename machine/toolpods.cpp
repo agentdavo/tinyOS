@@ -77,6 +77,7 @@ void Service::reset() noexcept {
     for (auto& pod : pods_) pod = Pod{};
     changer_ = Changer{};
     setter_ = Setter{};
+    ring_ = Lock{};
 }
 
 size_t Service::pod_count() const noexcept {
@@ -223,6 +224,20 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             const char* kind = field_value(rest, "kind", c, sizeof(c));
             st.laser = kind && kernel::util::kstrcmp(kind, "laser") == 0;
             if (st.used && (st.laser || st.radius > 0.0f) && st.signal[0]) setter_ = st;
+        }
+        if (kernel::util::kstrcmp(line, "lock") == 0) {
+            Lock l{};
+            l.teeth = static_cast<int32_t>(parse_long(field_value(rest, "teeth", b, sizeof(b)), 0));
+            struct { const char* key; char* to; } names[] = {{"output", l.output}, {"locked", l.locked}, {"unlocked", l.unlocked}};
+            l.used = l.teeth > 0;
+            for (auto& n : names) {
+                const char* v = field_value(rest, n.key, d, sizeof(d));
+                kernel::util::k_snprintf(n.to, sizeof(l.output), "%s", v ? v : "");
+                if (!n.to[0]) l.used = false;
+            }
+            // A lock that is there but cannot be watched must not go unnoticed.
+            if (!l.used) early_uart_puts("[toolpods] the lock line needs output, locked, unlocked and teeth\n");
+            else ring_ = l;
         }
         if (kernel::util::kstrcmp(line, "changer") == 0) {
             Changer ch{};

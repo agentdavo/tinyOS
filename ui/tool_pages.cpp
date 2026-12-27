@@ -10,6 +10,7 @@
 #include "../machine/toollibrary.hpp"
 #include "../machine/toolpods.hpp"
 #include "../machine/toolsetter.hpp"
+#include "../machine/spindlelock.hpp"
 #include "../miniOS.hpp"
 #include "../motion/motion.hpp"
 #include "../util.hpp"
@@ -77,6 +78,7 @@ const motion::Axis* spindle() noexcept {
 int32_t steps() noexcept { return spindle() ? static_cast<int32_t>(spindle()->turn.steps) : 0; }
 int32_t locked_at() noexcept {
     int32_t mdeg = -1;
+    if (machine::spindlelock::g_service.locked(&mdeg)) return mdeg;
     const int32_t i = operator_api::spindle_axis_index();
     return i >= 0 && motion::g_motion.oriented(static_cast<size_t>(i), &mdeg) ? mdeg : -1;
 }
@@ -324,6 +326,8 @@ void action(const char* verb) noexcept {
         (void)run(line);
     } else if (strcmp(verb, "lock_tool") == 0) {
         (void)run("M19");
+    } else if (strcmp(verb, "unlock") == 0) {
+        (void)run("M18");
     } else if (strcmp(verb, "use_angle") == 0) {
         const int32_t at = locked_at();
         const uint16_t t = changer.tool();
@@ -441,8 +445,13 @@ void text(int bind, char* out, size_t size) noexcept {
         case Lock: {
             const int32_t at = locked_at();
             const motion::Axis* a = spindle();
+            const auto& ring = machine::spindlelock::g_service;
+            using RingState = machine::spindlelock::State;
             if (steps() == 0) k_snprintf(out, size, "THIS SPINDLE CANNOT BE LOCKED");
-            else if (at >= 0) k_snprintf(out, size, "LOCKED AT %.1f", at / 1000.0);
+            else if (ring.present() && ring.state() == RingState::Failed) k_snprintf(out, size, "LOCK FAULT: %s", ring.problem());
+            else if (ring.present() && ring.state() == RingState::Pressing) k_snprintf(out, size, "LOCKING");
+            else if (ring.present() && ring.state() == RingState::Lifting) k_snprintf(out, size, "UNLOCKING");
+            else if (at >= 0) k_snprintf(out, size, "%s AT %.1f", ring.present() && !ring.locked() ? "HELD BY THE MOTOR" : "LOCKED", at / 1000.0);
             else k_snprintf(out, size, "%s", a->target_velocity != 0 ? "TURNING" : "FREE");
             return;
         }

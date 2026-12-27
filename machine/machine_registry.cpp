@@ -878,12 +878,10 @@ void Registry::update_motion_locked() noexcept {
 void Registry::update_interpreter_locked() noexcept {
     for (size_t ch = 0; ch < 2; ++ch) {
         const auto snap = cnc::interp::g_runtime.snapshot(ch);
-        const bool running = snap.state == cnc::interp::State::Running ||
-                             snap.state == cnc::interp::State::Dwell ||
-                             snap.state == cnc::interp::State::WaitingBarrier ||
-                             snap.state == cnc::interp::State::WaitingMacro;
+        const bool running = cnc::interp::g_runtime.executing(ch);
         const bool waiting = snap.state == cnc::interp::State::WaitingBarrier ||
-                             snap.state == cnc::interp::State::WaitingMacro;
+                             snap.state == cnc::interp::State::WaitingMacro ||
+                             snap.state == cnc::interp::State::Paused;
         char name[24];
         kernel::util::k_snprintf(name, sizeof(name), "channel%lu_running", static_cast<unsigned long>(ch));
         size_t idx = 0;

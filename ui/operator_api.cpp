@@ -228,15 +228,20 @@ bool motion_busy_locked() {
 
 bool interpreter_running_locked() {
     for (size_t ch = 0; ch < cnc::programs::MAX_CHANNELS; ++ch) {
-        const auto snap = cnc::interp::g_runtime.snapshot(ch);
-        if (snap.state == cnc::interp::State::Running ||
-            snap.state == cnc::interp::State::WaitingBarrier ||
-            snap.state == cnc::interp::State::WaitingMacro ||
-            snap.state == cnc::interp::State::Dwell) {
-            return true;
-        }
+        if (cnc::interp::g_runtime.executing(ch)) return true;
     }
     return false;
+}
+
+// A program waits at M0 and no other one runs.
+bool program_paused_locked() {
+    bool paused = false;
+    for (size_t ch = 0; ch < cnc::programs::MAX_CHANNELS; ++ch) {
+        if (!cnc::interp::g_runtime.executing(ch)) continue;
+        if (cnc::interp::g_runtime.snapshot(ch).state != cnc::interp::State::Paused) return false;
+        paused = true;
+    }
+    return paused;
 }
 
 const char* interpreter_state_text(cnc::interp::State state) {
@@ -249,6 +254,7 @@ const char* interpreter_state_text(cnc::interp::State state) {
         case cnc::interp::State::Dwell: return "dwell";
         case cnc::interp::State::Complete: return "complete";
         case cnc::interp::State::Fault: return "fault";
+        case cnc::interp::State::Paused: return "paused";
     }
     return "unknown";
 }
@@ -275,6 +281,7 @@ Mode current_mode_locked() {
     if (motion_locked_out() || axis_faulted_locked()) return Mode::Alarm;
     if (g_homing_run.load(std::memory_order_relaxed) || axis_homing_active_locked()) return Mode::Homing;
     if (motion::g_motion.hold_active()) return Mode::Hold;
+    if (program_paused_locked()) return Mode::Paused;
     if (interpreter_running_locked() || motion_busy_locked() || machine::toolsetter::g_service.busy() ||
         machine::toolchanger::g_service.state() == machine::toolchanger::State::Working) return Mode::Running;
     return Mode::Ready;
@@ -416,20 +423,7 @@ float axis_counts_per_unit(size_t axis_idx) noexcept {
 // initialisation-order dependency on the larger surface below.
 // ---------------------------------------------------------------------------
 
-struct RestartReviewState {
-    bool     pending             = false;
-    size_t   target_line         = 0;
-    size_t   active_work         = 0;     // 0 = G54
-    size_t   active_tool         = 0;
-    bool     tool_length_active  = false;
-    uint32_t feed                = 0;
-    int32_t  spindle             = 0;
-    bool     coolant_mist        = false;
-    bool     coolant_flood       = false;
-    bool     ok                  = false; // dry scan succeeded
-    bool     reading             = false; // the scan has not ended
-};
-static RestartReviewState g_restart_review{};
+static RestartReviewSnapshot g_restart_review{};
 
 // Mode-gating policy:
 //   Auto  → only the autonomous program may run; cycle_start enabled.
@@ -846,48 +840,60 @@ bool request_program_simulation(size_t channel) {
     return cnc::programs::g_store.rebuild_preview(current);
 }
 
-// ===== Restart confirm wizard =====
-// The interpreter's restart_at_line() does a motion-free dry scan of all
-// G-code lines from the top to target_line, applying modal side effects
-// only (G90/91, G20/21, plane, motion mode, F, S, WCS, active_tool,
-// tool-length, coolant flags). The machine itself is NOT moved and the
-// physical tool/coolant peripherals are NOT toggled — restart_at_line
-// reconstructs *intent*, not state.
-//
-// That's a sharp foot-gun: the operator can punch a line number, hit
-// resume, and crash a T1 spindle into a workpiece programmed for T3
-// because the interpreter says "active_tool=T3" while the operator
-// physically still has T1 mounted.
-//
-// This wizard adds an explicit confirm step. Flow:
-//   1. Operator types target line N, taps Enter on the input.
-//   2. request_restart_review(N) runs the dry scan, captures the
-//      reconstructed state into g_restart_review, sets pending=true.
-//   3. UI shows the captured state (tool, WCS, F, S, coolant) on the
-//      restart_confirm page; cycle_start is gated on pending=false.
-//   4. Operator either:
-//      - taps CONFIRM → confirm_restart() clears pending. Cycle Start
-//        re-enables on the dashboard.
-//      - taps CANCEL → cancel_restart() stops the channel.
-//
-// (RestartReviewState + g_restart_review live earlier in the file —
-// hoisted above jog_selected so toggle_cycle's pending check resolves.)
+// ===== Restart at a line =====
+// The interpreter reads the program from its top up to the line and works out what every
+// G and M code would have done, without moving anything (restart_at_line). The page
+// restart_confirm shows the result, and CYCLE START is refused until the operator has
+// answered it. After CONFIRM, CYCLE START first brings the machine to that state: Z up,
+// tool, outputs, the other axes, spindle or table, coolant, Z down. Then it goes on.
+// (g_restart_review is defined above jog_selected, for toggle_cycle.)
 
-// A large program is read from the card for some seconds before the state at
-// the line is known.
+static void describe_restart_locked() {
+    auto& r = g_restart_review;
+    const auto snap = cnc::interp::g_runtime.snapshot(0);
+    const auto& plan = cnc::interp::g_runtime.restore(0);
+    r.active_work = snap.active_work;
+    r.active_tool = snap.active_tool;
+    r.tool_length_active = snap.tool_length_active;
+    r.feed = snap.feed;
+    r.feed_rate = snap.feed_rate;
+    r.tool_known = plan.tool_known;
+    r.tool_empty = plan.tool_known && plan.tool == 0;
+    r.spindle = plan.spindle;
+    r.table = plan.table;
+    r.table_rpm = plan.table_rpm;
+    r.css = plan.css;
+    r.css_speed = snap.css_speed;
+    r.lock_mdeg = plan.ring ? snap.lock_mdeg : -1;
+    r.coolant_mist = plan.mist;
+    r.coolant_flood = plan.flood;
+    r.outputs = plan.output_count;
+    size_t at = 0;
+    r.macros[0] = r.place[0] = '\0';
+    for (uint8_t i = 0; i < plan.macro_count && at + 6 < sizeof(r.macros); ++i) {
+        at += static_cast<size_t>(kernel::util::k_snprintf(r.macros + at, sizeof(r.macros) - at, "%sM%u", i ? " " : "", static_cast<unsigned>(plan.macros[i])));
+    }
+    at = 0;
+    for (const char letter : {'X', 'Y', 'Z', 'A', 'B', 'C'}) {
+        uint8_t ax = 0;
+        if (!cnc::interp::g_runtime.has_axis(0, letter) || !cnc::interp::g_runtime.resolve_axis_word(0, letter, ax) ||
+            (plan.known >> ax & 1u) == 0 || at + 16 > sizeof(r.place)) continue;
+        at += static_cast<size_t>(kernel::util::k_snprintf(r.place + at, sizeof(r.place) - at, "%s%c%.4f", at ? "  " : "", letter,
+                                                           static_cast<double>(plan.to[ax]) / motion::COUNTS_PER_UNIT));
+    }
+}
+
+// Reading a large program from the card takes some seconds.
 static void finish_restart_scan_locked() {
-    if (!g_restart_review.reading || cnc::interp::g_runtime.scanning(0)) return;
-    const auto chsnap = cnc::interp::g_runtime.snapshot(0);
+    if (!g_restart_review.pending || cnc::interp::g_runtime.scanning(0)) return;
+    const bool ready = cnc::interp::g_runtime.snapshot(0).state == cnc::interp::State::Ready &&
+                       (cnc::interp::g_runtime.restore(0).ready || g_restart_review.target_line <= 1);
+    if (g_restart_review.reading && ready) describe_restart_locked();
     g_restart_review.reading = false;
-    g_restart_review.ok = chsnap.state == cnc::interp::State::Ready;
-    if (!g_restart_review.ok) return;
-    g_restart_review.active_work = chsnap.active_work;
-    g_restart_review.active_tool = chsnap.active_tool;
-    g_restart_review.tool_length_active = chsnap.tool_length_active;
-    g_restart_review.feed = chsnap.feed;
-    g_restart_review.spindle = chsnap.spindle;
-    g_restart_review.coolant_mist = chsnap.coolant_mist;
-    g_restart_review.coolant_flood = chsnap.coolant_flood;
+    // A stop drops it: START would begin at the top.
+    g_restart_review.ok = ready;
+    g_restart_review.blocked[0] = '\0';
+    if (ready) (void)cnc::interp::g_runtime.restart_blocked(0, g_restart_review.blocked, sizeof(g_restart_review.blocked));
 }
 
 bool restart_review_pending() {
@@ -898,26 +904,14 @@ bool restart_review_pending() {
 RestartReviewSnapshot restart_review_snapshot() {
     core::ScopedLock lock(g_lock);
     finish_restart_scan_locked();
-    RestartReviewSnapshot snap{};
-    snap.reading = g_restart_review.reading;
-    snap.pending = g_restart_review.pending;
-    snap.ok = g_restart_review.ok;
-    snap.target_line = g_restart_review.target_line;
-    snap.active_work = g_restart_review.active_work;
-    snap.active_tool = g_restart_review.active_tool;
-    snap.tool_length_active = g_restart_review.tool_length_active;
-    snap.feed = g_restart_review.feed;
-    snap.spindle = g_restart_review.spindle;
-    snap.coolant_mist = g_restart_review.coolant_mist;
-    snap.coolant_flood = g_restart_review.coolant_flood;
-    return snap;
+    return g_restart_review;
 }
 
 bool request_restart_review(size_t line_no) {
     core::ScopedLock lock(g_lock);
     stop_preview_cycle_locked(false);
     const bool ok = cnc::interp::g_runtime.restart_at_line(0, line_no);
-    g_restart_review = RestartReviewState{};
+    g_restart_review = RestartReviewSnapshot{};
     g_restart_review.pending = ok;           // nothing to answer if it was refused
     g_restart_review.target_line = line_no;
     g_restart_review.reading = ok;
@@ -926,12 +920,26 @@ bool request_restart_review(size_t line_no) {
     return ok;
 }
 
+size_t stopped_line() { return cnc::interp::g_runtime.stopped_line(0); }
+
+bool request_restart_where_stopped() {
+    const size_t line = stopped_line();
+    return line != 0 && request_restart_review(line);
+}
+
+void toggle_optional_stop() {
+    const bool on = !cnc::interp::g_runtime.optional_stop();
+    cnc::interp::g_runtime.set_optional_stop(on);
+    audit("OPTIONAL_STOP", on ? "on" : "off");
+}
+bool optional_stop() { return cnc::interp::g_runtime.optional_stop(); }
+
 void confirm_restart() {
     core::ScopedLock lock(g_lock);
     finish_restart_scan_locked();
-    // Nothing to confirm yet, or the line was not found: START would begin at
-    // the top of the program. Only CANCEL leaves the question.
-    if (g_restart_review.pending && !g_restart_review.ok) return;
+    // Not read to the line yet, refused, or something is to be done first. Only CANCEL
+    // leaves the question then.
+    if (g_restart_review.pending && (!g_restart_review.ok || g_restart_review.blocked[0])) return;
     if (g_restart_review.pending) {
         char tgt[24];
         kernel::util::k_snprintf(tgt, sizeof(tgt), "line=%lu",
@@ -948,7 +956,7 @@ void cancel_restart() {
         audit_locked("RESTART_CANCEL", "");
         (void)cnc::interp::g_runtime.stop(0);
     }
-    g_restart_review = RestartReviewState{};
+    g_restart_review = RestartReviewSnapshot{};
     refresh_machine_snapshot_locked();
 }
 

@@ -27,6 +27,7 @@
 #include "machine/toollibrary.hpp"
 #include "machine/toolpods.hpp"
 #include "machine/toolsetter.hpp"
+#include "machine/spindlelock.hpp"
 #include "miniOS.hpp"
 #include "motion/motion.hpp"
 #include "render/kinematic_model.hpp"
@@ -395,6 +396,56 @@ private:
 };
 ToolGear g_gear;
 
+// The spindle lock (scripts/mill_spindle.py): oil presses a toothed ring 3 mm down
+// into the teeth of the shaft and the housing, springs lift it. No pressure without
+// power. Like the tool gear it only sees what really happens.
+class SpindleLock {
+public:
+    static constexpr int TEETH = 48;
+    static constexpr float DOWN_MS = 120.0f, UP_MS = 160.0f;    // typical for this size, not measured
+    enum Broken { None = 0, Stuck, NoOil };                     // test: does not move; loses its pressure
+    void tick() noexcept {                                      // every cycle
+        bool want = false;
+        (void)machine::g_registry.get_bool("spindle_lock", want);
+        want = want && g_mains_on && broken_ != NoOil;
+        const float before = ring_;
+        if (broken_ != Stuck) ring_ = want ? least(ring_ + 0.25f / DOWN_MS, 1.0f) : most(ring_ - 0.25f / UP_MS, 0.0f);
+        auto& d = *g_drives[SPINDLE];
+        const int32_t pos = d.cia_actual_pos();
+        constexpr int32_t kTooth = static_cast<int32_t>(CPR[SPINDLE]) / TEETH, kDegree = static_cast<int32_t>(CPR[SPINDLE] / 360);
+        // The ring reaches the teeth half way down.
+        if (ring_ > 0.5f) {
+            if (before <= 0.5f) {
+                if (motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0 || pos - last_ > kDegree || last_ - pos > kDegree) crash_ = 8;
+                // The teeth of the housing are 0.02 degrees off the encoder's zero.
+                const int32_t zero = static_cast<int32_t>(CPR[SPINDLE] / 18000);
+                const int32_t n = pos - zero, near = (n + (n < 0 ? -kTooth / 2 : kTooth / 2)) / kTooth;
+                tooth_ = near * kTooth + zero;
+                if (pos - tooth_ > kDegree || tooth_ - pos > kDegree) crash_ = 9;
+            }
+            // Whatever the motor wants, the shaft stays. More than half a degree is a fight.
+            const int32_t pull = d.cia_target_pos() - tooth_;
+            if (d.cia_state() == cia402::State::OperationEnabled && (pull > kDegree / 2 || pull < -kDegree / 2)) crash_ = 10;
+            d.cia_set_sag(pull);
+        } else if (before > 0.5f) {
+            d.cia_set_sag(0);
+        }
+        last_ = pos;
+        (void)machine::g_registry.set_bool("spindle_locked", ring_ >= 1.0f);
+        (void)machine::g_registry.set_bool("spindle_unlocked", ring_ <= 0.0f);
+    }
+    void break_it(int how) noexcept { broken_ = how; }
+    float ring() const noexcept { return ring_; }
+    int crash() const noexcept { return crash_; }
+private:
+    static float least(float a, float b) noexcept { return a < b ? a : b; }
+    static float most(float a, float b) noexcept { return a > b ? a : b; }
+    float ring_ = 0.0f;
+    int broken_ = None, crash_ = 0;
+    int32_t tooth_ = 0, last_ = 0;
+};
+SpindleLock g_lock;
+
 // ----- state for the page ----------------------------------------------------
 
 #define SIM_FIELDS(X) \
@@ -406,7 +457,7 @@ ToolGear g_gear;
     X(min_x) X(min_y) X(min_y2) X(min_z) X(min_a) X(min_c) X(min_s) X(min_disc) X(min_slide) X(max_x) X(max_y) X(max_y2) X(max_z) X(max_a) X(max_c) X(max_s) X(max_disc) X(max_slide) X(trq_x) X(trq_y) X(trq_y2) X(trq_z) X(trq_a) X(trq_c) X(trq_s) X(trq_disc) X(trq_slide) X(skew) X(max_skew) X(squaring) X(tcp) \
     X(brake_fitted) X(brake_closed) X(brake_a_closed) X(torque_z) X(torque_a) X(mains) \
     X(tool_held) X(tool_known) X(clamp_open) X(shutter) X(changer_state) X(changer_step) X(changer_crash) \
-    X(setter_on) X(setter_state) X(lock_mdeg) X(table_turning) X(table_rpm) X(css) X(per_rev) \
+    X(setter_on) X(setter_state) X(lock_mdeg) X(lock_ring) X(lock_state) X(table_turning) X(table_rpm) X(css) X(per_rev) \
     X(sync_on) X(sync_error) X(sync_peak) X(sync_limit) \
     X(gear_teeth) X(gear_module) X(gear_helix) X(gear_pressure) X(gear_side) X(gear_top) X(gear_bottom) X(gear_phase) X(gear_step) \
     X(coolant)
@@ -501,7 +552,9 @@ void refresh_state() {
     s.shutter       = static_cast<int32_t>(g_gear.door() * 1000.0f);
     s.changer_state = static_cast<int32_t>(machine::toolchanger::g_service.state());
     s.changer_step  = static_cast<int32_t>(machine::toolchanger::g_service.step());
-    s.changer_crash = g_gear.crash();
+    s.changer_crash = g_gear.crash() ? g_gear.crash() : g_lock.crash();
+    s.lock_ring     = static_cast<int32_t>(g_lock.ring() * 1000.0f);
+    s.lock_state    = static_cast<int32_t>(machine::spindlelock::g_service.state());
     s.setter_on     = g_gear.touching();
     s.setter_state  = static_cast<int32_t>(machine::toolsetter::g_service.state());
     s.lock_mdeg     = -1;
@@ -582,6 +635,7 @@ void run_services(uint64_t tick) noexcept {
     g_head.tick(*g_drives[Z]);
     g_tilt.tick(*g_drives[A]);
     g_gear.touch();
+    g_lock.tick();
     tick_slip();
     tick_torque();
     if (tick % 4 == 0) {                                    // 1 ms
@@ -788,6 +842,34 @@ SIM_EXPORT(sim_test_restart) int sim_test_restart(uint32_t line) {
     return r.ok ? 1 : -1;
 }
 
+// Test hook: everything the interpreter knows, one `name=value` a line, into the text
+// buffer. Two runs that got to the same line must agree in all of it.
+SIM_EXPORT(sim_test_modes) void sim_test_modes() {
+    const auto& c = cnc::interp::g_runtime.channel_state(0);
+    size_t at = 0;
+    const auto put = [&at](const char* name, double v) {
+        if (at + 48 < sizeof(g_text)) at += static_cast<size_t>(kernel::util::k_snprintf(g_text + at, sizeof(g_text) - at, "%s=%.4f\n", name, v));
+    };
+    put("state", static_cast<double>(c.state)); put("feed", c.feed_rate); put("absolute", c.absolute); put("motion", static_cast<double>(c.motion_mode));
+    put("plane", static_cast<double>(c.plane)); put("inch", c.inch_mode); put("exact", c.exact_stop); put("cycle", c.canned_cycle);
+    put("g99", c.retract_r_plane); put("cycle_r", c.cycle_r_counts); put("cycle_z", c.cycle_z_counts); put("cycle_q", c.cycle_q_counts);
+    put("cycle_p", static_cast<double>(c.cycle_p_ms)); put("work", static_cast<double>(c.active_work)); put("tool", static_cast<double>(c.active_tool));
+    put("next_tool", static_cast<double>(c.pending_tool)); put("t0", c.pending_none); put("knob", c.override_active); put("g43", c.tool_length_active);
+    put("length_tool", static_cast<double>(c.length_tool)); put("length_x", c.tool_length_x_counts); put("length_y", c.tool_length_y_counts);
+    put("length_z", c.tool_length_counts); put("tcp", c.tcp_active); put("contour", c.contour_on ? c.contour : 0); put("css_speed", c.css_speed);
+    put("rpm_limit", c.rpm_limit); put("per_rev", c.per_rev); put("lock_at", c.lock_mdeg); put("spindle", c.restore.spindle); put("table", c.restore.table);
+    put("table_rpm", c.restore.table_rpm); put("css", c.restore.css); put("mist", c.restore.mist); put("flood", c.restore.flood);
+    put("gear", c.gear.on); put("spindle_s", c.spindle); put("spindle_on", c.spindle_on); put("known", static_cast<double>(c.restore.known));
+    static constexpr const char* kShift[6] = {"g92_x", "g92_y", "g92_z", "g92_a", "g92_b", "g92_c"};
+    for (size_t i = 0; i < 6; ++i) put(kShift[i], c.g92_offset[i]);
+    static constexpr const char* kTip[3] = {"tip_x", "tip_y", "tip_z"};
+    for (size_t i = 0; i < 3; ++i) put(kTip[i], c.tool_tip_pos[i]);
+    static constexpr const char* kTo[5] = {"to_x", "to_y", "to_z", "to_a", "to_c"};
+    for (size_t i = 0; i < 5; ++i) put(kTo[i], c.targets[i]);
+}
+SIM_EXPORT(sim_test_optional_stop) void sim_test_optional_stop(int on) { cnc::interp::g_runtime.set_optional_stop(on != 0); }
+SIM_EXPORT(sim_test_stopped_line) uint32_t sim_test_stopped_line() { return static_cast<uint32_t>(op::stopped_line()); }
+
 // Test hooks: a drive fault, and frames lost on the wire.
 SIM_EXPORT(sim_test_drive_fault) void sim_test_drive_fault(uint32_t drive) {
     if (drive < NUM_DRIVES) g_drives[drive]->cia_inject_fault(200);
@@ -831,6 +913,8 @@ SIM_EXPORT(sim_test_load) int32_t sim_test_load(int32_t number, int32_t item, in
     return machine::toollibrary::g_service.load(static_cast<size_t>(number - 1), static_cast<size_t>(item), static_cast<uint8_t>(ext)) == nullptr;
 }
 SIM_EXPORT(sim_carry_on) int32_t sim_carry_on() { return machine::toolchanger::g_service.carry_on() == nullptr; }
+// Test hook: 1 = the ring of the spindle lock is stuck, 2 = it loses its oil, 0 = it works.
+SIM_EXPORT(sim_test_lock) void sim_test_lock(int32_t how) { g_lock.break_it(how); }
 // Test hooks: the table hangs behind its target by some counts, as under a heavy cut;
 // its angle encoder goes silent.
 SIM_EXPORT(sim_test_table_lag) void sim_test_table_lag(int32_t counts) { g_drives[C]->cia_set_sag(counts); }

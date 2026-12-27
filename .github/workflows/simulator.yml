@@ -53,7 +53,7 @@ jobs:
           for p in $parts; do echo "== $p"; cat "motion_$p.log"; done
           ! ls motion_*.failed 2>/dev/null
 
-      - name: Test tool change, tool setter, turning, skiving and the demos
+      - name: Test tool change, tool setter, turning, skiving, restart and the demos
         # Each demo is run and what it cut is measured.
         run: |
           cat > jobs.txt <<'EOF'
@@ -67,6 +67,21 @@ jobs:
           wasm_tools_test.js cycles2
           wasm_tools_test.js turning
           wasm_tools_test.js alarms
+          wasm_tools_test.js lock
+          wasm_restart_test.js pause
+          wasm_restart_test.js home
+          wasm_restart_test.js refused
+          wasm_restart_test.js order
+          wasm_restart_test.js mill
+          wasm_restart_test.js mill2
+          wasm_restart_test.js cycles
+          wasm_restart_test.js turning
+          wasm_restart_test.js gear
+          wasm_restart_test.js demo
+          wasm_restart_test.js demo2
+          wasm_restart_test.js demo5
+          wasm_restart_test.js codes
+          wasm_restart_test.js five
           wasm_gear_test.js spur
           wasm_gear_test.js helix
           wasm_gear_test.js wobble

@@ -670,6 +670,12 @@ enum class BindKind : uint16_t {
     RestartFeed,       // reconstructed F word
     RestartSpindle,    // reconstructed S word
     RestartCoolant,    // reconstructed coolant flags rendered as text
+    RestartTable,      // table as a spindle, or the angle the spindle is locked at
+    RestartPlace,      // where the axes go first
+    RestartNote,       // what CYCLE START will do, or what is in the way
+    RestartBlocked,    // 1 if something is in the way
+    StoppedLine,       // line the last run was stopped in
+    OptionalStop,      // M1 pauses
     Channel0BarrierMs, // Channel 0 barrier-timeout countdown in ms
     Channel1BarrierMs, // Channel 1 barrier-timeout countdown in ms
     // C14: per-channel HMI bindings. Mill-turn (two channels) wants
@@ -839,6 +845,12 @@ BindKind parse_bind(const char* s) {
     if (strcmp(s, "restart:feed")    == 0) return BindKind::RestartFeed;
     if (strcmp(s, "restart:spindle") == 0) return BindKind::RestartSpindle;
     if (strcmp(s, "restart:coolant") == 0) return BindKind::RestartCoolant;
+    if (strcmp(s, "restart:table")   == 0) return BindKind::RestartTable;
+    if (strcmp(s, "restart:place")   == 0) return BindKind::RestartPlace;
+    if (strcmp(s, "restart:note")    == 0) return BindKind::RestartNote;
+    if (strcmp(s, "restart:blocked") == 0) return BindKind::RestartBlocked;
+    if (strcmp(s, "restart:stopped") == 0) return BindKind::StoppedLine;
+    if (strcmp(s, "optional_stop")   == 0) return BindKind::OptionalStop;
     if (strcmp(s, "channel:0:barrier_ms") == 0) return BindKind::Channel0BarrierMs;
     if (strcmp(s, "channel:1:barrier_ms") == 0) return BindKind::Channel1BarrierMs;
     if (strcmp(s, "channel:0:feed") == 0)       return BindKind::Channel0FeedPermille;
@@ -1487,6 +1499,8 @@ int32_t bound_numeric_value(BindKind bind) {
             const int idx = static_cast<int>(bind) - static_cast<int>(BindKind::AxisXNearLimit);
             return snap.axis_near_limit[idx] ? 1 : 0;
         }
+        case BindKind::OptionalStop: return kernel::ui::operator_api::optional_stop() ? 1 : 0;
+        case BindKind::RestartBlocked: return cached_restart_review_snapshot().blocked[0] != '\0' ? 1 : 0;
         case BindKind::OperatorMode: {
             const auto snap = cached_machine_snapshot();
             return static_cast<int32_t>(snap.operator_mode);
@@ -1961,7 +1975,7 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
         }
         case BindKind::RestartPending: {
             const auto r = cached_restart_review_snapshot();
-            const char* text = !r.pending ? "ok" : r.reading ? "READING" : r.ok ? "STAGED" : "NO LINE";
+            const char* text = !r.pending ? "ok" : r.reading ? "READING" : !r.ok ? "NO LINE" : r.blocked[0] ? "BLOCKED" : "STAGED";
             copy_field(buf, buf_size, text, strlen(text));
             return;
         }
@@ -1973,6 +1987,7 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
         }
         case BindKind::RestartTool: {
             const auto r = cached_restart_review_snapshot();
+            if (r.tool_empty) { copy_field(buf, buf_size, "EMPTY", 5); return; }
             kernel::util::k_snprintf(buf, buf_size, "%sT%lu%s", prefix ? prefix : "",
                                      static_cast<unsigned long>(r.active_tool + 1),
                                      r.tool_length_active ? " (H)" : "");
@@ -1987,16 +2002,48 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
         }
         case BindKind::RestartFeed: {
             const auto r = cached_restart_review_snapshot();
-            kernel::util::k_snprintf(buf, buf_size, "%sF%lu", prefix ? prefix : "",
-                                     static_cast<unsigned long>(r.feed));
+            if (static_cast<float>(r.feed) == r.feed_rate) kernel::util::k_snprintf(buf, buf_size, "%sF%lu", prefix ? prefix : "", static_cast<unsigned long>(r.feed));
+            else kernel::util::k_snprintf(buf, buf_size, "%sF%.3f", prefix ? prefix : "", static_cast<double>(r.feed_rate));
             return;
         }
         case BindKind::RestartSpindle: {
             const auto r = cached_restart_review_snapshot();
-            kernel::util::k_snprintf(buf, buf_size, "%sS%ld", prefix ? prefix : "",
-                                     static_cast<long>(r.spindle));
+            if (r.spindle == 0) copy_field(buf, buf_size, "OFF", 3);
+            else kernel::util::k_snprintf(buf, buf_size, "%s S%ld", r.spindle < 0 ? "M4" : "M3", static_cast<long>(r.spindle < 0 ? -r.spindle : r.spindle));
             return;
         }
+        case BindKind::RestartTable: {
+            const auto r = cached_restart_review_snapshot();
+            char lock[24] = "";
+            if (r.lock_mdeg >= 0) kernel::util::k_snprintf(lock, sizeof(lock), "%sLOCKED AT %.1f", r.table ? "  " : "", static_cast<double>(r.lock_mdeg) / 1000.0);
+            if (r.table && r.css) kernel::util::k_snprintf(buf, buf_size, "%s G96 S%.0f%s", r.table_rpm < 0 ? "M4 P2" : "M3 P2", static_cast<double>(r.css_speed), lock);
+            else if (r.table) kernel::util::k_snprintf(buf, buf_size, "%s S%ld%s", r.table_rpm < 0 ? "M4 P2" : "M3 P2", static_cast<long>(r.table_rpm < 0 ? -r.table_rpm : r.table_rpm), lock);
+            else kernel::util::k_snprintf(buf, buf_size, "%s", lock[0] ? lock : "---");
+            return;
+        }
+        case BindKind::RestartPlace: {
+            const auto r = cached_restart_review_snapshot();
+            kernel::util::k_snprintf(buf, buf_size, "%s", r.place[0] ? r.place : "the axes stay where they are");
+            return;
+        }
+        case BindKind::RestartNote: {
+            const auto r = cached_restart_review_snapshot();
+            if (r.reading) kernel::util::k_snprintf(buf, buf_size, "Reading the program up to the line.");
+            else if (!r.ok) kernel::util::k_snprintf(buf, buf_size, "Not possible any more: CANCEL and choose the line again.");
+            else if (r.blocked[0]) kernel::util::k_snprintf(buf, buf_size, "CANCEL, then %s.", r.blocked);
+            else if (r.macros[0]) kernel::util::k_snprintf(buf, buf_size, "%s ran before this line and is not run again.", r.macros);
+            else kernel::util::k_snprintf(buf, buf_size, "CYCLE START then raises Z, sets all this, and comes down slowly.");
+            return;
+        }
+        case BindKind::StoppedLine: {
+            const size_t line = kernel::ui::operator_api::stopped_line();
+            if (line == 0) copy_field(buf, buf_size, "---", 3);
+            else kernel::util::k_snprintf(buf, buf_size, "%s%lu", prefix ? prefix : "", static_cast<unsigned long>(line));
+            return;
+        }
+        case BindKind::OptionalStop:
+            copy_field(buf, buf_size, kernel::ui::operator_api::optional_stop() ? "M1 STOP: ON" : "M1 STOP: OFF", 12);
+            return;
         case BindKind::RestartCoolant: {
             const auto r = cached_restart_review_snapshot();
             const char* text = r.coolant_flood ? (r.coolant_mist ? "FLOOD+MIST" : "FLOOD")
@@ -2605,6 +2652,7 @@ const char* mode_text(kernel::ui::operator_api::Mode mode) {
         case kernel::ui::operator_api::Mode::Hold: return "MODE HOLD";
         case kernel::ui::operator_api::Mode::Homing: return "MODE HOMING";
         case kernel::ui::operator_api::Mode::Alarm: return "MODE ALARM";
+        case kernel::ui::operator_api::Mode::Paused: return "MODE PAUSED";
         case kernel::ui::operator_api::Mode::Ready:
         default: return "MODE READY";
     }
@@ -3271,6 +3319,10 @@ void run_action_target(const char* target) {
         if (!restart_review_pending()) hide_dialog();   // it stays while the line is being looked for
     }
     else if (strcmp(target, "restart:cancel") == 0) { cancel_restart(); hide_dialog(); }
+    else if (strcmp(target, "restart:stopped") == 0) {
+        if (request_restart_where_stopped()) (void)set_page("restart_confirm");
+    }
+    else if (strcmp(target, "optional_stop:toggle") == 0) toggle_optional_stop();
     else if (strcmp(target, "alarm:clear_history") == 0) clear_alarm_history();
     else if (strncmp(target, "alarm:ack:", 10) == 0) {
         const int row = simple_atoi(target + 10);
@@ -3629,6 +3681,7 @@ public:
                     copy_field(out, out_size, snap.program_alarm, strlen(snap.program_alarm));
                     return out;
                 }
+                if (snap.mode == kernel::ui::operator_api::Mode::Paused) return "M0: START GOES ON";
                 return snap.mode == kernel::ui::operator_api::Mode::Running ? "CYCLE RUN IN PROGRESS" : "READY FOR COMMAND";
             case BindKind::PageName:        return active_page_title();
             case BindKind::ProgramName:     return kernel::ui::operator_api::selected_program_name();
@@ -3668,7 +3721,7 @@ public:
             tone = !(text[0] == '0' && text[1] == '\0') ? Tone::Fault : Tone::Ok;
         } else if (bind_ == BindKind::Mode) {
             if (strcmp(text, "MODE ALARM") == 0) tone = Tone::Fault;
-            else if (strcmp(text, "MODE HOLD") == 0) tone = Tone::Warn;
+            else if (strcmp(text, "MODE HOLD") == 0 || strcmp(text, "MODE PAUSED") == 0) tone = Tone::Warn;
             else if (strcmp(text, "MODE RUNNING") == 0) tone = Tone::Ok;
             else if (strcmp(text, "MODE HOMING") == 0) tone = Tone::Info;
             else tone = Tone::Info;

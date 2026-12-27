@@ -32,7 +32,8 @@ the drive network's strict timing, so miniOS reports a fault, as it should.
 
 - **Run G-code.** Straight and circular moves, work offsets, tool lengths,
   drilling cycles, and five-axis moves that keep the tool tip on the path. You
-  can also restart a program part-way through.
+  can restart a program at any line: miniOS works out what every code before it
+  did, shows you, and brings the machine to that state first.
 - **Control motion smoothly.** Up to 32 axes in two independent groups, such as
   the mill and lathe sides of a mill-turn. It looks ahead through the program,
   and HOLD slows every axis together so the tool stays on its path.

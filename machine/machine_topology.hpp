@@ -37,6 +37,9 @@ struct Binding {
     // Motion units one turn of the servo makes, e.g. 50000 for a 5 mm pitch screw
     // at 10,000 units per mm. 0 = the drive counts in motion units (no scaling).
     uint32_t units_per_rev = 0;
+    // Where G28 sends the axis, mm or degrees.
+    bool has_home = false;
+    float home = 0.0f;
     // Second motor of a gantry: the axis it follows, and how far apart the two
     // may get in motion units (0 = the motion kernel's default).
     uint8_t gantry_axis = 0xFF;

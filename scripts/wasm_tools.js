@@ -30,6 +30,7 @@ pockets.forEach((p, i) => {
 text += row("changer", { pod: "carousel", slide_axis: 7, slide_home: 0, slide_out: C.stroke, x: C.x, y: C.y, z: C.z, lift: C.lift, z_safe: C.safe, angle: 0,
   unclamp: "tool_unclamp", clamped: "tool_clamped", unclamped: "tool_unclamped", door: "magazine_door", door_opened: "magazine_open", door_shut: "magazine_shut" });
 text += row("setter", { kind: "laser", x: S.x, y: S.y, z: S.z, radius: 0, z_safe: C.safe, signal: "tool_setter" });
+text += row("lock", { output: "spindle_lock", locked: "spindle_locked", unlocked: "spindle_unlocked", teeth: 48 });
 // Each insert must have the area that ISO 1832 gives its shape and inscribed circle, and
 // end where the holder's reach and length say.
 const cot = (deg) => 1 / Math.tan(deg * Math.PI / 180), AREA = { C: 1 / Math.sin(80 * Math.PI / 180), D: 1 / Math.sin(55 * Math.PI / 180), V: 1 / Math.sin(35 * Math.PI / 180),

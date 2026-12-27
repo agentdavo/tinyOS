@@ -3,6 +3,7 @@
 #include "machine_topology.hpp"
 
 #include "config/tsv.hpp"
+#include "util.hpp"
 
 namespace machine::topology {
 
@@ -120,6 +121,17 @@ void record_cb(const config::Record& rec, void* raw_ctx) noexcept {
         (!rec.get_u32("units_per_rev", candidate.units_per_rev) || candidate.units_per_rev == 0)) {
         ctx->ok = false;   // a wrong scale moves the axis by the wrong distance
         return;
+    }
+    if (!rec.get("home").empty()) {
+        char number[24];
+        size_t at = 0;
+        copy_sv(number, sizeof(number), rec.get("home"));
+        candidate.home = kernel::util::parse_float_at(number, at);
+        if (at == 0 || number[at] != '\0' || candidate.home < -200000.0f || candidate.home > 200000.0f) {
+            ctx->ok = false;      // G28 would go somewhere else
+            return;
+        }
+        candidate.has_home = true;
     }
     if (!rec.get("gantry").empty() && !parse_axis(rec.get("gantry"), candidate.gantry_axis)) {
         ctx->ok = false;

@@ -46,6 +46,15 @@ struct Setter {
     char  signal[32]{};                        // input
 };
 
+// The lock of the spindle for turning, a toothed ring that oil presses down and springs
+// lift. machine/spindlelock.cpp works it.
+struct Lock {
+    bool    used = false;
+    int32_t teeth = 0;
+    char    output[32]{};                      // on: press it
+    char    locked[32]{}, unlocked[32]{};      // inputs: right down, right up
+};
+
 struct Station {
     bool used = false;
     uint16_t index = 0;
@@ -98,6 +107,7 @@ public:
     bool lookup_virtual_tool(uint16_t virtual_tool, size_t& pod_idx, size_t& station_idx) const noexcept;
     const Changer& changer() const noexcept { return changer_; }
     const Setter& setter() const noexcept { return setter_; }
+    const Lock& lock() const noexcept { return ring_; }
     void set_setter_place(float x, float y, float z) noexcept { setter_.x = x; setter_.y = y; setter_.z = z; }
     void set_setter_radius(float r) noexcept { setter_.radius = r; }
     const Station* active_station(size_t pod_idx) const noexcept;
@@ -137,6 +147,7 @@ private:
     size_t count_ = 0;
     Changer changer_{};
     Setter  setter_{};
+    Lock    ring_{};
     mutable kernel::core::Spinlock lock_;
     ChangeStatus change_status_{};
 };

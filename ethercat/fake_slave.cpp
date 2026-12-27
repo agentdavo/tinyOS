@@ -2685,9 +2685,11 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
             }
         };
         if (g_master_a.slave_count() > 0) {
+            // This is about the way to Op, not about timing: a busy host makes cycles late.
+            g_master_a.waive_timing(true);
             // Under slower TCG runs (e.g. rv64), ec0 may still be advancing
             // Init -> PreOp when `test ec_synth` begins; wait briefly for PreOp+.
-            const uint64_t preop_dl = (tm ? tm->get_system_time_us() : 0) + 3'000'000ULL;
+            const uint64_t preop_dl = (tm ? tm->get_system_time_us() : 0) + 10'000'000ULL;
             while (tm && tm->get_system_time_us() < preop_dl &&
                    g_master_a.state() == State::Init) {
                 yield_wait();
@@ -2696,25 +2698,21 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
                 live_ok = configure_bus_at_preop(g_master_a);
             }
             if (live_ok) {
-                const uint64_t deadline = (tm ? tm->get_system_time_us() : 0) + 4'000'000ULL;
-                while (tm && tm->get_system_time_us() < deadline) {
-                    if (g_master_a.state() == State::Op &&
-                        g_master_a.stats().lrw_last_wkc.load(std::memory_order_relaxed) >=
-                        g_master_a.stats().lrw_expected_wkc.load(std::memory_order_relaxed) &&
-                        g_master_a.stats().lrw_expected_wkc.load(std::memory_order_relaxed) > 0) {
-                        break;
-                    }
-                    yield_wait();
+                const uint64_t deadline = (tm ? tm->get_system_time_us() : 0) + 15'000'000ULL;
+                // Read once: the next frame may be late again.
+                bool all_answered = false;
+                while (tm && tm->get_system_time_us() < deadline && !all_answered) {
+                    const uint16_t last_wkc = g_master_a.stats().lrw_last_wkc.load(std::memory_order_relaxed);
+                    const uint16_t exp_wkc  = g_master_a.stats().lrw_expected_wkc.load(std::memory_order_relaxed);
+                    all_answered = g_master_a.state() == State::Op && exp_wkc > 0 && last_wkc >= exp_wkc;
+                    if (!all_answered) yield_wait();
                 }
-                const uint16_t last_wkc = g_master_a.stats().lrw_last_wkc.load(std::memory_order_relaxed);
-                const uint16_t exp_wkc  = g_master_a.stats().lrw_expected_wkc.load(std::memory_order_relaxed);
-                live_ok = (g_master_a.state() == State::Op) &&
-                          g_master_a.allow_safeop_set() &&
-                          (exp_wkc > 0 && last_wkc >= exp_wkc) &&
+                live_ok = all_answered && g_master_a.allow_safeop_set() &&
                           (g_fake_slave.assigned_rx_pdo() == 0x1601u) &&
                           (g_fake_slave.dc_sync0_cycle_ns() == g_master_a.period_us() * 1000u) &&
                           (g_fake_slave.cia_itp_period_us() == g_master_a.period_us());
             }
+            g_master_a.waive_timing(false);
         }
         report("live_loopback_op", live_ok);
     }

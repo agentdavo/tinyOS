@@ -3,7 +3,7 @@
 // Tests the tool changer, the tool setter and the table as a lathe spindle of the
 // simulated machine. Its carousel, clamp and setter know nothing of the control's
 // plans: a step in the wrong order is a crash code. Parts run on their own:
-// Usage: node scripts/wasm_tools_test.js [change|stops|measure1|measure2|measure3|laser|cycles1|cycles2|turning|alarms ...]
+// Usage: node scripts/wasm_tools_test.js [change|stops|measure1|measure2|measure3|laser|cycles1|cycles2|turning|lock|alarms ...]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -182,6 +182,63 @@ const parts = {
     os.estop(); os.step(1500); s = os.state();
     check("E-STOP stops the table", s.table_rpm === 0 && s.estop === 1);
     os.reset(); os.step(500);
+  },
+  // The ring that holds the spindle for turning: down for M19, up before anything turns.
+  async lock() {
+    const os = await machine(), said = () => os.faultText() || undefined;
+    const settle = (ms) => { os.step(ms); return os.state(); };
+    const again = () => { os.reset(); return settle(2500); };
+    const turns = "T21 M6\nM19\nG43 H21\nM3 S300 P2\nG0 X60 Y0\nG0 Z20\nG1 X50 F200\nG1 X20 F60\n";
+    let s = os.state();
+    check("the lock is open after switching on", s.lock_state === 0 && s.lock_ring === 0);
+    let early = false;
+    s = run(os, "T21 M6\nM19 R45", (q) => { early = early || (q.program_state === 6 && q.lock_ring < 1000); });
+    check("M19 ends with the ring right down", s.program_state === 6 && s.lock_ring === 1000 && s.lock_state === 3 && !early, said());
+    const pull = Math.abs((s.cmd_s - s.pos_s));
+    check("the motor does not pull at the teeth", pull <= 1 && !settle(1000).changer_crash, `${pull}`);
+    s = run(os, "M19 R90");
+    check("another angle: up, round and down again", s.program_state === 6 && s.lock_mdeg === 90000 && s.lock_ring === 1000 && !s.changer_crash, said());
+    s = run(os, "M18");
+    check("M18 lifts it", s.program_state === 6 && s.lock_ring === 0 && s.lock_state === 0, said());
+    let turned = false;
+    s = run(os, "M19\nT1 M6\nM19\nM3 S2000\nG4 P500\nM5", (q) => { turned = turned || (Math.abs(q.spindle_rpm) > 1 && q.lock_ring > 0); });
+    check("M6 and M3 lift it first", s.program_state === 6 && !turned && !s.changer_crash && settle(3000).spindle_rpm === 0, said() || `${s.program_state} ${turned} ${s.changer_crash}`);
+    s = run(os, "M3 S3000\nG4 P300\nM19\nM18");
+    check("M19 stops a spindle that turns, then locks", s.program_state === 6 && !s.changer_crash, said());
+    s = run(os, "T21 M6\nM37\nT17 M6\nM37");
+    check("the tool setter locks and unlocks by itself", s.program_state === 6 && !s.changer_crash && s.lock_ring === 0, said());
+
+    s = run(os, "T21 M6\nM18\nG43 H21\nM3 S300 P2\nG0 X60 Y0\nG0 Z20\nG1 X50 F200");
+    check("no turning without the lock", s.program_state === 7 && /M19/.test(os.faultText()), said());
+    again();
+    // The oil goes while the tool cuts.
+    s = run(os, turns, (q) => { if (q.program_line >= 9 && q.queued === 0) { os.x.sim_test_lock(2); return q.program_state !== 7; } });
+    const x = s.pos_x; s = settle(1500);
+    check("the lock lets go in the cut: everything stops", s.program_state === 7 && /let go/.test(os.faultText()) && s.table_rpm === 0 && Math.abs(s.pos_x - x) < 20000, said());
+    os.x.sim_test_lock(0); s = again();
+    check("after RESET it is open and the spindle may turn", s.lock_state === 0 && run(os, "T1 M6\nM3 S500\nG4 P200").program_state === 6, said());
+    // Stuck, up and down.
+    os.x.sim_test_lock(1);
+    s = run(os, "M19 R0");
+    check("a ring that does not come down is an alarm", s.program_state === 7 && /M19: no spindle_locked/.test(os.faultText()), said());
+    os.x.sim_test_lock(0); again();
+    s = run(os, "M19 R0"); os.x.sim_test_lock(1);
+    s = run(os, "M3 S500\nG4 P300");
+    check("a ring that stays down keeps the spindle still", s.program_state === 7 && /M3: no spindle_unlocked/.test(os.faultText()) && s.spindle_rpm === 0 && !s.changer_crash, said());
+    s = again();
+    check("and still after a RESET", s.lock_state === 5 && run(os, "M3 S500\nG4 P300").spindle_rpm === 0 && !os.state().changer_crash, said());
+    os.x.sim_test_lock(0); s = again();
+    check("until it is free", s.lock_state === 0, `${s.lock_state}`);
+    // E-STOP in the cut: the tool is held until the table stands.
+    let least = 1000;
+    run(os, turns, (q) => q.program_line < 9);
+    os.estop();
+    for (let i = 0; i < 1500; ++i) { os.step(1); s = os.state(); if (Math.abs(s.table_rpm) > 0) least = Math.min(least, s.lock_ring); }
+    check("E-STOP keeps the tool locked", least === 1000 && s.lock_ring === 1000 && s.estop === 1);
+    s = again();
+    check("and so does RESET", s.lock_ring === 1000 && !s.changer_crash);
+    s = run(os, turns + "M5");
+    check("M19 locks it anew", s.program_state === 6 && !s.changer_crash, said());
   },
   async alarms() {
     const os = await machine();

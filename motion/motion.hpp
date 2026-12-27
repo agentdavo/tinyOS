@@ -416,6 +416,10 @@ struct Axis {
     int32_t   sw_limit_neg_counts       = 0;
     int32_t   sw_limit_pos_counts       = 0;
 
+    // Where G28 goes, `home=` in the topology.
+    bool      has_reference             = false;
+    int32_t   reference_counts          = 0;
+
     // Task 9.6 — when a cross-channel sync_move scaled `vmax_cps` down so
     // this axis pins its pace to the slowest participant, `restore_vmax_cps`
     // carries the pre-scale value. cycle_axis restores it once the move
@@ -452,6 +456,10 @@ struct Axis {
         std::atomic<bool> aligned{false};
         int64_t  goal      = 0;
         double   speed     = 0.0;
+        // A lock grips the shaft, or may: no commands. `take`: the command follows the
+        // shaft once, to where the lock put it.
+        std::atomic<bool> held{false};
+        std::atomic<bool> take{false};
         bool changing() const noexcept { return wanted.load(std::memory_order_acquire) != on.load(std::memory_order_acquire); }
     } turn;
     bool counts_turns() const noexcept { return turn.on.load(std::memory_order_acquire) || (turn.max_rpm == 0 && turn.steps != 0); }
@@ -1291,6 +1299,17 @@ public:
     // turning or may not move. `oriented` once it is there, with the angle.
     bool orient(size_t axis_idx, int32_t millidegrees, uint32_t epoch = 0) noexcept;
     bool oriented(size_t axis_idx, int32_t* millidegrees = nullptr) const noexcept;
+    // For a lock that grips the shaft. hold_spindle: from now on every command is
+    // refused; false if the spindle is not `oriented` and at rest. keep_spindle: the
+    // same whatever it does, when nobody knows where the lock is. Only free_spindle
+    // ends it. take_spindle: the motor's command becomes where the shaft is.
+    bool hold_spindle(size_t axis_idx) noexcept;
+    void keep_spindle(size_t axis_idx) noexcept;
+    void free_spindle(size_t axis_idx) noexcept;
+    void take_spindle(size_t axis_idx) noexcept;
+    bool spindle_held(size_t axis_idx) const noexcept;
+    // How far the shaft is from where `orient` sent it, millionths of a unit.
+    int64_t spindle_off(size_t axis_idx) const noexcept;
     // Where an axis stands in its own units, turning or not (then -180..180 deg).
     int32_t shown_position(size_t axis_idx) const noexcept;
 

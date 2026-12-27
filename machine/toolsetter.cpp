@@ -6,6 +6,7 @@
 #include "cnc/offsets.hpp"
 #include "machine_registry.hpp"
 #include "motion/motion.hpp"
+#include "spindlelock.hpp"
 #include "toolpods.hpp"
 #include "ui/operator_api.hpp"
 #include "util.hpp"
@@ -131,6 +132,7 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
     }
     leg_ = 0; phase_ = 0;
     epoch_ = m.stop_epoch();
+    spindlelock::g_service.begin();
     kernel::util::k_snprintf(message_, sizeof(message_), "measuring T%u", static_cast<unsigned>(t.tool));
     state_.store(State::Working, std::memory_order_release);
     return nullptr;
@@ -297,6 +299,11 @@ void Service::end_motion() noexcept {
     (void)motion::g_motion.set_axis_velocity(spindle(), 0);
 }
 
+int32_t Service::held_at(size_t row) const noexcept {
+    const auto& t = tool(row);
+    return t.kind != ToolKind::Turn ? -1 : toolpods::g_service.setter().laser ? kEdgeToBeam : t.angle_mdeg;
+}
+
 void Service::fail(const char* why) noexcept {
     end_motion();
     kernel::util::k_snprintf(message_, sizeof(message_), "T%u: %s", static_cast<unsigned>(tool(row_).tool), why);
@@ -385,15 +392,18 @@ void Service::tick() noexcept {
         // Before it goes down: the spindle turns backwards, or is locked.
         if (leg_ == 1) {
             auto& s = m.axis(spindle());
+            auto& ring = spindlelock::g_service;
+            using spindlelock::Got;
             if (turning_) {
+                const Got up = ring.lift();
+                if (up == Got::Failed) fail(ring.problem());
+                if (up != Got::Done) return;
                 const int32_t rpm = laser_ ? kRpmLaser : kRpm;
                 if (s.target_velocity != rpm) { (void)m.set_axis_velocity(spindle(), rpm, epoch_); return; }
             } else if (tool(row_).kind == ToolKind::Turn && s.turn.steps != 0) {
-                int32_t at = -1;
-                if (!m.oriented(spindle(), &at) || at != lock_mdeg_) {
-                    if (!s.turn.aligning) (void)m.orient(spindle(), lock_mdeg_, epoch_);
-                    return;
-                }
+                const Got held = ring.hold(lock_mdeg_, epoch_);
+                if (held == Got::Failed) fail(ring.problem());
+                if (held != Got::Done) return;
             }
         }
         goal_[0] = whole(counts(to.x)); goal_[1] = whole(counts(to.y)); goal_[2] = whole(counts(to.z));

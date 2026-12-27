@@ -51,6 +51,17 @@ Table and spindle each carry a ring encoder (Renishaw RESA30, BiSS-C, 26 bits) o
 EL5042. M86 locks the table to the spindle for gear skiving and compares the two rings;
 beyond the limit it stops both.
 
+For turning, a ring with 48 teeth locks the spindle: M19 turns it to the angle and presses the
+ring down with oil, M18 lifts it. The spindle cannot be started while the ring is down, and
+everything stops if its two inputs do not agree.
+
+G28 sends the axes to X0, Y190, Z350, A0 and C0, the `home=` values in `topology.tsv`: machine
+zero is the middle of the table's face.
+
+M0 pauses a program, and M1 does with the panel's M1 STOP on. A program can also be started at any
+line: miniOS works out every G and M code before it, shows the result, and after START brings the
+tool, spindle, table, coolant and axes to that state, with Z up first.
+
 Each brake closes when its drive's output goes off, without miniOS, as it is wired
 on a real machine. The drive keeps its torque until the brake has closed (object
 0x2170), so an E-stop does not let the head drop or the table swing.
@@ -91,6 +102,7 @@ make wasm && node scripts/wasm_test.js     # the control
 node scripts/wasm_motion_test.js           # positions, feeds, look-ahead, large programs
 node scripts/wasm_tools_test.js            # tool change, tool setter and its cycles, turning
 node scripts/wasm_gear_test.js             # skives gears and measures them; the panel's page GEAR
+node scripts/wasm_restart_test.js          # M0, M1, G28 and starting again at every line of a program
 node scripts/wasm_cut.js                   # runs each demo and measures what it cut
 node scripts/wasm_mill_clearance.js        # the model: nothing touches over the travel
 ```
@@ -117,8 +129,9 @@ Paste one into the page, or use **Open a file…** for anything over 256 KB, up 
 - The gear test measures the control and the lock of spindle and table. It knows no bending,
   heat, runout or cutter error, so it does not prove the quality of a real gear.
 - The frame and the spindle are a design study with calculated stiffness. Nothing was built or
-  measured. The simulator moves them as if they were rigid, and holds the spindle for turning by
-  its motor: the face-tooth lock of the drawing is not in the control yet.
+  measured. The simulator moves them as if they were rigid.
+- A restart does not know what the program did to the workpiece, or what an M37 measured in a run
+  before the control was switched off.
 - Limit switches, the touch probe and the door are not wired to the 3D scene.
 - At the ends of X with the tool below about 100 mm above the table, the spindle
   meets the drive or the bearing of the tilting table. miniOS does not check for

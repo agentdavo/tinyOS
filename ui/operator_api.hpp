@@ -31,6 +31,7 @@ enum class Mode : uint8_t {
     Hold,
     Homing,
     Alarm,
+    Paused,         // a program waits at M0 or M1
 };
 
 // Operator-declared intent. Distinct from `Mode`, which is the derived
@@ -525,8 +526,26 @@ struct RestartReviewSnapshot {
     int32_t  spindle = 0;
     bool     coolant_mist = false;
     bool     coolant_flood = false;
+    float    feed_rate = 0.0f;           // F as it is written, also with G95
+    bool     tool_known = false;         // the program has had an M6; tool_empty = T0
+    bool     tool_empty = false;
+    bool     table = false;              // turning, M3 P2
+    int32_t  table_rpm = 0;
+    bool     css = false;
+    float    css_speed = 0.0f;
+    int32_t  lock_mdeg = -1;             // M19, -1 = not held
+    uint8_t  outputs = 0;                // outputs those lines have switched
+    char     macros[32]{};               // "M302 M305": ran before, not run again
+    char     place[96]{};                // where the axes go first, machine coordinates
+    char     blocked[48]{};              // what has to be done by hand first
 };
 RestartReviewSnapshot restart_review_snapshot();
+// The line the last run was stopped in, 0 if there is none; and a restart there.
+size_t stopped_line();
+bool request_restart_where_stopped();
+// M1 pauses the program like M0.
+void toggle_optional_stop();
+bool optional_stop();
 bool restart_review_pending();
 bool request_restart_review(size_t line_no);
 void confirm_restart();

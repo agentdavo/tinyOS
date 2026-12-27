@@ -6,7 +6,7 @@
 (function (root) {
   // Where miniOS stands, by the numbers of the C++ enums it reports.
   const PROGRAM_STATES = ["Idle", "Ready", "Running", "Waiting", "Waiting for macro",
-                          "Dwell", "Complete", "Fault"];
+                          "Dwell", "Complete", "Fault", "Paused"];
   const BUS_STATES = { 0: "Offline", 1: "Init", 2: "Pre-op", 3: "Bootstrap", 4: "Safe-op", 8: "OP" };
   const DRIVE_STATES = ["Not ready", "Off", "Ready", "Switched on", "Enabled",
                         "Quick stop", "Fault reaction", "Fault"];

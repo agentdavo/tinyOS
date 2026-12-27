@@ -787,6 +787,7 @@ bool Kernel::command_refused(size_t i, uint32_t epoch) const noexcept {
     const auto* drive = axes_[i].drive;
     if (drive && drive->in_homing()) return true;
     if (axes_[i].turn.changing() || axes_[i].turn.aligning || axes_[i].slaved) return true;
+    if (axes_[i].turn.held.load(std::memory_order_acquire)) return true;
     // Nothing may wait for a drive or a fault: it would start by itself later.
     if (axes_[i].fault_latched) return true;
     if (drive && (!axes_[i].enabled || !drive->live())) return true;
@@ -1263,6 +1264,39 @@ bool Kernel::oriented(size_t i, int32_t* millidegrees) const noexcept {
     return true;
 }
 
+// Under the lock of the commands: one is either finished here, or refused afterwards.
+bool Kernel::hold_spindle(size_t i) noexcept {
+    if (i >= MAX_AXES) return false;
+    Axis& a = axes_[i];
+    kernel::core::ScopedISRLock lock(a.chain_lock);
+    if (!a.turn.aligned.load(std::memory_order_acquire) || a.mode == Mode::CSV || a.target_velocity != 0 || command_refused(i, 0)) return false;
+    a.turn.held.store(true, std::memory_order_release);
+    return true;
+}
+
+void Kernel::keep_spindle(size_t i) noexcept {
+    if (i >= MAX_AXES) return;
+    kernel::core::ScopedISRLock lock(axes_[i].chain_lock);
+    axes_[i].turn.held.store(true, std::memory_order_release);
+}
+
+void Kernel::free_spindle(size_t i) noexcept {
+    if (i < MAX_AXES) axes_[i].turn.held.store(false, std::memory_order_release);
+}
+
+void Kernel::take_spindle(size_t i) noexcept {
+    if (i < MAX_AXES) axes_[i].turn.take.store(true, std::memory_order_release);
+}
+
+bool Kernel::spindle_held(size_t i) const noexcept {
+    return i < MAX_AXES && axes_[i].turn.held.load(std::memory_order_acquire);
+}
+
+int64_t Kernel::spindle_off(size_t i) const noexcept {
+    if (i >= MAX_AXES || !axes_[i].drive) return 0;
+    return axes_[i].drive->fine_position() - axes_[i].turn.goal;
+}
+
 int32_t Kernel::shown_position(size_t i) const noexcept {
     if (i >= MAX_AXES) return 0;
     const int32_t at = axes_[i].actual_pos.load(std::memory_order_relaxed);
@@ -1576,6 +1610,16 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
                        (!a.fault_latched || axis_stopping(self))) {
                 // A fault's own stop starts next cycle; until then keep moving.
                 advance_axis(a, gate);
+            }
+            // The teeth of a lock moved the shaft a little. No more than a degree: that
+            // would not be the lock.
+            if (a.turn.take.exchange(false, std::memory_order_acq_rel) && a.turn.aligned.load(std::memory_order_acquire)) {
+                const int64_t is = a.drive->fine_position(), off = is - a.turn.goal;
+                if (off < 166'667 && off > -166'667) {
+                    a.commanded_position = static_cast<int32_t>(is / 1'000'000);
+                    a.fine_part          = static_cast<int32_t>(is % 1'000'000);
+                    a.target             = a.commanded_position;
+                }
             }
             const int32_t ferr  = a.commanded_position - fb;
             const int32_t aferr = ferr >= 0 ? ferr : -ferr;

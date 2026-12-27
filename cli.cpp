@@ -880,13 +880,19 @@ static int cmd_program_restart(const char* args, kernel::hal::UARTDriverOps* uar
     long line = 0;
     if (!args || !cli_parse_long(args, line) || line <= 0) { uart->puts("usage: program_restart <line>\n"); return 1; }
     namespace op = kernel::ui::operator_api;
-    if (!op::request_restart_review(static_cast<size_t>(line))) { uart->puts("program_restart: no such line, or a program is running\n"); return 1; }
+    if (!op::request_restart_review(static_cast<size_t>(line))) {
+        const auto snap = cnc::interp::g_runtime.snapshot(0);
+        uart->puts("program_restart: ");
+        uart->puts(snap.state == cnc::interp::State::Fault ? snap.fault_reason : "no program, or one is running");
+        uart->puts("\n");
+        return 1;
+    }
     while (cnc::interp::g_runtime.scanning(0)) kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
     const auto r = op::restart_review_snapshot();
-    char buf[160];
-    kernel::util::k_snprintf(buf, sizeof(buf), "program_restart: %s, line %zu, T%zu F%u S%ld. Confirm on the panel.\n",
+    char buf[256];
+    kernel::util::k_snprintf(buf, sizeof(buf), "program_restart: %s, line %zu, T%zu F%u S%ld, %s. %s\n",
                              r.ok ? "ready" : "FAILED", r.target_line, r.active_tool + 1, static_cast<unsigned>(r.feed),
-                             static_cast<long>(r.spindle));
+                             static_cast<long>(r.spindle), r.place, r.blocked[0] ? r.blocked : "Confirm on the panel.");
     uart->puts(buf);
     return r.ok ? 0 : 1;
 }
@@ -1006,6 +1012,7 @@ static int cmd_program_status(const char*, kernel::hal::UARTDriverOps* uart) {
             case cnc::interp::State::Dwell: runtime = "dwell"; break;
             case cnc::interp::State::Complete: runtime = "complete"; break;
             case cnc::interp::State::Fault: runtime = "fault"; break;
+            case cnc::interp::State::Paused: runtime = "paused"; break;
         }
         kernel::util::k_snprintf(
             buf, sizeof(buf),
@@ -3566,6 +3573,7 @@ static int cmd_sync_status(const char*, kernel::hal::UARTDriverOps* uart) {
             case cnc::interp::State::Dwell:           istate = "dwell";      break;
             case cnc::interp::State::Complete:        istate = "complete";   break;
             case cnc::interp::State::Fault:           istate = "fault";      break;
+            case cnc::interp::State::Paused:          istate = "paused";     break;
         }
         kernel::util::k_snprintf(buf, sizeof(buf),
             "  prog=%s line=%zu block=%zu interp=%s feed=%u spindle=%ld%s\n",

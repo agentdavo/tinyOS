@@ -68,7 +68,8 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 - About 87 N/µm sideways at the nose, at rest. First bending at 557 Hz; it turns at 250 Hz.
 - **Held for turning** by a ring with 48 face teeth that grips the shaft and the housing at once.
   Cutting forces then pass by the bearings and the motor. 120 bar of oil give 23.8 kN, 1.5
-  times what 2,000 N at the edge needs. 48 teeth fit the control's steps of 22.5°.
+  times what 2,000 N at the edge needs. 48 teeth fit the control's steps of 22.5°. M19 presses it
+  down and M18 lifts it; two inputs say where it is (`machine/spindlelock.cpp`).
 - **Tool clamp** for Capto C3: segments that spread into the groove inside the holder, pulled
   with 12 kN by disc springs, so a tool stays in when power or pressure goes. Oil lets it go.
 

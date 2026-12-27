@@ -243,6 +243,7 @@
     if (s.estop && Math.abs(s.skew) > s.max_skew) return ["The two sides of Y drifted apart, so miniOS stopped everything. Press RESET, square the bridge, then RESET again.", true];
     if (s.estop) return ["E-STOP. Press RESET to switch the drives on again.", true];
     if (crash) return [`${crash} Press RESET, get a new workpiece, then START again.`, true];
+    if (s.changer_crash >= 8) return [["The spindle lock was pressed while the spindle turned.", "The spindle lock was pressed between two of its teeth.", "The motor turned against the spindle lock."][s.changer_crash - 8] + " Reload the page.", true];
     if (s.changer_crash) return ["The tool changer moved in a wrong order and hit something. Reload the page.", true];
     if (s.changer_state === 2) return ["The tool change stopped part way. Go on with it on miniOS's tool change page.", true];
     if (s.changer_state === 1) return ["Changing the tool.", false];
@@ -253,6 +254,7 @@
     if (AXES.some((a) => s["cia_" + a] !== 4)) return ["The drives are off. Press RESET to switch them on.", false];
     if (s.hold) return ["Held on the path. Press START to go on.", false];
     if (s.program_state === 7) return [`The program stopped in line ${s.program_fault_line}: ${call((o) => o.faultText()) || "stopped by the machine"}.`, true];
+    if (s.program_state === 8) return [`The program waits in line ${s.program_line} (M0). Everything is off, so the door may be opened. Press START to go on.`, false];
     if (running(s)) return [`${E[s.program_state]}, line ${s.program_line}. Feed ${s.feed} mm/min, ${s.table_turning ? `table ${Math.abs(s.table_rpm)}` : `spindle ${Math.abs(s.spindle_rpm)}`} rpm.${tool ? ` T${s.tool_held}: ${tool.item.name}, ${tool.item.maker} ${tool.item.code}.` : ""}`, false];
     if (s.program_state === 6 && (mill.path.n || mill.lathePath.n) && !stopped) return ["The program is finished. Press START to run it again, or get a new workpiece first.", false];
     return ["Ready. Press START, or operate miniOS on its touchscreen.", false];
@@ -270,7 +272,7 @@
       const spindle = a === "s", cia = s["cia_" + a], turns = s["enc_" + a] / s["cpr_" + a];
       text(td[1], s.mains ? MiniOS.DRIVE_STATES[cia] : "No power");
       td[1].className = cia === 7 || !s.mains ? "bad" : "";
-      text(td[2], spindle ? `${Math.abs(s.spindle_rpm)} rpm` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "disc" ? "°" : "mm"}`);
+      text(td[2], spindle ? (s.lock_ring >= 1000 ? `locked at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "disc" ? "°" : "mm"}`);
       text(td[3], spindle ? "" : `${((s["cmd_" + a] - s["pos_" + a]) / s.units_per_mm).toFixed(4)}`);
       text(td[4], s["enc_" + a].toLocaleString("en"));
       text(td[5], turns.toFixed(2));

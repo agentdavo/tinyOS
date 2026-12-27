@@ -53,6 +53,8 @@ public:
     // `limit_mm` off. For Wear, that is how much the tool may lose; 0 = any.
     const char* start(size_t row, Job job, bool check = false, float limit_mm = 0.0f) noexcept;
     void tick() noexcept;
+    // Where a measurement leaves the spindle locked, millidegrees, or -1 if it does not.
+    int32_t held_at(size_t row) const noexcept;
 
     State state() const noexcept { return state_.load(std::memory_order_acquire); }
     bool busy() const noexcept { return state() == State::Working; }

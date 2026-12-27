@@ -318,7 +318,7 @@ StatusCode remote_symbol_set(const SymbolPayload& req, SymbolPayload& out, bool 
 bool ui_upload_allowed(const Config& cfg, const char*& why) {
     if (!cfg.ui_upload_enable) { why = "ui upload disabled (hmi ui_upload_enable=0)"; return false; }
     const auto mode = kernel::ui::operator_api::machine_snapshot().mode;
-    if (mode == kernel::ui::operator_api::Mode::Running || mode == kernel::ui::operator_api::Mode::Homing) {
+    if (mode == kernel::ui::operator_api::Mode::Running || mode == kernel::ui::operator_api::Mode::Paused || mode == kernel::ui::operator_api::Mode::Homing) {
         why = "machine busy (cycle or homing running)";
         return false;
     }
