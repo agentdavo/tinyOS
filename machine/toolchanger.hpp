@@ -73,7 +73,10 @@ public:
     bool clamp_open() const noexcept;
     bool door_open() const noexcept;
     bool arm_up() const noexcept;
-    bool pot_up() const noexcept;
+    bool pot_up() const noexcept;                // each end of its cylinder has a switch, and
+    bool pot_down() const noexcept;              // the other one has to be off
+    // A pocket stands at the change place. The chain's motor cannot know that its belt jumped a tooth.
+    bool in_line() const noexcept;
 
     size_t step() const noexcept { return step_.load(std::memory_order_relaxed); }
     static size_t steps() noexcept;
@@ -97,6 +100,8 @@ private:
     void select(uint16_t tool) noexcept;
     bool clear_of_arm() const noexcept;
     bool in_reach(float by = 0.05f) const noexcept;
+    bool tip(bool down) noexcept;
+    void watch_pot() noexcept;
 
     std::atomic<State>    state_{State::Idle};
     std::atomic<uint16_t> tool_{0};
@@ -109,6 +114,7 @@ private:
     bool     other_ = false;                 // the arm starts with its other end
     bool     entered_ = false;
     bool     aligned_ = false;
+    uint8_t  lost_ms_ = 0;                   // for so long the pot has not been where it has to be
     uint32_t epoch_ = 0;
     uint64_t until_us_ = 0;
     int32_t  goal_[32]{};

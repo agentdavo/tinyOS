@@ -136,6 +136,12 @@ void write_tools(Writer& w) noexcept {
         }
         w.printf("T%u.angle=%ld\n",    id, static_cast<long>(tool[i].angle_mdeg));
         w.printf("T%u.measured=%ld\n", id, static_cast<long>(tool[i].measured));
+        // After the sizes, which say that there is no wear in them. Its hours are not of a
+        // setup: machine::toollife keeps them.
+        if (tool[i].used_s != 0 || tool[i].limit_h != 0) {
+            w.printf("T%u.aged=%ld,%ld,%lu,%lu\n", id, static_cast<long>(to_micro(tool[i].aged_side)), static_cast<long>(to_micro(tool[i].aged_length)),
+                     static_cast<unsigned long>(tool[i].side_at_s), static_cast<unsigned long>(tool[i].length_at_s));
+        }
     }
     if (const auto& s = machine::toolpods::g_service.setter(); s.used) {
         w.printf("\n[setter]\nx=%ld\ny=%ld\nz=%ld\nradius=%ld\n", static_cast<long>(to_micro(s.x)), static_cast<long>(to_micro(s.y)), static_cast<long>(to_micro(s.z)),
@@ -408,6 +414,7 @@ bool decode_tool_key(const char* key, size_t& idx_out, int& field_out) noexcept 
     else if (eq(tail, "module"))   { field_out = 11; }
     else if (eq(tail, "corner"))   { field_out = 12; }
     else if (eq(tail, "width"))    { field_out = 13; }
+    else if (eq(tail, "aged"))     { field_out = 14; }
     else return false;
     if (v <= 0) return false;
     idx_out = static_cast<size_t>(v - 1);
@@ -466,6 +473,28 @@ void apply_tool(const char* key, const char* val, LoadCtx& ctx) noexcept {
         if (apply_tool_library(idx, val)) ++ctx.applied; else ++ctx.unknown_keys;
         return;
     }
+    if (decode_tool_key(key, idx, field) && field == 14) {
+        long v[4]{};
+        size_t n = 0;
+        for (const char* p = val; n < 4; ++p) {
+            const bool minus = *p == '-';
+            if (minus) ++p;
+            if (!kernel::util::isdigit(*p)) break;
+            while (kernel::util::isdigit(*p) && v[n] < 100'000'000) v[n] = v[n] * 10 + (*p++ - '0');
+            if (minus) v[n] = -v[n];
+            ++n;
+            if (*p != ',') break;
+        }
+        // Of a tool that has been renewed since: its wear started again.
+        const uint32_t used = cnc::offsets::g_service.tool_offsets()[idx].used_s;
+        if (n != 4 || v[2] < 0 || v[3] < 0) { ++ctx.unknown_keys; return; }
+        if (static_cast<uint32_t>(v[2]) <= used && static_cast<uint32_t>(v[3]) <= used) {
+            (void)cnc::offsets::g_service.set_tool_aged(idx, from_micro(static_cast<int32_t>(v[0])), from_micro(static_cast<int32_t>(v[1])),
+                                                        static_cast<uint32_t>(v[2]), static_cast<uint32_t>(v[3]));
+        }
+        ++ctx.applied;
+        return;
+    }
     if (!decode_tool_key(key, idx, field) || !parse_long(val, u)) {
         ++ctx.unknown_keys;
         return;
@@ -483,7 +512,7 @@ void apply_tool(const char* key, const char* val, LoadCtx& ctx) noexcept {
         if (field >= 12) (void)svc.set_tool_shape(idx, field == 12 ? v : t.corner, field == 13 ? v : t.width);
         else if (field >= 9) (void)svc.set_tool_teeth(idx, field == 9 ? static_cast<uint16_t>(u) : t.teeth, field == 10 ? v : t.helix, field == 11 ? v : t.module);
         else if (field == 7) (void)svc.set_tool_measured(idx, u != 0);
-        else (void)svc.set_tool_kind(idx, field == 5 && u >= 0 && u <= 4 ? static_cast<cnc::offsets::ToolKind>(u) : tools[idx].kind,
+        else (void)svc.set_tool_kind(idx, field == 5 && u >= 0 && u <= 5 ? static_cast<cnc::offsets::ToolKind>(u) : tools[idx].kind,
                                      field == 6 ? static_cast<int32_t>(u) : tools[idx].angle_mdeg);
         ++ctx.applied;
         return;

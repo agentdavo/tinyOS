@@ -128,7 +128,7 @@ const SimShop = (({ tint, finish, layers }) => {
     b.build(g);
 
     return {
-      group: g, tank: level,
+      group: g, tank: level, tower,
       /** Lamps and tank, from miniOS's state. */
       update(s, now, running) {
         const names = ["x", "y", "y2", "z", "a", "c", "s", "chain", "arm"];

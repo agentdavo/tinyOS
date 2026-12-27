@@ -160,12 +160,12 @@ const parts = {
   async home() {
     const os = await machine(), at = (s) => [s.cmd_x, s.cmd_y, s.cmd_z, s.cmd_a, s.cmd_c].map((v) => v / 1e4).join();
     let low = 1e9, s = run(os, "G90 G54\nG0 X20 Y30 Z100 A10 C20\nG91 G28 Z0\nG90");
-    check("G91 G28 Z0: only Z, straight to its reference", s.program_state === COMPLETE && at(s) === "20,30,350,10,20", at(s) + os.faultText());
+    check("G91 G28 Z0: only Z, straight to its reference", s.program_state === COMPLETE && at(s) === "20,30,326,10,20", at(s) + os.faultText());
     s = run(os, "G90 G54\nG0 X20 Y30 Z100\nG28 X50 Y10\nG0 Z90", (q) => { if (q.cmd_x === 500000 && q.cmd_y === 100000) low = 0; });
     check("through the point on the line", s.program_state === COMPLETE && low === 0 && s.cmd_x === 0 && s.cmd_y === 1900000 && s.cmd_z === 1400000, at(s));
     let first = true;
-    s = run(os, "G90 G54\nG0 X20 Y30 Z100 A10 C20\nG28", (q) => { if (q.program_line === 3 && q.cmd_z < 3500000 && (q.cmd_x !== 200000 || q.cmd_a !== 100000)) first = false; });
-    check("G28 alone: Z first, then the rest", s.program_state === COMPLETE && first && at(s) === "0,190,350,0,0", at(s));
+    s = run(os, "G90 G54\nG0 X20 Y30 Z100 A10 C20\nG28", (q) => { if (q.program_line === 3 && q.cmd_z < 3260000 && (q.cmd_x !== 200000 || q.cmd_a !== 100000)) first = false; });
+    check("G28 alone: Z first, then the rest", s.program_state === COMPLETE && first && at(s) === "0,190,326,0,0", at(s));
     s = run(os, "G90 G54\nG0 X20 Y30 Z100\nG43.4 H1\nG28 X0");
     check("not in G43.4", s.program_state === FAULT && /G49/.test(os.faultText()), os.faultText());
   },

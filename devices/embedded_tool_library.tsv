@@ -117,3 +117,4 @@ item	code=PSC32-MVVNN-00055-16	maker=SYIC	name=COPY V35	kind=turn	length=55	ext=
 item	code=C3-GROOVE-2-22040	maker=-	name=GROOVE 2	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=G	width=2	est=1
 item	code=C3-GROOVE-3-22040	maker=-	name=GROOVE 3	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=G	width=3	est=1
 item	code=C3-GROOVE-4-22040	maker=-	name=GROOVE 4	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=G	width=4	est=1
+item	code=C3-CAL-PIN-6	maker=-	name=CAL PIN 6	kind=master	length=80	ext=0	radius=3	corner=3	est=1

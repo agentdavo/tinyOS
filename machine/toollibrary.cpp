@@ -4,6 +4,7 @@
 
 #include "config/tsv.hpp"
 #include "toolchanger.hpp"
+#include "toollife.hpp"
 #include "toolpods.hpp"
 #include "toolsetter.hpp"
 #include "util.hpp"
@@ -59,7 +60,7 @@ size_t Service::load_tsv(const char* buf, size_t len) noexcept {
             if (key == "code") copy(it.code, value);
             else if (key == "maker") copy(it.maker, value);
             else if (key == "name") copy(it.name, value);
-            else if (key == "kind") it.kind = value == "turn" ? ToolKind::Turn : value == "drill" ? ToolKind::Drill : value == "probe" ? ToolKind::Probe : value == "skive" ? ToolKind::Skive : ToolKind::Mill;
+            else if (key == "kind") it.kind = value == "turn" ? ToolKind::Turn : value == "drill" ? ToolKind::Drill : value == "probe" ? ToolKind::Probe : value == "skive" ? ToolKind::Skive : value == "master" ? ToolKind::Master : ToolKind::Mill;
             else if (key == "insert") it.insert = value.empty() ? 0 : value[0];
             else if (key == "length") it.length = number(value);
             else if (key == "radius") it.radius = number(value);
@@ -100,7 +101,8 @@ bool Service::fill(size_t row, size_t idx, uint8_t ext) noexcept {
     (void)table.set_tool_teeth(row, it->teeth, it->helix, it->module);
     (void)table.set_tool_shape(row, it->corner, it->width);
     (void)table.set_tool_library(row, static_cast<int16_t>(idx), ext, it->insert);
-    (void)table.set_tool_measured(row, false);
+    (void)table.set_tool_measured(row, it->kind == cnc::offsets::ToolKind::Master);      // it has a certificate
+    (void)table.set_tool_aged(row, 0.0f, 0.0f, 0, 0);
     return true;
 }
 
@@ -113,7 +115,9 @@ const char* Service::load(size_t row, size_t idx, uint8_t ext) noexcept {
     if (changer.present() && item(idx)->length + static_cast<float>(ext) > toolpods::g_service.changer().longest) return "too long for the magazine";
     size_t pod = 0, station = 0;
     if (changer.present() && !toolpods::g_service.lookup_virtual_tool(static_cast<uint16_t>(row + 1), pod, station)) return "no pocket for this tool";
-    return fill(row, idx, ext) ? nullptr : "not in the tool table";
+    if (!fill(row, idx, ext)) return "not in the tool table";
+    toollife::g_service.renew(row);
+    return nullptr;
 }
 
 } // namespace machine::toollibrary

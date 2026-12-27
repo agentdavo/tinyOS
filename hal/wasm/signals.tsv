@@ -38,7 +38,11 @@ signal	name=probe_battery	source=ec.do	master=0	slave=20	bit=31	writable=1
 signal	name=spindle_lock	source=ec.do	master=0	slave=20	bit=15	writable=1
 signal	name=spindle_locked	source=ec.do	master=0	slave=20	bit=16	writable=1
 signal	name=spindle_unlocked	source=ec.do	master=0	slave=20	bit=17	writable=1
-# The swing arm of the tool changer goes down with the tools; the pot tips down for it.
+# The swing arm of the tool changer goes down with the tools; the pot tips down for it. The
+# valve of the pot has two coils and stays where it is without power. Its two switches look at
+# the lever, not at the cylinder. pocket_in_line looks at the carrier on the chain.
+signal	name=pot_lift	source=ec.do	master=0	slave=20	bit=6	writable=1
+signal	name=pocket_in_line	source=ec.do	master=0	slave=20	bit=7	writable=1
 signal	name=arm_lower	source=ec.do	master=0	slave=20	bit=22	writable=1
 signal	name=arm_is_up	source=ec.do	master=0	slave=20	bit=23	writable=1
 signal	name=arm_is_down	source=ec.do	master=0	slave=20	bit=24	writable=1

@@ -7,7 +7,7 @@ Y away from the operator, Z up; zero is the middle of the table face.
 """
 import math
 
-from netgen.occ import Axes, Box, Cylinder, Pnt, Vec, WorkPlane, X, Y, Z
+from netgen.occ import Axes, Box, Cone, Cylinder, Pnt, Vec, WorkPlane, X, Y, Z, gp_Ax2
 
 WALL, HALF, PIVOT = 250.0, 388.0, 25.0
 TOP = 334.0                                            # top of the side walls, where the Y rails lie
@@ -38,7 +38,7 @@ Y_RAIL, Y_ENDS, Y_BLOCKS = 286.0, (-150.0, 690.0), (142.0, 344.0)
 Y_BOLTS = [(x, y + v) for x in (-LY["B"] / 2, LY["B"] / 2) for y in Y_BLOCKS for v in (-60.0, -20.0, 20.0, 60.0)]      # M8, from the middle of the rail
 Y_SCREW, Y_HIGH, Y_THREAD = 356.0, 372.0, (-20.0, 500.0)    # middle of the Y screws, their height, their thread
 Y_NUT = (211.0, 231.0)                                 # the plate that holds the nut, under the front of the bridge
-Z_ENDS, Z_LOW, RAM_TOP = (166.0, 856.0), 593.0, 860.0
+Z_ENDS, Z_LOW, RAM_TOP = (166.0, 856.0), 569.0, 860.0
 Z_IN = 16.0                                            # the middle of a Z rail from the side of the ram
 STEEL = 7.85e-6                                        # kg/mm3
 SLOPE = math.radians(35)
@@ -50,17 +50,31 @@ TUNNEL, CEILING, LIP = 134.0, -424.0, -190.0
 # half the cradle, the widest that turns between them. The motors of A stand outside of that,
 # under the overhang of the walls, one on each side.
 BED, ARM_OUT, TABLE = 244.0, 228.0, 170.0
-A_R, A_LEFT, A_RIGHT, A_STUB = 78.0, (-368.0, -250.0), (250.0, 368.0), 60.0      # housings, and the bearing on its stub
+# Each is as short as its stator: 160 mm across and 90 high, the size of Hiwin's TMRW15, in a housing
+# of 172 x 100. The bearing does not lengthen it. It sits in a round flange of the cradle, on a nose
+# of the housing, and the arm runs into that flange with a chamfer, A_NECK: radius and x where it
+# begins and ends. A_FLANGE: the flange. A_SEAT: the seat of the bearing, 80 x 120 x 16. A_STUB:
+# middle of its rollers.
+A_R, A_LEFT, A_RIGHT, A_STUB = 86.0, (-368.0, -268.0), (268.0, 368.0), 50.0
+A_NECK, A_FLANGE, A_SEAT = (80.0, 228.0, 240.0), (68.0, 262.0), (60.0, 246.0)
 C_R = 105.0                                            # housing of the motor of C
 # Slides of the bed: half the width they leave, how far back they begin, how steeply they
 # rise to the side; and how steeply those over the ledges fall to the middle.
 SLIDE, SLIDE_IN = (117.0, 60.0, 0.9), 0.55
-KNEE = -116.0                                          # below the A axis: from here the arms get narrower, clear of the bed
+KNEE = -86.0                                           # below the A axis, under the flange: from here the arms get narrower, clear of the bed
 
 
 def fall(y):
     """The floor between the walls: swarf runs to the front and falls on the conveyor; the table clears it."""
     return PIVOT - 235 / math.cos(SLOPE) + y * math.tan(SLOPE)
+
+
+def neck(side, top):
+    """The chamfer between an arm of the cradle and its flange; `top`: where the arm ends."""
+    r, x0, x1 = A_NECK
+    cone = Cone(gp_Ax2(Pnt(side * x0, 0, PIVOT), side * X), r, A_FLANGE[0], x1 - x0, 2 * math.pi)
+    # On top it rises from the edge of the arm.
+    return cone - poly([(side * x, z) for x, z in ((x0 - 1, top), (x0, top), (x1, PIVOT + A_FLANGE[0]), (x1, 200), (x0 - 1, 200))], "y", -100, 200)
 
 
 def box(x0, y0, z0, x1, y1, z1):
@@ -293,7 +307,7 @@ def walls(shop, d):
     for side in (-1, 1):
         rng = lambda u, v: (u, v) if side > 0 else (-v, -u)
         shop.plate(P, "Outer side", s, "x", O if side > 0 else -HALF, skin, note="a window for each pocket", windows=windows)
-        shop.plate(P, "Inner side", s, "x", WALL if side > 0 else -I, skin, [(200, 115, 21.5)], "round hole: the laser of the tool setter")
+        shop.plate(P, "Inner side", s, "x", WALL if side > 0 else -I, skin, [(208, 94, 21.5)], "round hole: the laser of the tool setter")
         lo, hi = rng(I, O)
         m = (lo + hi) / 2
         shop.slant(P, "Wall underside", s, "x", (92, 118), (-150, 232), lo, hi, "stands at 25 degrees")
@@ -329,30 +343,31 @@ def walls(shop, d):
 def bridge(shop, d):
     P, t, n = "bridge", d["bridge"], int(d["cells"])
     L = reach(d)
-    shop.rect(P, "Front, for the rails", d["face"], "y", 205, -L, 462, L, 680, note="milled after welding")
-    shop.rect(P, "Back", t, "y", 350 - t, -L, 462, L, 680, [(-L + (i + 0.5) * 2 * L / n, 571, 42) for i in range(n)], "holes under the covers")
+    shop.rect(P, "Front, for the rails", d["face"], "y", 205, -L, 438, L, 656, note="milled after welding")
+    shop.rect(P, "Back", t, "y", 350 - t, -L, 438, L, 656, [(-L + (i + 0.5) * 2 * L / n, 547, 42) for i in range(n)], "holes under the covers")
     y0, y1 = 205 + d["face"], 350 - t
-    shop.rect(P, "Top", t, "z", 680 - t, -L, y0, L, y1)
-    shop.rect(P, "Bottom", t, "z", 462, -L, y0, L, y1)
+    shop.rect(P, "Top", t, "z", 656 - t, -L, y0, L, y1)
+    shop.rect(P, "Bottom", t, "z", 438, -L, y0, L, y1)
     ribs = [-L + i * (2 * L - t) / n for i in range(n + 1)]
     for i, x in enumerate(ribs):
-        shop.rect(P, "Rib" if 0 < i < n else "End", t, "x", x, y0, 462 + t, y1, 680 - t, [((y0 + y1) / 2, 571, 30)])
+        shop.rect(P, "Rib" if 0 < i < n else "End", t, "x", x, y0, 438 + t, y1, 656 - t, [((y0 + y1) / 2, 547, 30)])
     # The ear carries the X motor and passes between the X blocks of the carriage.
-    shop.rect(P, "Ear for the X motor", 15, "x", L - 15, 156, 526, 205, 614)
+    shop.rect(P, "Ear for the X motor", 15, "x", L - 15, 156, 502, 205, 590)
     # Each end stands on a leg: a foot on the two Y blocks, one web over the middle of the rail
     # and ribs across it, right under the front and the back of the box. The pockets between
-    # them are open to both sides, so that a key gets at every bolt of the blocks.
+    # them are open to both sides, so that a key gets at every bolt of the blocks. The legs are
+    # no longer than that needs: 30 mm over the heads of the bolts for the short end of a key.
     low = TOP + LY["M"]
     foot = low + d["foot"]
     y0, y1 = Y_BLOCKS[0] - LY["L1"] / 2 - 1, Y_BLOCKS[1] + LY["L1"] / 2 + 1
     for s in (-1, 1):
         m, w, web = s * Y_RAIL, LY["W"] / 2, d["web"]
         shop.rect(P, "Foot", d["foot"], "z", low, m - w, y0, m + w, y1, [(m + x, y, 4.5) for x, y in Y_BOLTS] if shop.gap else [], "milled after welding, with a shoulder for the blocks; M8 x 45 from above")
-        shop.plate(P, "Web of the leg", web, "x", m - web / 2, [(y0, foot), (y1, foot), (y1, foot + 25), (350, 580), (350, 462), (y0, 462)])
+        shop.plate(P, "Web of the leg", web, "x", m - web / 2, [(y0, foot), (y1, foot), (y1, foot + 25), (350, 556), (350, 438), (y0, 438)])
         for y in (96, 336):
-            shop.rect(P, "Rib of the leg", 12, "y", y, m - w, foot, m + w, 462)
+            shop.rect(P, "Rib of the leg", 12, "y", y, m - w, foot, m + w, 438)
         q = lambda x, z: (s * x, z)
-        shop.plate(P, "Nut plate", Y_NUT[1] - Y_NUT[0], "y", Y_NUT[0], [q(Y_RAIL - w, foot), q(Y_RAIL + w, foot), q(Y_RAIL + w, Y_HIGH - 28), q(Y_SCREW + 30, Y_HIGH - 28), q(Y_SCREW + 30, Y_HIGH + 40), q(Y_SCREW - 4, 462), q(Y_RAIL - w, 462)],
+        shop.plate(P, "Nut plate", Y_NUT[1] - Y_NUT[0], "y", Y_NUT[0], [q(Y_RAIL - w, foot), q(Y_RAIL + w, foot), q(Y_RAIL + w, Y_HIGH - 28), q(Y_SCREW + 30, Y_HIGH - 28), q(Y_SCREW + 30, Y_HIGH + 40), q(Y_SCREW - 4, 438), q(Y_RAIL - w, 438)],
                    [(s * Y_SCREW, Y_HIGH, 18.2)] + ([(s * Y_SCREW + 23.5 * math.cos(k * math.pi / 3 + math.pi / 6), Y_HIGH + 23.5 * math.sin(k * math.pi / 3 + math.pi / 6), 2.5) for k in range(6)] if shop.gap else []),
                    "the push of the screw goes straight into the front plate; bored after welding, six M6 for the nut")
 
@@ -365,26 +380,26 @@ def reach(d):
 def carriage(shop, d):
     P, c, W, wide = "carriage", d["carriage"], d["ramw"], d["apart"] + 70
     L = reach(d)
-    shop.rect(P, "Main plate", c, "y", 124, -wide, 475, wide, 740, note="milled after welding; pockets for the X motor's bolts and the Z nut")
+    shop.rect(P, "Main plate", c, "y", 124, -wide, 451, wide, 716, note="milled after welding; pockets for the X motor's bolts and the Z nut")
     for s in (-1, 1):
-        for z in (570 - d["rails"], 570 + d["rails"]):
+        for z in (546 - d["rails"], 546 + d["rails"]):
             m = s * d["apart"]
             shop.milled(P, "Spacer of the X block", "x", m - LM["L1"] / 2, m + LM["L1"] / 2, [(124 + c, z - 30), (177, z - 30), (177, z + 30), (124 + c, z + 30)], "both faces ground; bolted")
         for z in (Z_LOW, d["upper"]):
             m = s * (W - Z_IN)
             shop.milled(P, "Spacer of the Z block", "z", z - LM["L1"] / 2, z + LM["L1"] / 2, [(m - 30, 90), (m + 30, 90), (m + 30, 124), (m - 30, 124)], "both faces ground; bolted")
     t = d["tower"]
-    shop.rect(P, "Tower plate", t, "y", 124, -100, 740, 100, 1010, note="milled after welding; groove for the Z nut")
+    shop.rect(P, "Tower plate", t, "y", 124, -100, 716, 100, 986, note="milled after welding; groove for the Z nut")
     for x in (-W - 16 - d["cheek"], W + 16):
-        shop.rect(P, "Cheek", d["cheek"], "x", x, 124 - d["flange"], 475, 124, 740)
+        shop.rect(P, "Cheek", d["cheek"], "x", x, 124 - d["flange"], 451, 124, 716)
     # Above the bridge there is room to go deep.
-    shop.rect(P, "Tie", 15, "z", 690, -wide, 124 + c, wide, 230)
-    shop.rect(P, "Tie, upper", 15, "z", 995, -100, 124 + t, 100, 170)
+    shop.rect(P, "Tie", 15, "z", 666, -wide, 124 + c, wide, 230)
+    shop.rect(P, "Tie, upper", 15, "z", 971, -100, 124 + t, 100, 170)
     for x in (-85.5, -7.5, 70.5):
-        shop.plate(P, "Tower rib", 15, "x", x, [(124 + c, 705), (230, 705), (230, 740), (170, 995), (124 + t, 995), (124 + t, 740), (124 + c, 740)])
+        shop.plate(P, "Tower rib", 15, "x", x, [(124 + c, 681), (230, 681), (230, 716), (170, 971), (124 + t, 971), (124 + t, 716), (124 + c, 716)])
     for x in (-wide, wide - 15):
-        shop.plate(P, "Side gusset", 15, "x", x, [(124 + c, 705), (225, 705), (165, 740), (124 + c, 740)])
-    cut = [box(L - 57 - 165, 116 + c, 528, wide + 1, 125 + c, 612), box(-32, 123, 535, 32, 130, 985)]
+        shop.plate(P, "Side gusset", 15, "x", x, [(124 + c, 681), (225, 681), (165, 716), (124 + c, 716)])
+    cut = [box(L - 57 - 165, 116 + c, 504, wide + 1, 125 + c, 588), box(-32, 123, 511, 32, 130, 961)]
     for q in shop.pieces:
         if q.name in ("Main plate", "Tower plate"):
             for k in cut:
@@ -440,7 +455,13 @@ def cradle(shop, d):
     shop.slant(P, "Corner, inside", t, "y", (-X + k, knee + Q), (-foot, low + f + Q), a, b)
     shop.slant(P, "Corner, inside", t, "y", (foot, low + f + Q), (X - k, knee + Q), a, b)
     for side, x0, x1 in (("left", -X + t, -X + k - t), ("right", X - k + t, X - t)):
-        shop.turned(P, f"Boss of the A drive, {side}", "x", (0, PIVOT), A_STUB - 4, x0, x1, 14, "turned after welding; water and cables pass through")
+        shop.turned(P, f"Boss of the A drive, {side}", "x", (0, PIVOT), top - 1, x0, x1, 20, "carries the flange through to the inside of the arm; water and cables pass through")
+        q, end = -1 if side == "left" else 1, A_FLANGE[1]
+        shop.turned(P, f"Flange of the A drive, {side}", "x", (0, PIVOT), A_FLANGE[0], *sorted((q * X, q * end)), 20, f"bearing seat of {2 * A_SEAT[0]:g} and the face for the motor's shaft turned after welding, both ends in one clamping")
+        r, x0, x1 = A_NECK
+        solid = shop.pieces[-1].solid + (neck(q, top + Q) - rod("x", (0, Q), A_FLANGE[0] - 1, *sorted((q * (x0 - 1), q * (x1 + 1)))))
+        shop.pieces[-1].solid = solid - rod("x", (0, Q), A_SEAT[0], *sorted((q * A_SEAT[1], q * (end + 1))))
+        shop.pieces[-1].stock = f"round {2 * r:g}, bore 40"
     for x in (-130, -60, 60 - t, 130 - t):
         shop.rect(P, "Floor rib", t, "x", x, a, low + t + Q, b, low + f - t + Q)
 
@@ -457,6 +478,14 @@ CHAIN_X, CHAIN_Z = ACROSS / 2 * PITCH, (CHAIN_ROW - WHEEL - UP * PITCH, CHAIN_RO
 CHAIN_LOW = CHAIN_ROW - 2 * WHEEL - UP * PITCH         # height of the lowest row
 CHAIN_MOTOR = (190.0, 333.0)                           # its motor inside the loop; 94.4 mm from the driven wheel, for a belt of 400 mm
 HINGE = (694.0, 521.0)
+PUSH = (782.0, 551.0)                                  # the trunnions of its cylinder: a fork M10 needs 46 mm of the rod
+# The lever of the pot from the side, about HINGE: down in front of the chain and back under it.
+# Nothing of it may come nearer to the hinge than 70 mm behind the chain, or it would hit that.
+LEVER = [(-8, 6), (8, 8), (14, -20), (16, -66), (30, -72), (50, -62.5), (101, -62.5), (101, -77.5), (30, -91), (4, -84), (-8, -20)]
+# The groove that holds the carriers level, out from the line of the chain: where its lips begin,
+# its floor and its outside; and the posts that carry it.
+GUIDE = 17.5, 28.5, 33.0
+GUIDE_POSTS = [(s * x, CHAIN_LOW - 23) for s in (-1, 1) for x in (60, 180)] + [(s * (CHAIN_X + WHEEL + 23), z) for s in (-1, 1) for z in (232,)] + [(s * 92, CHAIN_ROW + 23) for s in (-1, 1)]
 MAG_X, MAG_Y, MAG_Z = 350.0, 1014.0, (126.0, 582.0)    # the housing of the magazine
 
 
@@ -464,19 +493,25 @@ def rack(shop):
     """What carries the tool changer: a plate for the chain, bolted to the ends of the side
     walls, and a stand on the floor between them for the arm."""
     P, mid = "rack", 54
-    wheels = [(x, z, 24) for x in (-CHAIN_X, CHAIN_X) for z in CHAIN_Z]
+    wheels = [(x, z, 28 if x > 0 else 38) for x in (-CHAIN_X, CHAIN_X) for z in CHAIN_Z]      # the left two move to tighten the chain
     bolts = [(s * x, z, 7) for s in (-1, 1) for x in (282, 334) for z in (165, 300)]
     half = [(342, 140), (342, 330), (275, 465), (100, 465), (100, 572), (mid, 572), (mid, 198)]
-    shop.plate(P, "Plate of the chain", 12, "y", 700, half + [(-x, z) for x, z in half[::-1]], wheels + bolts,
+    shop.plate(P, "Plate of the chain", 12, "y", 700, half + [(-x, z) for x, z in half[::-1]], wheels + bolts + [(69.15, 504.5, 4)] + [(x, z, 3.4) for x, z in GUIDE_POSTS],
                "eight M12 into the ends of the side walls; milled where the four bearings sit. The tool swings down through the gap in the middle")
     # Its motor is inside the loop, out of the way of the tool that swings down.
     shop.section(P, "Arm of the chain motor", "y", 712, 760, 132, 308, 166, 358, 4)
     mx, mz = CHAIN_MOTOR
     shop.rect(P, "Console of the chain motor", 8, "y", 760, 132, 298, 232, 368, [(mx, mz, 14)], "the motor is moved in slots to tighten the belt")
+    shop.rect(P, "Slide of the left wheels", 8, "y", 712, -266, 212, -192, 455, [(-CHAIN_X, z, 27) for z in CHAIN_Z],
+              "both left wheels sit on it; a screw pushes it out by up to 10 mm, which takes up 20 mm of worn chain")
+    shop.rect(P, "Lug of the tensioner", 10, "x", -288, 712, 322, 722, 346, [(717, 334, 3.4)], "M8 for the screw that pushes the slide")
     # The lever that swings the pot down, and its cylinder over the top row.
     for x in (-mid, mid - 8):
-        shop.plate(P, "Cheek of the pot's lever", 8, "x", x, [(682, 505), (712, 505), (712, 536), (760, 536), (760, 572), (700, 572), (682, 540)], [(*HINGE, 5)], "holds the hinge pin of 10 mm")
-    shop.rect(P, "Flange of the pot's cylinder", 10, "y", 750, 8 - mid, 536, mid - 8, 572, [(0, 551, 8)])
+        shop.plate(P, "Cheek of the pot's lever", 8, "x", x, [(680, 505), (716, 505), (716, 536), (PUSH[0] + 16, 536), (PUSH[0] + 16, 572), (700, 572), (680, 540)],
+                   [(*HINGE, 7), (*PUSH, 8)] + ([(HINGE[0], HINGE[1] + 13, 4), (HINGE[0] + 13, HINGE[1], 4)] if x < 0 else []), "bushes of bronze for the hinge pin of 10 mm and for one trunnion of the cylinder" + ("; two switches look at the lever through it" if x < 0 else ""))
+    # Two screws end the swing of the lever, not the cylinder: they set the pot level and upright.
+    shop.rect(P, "Stop of the lever, up", 10, "y", 677, 30, 529, mid - 8, 545, [(38, 537, 3.4)], "M8 x 25 with a nut: sets the pot level")
+    shop.rect(P, "Stop of the lever, down", 8, "z", 506, 30, 702, mid - 8, 718, [(38, 710, 3.4)], "M8 x 25 with a nut: sets the pot upright")
     # The stand of the arm.
     y0, y1 = ARM - 65, ARM + 65
     for x in (-74, 62):
@@ -541,11 +576,11 @@ def covers(shop, d):
     shop.fold("covers", "Shelf of the Y chain", 3, "y", [(HALF + 1.5, 225), (HALF + 1.5, 279.5), (HALF + 36, 279.5)], -20, 260)
     x = Y_SCREW + 31.5                                 # on the edge of the nut plate
     shop.fold("bridge covers", "Bracket of the Y chain", 3, "y", [(x, Y_HIGH + 36), (x, 362), (HALF + 34, 362)], Y_NUT[0], 272, note="carries the moving end of the chain")
-    shop.fold("bridge covers", "Rear cover", 2, "x", [(351, 480), (364, 480), (364, 662), (351, 662)], -244, 244)
-    shop.fold("bridge covers", "Hood of the X motor", 2, "x", [(134, 530), (134, 634), (222, 634), (222, 530)], L + 2, L + 100)
+    shop.fold("bridge covers", "Rear cover", 2, "x", [(351, 456), (364, 456), (364, 638), (351, 638)], -244, 244)
+    shop.fold("bridge covers", "Hood of the X motor", 2, "x", [(134, 506), (134, 610), (222, 610), (222, 506)], L + 2, L + 100)
     shop.rect("covers", "Wall under the shutter", 2, "y", 362, -247, fall(364) + 1, 247, 150, note="stainless; keeps swarf from the arm")
     # Its two leaves slide down behind each other, or the floor would be in their way.
-    shop.fold("shutter", "Upper leaf of the shutter", 2, "x", [(331, 455), (341, 455), (341, 304)], -224, 224, note="stainless")
+    shop.fold("shutter", "Upper leaf of the shutter", 2, "x", [(331, 431), (341, 431), (341, 304)], -224, 224, note="stainless")
     shop.fold("shutter lower", "Lower leaf of the shutter", 2, "x", [(346, 310), (346, 160), (356, 160)], -224, 224, note="stainless")
     m, y1, (z0, z1) = MAG_X, MAG_Y, MAG_Z
     for s in (-1, 1):
@@ -710,7 +745,7 @@ def conveyor(shop):
 def bought(d):
     """Guides, screws and drives, as plain bodies: they give the drawing its scale."""
     shop = Shop()
-    zs, xs, zr, end = (570 - d["rails"], 570 + d["rails"]), d["apart"], d["ramw"] - Z_IN, 360
+    zs, xs, zr, end = (546 - d["rails"], 546 + d["rails"]), d["apart"], d["ramw"] - Z_IN, 360
 
     def add(name, solid, stock, note="", part="bought"):
         shop.pieces.append(Piece(part, name, "bought", 0, solid, [(0, 0), (1, 0), (1, 1), (0, 1)], stock=stock, note=note))
@@ -745,14 +780,17 @@ def bought(d):
             block("Block, X", "x", z, 205, -1, s * xs)
     for z in zs:
         rail("Rail, X", "x", z, 205, -1, -end, end)
-    add("Ballscrew, X", rod("x", (177, 570), 10, -314, 345), "20 x 5, 575 threaded")
-    add("Servo motor, X", box(361, 148, 541, 461, 206, 599), "ClearPath-EC, NEMA 23")
-    add("Ballscrew, Z", rod("z", (0, 101), 10, 518, 1060), "20 x 5, 460 threaded", "with a spring-applied brake")
-    add("Servo motor, Z", box(-36, 65, 1080, 36, 137, 1180), "ClearPath-EC, NEMA 23")
-    add("Torque motor, A", rod("x", (0, PIVOT), A_R, *A_LEFT), "direct drive, 156 diameter", "brake disc on its end")
-    add("Second torque motor, A", rod("x", (0, PIVOT), A_R, *A_RIGHT), "direct drive, 156 diameter", "aligned with the first and wired in parallel to the same drive; RESA30 ring of 115 mm on its end")
-    add("Torque motor, C", rod("z", (0, 0), C_R, -d["depth"] + d["floor"] + PIVOT, -32), "direct drive, 210 diameter")
-    add("Table with ring encoder, C", rod("z", (0, 0), TABLE, -30, 0), "340 diameter, on a YRTC120-XL bearing, 900 rpm; RESA30 ring of 255 mm")
+    add("Ballscrew, X", rod("x", (177, 546), 10, -314, 345), "20 x 5, 575 threaded")
+    add("Servo motor, X", box(361, 148, 517, 461, 206, 575), "ClearPath-EC, NEMA 23")
+    add("Ballscrew, Z", rod("z", (0, 101), 10, 494, 1036), "20 x 5, 460 threaded", "with a spring-applied brake")
+    add("Servo motor, Z", box(-36, 65, 1056, 36, 137, 1156), "ClearPath-EC, NEMA 23")
+    add("Torque motor, A", rod("x", (0, PIVOT), A_R, *A_LEFT), "direct drive, stator 160 x 90 (size of a Hiwin TMRW15: 59 Nm for a second, 31 Nm for good with water)", "brake disc on its end")
+    add("Second torque motor, A", rod("x", (0, PIVOT), A_R, *A_RIGHT), "direct drive, stator 160 x 90", "aligned with the first and wired in parallel to the same drive; RESA30 ring of 115 mm on its end")
+    for s in (-1, 1):
+        q = sorted((s * A_SEAT[1], s * A_FLANGE[1]))
+        add("Crossed roller bearing, A", rod("x", (0, PIVOT), A_SEAT[0], *q) - rod("x", (0, PIVOT), 40, q[0] - 1, q[1] + 1), "80 x 120 x 16", "in the flange of the cradle, on the nose of the motor; sealed to the outside")
+    add("Torque motor, C", rod("z", (0, 0), C_R, -d["depth"] + d["floor"] + PIVOT, -32), "direct drive, 210 diameter, wound for 3000 rpm")
+    add("Table with ring encoder, C", rod("z", (0, 0), TABLE, -30, 0), "340 diameter, on a ZKLDF120 bearing, 3000 rpm; RESA30 ring of 255 mm")
     belt = beside(WAY, 88), beside(WAY, 18)
     trim = lambda q: [(-262.0, q[0][1]), *q[1:3], (1455.0, q[3][1])]
     for q, name in zip(belt, ("Hinged belt, upper run", "Hinged belt, lower run")):
@@ -764,17 +802,38 @@ def bought(d):
     chain = "rack"
     for x in (-CHAIN_X, CHAIN_X):
         for z in CHAIN_Z:
-            add("Wheel of the chain", rod("y", (x, z), WHEEL - 8, CHAIN_Y - 29, CHAIN_Y - 21) + rod("y", (x, z), 12, 700, CHAIN_Y - 15), "24 teeth, 12B", "on two ball bearings in the plate; three links for a pocket", chain)
+            add("Wheel of the chain", rod("y", (x, z), WHEEL - 6, CHAIN_Y - 30.4, CHAIN_Y - 19.6) + rod("y", (x, z), 12, 700, CHAIN_Y - 15), "24 teeth, 12B-1", "three teeth for a pocket", chain)
+            y0 = 712 if x > 0 else 720
+            add("Bearing of a wheel", rod("y", (x, z), 27, 698, y0) + rod("y", (x, z), 32, y0, y0 + 3), "two 6005-2RS in a flanged housing", "it goes through the plate, so nothing stands out in front of that", chain)
+    row = lambda y, r: box(-CHAIN_X, y[0], CHAIN_ROW - r, CHAIN_X, y[1], CHAIN_ROW + r)
+    add("Chain", row((718.6, 741.4), 8), "12B-1, 90 links, 1714.5 mm", "two long pins for each carrier; drawn: its top row", chain)
+    add("Carrier of a pot", box(-26.5, 743, CHAIN_ROW - 8, 26.5, 750, CHAIN_ROW + 24) + box(-26.5, 750, CHAIN_ROW - 8, -22.5, 791, CHAIN_ROW + 12) + box(22.5, 750, CHAIN_ROW - 8, 26.5, 791, CHAIN_ROW + 12), "30, aluminium",
+        "two forks open to the inside of the loop take the pins of the pot; a spring ball in each keeps it there. A steel stud shows the switch where it stands. Its outer lip runs in the guide", chain)
+    def ring(o, y, t):
+        out = []
+        for (x, z), a0 in zip(((CHAIN_X, CHAIN_Z[1]), (-CHAIN_X, CHAIN_Z[1]), (-CHAIN_X, CHAIN_Z[0]), (CHAIN_X, CHAIN_Z[0])), (0, 90, 180, 270)):
+            out += [(x + (WHEEL + o) * math.cos(math.radians(a0 + 9 * k)), z + (WHEEL + o) * math.sin(math.radians(a0 + 9 * k))) for k in range(11)]
+        return poly(out, "y", y, t)
+    add("Guide of the carriers", ring(GUIDE[2], 738.5, 16) - ring(GUIDE[0], 737, 5.7) - ring(GUIDE[1], 742.7, 7.6) - ring(GUIDE[0], 750.3, 6), "hard plastic, 16 thick, in six pieces",
+        "a groove round the whole loop holds the outer lip of every carrier from both sides, so the tools stay level everywhere. Its left end sits on the slide of the wheels; eight posts of 8 mm", chain)
     x, z = CHAIN_MOTOR
-    add("Servo motor, chain", box(x - 29, 810, z - 29, x + 29, 910, z + 29), "ClearPath-EC, NEMA 23", "inside the loop of the chain; three turns for one pocket", chain)
+    add("Servo motor, chain", box(x - 29, 810, z - 29, x + 29, 910, z + 29), "ClearPath-EC, NEMA 23", "inside the loop of the chain; three turns for one pocket. 2700 rpm for 15 pockets a second, about 1 Nm of its 3 while it speeds up, half of that for the friction in the guide", chain)
     add("Gearbox, chain", box(x - 30, 768, z - 30, x + 30, 810, z + 30), "planetary, 8:1", "", chain)
     add("Small wheel of the chain belt", rod("y", (x, z), 16, 740, 768), "20 teeth, HTD 5M", "", chain)
-    add("Large wheel of the chain belt", rod("y", (CHAIN_X, CHAIN_Z[1]), 47.5, 740, 756), "60 teeth, HTD 5M", "3:1, behind the wheel of the chain; belt 400 long, 15 wide", chain)
-    add("Pot of the chain", box(-21, CHAIN_Y + 12, CHAIN_ROW - 21, 21, CHAIN_Y + 60, CHAIN_ROW + 21), "30 pots, C3", "holds the tool by three balls behind the shank; the one in the middle of the top row swings down by 90 degrees", chain)
+    add("Large wheel of the chain belt", rod("y", (CHAIN_X, CHAIN_Z[1]), 47.5, 740, 756), "60 teeth, HTD 5M", "3:1, behind the wheel of the chain; belt 400 long, 15 wide, 9 of the small wheel's teeth in it", chain)
+    add("Pot of the chain", box(-21, CHAIN_Y + 12, CHAIN_ROW - 21, 21, CHAIN_Y + 60, CHAIN_ROW + 21), "30 pots, C3", "holds the tool by three balls behind the shank. A pin on each side hangs it in its carrier. A rail like a C across its inner side, run in at both ends, takes the rollers of the lever; a spring ball keeps it in the middle", chain)
     y, z = HINGE
-    add("Lever of the pot", box(-20, y - 8, z - 5, 20, CHAIN_Y + 40, z + 5) + box(-20, CHAIN_Y + 16, CHAIN_ROW + 14, 20, CHAIN_Y + 20, z) + box(-20, CHAIN_Y + 32, CHAIN_ROW + 14, 20, CHAIN_Y + 36, z), "milled, 40 wide",
-        "its claw is open to both sides: the pots of the top row run through it until one is taken", chain)
-    add("Cylinder of the pot", rod("y", (0, 551), 15, 760, 850) + rod("y", (0, 551), 5, 672, 762), "bore 25, stroke 50", "with a switch at each end", chain)
+    add("Lever of the pot", poly([(y + a, z + b) for a, b in LEVER], "x", -18, 36) + rod("z", (-7.5, CHAIN_Y + 26), 6.5, CHAIN_ROW - 29, CHAIN_ROW - 21) + rod("z", (7.5, CHAIN_Y + 26), 6.5, CHAIN_ROW - 29, CHAIN_ROW - 21), "milled, 36 wide, two cam rollers of 13 mm",
+        "its horn is a tongue of 9.6 mm with a bush of bronze, in the fork of the rod. It hangs in front of the chain and reaches back under it. The pots of the top row roll over its two needle rollers until one stands there; the lips of the pot's rail hold it on them while it swings", chain)
+    add("Cylinder of the pot", rod("y", (0, PUSH[1]), 14, PUSH[0] + 12, PUSH[0] + 84) + box(-16, PUSH[0] - 12, PUSH[1] - 16, 16, PUSH[0] + 12, PUSH[1] + 16) + box(-16, PUSH[0] + 84, PUSH[1] - 16, 16, PUSH[0] + 102, PUSH[1] + 16)
+        + rod("y", (0, PUSH[1]), 5, PUSH[0] - 73, PUSH[0] - 12) + rod("x", PUSH, 6, -56, -16) + rod("x", PUSH, 6, 16, 56), "bore 25, stroke 50, rod 10, two trunnions of 12 mm on its front head", "pushes the pot up with 250 N at 6 bar, 2.6 times what the heaviest tool needs; cushioned at both ends, 0.46 s. The trunnions let it follow the horn", chain)
+    y, z = HINGE[0] - 35 * math.sqrt(0.5), HINGE[1] + 35 * math.sqrt(0.5)       # the pot is up
+    add("Fork of the rod", box(-10, y - 12, z - 10, 10, y + 26, z + 10) - box(-5, y - 13, z - 11, 5, y + 20, z + 11) + rod("y", (0, z), 9, y + 26, y + 40) + rod("x", (y, z), 5, -12, 12), "DIN 71752, 10 x 20, M10 x 1.25",
+        "with its pin of 10 mm and a clip, and a nut that locks it on the rod: the thread takes up what the parts are off. The stop screws, not the cylinder, end the swing", chain)
+    add("Valve of the pot", box(-98, 712, 520.5, -62, 738, 572.5), "5/2, two coils", "stays where it is without power. A check valve at the cylinder shuts the air in, so the pot stays up without pressure too", chain)
+    for q, w in (((HINGE[0], HINGE[1] + 13), "the pot is up"), ((HINGE[0] + 13, HINGE[1]), "the pot is down")):
+        add("Switch of the lever", rod("x", q, 4, -76, -43), "inductive, M8", w + ": it sees a cam on the lever itself", chain)
+    add("Switch of the chain", rod("y", (69.15, 504.5), 4, 690, 741), "inductive, M8", "a pocket stands in line: it sees the stud of the next carrier", chain)
     add("Servo motor, arm", box(84, ARM - 29, 125, 142, ARM + 29, 225), "ClearPath-EC, NEMA 23", "its three angles are taught on the panel", chain)
     add("Gearbox, arm", box(83, ARM - 30, 225, 143, ARM + 30, 240), "planetary, 10:1", "", chain)
     add("Belt drive of the arm", box(-44, ARM - 40, 262, 140, ARM + 40, 290), "toothed belt, 2:1", "", chain)
@@ -794,7 +853,7 @@ PARTS = ("base", "walls", "bridge", "carriage", "ram", "cradle", "rack", "arm", 
 
 def seats(d):
     """Boxes round everything that sits on a milled face: no slot may lie under it."""
-    zs, xs, zr = (570 - d["rails"], 570 + d["rails"]), d["apart"], d["ramw"] - Z_IN
+    zs, xs, zr = (546 - d["rails"], 546 + d["rails"]), d["apart"], d["ramw"] - Z_IN
     out = []
     for s in (-1, 1):
         m, w = s * Y_RAIL, LY["W1"] / 2 + 3
@@ -811,7 +870,7 @@ def seats(d):
         for y in BOLT_Y if x != PIN_X else PIN_Y:
             out += [((s * x - 14, y - 14, JOINT - 40), (s * x + 14, y + 14, JOINT + 40)) for s in (-1, 1)]
     out += [((-362, 187, z - 17), (362, 207, z + 17)) for z in zs]
-    out += [((-36, 110, 480), (36, 126, 990)), ((reach(d) - 226, 110, 524), (d["apart"] + 74, 126, 616))]      # nut of Z; bolts of the X motor
+    out += [((-36, 110, 456), (36, 126, 966)), ((reach(d) - 226, 110, 500), (d["apart"] + 74, 126, 592))]      # nut of Z; bolts of the X motor
     return out
 
 

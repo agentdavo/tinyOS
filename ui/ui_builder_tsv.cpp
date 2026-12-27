@@ -3874,7 +3874,7 @@ static bool is_nav_or_tab_active(const char* widget_id, const char* target) {
     }
     if (id_has_substr(widget_id, "nav_offsets") && strcmp(dst, "offsets") == 0) {
         return strcmp(cur, "tool_change") == 0 || strcmp(cur, "tools") == 0 ||
-               strcmp(cur, "changer") == 0 || strcmp(cur, "arm") == 0 || strcmp(cur, "millturn") == 0 ||
+               strcmp(cur, "changer") == 0 || strcmp(cur, "pockets") == 0 || strcmp(cur, "arm") == 0 || strcmp(cur, "millturn") == 0 ||
                strcmp(cur, "gear") == 0 || strcmp(cur, "measure") == 0;
     }
     // Setup-tabs COMP group highlights across all three compensation pages.

@@ -75,6 +75,7 @@
     a: () => [[-420, -860, 300], [-40, 0, 0]],
     tools: () => [[820, 2050, 860], [0, 800, 340]],
     change: () => [[-165, -280, 390], [0, 480, 335]],          // from the front, past the spindle at the arm and the pot behind it
+    pot: () => [[-125, 562, 723], [5, 745, 490]],            // how the pot is swung: its cylinder, valve and switches
     setter: () => [[260, -330, 420], [-60, 200, 120]],
     screen: () => {
       mill.panel.updateWorldMatrix(true, false);
@@ -96,6 +97,7 @@
   let fly = null, doors = 0, doorsTo = 0;                       // the cabinet opens for its own view
   function goTo(name, now) {
     doorsTo = name === "cabinet" ? 1 : 0;
+    mill.openChain(name === "pot"); shop.tower.visible = name !== "pot"; renderer.shadowMap.needsUpdate = true;
     near = !["machine", "cabinet", "screen"].includes(name); stood = 0;
     $("drives").hidden = name === "screen" && !phone.matches;  // it would cover the keys
     document.body.classList.toggle("screen", name === "screen");
@@ -220,9 +222,10 @@
   function spoil() {
     truth = truth.map((_, i) => (!$("errors").checked ? 0 : i < 30 ? (Math.random() * 2 - 1) * size(i) : SAG[i - 30]));
     mill.spoil(truth);
-    call((o) => o.truth(truth));
+    const beam = [0, 1].map(() => $("errors").checked ? Math.round((Math.random() * 2 - 1) * 60) / 1000 : 0);      // M37 P3 finds it
+    call((o) => { o.truth(truth); o.setter(...beam); });
     const um = (i) => { const v = Math.round(truth[i] * (LINE(i) ? 1e3 : 1e6)); return (v < 0 ? "" : "+") + v; };
-    $("truth").textContent = $("errors").checked ? `Really: line of A in Y ${um(0)}, Z ${um(1)} µm, tilted about Y ${um(2)}, Z ${um(3)} µrad; line of C in X ${um(4)}, Y ${um(5)} µm, tilted about X ${um(6)}, Y ${um(7)} µrad; from square X to Y ${um(8)}, X to Z ${um(9)}, Y to Z ${um(10)} µrad; the rails of X, Y and Z are bent by ${[0, 1, 2].map((a) => (1000 * Math.max(...[0, 2].map((k) => Math.abs(truth[11 + 4 * a + k])))).toFixed(1)).join(", ")} µm; at the end of its travel X has pitched by ${um(23)} and rolled by ${um(24)} µrad, Y pitched by ${um(25)}, rolled by ${um(26)} and yawed by ${um(27)}; Y is ${um(28)} and Z ${um(29)} µm in a metre longer than X; the table gives way as its own weight makes it. miniOS does not know this.` : "";
+    $("truth").textContent = $("errors").checked ? `Really: line of A in Y ${um(0)}, Z ${um(1)} µm, tilted about Y ${um(2)}, Z ${um(3)} µrad; line of C in X ${um(4)}, Y ${um(5)} µm, tilted about X ${um(6)}, Y ${um(7)} µrad; from square X to Y ${um(8)}, X to Z ${um(9)}, Y to Z ${um(10)} µrad; the rails of X, Y and Z are bent by ${[0, 1, 2].map((a) => (1000 * Math.max(...[0, 2].map((k) => Math.abs(truth[11 + 4 * a + k])))).toFixed(1)).join(", ")} µm; at the end of its travel X has pitched by ${um(23)} and rolled by ${um(24)} µrad, Y pitched by ${um(25)}, rolled by ${um(26)} and yawed by ${um(27)}; Y is ${um(28)} and Z ${um(29)} µm in a metre longer than X; the table gives way as its own weight makes it; the laser is ${beam.map((v) => (v < 0 ? "" : "+") + Math.round(v * 1000)).join(" and ")} µm beside its place in Y and Z (M37 P3). miniOS does not know this.` : "";
   }
   $("errors").addEventListener("change", spoil);
   const renew = () => { mill.stock($("stock").value, askew()); mill.forget(); };
@@ -242,13 +245,14 @@
   });
   function setUp() {
     if (!set) return;
-    const { stock, material, crooked, errors } = set;
+    const { stock, material, crooked, errors, look } = set;
     set = null;
     $("crooked").checked = !!crooked;
     if (errors && !$("errors").checked) { $("errors").checked = true; spoil(); }
     $("stock").value = stock;
     $("material").value = cutting.material = material || "aluminium";
     renew();
+    if (look) goTo(look);
   }
   const map = new SimMap.Map3(scene);
   $("map").addEventListener("change", () => { nextTable = 0; });
@@ -379,7 +383,7 @@
       const spindle = a === "s", cia = s["cia_" + a], turns = s["enc_" + a] / s["cpr_" + a];
       text(td[1], s.mains ? MiniOS.DRIVE_STATES[cia] : "No power");
       td[1].className = cia === 7 || !s.mains ? "bad" : "";
-      text(td[2], spindle ? (s.lock_ring >= 1000 ? `locked at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : a === "chain" ? `pocket ${((Math.round(s.pos_chain / s.units_per_mm / 12) % 30) + 30) % 30 + 1}` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "arm" ? "°" : "mm"}`);
+      text(td[2], spindle ? (s.lock_ring >= 1000 ? `held at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : a === "chain" ? `pocket ${((Math.round(s.pos_chain / s.units_per_mm / 12) % 30) + 30) % 30 + 1}` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "arm" ? "°" : "mm"}`);
       text(td[3], spindle ? "" : `${((s["cmd_" + a] - s["pos_" + a]) / s.units_per_mm).toFixed(4)}`);
       text(td[4], s["enc_" + a].toLocaleString("en"));
       text(td[5], turns.toFixed(2));

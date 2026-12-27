@@ -179,7 +179,7 @@ const tests = {
     bad("a move past the travel is an alarm", "G1 X165.0001", /soft limit: X goes past its \+ end/);
     bad("a rapid past the travel too", "G0 Y-201", /soft limit: Y goes past its - end/);
     bad("an arc that leaves the travel is not begun", "G2 X20 Y0 I0 J150 F6000", /soft limit/);
-    bad("a drill cycle below the travel is not begun", "G81 X30 Y5 Z-71 R90 F500", /soft limit: Z/);
+    bad("a drill cycle below the travel is not begun", "G81 X30 Y5 Z-95 R90 F500", /soft limit: Z/);
     for (const [line, why] of [
       ["G84 X30 Y5 Z90 R95 F500", /^G84 is not supported$/], ["G68 X0 Y0 R45", /^G68 /], ["G41 D1", /^G41 /], ["G76", /^G76 /],
       ["G54.1 P3", /^G54.1 /], ["G43.5 H1", /^G43.5 /], ["G90.1", /^G90.1 /], ["G5.2", /G05/], ["G-1", /^G-1 /], ["G1.05 X30", /^G1.05 /], ["G30 Z0", /^G30 /],

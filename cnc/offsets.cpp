@@ -8,6 +8,27 @@ namespace cnc::offsets {
 
 Service g_service;
 
+namespace {
+
+// A size that somebody set has no wear in it yet.
+void set_length(ToolOffset& t, float to) noexcept {
+    if (t.length != to) { t.aged_length = 0.0f; t.length_at_s = t.used_s; }
+    t.length = to;
+}
+void set_side(ToolOffset& t, float& size, float to) noexcept {
+    if (size != to) { t.aged_side = 0.0f; t.side_at_s = t.used_s; }
+    size = to;
+}
+float& side_of(ToolOffset& t) noexcept { return t.kind == ToolKind::Turn ? t.length_x : t.radius; }
+// Whole micrometres, as mm.
+float worn(const ToolOffset& t, int32_t um, uint32_t since) noexcept {
+    if (um == 0 || t.limit_h == 0 || t.used_s <= since) return 0.0f;
+    const int64_t whole = static_cast<int64_t>(t.limit_h) * 3600, now = static_cast<int64_t>(um) * (t.used_s - since);
+    return static_cast<float>((now + (now < 0 ? -whole : whole) / 2) / whole) * 1e-3f;
+}
+
+} // namespace
+
 Service::Service() {
     static constexpr const char* kNames[WORK_OFFSET_COUNT] = {"G54", "G55", "G56", "G57", "G58", "G59"};
     for (size_t i = 0; i < WORK_OFFSET_COUNT; ++i) {
@@ -54,9 +75,11 @@ bool Service::set_external_axis(size_t axis, float value) noexcept {
 bool Service::set_tool_value(size_t idx, float length, float radius, float wear) noexcept {
     if (idx >= TOOL_OFFSET_COUNT) return false;
     kernel::core::ScopedLock lock(lock_);
-    tool_offsets_[idx].length = length;
-    tool_offsets_[idx].radius = radius;
-    tool_offsets_[idx].wear = wear;
+    auto& t = tool_offsets_[idx];
+    set_length(t, length);
+    if (t.kind != ToolKind::Turn) set_side(t, t.radius, radius);
+    t.radius = radius;
+    t.wear = wear;
     return true;
 }
 
@@ -64,9 +87,11 @@ bool Service::set_tool_length_vec(size_t idx, float length_x, float length_y,
                                   float length_z) noexcept {
     if (idx >= TOOL_OFFSET_COUNT) return false;
     kernel::core::ScopedLock lock(lock_);
-    tool_offsets_[idx].length_x = length_x;
-    tool_offsets_[idx].length_y = length_y;
-    tool_offsets_[idx].length   = length_z;
+    auto& t = tool_offsets_[idx];
+    if (t.kind == ToolKind::Turn) set_side(t, t.length_x, length_x);
+    t.length_x = length_x;
+    t.length_y = length_y;
+    set_length(t, length_z);
     return true;
 }
 
@@ -112,6 +137,60 @@ bool Service::set_tool_measured(size_t idx, bool measured) noexcept {
     if (idx >= TOOL_OFFSET_COUNT) return false;
     kernel::core::ScopedLock lock(lock_);
     tool_offsets_[idx].measured = measured;
+    return true;
+}
+
+bool Service::set_tool_life(size_t idx, uint16_t limit_h, int16_t side_um, int16_t length_um) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    auto& t = tool_offsets_[idx];
+    t.limit_h = limit_h;
+    t.side_um = side_um;
+    t.length_um = length_um;
+    return true;
+}
+
+bool Service::set_tool_used(size_t idx, uint32_t used_s) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    tool_offsets_[idx].used_s = used_s;
+    return true;
+}
+
+bool Service::set_tool_aged(size_t idx, float side, float length, uint32_t side_at_s, uint32_t length_at_s) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    auto& t = tool_offsets_[idx];
+    t.aged_side = side;
+    t.aged_length = length;
+    t.side_at_s = side_at_s;
+    t.length_at_s = length_at_s;
+    return true;
+}
+
+bool Service::age_tool(size_t idx) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    auto& t = tool_offsets_[idx];
+    const float side = worn(t, t.side_um, t.side_at_s), length = worn(t, t.length_um, t.length_at_s);
+    float& size = side_of(t);
+    if ((side == t.aged_side && length == t.aged_length) || size + side - t.aged_side < 0.0f) return false;
+    size += side - t.aged_side;
+    t.length += length - t.aged_length;
+    t.aged_side = side;
+    t.aged_length = length;
+    return true;
+}
+
+bool Service::renew_tool(size_t idx) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    auto& t = tool_offsets_[idx];
+    side_of(t) -= t.aged_side;
+    t.length += t.wear - t.aged_length;
+    t.wear = t.aged_side = t.aged_length = 0.0f;
+    t.used_s = t.side_at_s = t.length_at_s = 0;
+    t.measured = false;
     return true;
 }
 

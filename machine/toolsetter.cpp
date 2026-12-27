@@ -46,8 +46,14 @@ const cnc::offsets::ToolOffset& tool(size_t row) noexcept { return cnc::offsets:
 
 // A turning tool that reaches nowhere has its tip on the spindle axis.
 bool has_side(const cnc::offsets::ToolOffset& t) noexcept {
-    return t.kind == ToolKind::Mill || t.kind == ToolKind::Skive || (t.kind == ToolKind::Turn && t.length_x > 0.0f);
+    return t.kind == ToolKind::Mill || t.kind == ToolKind::Skive || t.kind == ToolKind::Master || (t.kind == ToolKind::Turn && t.length_x > 0.0f);
 }
+// A machine that has a calibration pin is calibrated with nothing else.
+bool have_master() noexcept {
+    for (const auto& t : cnc::offsets::g_service.tool_offsets()) if (t.kind == ToolKind::Master) return true;
+    return false;
+}
+bool of_setter(Job job) noexcept { return job == Job::Calibrate || job == Job::Height; }
 // How deep beside the disc the widest part of a tool gets: a round insert is widest
 // at its radius, a square one that stands on its corner about 9 mm up.
 double beside(const cnc::offsets::ToolOffset& t) noexcept {
@@ -100,6 +106,9 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
     const auto& t = tool(row);
     if (t.kind == ToolKind::Turn && t.length_x < 0.0f) return "the reach must not be negative";
     const bool lathe = t.kind == ToolKind::Turn;
+    if (t.kind == ToolKind::Probe) return "a probe is not measured here";
+    if (of_setter(job) && t.kind != ToolKind::Master && have_master()) return "only with the calibration pin";
+    if (!of_setter(job) && t.kind == ToolKind::Master) return "this is the pin: M37 P3 or P7";
     if (job == Job::Corner || job == Job::Width || (job == Job::Side && t.kind == ToolKind::Drill)) {
         if (!laser) return "only a laser setter can do this";
     }
@@ -116,11 +125,11 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
     if (job == Job::Side && !t.measured) return "measure its length first";
     if (job == Job::Wear && !t.measured) return "measure it when it is new";
     row_ = row; job_ = job; check_ = check;
-    limit_ = limit_mm > 0.0f ? limit_mm : !check ? 0.0f : job == Job::Length ? 0.5f : job == Job::Corner ? 0.05f : 0.2f;
+    limit_ = limit_mm > 0.0f ? limit_mm : !check ? 0.0f : of_setter(job) ? 0.01f : job == Job::Length ? 0.5f : job == Job::Corner ? 0.05f : 0.2f;
     length_too_ = job != Job::Side;
     z_hit_ = toolpods::g_service.setter().z + t.length;
     laser_ = laser; middle_ = 0.0;
-    turning_ = t.kind == ToolKind::Mill || t.kind == ToolKind::Skive || (laser && t.kind == ToolKind::Drill);
+    turning_ = t.kind == ToolKind::Mill || t.kind == ToolKind::Skive || t.kind == ToolKind::Master || (laser && t.kind == ToolKind::Drill);
     detail_ = 0.0f;
     lock_mdeg_ = laser ? kEdgeToBeam : t.angle_mdeg;
     dx_ = laser ? 0.0 : 1.0; dy_ = laser ? 1.0 : 0.0;
@@ -140,7 +149,7 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
 
 size_t Service::sides() const noexcept {
     const auto& t = tool(row_);
-    if (job_ == Job::Length) return 0;
+    if (job_ == Job::Length || job_ == Job::Height) return 0;
     if (job_ == Job::Side && t.kind == ToolKind::Drill) return 2;
     return !has_side(t) ? 0 : t.kind == ToolKind::Turn ? 1 : 2;      // a cutter from both sides
 }
@@ -181,7 +190,7 @@ bool Service::leg(size_t n, Leg& out) noexcept {
     const auto& t = tool(row_);
     const auto& m = motion::g_motion;
     const bool lathe = t.kind == ToolKind::Turn;
-    const bool known = t.measured || job_ == Job::Calibrate || check_;
+    const bool known = t.measured || of_setter(job_) || check_;
     const double here[3] = {mm(m.axis(0).commanded_position), mm(m.axis(1).commanded_position), mm(m.axis(2).commanded_position)};
     const double slow = !turning_ ? kSlow : laser_ ? kSlowLaser : kSlowTurning;
     const double back = laser_ ? kBackLaser : kBack;
@@ -190,6 +199,13 @@ bool Service::leg(size_t n, Leg& out) noexcept {
     const double way = lathe || sides() < 2 || (at.part == Part::Side && at.pass == 0) ? 1.0 : -1.0;
     const auto go = [&](double d, double z, double v, bool search) {
         out = {s.x - way * dx_ * d, s.y - way * dy_ * d, z, v, search};
+    };
+    // How far beside the tool a search begins: kNear, or less where the axis ends before that.
+    const auto near = [&](double d) {
+        const auto& a = m.axis(dy_ != 0.0 ? 1 : 0);
+        const double beam = dy_ != 0.0 ? s.y : s.x, dir = -way * (dy_ != 0.0 ? dy_ : dx_);
+        const double room = (dir > 0.0 ? mm(a.sw_limit_pos_counts) - beam : beam - mm(a.sw_limit_neg_counts)) - d;
+        return d + (a.sw_limits_active && room >= 2.0 && room < kNear ? room : kNear);
     };
     switch (at.part) {
     case Part::Length: {
@@ -216,12 +232,12 @@ bool Service::leg(size_t n, Leg& out) noexcept {
         const double reach = s.radius + (sure ? nominal_ : kLargest), above = z_hit_ + kBeside, z = z_hit_ - beside(t);
         switch (at.k) {
             case 0: out = {here[0], here[1], above, 100.0, false}; break;
-            case 1: go(reach + kNear, above, 100.0, false); break;
-            case 2: go(reach + kNear, z, kFast, false); break;
+            case 1: go(near(reach), above, 100.0, false); break;
+            case 2: go(near(reach), z, kFast, false); break;
             case 3: go(sure ? reach - kPast : s.radius, z, kSearch, true); break;
             case 4: go(first_ + back, z, kFast, false); break;
             case 5: go(first_ - 1.0, z, slow, true); break;
-            default: go(first_ + kNear, z, kFast, false); break;
+            default: go(near(first_), z, kFast, false); break;
         }
         return true;
     }
@@ -316,14 +332,7 @@ void Service::finish() noexcept {
     const auto& t = tool(row_);
     auto& table = cnc::offsets::g_service;
     const bool lathe = t.kind == ToolKind::Turn;
-    if (job_ == Job::Calibrate) {
-        // The beam also gets its place in Y and the width at which it counts as broken.
-        toolpods::g_service.set_setter_place(s.x, static_cast<float>(s.y - (laser_ ? middle_ * dy_ : 0.0)), static_cast<float>(z_hit_ - t.length));
-        if (laser_ && has_side(t)) toolpods::g_service.set_setter_radius(static_cast<float>(second_ - t.radius));
-        kernel::util::k_snprintf(message_, sizeof(message_), "setter calibrated with T%u", static_cast<unsigned>(t.tool));
-        state_.store(State::Idle, std::memory_order_release);
-        return;
-    }
+    if (of_setter(job_)) { finish_setter(); return; }
     length_ = length_too_ ? static_cast<float>(z_hit_ - s.z) : t.length;
     side_   = sides() != 0 ? static_cast<float>(second_ - s.radius) : lathe ? t.length_x : t.radius;
     char why[48];
@@ -333,7 +342,7 @@ void Service::finish() noexcept {
     if (job_ == Job::Corner) { what = "end radius"; shown = detail_; }
     if (job_ == Job::Width) { what = t.insert == 'G' ? "width" : "point at"; shown = detail_; }
     if (!check_) {
-        const float wear = job_ == Job::Wear ? t.wear + t.length - length_ : job_ == Job::Measure || job_ == Job::Length ? 0.0f : t.wear;
+        const float wear = job_ == Job::Wear ? t.wear + t.length - t.aged_length - length_ : job_ == Job::Measure || job_ == Job::Length ? 0.0f : t.wear;
         if (job_ == Job::Wear) { what = "wear"; shown = wear; }
         (void)table.set_tool_value(row_, length_, lathe ? job_ == Job::Corner ? detail_ : t.radius : side_, wear);
         (void)table.set_tool_length_vec(row_, lathe ? side_ : 0.0f, 0.0f, length_);
@@ -347,6 +356,33 @@ void Service::finish() noexcept {
     }
     if (check_ && job_ == Job::Length) kernel::util::k_snprintf(message_, sizeof(message_), "T%u is there and whole", static_cast<unsigned>(t.tool));
     else kernel::util::k_snprintf(message_, sizeof(message_), "T%u length %.4f %s %.4f", static_cast<unsigned>(t.tool), static_cast<double>(length_), what, static_cast<double>(shown));
+    state_.store(State::Idle, std::memory_order_release);
+}
+
+// Where the setter is, and how far that is from where it was before.
+void Service::finish_setter() noexcept {
+    const auto& s = toolpods::g_service.setter();
+    const auto& t = tool(row_);
+    const bool wide = laser_ && has_side(t) && job_ == Job::Calibrate;
+    // The beam also gets its place in Y and the width at which it counts as broken.
+    const double up = z_hit_ - t.length - s.z, back = wide ? -middle_ * dy_ : 0.0;
+    const double thick = wide ? second_ - t.radius - s.radius : 0.0;
+    if (check_) {
+        double worst = up;
+        const double others[2] = {back, thick};
+        for (const double d : others) if ((d < 0 ? -d : d) > (worst < 0 ? -worst : worst)) worst = d;
+        if ((worst < 0 ? -worst : worst) > static_cast<double>(limit_)) {
+            char why[48];
+            kernel::util::k_snprintf(why, sizeof(why), "the setter is off by %.4f mm", worst);
+            fail(why);
+            return;
+        }
+    } else {
+        toolpods::g_service.set_setter_place(s.x, static_cast<float>(s.y + back), static_cast<float>(s.z + up));
+        if (wide) toolpods::g_service.set_setter_radius(static_cast<float>(s.radius + thick));
+    }
+    if (wide) kernel::util::k_snprintf(message_, sizeof(message_), "setter %s: Z %.4f  Y %.4f  dia %.4f", check_ ? "is off by" : "moved", up, back, 2.0 * thick);
+    else kernel::util::k_snprintf(message_, sizeof(message_), "setter %s: Z %.4f", check_ ? "is off by" : "moved", up);
     state_.store(State::Idle, std::memory_order_release);
 }
 

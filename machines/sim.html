@@ -41,8 +41,11 @@
   #views { position:absolute; top:12px; left:12px; display:flex; gap:6px; flex-wrap:wrap; }
   #drives { position:absolute; left:12px; bottom:12px; max-width:calc(100% - 24px); background:rgba(248,249,247,.93);
             border:1px solid var(--rule); border-radius:4px; overflow-x:auto; }
-  table { border-collapse:collapse; width:100%; font-size:12px; }
-  th,td { padding:2px 9px; text-align:right; white-space:nowrap; }
+  /* Fixed columns, each as wide as the longest text it can hold (all counts are 32 bits), so
+     nothing moves when a number gets longer or a minus sign. */
+  table { border-collapse:collapse; table-layout:fixed; width:100%; min-width:max-content; font-size:12px; }
+  col { font-family:var(--mono); }
+  th,td { padding:2px 7px; text-align:right; white-space:nowrap; overflow:hidden; }
   th { font-weight:600; color:var(--muted); border-bottom:1px solid var(--rule); }
   th:first-child,td:first-child,th:nth-child(2),td:nth-child(2) { text-align:left; }
   td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
@@ -114,6 +117,7 @@
       <option value="demo_gear_both.ngc" data-stock="both" data-material="steel">Steel gear, helical teeth outside and inside</option>
       <option value="demo_gear.ngc" data-stock="gear">Helical gear, skived</option>
       <option value="demo_ring.ngc" data-stock="ring">Ring gear, skived</option>
+      <option value="demo_tools.ngc" data-stock="block" data-look="pot">Watch the tools being changed</option>
       <option value="demo_probe.ngc" data-stock="block" data-crooked="1">Probe a crooked block, mill it, check it</option>
       <option value="demo_probe_cal.ngc" data-stock="gauge">Calibrate the probe in a ring gauge</option>
       <option value="demo_ball.ngc" data-stock="ball" data-errors="1">Find the errors of all five axes with a ball (18 minutes, try 10×)</option></select></label></div>
@@ -128,7 +132,7 @@
     <h2>Work</h2>
     <div class="row">
       <button id="block">New workpiece</button>
-      <label>Stock <select id="stock"><option value="block">Block 80 × 80 × 50</option><option value="round">Round 96 × 50</option><option value="gear">Gear blank</option><option value="ring">Ring gear blank</option><option value="both">Blank for teeth outside and inside</option><option value="gauge">Ring gauge 50 mm, for the probe</option><option value="ball">Ring gauge and a 20 mm ball on a block</option></select></label>
+      <label>Stock <select id="stock"><option value="block">Block 80 × 80 × 50</option><option value="round">Round 96 × 50</option><option value="gear">Gear blank</option><option value="ring">Ring gear blank</option><option value="both">Blank for teeth outside and inside</option><option value="gauge">Ring gauge 50 mm, for the probe</option><option value="ball">20 mm ball on a block, for the probe and the axes</option></select></label>
       <label>Speed <select id="speed"><option value="1">1×</option><option value="4">4×</option><option value="10">10×</option></select></label>
     </div>
     <div style="margin-top:8px"><label><input type="checkbox" id="crooked"> Put the workpiece down crooked, for the probe to find</label>
@@ -193,9 +197,10 @@
     <button data-view="work">Workpiece</button>
     <button data-view="x">X screw</button><button data-view="y">Y screws</button><button data-view="z">Z screw and brake</button><button data-view="a">Tilting table</button>
     <button data-view="tools">Tool changer</button>
-    <button data-view="change">Tool change</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
+    <button data-view="change">Tool change</button><button data-view="pot">Pot and sensors</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
   </div>
   <div id="drives"><table>
+    <colgroup><col style="width:calc(10ch + 14px)"><col style="width:calc(11ch + 14px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(9ch + 14px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(11ch + 14px)"><col style="width:calc(7ch + 14px)"><col style="width:calc(8ch + 14px)"></colgroup>
     <thead><tr><th>Axis</th><th>Drive</th><th>Position</th><th>Lag</th><th>Encoder counts</th><th>Motor turns</th><th>Status</th><th>EtherCAT</th></tr></thead>
     <tbody></tbody></table></div>
 </main>

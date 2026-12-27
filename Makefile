@@ -34,7 +34,7 @@ CORE_CPP = core.cpp hal.cpp util.cpp trace.cpp klog.cpp cli.cpp kernel_globals.c
            devices/device_db.cpp devices/embedded.cpp \
             diag/histogram.cpp diag/jitter.cpp diag/cpu_load.cpp \
 ui/fb.cpp ui/splash.cpp ui/display.cpp ui/operator_api.cpp \
-             ui/ui_builder_tsv.cpp ui/mcode_editor.cpp ui/tool_pages.cpp ui/gear_page.cpp ui/measure_page.cpp ui/axes_page.cpp machine/machine_registry.cpp machine/machine_topology.cpp machine/runtime_placement.cpp machine/motion_wiring.cpp machine/mcodes.cpp machine/toolchanger.cpp machine/toolsetter.cpp machine/workprobe.cpp machine/kincal.cpp machine/spindlelock.cpp machine/toollibrary.cpp automation/macro_runtime.cpp automation/ladder_runtime.cpp automation/probe_runtime.cpp automation/signals.cpp machine/toolpods.cpp machine/pallet.cpp hmi/hmi_service.cpp \
+             ui/ui_builder_tsv.cpp ui/mcode_editor.cpp ui/tool_pages.cpp ui/gear_page.cpp ui/measure_page.cpp ui/axes_page.cpp machine/machine_registry.cpp machine/machine_topology.cpp machine/runtime_placement.cpp machine/motion_wiring.cpp machine/mcodes.cpp machine/toolchanger.cpp machine/toollife.cpp machine/toolsetter.cpp machine/workprobe.cpp machine/kincal.cpp machine/spindlelock.cpp machine/toollibrary.cpp automation/macro_runtime.cpp automation/ladder_runtime.cpp automation/probe_runtime.cpp automation/signals.cpp machine/toolpods.cpp machine/pallet.cpp hmi/hmi_service.cpp \
               cnc/offsets.cpp cnc/programs.cpp cnc/program_stream.cpp cnc/interpreter.cpp cnc/gear.cpp cnc/mdi.cpp \
               cnc/setup.cpp cnc/jobs.cpp \
              render/gles1.cpp render/machine_model.cpp render/kinematic_model.cpp \

@@ -13,11 +13,14 @@
 // would break the beam: it has to be off.
 //
 //   M37 P0  all of the above     P1  length      P2  radius or reach
-//       P3  the setter itself, with a tool that is known
+//       P3  the setter itself, with the calibration pin (kind=master in the tool list,
+//           with the length and diameter of its certificate): height, place, width
+//       P7  only its height with that pin: quick, for when the spindle has grown warm
 //       P4  end radius of a mill, or the nose radius of a turning tool
 //       P5  all again, and how much shorter the tool got; Q = as much as it may, mm
 //       P6  width of a grooving insert, or how high the point of a threading one is
-//   M38 (Q) compares and writes nothing: P0, P2, P4, P6 as above;
+//   M38 (Q) compares and writes nothing: P0, P2, P4, P6 as above; P3 and P7 with the pin,
+//           whether the setter is still where it was;
 //       P1  only whether the tool still gets to the beam, in one quick pass
 // P4 and P6 and a drill's diameter need the beam.
 //
@@ -39,6 +42,7 @@ enum class Job : uint8_t {
     Corner,         // end radius or nose radius, from three heights of it
     Wear,           // Measure, and the loss of length goes to the tool's wear
     Width,          // of a grooving insert; of a threading one the height of its point
+    Height,         // Calibrate, but only the height of the setter
 };
 
 enum class State : uint8_t { Idle = 0, Working, Failed };
@@ -78,6 +82,7 @@ private:
     void take(size_t n) noexcept;
     void fail(const char* why) noexcept;
     void finish() noexcept;
+    void finish_setter() noexcept;
     void end_motion() noexcept;
 
     std::atomic<State> state_{State::Idle};

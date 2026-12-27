@@ -30,6 +30,9 @@
   const mats = {};
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   for (const [k, c] of Object.entries(tint)) mats[k] = new THREE.MeshStandardMaterial({ color: c, metalness: 0.25, roughness: 0.6, side: THREE.DoubleSide });
+  // The lower base is an assembly of its own: a little darker than what is bolted on it.
+  for (const k of Object.keys(tint)) { mats["base " + k] = mats[k].clone(); mats["base " + k].color.multiplyScalar(0.62); }
+  const own = (q) => mats[(q.part === "base" ? "base " : "") + q.kind];
   const picked = new THREE.MeshStandardMaterial({ color: 0xd9601a, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x2c363b });
 
@@ -45,7 +48,7 @@
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(at, 3));
     g.computeVertexNormals(); g.computeBoundingBox();
-    const mesh = new THREE.Mesh(g, mats[q.kind]);
+    const mesh = new THREE.Mesh(g, own(q));
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), edgeMat));
     scene.add(mesh);
     const mid = g.boundingBox.getCenter(new THREE.Vector3());
@@ -69,7 +72,7 @@
       move.copy(p.mid).sub(centre[p.q.part]).multiplyScalar(p.q.part === "bought" ? 0 : wide * (one ? 1.1 : 0.55));
       if (p.q.part === "spindle") move.set(0, 0, move.z * 1.6);
       p.mesh.position.copy(p.out).multiplyScalar(far).add(move);
-      p.mesh.material = p.i === chosen ? picked : mats[p.q.kind];
+      p.mesh.material = p.i === chosen ? picked : own(p.q);
     }
     dirty = true;
   }

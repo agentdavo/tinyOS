@@ -17,6 +17,7 @@
 #include "../machine/kincal.hpp"
 #include "../machine/mcodes.hpp"
 #include "../machine/toolchanger.hpp"
+#include "../machine/toollife.hpp"
 #include "../machine/toolpods.hpp"
 #include "../machine/toolsetter.hpp"
 #include "../machine/workprobe.hpp"
@@ -3538,7 +3539,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             using machine::toolsetter::Job;
             const char* name = mc == 38 ? "M38" : "M37";
             const long p = parsed.p_word < 0 ? 0 : parsed.p_word;
-            if (p > 6 || (mc == 38 && (p == 3 || p == 5))) return refuse(name, mc == 38 ? "P is 0, 1, 2, 4 or 6" : "P is 0 to 6");
+            if (p > 7 || (mc == 38 && p == 5)) return refuse(name, mc == 38 ? "P is 0 to 4, 6 or 7" : "P is 0 to 7");
             if (parsed.has_q && parsed.q_float < 0) return refuse(name, "Q must not be negative");
             const size_t row = parsed.h_word > 0 ? static_cast<size_t>(parsed.h_word - 1) : state.active_tool;
             const char* wrong = setter.start(row, static_cast<Job>(p), mc == 38, parsed.has_q ? static_cast<float>(parsed.q_float) : 0.0f);
@@ -3743,6 +3744,7 @@ void Runtime::tick() noexcept {
     enforce_interlock();
     machine::spindlelock::g_service.tick();
     machine::toolchanger::g_service.tick();
+    machine::toollife::g_service.tick();
     machine::toolsetter::g_service.tick();
     machine::workprobe::g_service.tick();
     machine::kincal::g_service.tick();

@@ -1389,6 +1389,17 @@ static void refresh_alarm_journal_locked() {
             deassert_alarm_locked(300u + ch);
         }
     }
+    // Tools that have reached their hours. A warning: nothing stops for it.
+    {
+        const auto& tools = cnc::offsets::g_service.tool_offsets();
+        size_t due = 0, first = 0;
+        for (size_t i = tools.size(); i-- > 0;) if (tools[i].due()) { ++due; first = i; }
+        char msg[64];
+        if (due == 1) kernel::util::k_snprintf(msg, sizeof(msg), "CHANGE T%u: ITS %u H ARE USED UP", static_cast<unsigned>(first + 1), static_cast<unsigned>(tools[first].limit_h));
+        else kernel::util::k_snprintf(msg, sizeof(msg), "CHANGE %u TOOLS: SEE OFFSETS, POCKETS", static_cast<unsigned>(due));
+        if (due != 0) raise_alarm_locked(400u, msg, "TL", AlarmsSnapshot::Severity::Warning, now_ns);
+        else deassert_alarm_locked(400u);
+    }
     bool macro_fault = false;
     int32_t macro_fault_code = 0;
     if (machine::g_registry.get_bool("macro_fault", macro_fault) && macro_fault &&

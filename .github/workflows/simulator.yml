@@ -100,6 +100,7 @@ jobs:
               wasm_tools_test.js cycles1
               wasm_tools_test.js measure3
               wasm_tools_test.js stops2
+              wasm_tools_test.js life
           - shard: 2
             jobs: |
               wasm_cut.js after3
@@ -111,6 +112,7 @@ jobs:
               wasm_probe_test.js cut
               wasm_probe_test.js lean
               wasm_probe_test.js panel
+              wasm_probe_test.js sphere
               wasm_probe_test.js radio
               wasm_probe_test.js restart
               wasm_probe_test.js round
@@ -136,6 +138,7 @@ jobs:
               wasm_tools_test.js cycles2
               wasm_tools_test.js lock
               wasm_tools_test.js teach
+              wasm_tools_test.js pot
           - shard: 4
             jobs: |
               wasm_cut.js after1
@@ -143,6 +146,7 @@ jobs:
               wasm_cut.js demo_5axis
               wasm_cut.js demo_gear
               wasm_gear_test.js left
+              wasm_cut.js demo_tools
               wasm_probe_test.js angles
               wasm_probe_test.js ball
               wasm_probe_test.js tools
@@ -155,6 +159,7 @@ jobs:
               wasm_tools_test.js laser
               wasm_tools_test.js measure2
               wasm_tools_test.js picked
+              wasm_tools_test.js pin
               wasm_tools_test.js turning
     steps:
       - name: Install Node

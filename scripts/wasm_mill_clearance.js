@@ -41,7 +41,9 @@ collect();
 const ray = new THREE.Raycaster(), p = new THREE.Vector3(), up = new THREE.Vector3(0.0123, 0.0217, 1).normalize();
 const world = new THREE.Box3(), other = new THREE.Box3();
 // Inside when a ray leaves through an odd number of faces.
-const inside = (m, v) => { ray.set(v, up); return ray.intersectObject(m, false).length % 2 === 1; };
+// A ray can slip through the seam of two triangles, so a second one has to agree.
+const aside = new THREE.Vector3(0.6131, -0.4177, -0.6703).normalize();
+const inside = (m, v) => [up, aside].every((d) => { ray.set(v, d); return ray.intersectObject(m, false).length % 2 === 1; });
 Object.values(mill.links).forEach(([g]) => g.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); }));
 const hits = new Set();
 // Corners, and points along the long edges of large faces.
@@ -63,6 +65,7 @@ const pointsOf = (g) => {
   points.set(g, some);
   return some;
 };
+const SHAFTS = [-1, 1].flatMap((e) => [0, CHANGER.up].map((k) => [e * CHANGER.across / 2 * CHANGER.pitch, CHANGER.row - 8 * CHANGER.pitch / (2 * Math.PI) - k * CHANGER.pitch]));
 const check = (a, b, at) => {
   for (const m of parts[a]) for (const n of parts[b]) {
     world.setFromObject(m); other.setFromObject(n);
@@ -73,6 +76,10 @@ const check = (a, b, at) => {
         p.copy(q).applyMatrix4(s.matrixWorld);
         // The shaft of the arm stands in its bearing, its wheel and its cylinder.
         if (a === "arm" && b === "base" && Math.hypot(p.x, p.y - CHANGER.pivot) < 46 && p.z < 352) continue;
+        // The lever hangs on its pin.
+        if (a === "magazine" && b === "base" && Math.abs(p.x) < 60 && Math.hypot(p.y - CHANGER.hinge[0], p.z - CHANGER.hinge[1]) < 9.2) continue;
+        // The shafts of the chain's wheels stand in their bearings: the plates of the page are drawn without their holes.
+        if (a === "magazine" && b === "base" && p.y < 745 && SHAFTS.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 13.2)) continue;
         if (box.containsPoint(p) && inside(t, p)) { hits.add(`${a} and ${b} at ${at}: ${p.toArray().map((v) => v.toFixed(0)).join(", ")}`); return; }
       }
     }
@@ -84,12 +91,12 @@ for (let a = -110; a <= 30; a += 5) for (const c of [0, 45]) { pose(-120, 120, 3
 {
   const part = new THREE.Mesh(new THREE.CylinderGeometry(175, 175, 400, 48, 8).rotateX(Math.PI / 2)); part.position.z = 202; mill.table.add(part);
   parts.part = [part];
-  for (let a = -90; a <= 30; a += 5) { pose(0, 240, 350, a, 0); check("part", "base", `A${a}, the largest part`); }
+  for (let a = -90; a <= 30; a += 5) { pose(0, 240, 326, a, 0); check("part", "base", `A${a}, the largest part`); }
   mill.table.remove(part);
 }
 // Tool at table height: only over the table, as the A drive stands beside it.
 for (const x of [-100, 100]) { pose(x, 0, 0, 0, 0); check("spindle", "base", `X${x} Y0 Z0`); check("Z", "base", `X${x} Y0 Z0`); }
-for (const x of [-165, 0, 165]) for (const y of [-200, 0, 240]) for (const z of [150, 350]) {
+for (const x of [-165, 0, 165]) for (const y of [-200, 0, 240]) for (const z of [126, 326]) {
   pose(x, y, z, 0, 0);
   const at = `X${x} Y${y} Z${z}`;
   for (const l of ["Y", "Z", "X", "spindle"]) check(l, "base", at);
@@ -100,7 +107,7 @@ for (const x of [-165, 0, 165]) for (const y of [-200, 0, 240]) for (const z of 
 if (part === "slides") {
 // The slides against each other, to the ends of their travel.
 for (let x = -165; x <= 165; x += 15) { pose(x, 0, 200, 0, 0); check("X", "Y", `X${x}`); check("Z", "Y", `X${x}`); }
-for (const z of [-20, 0, 50, 100, 150, 200, 250, 300, 350]) { pose(0, 0, z, 0, 0); check("Z", "X", `Z${z}`); }
+for (const z of [-44, -20, 0, 50, 100, 150, 200, 250, 300, 326]) { pose(0, 0, z, 0, 0); check("Z", "X", `Z${z}`); }
 // At the laser: the spindle on both sides of the beam, with the shortest and the longest
 // tool. Its noses in the walls belong to the base.
 for (const dy of [-35, 0, 35]) for (const drop of [0, -5]) {
@@ -117,7 +124,7 @@ for (const gauge of [70, 160]) {
   let sweep = 0;
   for (let i = 0; i < cradle.length; i += 3) sweep = Math.max(sweep, Math.hypot(cradle[i + 1] / 100, cradle[i + 2] / 100 - 25));
   if (away < sweep + 3) { console.log(`the cradle swings ${sweep.toFixed(0)} mm out, the beam is ${away.toFixed(0)} mm from the tilting axis`); process.exitCode = 1; }
-  pose(0, SETTER.y, -20, 0, 0);
+  pose(0, SETTER.y, -44, 0, 0);
   let low = 1e9;
   for (const m of parts.Z) low = Math.min(low, new THREE.Box3().setFromObject(m).min.z);
   if (low < SETTER.z + 5) { console.log(`the head comes down to ${low.toFixed(0)} mm, the beam is at ${SETTER.z}`); process.exitCode = 1; }
@@ -174,4 +181,4 @@ for (let q = 270; q >= 180; q -= 10) change(q, 0, { tool_held: 1, jaw_0: 0, jaw_
 }
 for (const h of hits) console.log(`HIT ${h}`);
 console.log(hits.size ? `${hits.size} collisions` : "clear");
-process.exitCode = hits.size ? 1 : 0;
+if (hits.size) process.exitCode = 1;

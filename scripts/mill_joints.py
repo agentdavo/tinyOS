@@ -269,7 +269,7 @@ def contour(flat):
         if abs(face.center.z) < 1e-6:
             for g in face.edges:
                 edges.append(tuple((round(p.x, 3), round(p.y, 3)) for p in (g.start, g.end)))
-    loops, left = [], [q for q in edges if q[0] != q[1]]
+    loops, left = [], [q for q in edges if math.dist(*q) > 0.008]      # shorter ones, where a relief grazes a slot, would lead astray
     while left:
         a, b = left.pop()
         loop = [a, b]

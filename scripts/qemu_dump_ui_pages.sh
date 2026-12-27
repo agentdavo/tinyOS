@@ -37,7 +37,7 @@ SKIP_PAGES = frozenset({"bottom_nav", "setup_tabs", "comp_tabs"})
 # regardless of how the TSV is rearranged.
 PAGE_ORDER = (
     "dashboard", "jog", "mdi", "machine_view", "program", "offsets",
-    "service", "ethercat", "homing", "alarms", "macros", "mcodes", "tools", "changer", "arm", "millturn", "gear", "measure", "probe",
+    "service", "ethercat", "homing", "alarms", "macros", "mcodes", "tools", "pockets", "changer", "arm", "millturn", "gear", "measure", "probe",
     "pec", "geometry", "sphere", "straight", "lean", "network", "axis_status", "tool_change",
 )
 

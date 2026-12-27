@@ -11,6 +11,8 @@
 //     P9801 Z T     length, on a face whose height is known
 //     P9802 D (Z)   how far the ball is off the spindle axis, with the axis on the
 //                   centre of a ring or pin
+//     P9802 D Z A180   the same on a ring, pin or ball that is only about there: once
+//                   more with the spindle half a turn on tells them apart
 //     P9803 D (Z S) radius of the ball in X and Y
 //     P9804 D (Z S) and in twelve directions, which P9821 to P9823 need
 //     P9830 K, P9831 K   keep and fetch all of that for one of several styli
@@ -133,7 +135,7 @@ public:
     float& experience(size_t i) noexcept { return experience_[i < EXPERIENCE ? i : 0]; }
 
 private:
-    struct Act { bool touch; double to[3]; double speed, over; };
+    struct Act { bool touch; double to[3]; double speed, over; int32_t turn = -1; };      // turn: the spindle to this angle instead, 0.001 degrees
     struct Hit { double ball[3], at[3], dir[3]; };
     static constexpr size_t MAX_HITS = 100, MAX_ACTS = 8;
 
@@ -144,6 +146,7 @@ private:
     double ball(double dx, double dy) const noexcept;
     void move(double x, double y, double z, double speed = 0.0) noexcept;
     void touch(double x, double y, double z) noexcept;
+    void turn(int32_t millidegrees) noexcept;
     void side(double cx, double cy, double degrees, double r) noexcept;
     void ring(size_t k, double cx, double cy, double r) noexcept;
     void round_of(size_t first, size_t n, double& cx, double& cy, double& d) const noexcept;

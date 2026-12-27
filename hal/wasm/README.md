@@ -39,9 +39,9 @@ servo drive made for torque motors. The table is 340 mm across; a part of 350 mm
 |---|---|---|---|
 | X | 0 | ±165 mm | 1 |
 | Y | 1, and 5 following it | ±200 mm | 2, one per side wall |
-| Z | 2 | −20..350 mm | 1, with a brake on the screw |
-| A (tilt) | 3 | −110..30° | 1 with two motors, direct, with a brake |
-| C (table) | 4 | ±3600°, or turning at up to 900 rpm | 1, direct |
+| Z | 2 | −44..326 mm | 1, with a brake on the screw |
+| A (tilt) | 3 | −110..30°, up to 100 rpm | 1 with two motors, direct, with a brake |
+| C (table) | 4 | ±3600°, or turning at up to 3,000 rpm | 1, direct |
 | Spindle | 16 | up to 15,000 rpm, held every 22.5° | 1 |
 | Tool chain, arm | 6, 7 | 30 pockets, any angle | 2 |
 
@@ -55,8 +55,11 @@ spindle with the one in the pocket that swings down from the middle of the top r
 T20 is a Renishaw RMP400 radio probe on a short C3 adaptor of our own (35 mm, not a maker's part:
 check the depth of the probe's spigot before making one). `G65 P9832` switches it on, the cycles
 P9801 to P9843 calibrate it and measure faces, bores, bosses, webs, pockets, corners and angles.
+No ring gauge is needed: `P9801` takes the length from the bare table, and `P9802 D20 Z.. A180` touches the
+ball, turns the spindle by half a turn and touches it again, which separates how far the tip is off from
+where the ball stands. `P9803` and `P9804` then give the radius of the tip on the same ball.
 
-A 20 mm ball on a block near the edge of the table finds what is wrong with the axes: `G65 P9881`,
+A 20 mm ball on a block near the edge of the table, 135 mm from its middle, finds what is wrong with the axes: `G65 P9881`,
 then `P9880 K1` at many angles of A and C, `K2` where it is only to be checked, and `P9882`. From
 20 positions on it also finds how straight X, Y and Z run where the ball has been, and from 24 on
 (three tilts or more) what X and Y turn by as they run, how much longer Y and Z are than X, and how the
@@ -67,11 +70,17 @@ Table and spindle each carry a ring encoder (Renishaw RESA30, BiSS-C, 26 bits) o
 EL5042. M86 locks the table to the spindle for gear skiving and compares the two rings;
 beyond the limit it stops both.
 
+The laser is calibrated with T30, a pin of 6.0000 mm with a certified length: `M37 P3` finds the beam's
+height, its place across and the width at which it breaks, `M37 P7` only the height, for when the
+spindle has grown warm. `M38 P3` and `M38 P7` compare and change nothing (`Q`: how far off it may
+be, 0.01 mm unless given). No other tool may calibrate it. "A real machine" puts the beam up to
+0.06 mm beside its place. For tools, `M37 P1` measures the length, `M37` length and diameter.
+
 For turning, a ring with 48 teeth locks the spindle: M19 turns it to the angle and presses the
 ring down with oil, M18 lifts it. The spindle cannot be started while the ring is down, and
 everything stops if its two inputs do not agree.
 
-G28 sends the axes to X0, Y190, Z350, A0 and C0, the `home=` values in `topology.tsv`: machine
+G28 sends the axes to X0, Y190, Z326, A0 and C0, the `home=` values in `topology.tsv`: machine
 zero is the middle of the table's face.
 
 M0 pauses a program, and M1 does with the panel's M1 STOP on. A program can also be started at any

@@ -46,7 +46,7 @@ struct Cycle { int16_t number; bool on; const char* words; const char* needs; };
 // G and P are on every line. `needs`: all of these; the rest is in wrong().
 constexpr Cycle kCycles[] = {
     {9724, false, "FREV", ""},          {9730, false, "W", ""},
-    {9801, true, "ZTQ", "ZT"},          {9802, true, "DZRQ", "D"},
+    {9801, true, "ZTQ", "ZT"},          {9802, true, "DZRQA", "D"},
     {9803, true, "DZRSQ", "D"},         {9804, true, "DZRSQ", "D"},
     {9810, true, "XYZFM", ""},          {9811, true, "XYZEFHMQSTUVW", ""},
     {9812, true, "XYZREFHMQSTUVW", ""}, {9814, true, "DZREFHMQSTUVW", "D"},
@@ -203,6 +203,10 @@ const char* Service::wrong() const noexcept {
     }
     if (cycle_ == 9724 && ((w_.is('F') && (len('F') < 60.0 || len('F') > 6000.0)) || (w_.is('R') && (len('R') < 0.1 || len('R') > 4.0))))
         return "F must be 60 to 6000 and R 0.1 to 4 mm";
+    if (cycle_ == 9802 && w_.is('A')) {
+        if (w_.get('A') != 180.0) return "A must be 180: touch again with the spindle half a turn on";
+        if (motion::g_motion.axis(spindle()).turn.steps == 0) return "A: this spindle cannot be held at an angle";
+    }
     if ((cycle_ >= 9821 && cycle_ <= 9823) && stylus_.round[0] <= 0.0f) return "calibrate with P9804 first";
     if (cycle_ == 9817 && p_.way[1] == 0) return "this machine has no B axis";
     if (cycle_ == 9818 && p_.way[0] == 0) return "this machine has no A axis";
@@ -233,6 +237,9 @@ const char* Service::start(long cycle, const Words& w, const Place& p) noexcept 
         if (!on()) return "switch the probe on first (G65 P9832)";
         if (!p.length_on && cycle != 9801) return "the probe's length is not active (G43)";
         if (touching()) return "the probe is touching something already";
+        // A P9802 with A180 that was stopped half way has left it the wrong way round.
+        int32_t at = 0;
+        if (m.axis(spindle()).turn.steps != 0 && !(m.oriented(spindle(), &at) && at == 0)) return "the spindle is not at 0 any more: G65 P9832 turns it back";
     }
     epoch_ = p.epoch ? p.epoch : m.stop_epoch();
     act_ = act_count_ = stage_ = step_ = hit_count_ = 0;
@@ -291,6 +298,11 @@ void Service::touch(double x, double y, double z) noexcept {
 }
 
 // One side of something round or two-sided: from its centre to the face at `r`.
+void Service::turn(int32_t millidegrees) noexcept {
+    move(nominal_[0], nominal_[1], nominal_[2]);     // clear of everything
+    acts_[act_count_++] = {false, {}, 0.0, -1.0, millidegrees};
+}
+
 void Service::side(double cx, double cy, double deg, double r) noexcept {
     double ux = 1.0, uy = 0.0;
     direction(deg, ux, uy);
@@ -342,7 +354,18 @@ bool Service::plan(size_t k) noexcept {
         if (k > 1) return false;
         side(x, y, (w_.is('X') ? 0.0 : 90.0) + 180.0 * static_cast<double>(k), len(w_.is('X') ? 'X' : 'Y') * 0.5);
         return true;
-    case 9802: case 9803: case 9814:
+    case 9802:
+        // A180: once more with the spindle half a turn on, and back. The ball goes round
+        // the spindle axis, the ring or pin does not, so nobody has to know where it is.
+        if (w_.is('A') && k >= 4) {
+            if (k == 4) { turn(180'000); return true; }
+            if (k == 9) { turn(0); return true; }
+            if (k > 9) return false;
+            ring(k - 5, x, y, r);
+            return true;
+        }
+        [[fallthrough]];
+    case 9803: case 9814:
         if (k > 3) return false;
         ring(k, x, y, r);
         return true;
@@ -580,6 +603,17 @@ void Service::work() noexcept {
         stage_ = phase_ = 0;
     }
     const Act& a = acts_[act_];
+    if (a.turn >= 0) {
+        auto& ring = spindlelock::g_service;
+        if (phase_ == 0) { ring.begin(); phase_ = 1; }
+        const auto held = ring.hold(a.turn, epoch_);
+        if (held == spindlelock::Got::Failed) fail(ring.problem());
+        if (held != spindlelock::Got::Done) return;
+        since_us_ = now_us();
+        phase_ = 0;
+        ++act_;
+        return;
+    }
     const bool search = a.touch && (stage_ == 0 || stage_ == 2);
     if (phase_ == 0) {
         // The answer of the radio may be a little late.
@@ -734,10 +768,17 @@ const char* Service::calibrate() noexcept {
     const auto axis = [this](size_t i, size_t k) { return hits_[i].ball[k] - static_cast<double>(stylus_.off[k]); };
     if (cycle_ == 9802) {
         const double mx = (axis(0, 0) + axis(1, 0)) * 0.5, my = (axis(2, 1) + axis(3, 1)) * 0.5;
-        stylus_.off[0] = static_cast<float>(nominal_[0] - mx);
-        stylus_.off[1] = static_cast<float>(nominal_[1] - my);
+        // The middle of the ring or pin: where the cycle began, or half way between both.
+        double wx = nominal_[0], wy = nominal_[1];
+        if (w_.is('A')) {
+            wx = (mx + (axis(4, 0) + axis(5, 0)) * 0.5) * 0.5;
+            wy = (my + (axis(6, 1) + axis(7, 1)) * 0.5) * 0.5;
+            put(ErrX, wx - nominal_[0]); put(ErrY, wy - nominal_[1]);
+        }
+        stylus_.off[0] = static_cast<float>(wx - mx);
+        stylus_.off[1] = static_cast<float>(wy - my);
         put(X, stylus_.off[0]); put(Y, stylus_.off[1]);
-        kernel::util::k_snprintf(message_, sizeof(message_), "the ball is off by X %.4f Y %.4f", nominal_[0] - mx, nominal_[1] - my);
+        kernel::util::k_snprintf(message_, sizeof(message_), "the ball is off by X %.4f Y %.4f", wx - mx, wy - my);
         return nullptr;
     }
     const double size = len('D');

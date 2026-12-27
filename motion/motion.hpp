@@ -1284,6 +1284,8 @@ public:
     [[nodiscard]] uint16_t path_waiting(size_t channel_idx) const noexcept;
     // Program line of the move being made. False if the queue is empty.
     [[nodiscard]] bool     path_line(size_t channel_idx, uint32_t& line) const noexcept;
+    // Is the move being made one at a programmed feed, not a rapid one?
+    [[nodiscard]] bool     path_feeding(size_t channel_idx) const noexcept;
     // Still queued or being executed?
     [[nodiscard]] bool     path_block_pending(uint16_t block_id) const noexcept;
 

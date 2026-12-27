@@ -2459,6 +2459,15 @@ uint16_t Kernel::path_waiting(size_t c) const noexcept {
     return n > 0 ? static_cast<uint16_t>(n - 1u) : 0;
 }
 
+bool Kernel::path_feeding(size_t c) const noexcept {
+    if (c >= MAX_CHANNELS) return false;
+    kernel::core::ScopedISRLock lock(path_lock_);
+    const PathQueue& p = paths_[c];
+    if (p.count == 0) return false;
+    const PathBlock& b = p.blocks[p.head];
+    return b.rate != MoveRate::Rapid && (b.feed > 0.0 || b.per_rev > 0.0);
+}
+
 bool Kernel::path_line(size_t c, uint32_t& line) const noexcept {
     if (c >= MAX_CHANNELS) return false;
     kernel::core::ScopedISRLock lock(path_lock_);

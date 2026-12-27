@@ -8,6 +8,7 @@
 #include "../cnc/offsets.hpp"
 #include "../machine/toolchanger.hpp"
 #include "../machine/toollibrary.hpp"
+#include "../machine/toollife.hpp"
 #include "../machine/toolpods.hpp"
 #include "../machine/toolsetter.hpp"
 #include "../machine/spindlelock.hpp"
@@ -30,17 +31,20 @@ enum Bind : int {
     Target, TargetName, Changer, Step, StepText, Problem, ChangerStopped,
     Lock, Table, TableOn, Speed, Modes, Feed, Limit, Setter, ByHand, Job, Extra,
     ArmAngle, ArmPark, ArmGrip, ArmSwap, Pocket,
+    LifeUsed, LifeField, LifeLimit, LifeSide, LifeLength,
     Row0,
     Angle0 = Row0 + static_cast<int>(kRows) * 2,
+    Pocket0 = Angle0 + static_cast<int>(kAngles) * 2,      // four each: name, selected, life, due
 };
 constexpr const char* kNames[] = {
     "selected", "detail", "field", "value", "kind", "item", "item_size", "ext", "message", "in_spindle", "page",
     "target", "target_name", "changer", "step", "step_text", "problem", "changer_stopped",
     "lock", "table", "table_on", "speed", "modes", "feed", "limit", "setter", "by_hand", "job", "extra",
     "arm_angle", "arm_park", "arm_grip", "arm_swap", "pocket",
+    "life_used", "life_field", "life_limit", "life_side", "life_length",
 };
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == Row0);
-static_assert(Angle0 + static_cast<int>(kAngles) * 2 == kBinds);
+static_assert(Pocket0 + static_cast<int>(kPockets) * 4 == kBinds);
 
 enum class Edit : uint8_t { Length = 0, Radius, Reach, Angle, Extra };
 
@@ -53,6 +57,7 @@ struct State {
     Edit     field = Edit::Length;
     uint16_t target = 1;
     int32_t  rpm = 200;            // of the table
+    uint8_t  life = 0;             // what + and - of POCKETS change: the limit, the wear on the side, on the length
     bool     ran = false;          // the message is MDI's, which runs the line
     char     message[64]{};
 };
@@ -69,7 +74,7 @@ void say(const char* text) noexcept {
 }
 
 const char* kind_name(ToolKind k) noexcept {
-    return k == ToolKind::Turn ? "TURNING" : k == ToolKind::Drill ? "DRILL" : k == ToolKind::Probe ? "PROBE" : k == ToolKind::Skive ? "SKIVING" : "MILL";
+    return k == ToolKind::Turn ? "TURNING" : k == ToolKind::Drill ? "DRILL" : k == ToolKind::Probe ? "PROBE" : k == ToolKind::Skive ? "SKIVING" : k == ToolKind::Master ? "MASTER" : "MILL";
 }
 
 // The spindle's own positions (M19), 0 if it has none.
@@ -179,6 +184,31 @@ void change_value(double by) noexcept {
     (void)table.set_tool_length_vec(row, reach, t.length_y, length);
     (void)table.set_tool_measured(row, false);
     say("");
+}
+
+// The tool that belongs in pocket `n` of the page, 0 = there is no such pocket. Without a
+// changer: the lines of the tool table.
+uint16_t in_pocket(size_t n) noexcept {
+    if (!machine::toolchanger::g_service.present()) return n < kTools ? static_cast<uint16_t>(n + 1) : 0;
+    const auto* pod = machine::toolpods::g_service.pod(machine::toolpods::g_service.changer().pod);
+    const uint16_t t = pod && n < pod->station_count ? pod->stations[n].virtual_tool : 0;
+    return t <= kTools ? t : 0;
+}
+
+const char* side_name(const cnc::offsets::ToolOffset& t) noexcept { return t.kind == ToolKind::Turn ? "REACH" : "RADIUS"; }
+
+void change_life(int by) noexcept {
+    const auto t = tool(g_state.tool);
+    if (t.kind == ToolKind::Probe || t.kind == ToolKind::Master) { say("It does not cut, so it does not wear"); return; }
+    if (g_state.life != 0 && t.limit_h == 0) { say("Set the hours first: the wear is what is gone by then"); return; }
+    int v[3] = {t.limit_h, t.side_um, t.length_um};
+    v[g_state.life] += by;
+    if (v[0] < 0) v[0] = 0;
+    if (!machine::toollife::g_service.set(g_state.tool, static_cast<uint16_t>(v[0]), static_cast<int16_t>(v[1]), static_cast<int16_t>(v[2]))) {
+        say("Not more than 999 hours, or 500 um");
+        return;
+    }
+    say(g_state.life != 0 && v[g_state.life] > 0 ? "Mind the sign: a tool that wears gets smaller, so minus" : "");
 }
 
 void set_kind(ToolKind kind) noexcept {
@@ -296,11 +326,37 @@ void action(const char* verb) noexcept {
         char line[12];
         k_snprintf(line, sizeof(line), "M%u P%u", m37 ? 37u : 38u, static_cast<unsigned>(!m37 && s.job == 5 ? 0 : s.job));
         if (bring(s.tool)) (void)run(line);
+    } else if (starts(verb, "pocket:", rest)) {
+        const uint16_t t = in_pocket(static_cast<size_t>(number(rest)));
+        if (t == 0) return;
+        pick(t - 1u);
+        say("");
+    } else if (starts(verb, "life_field:", rest)) {
+        if (rest[0] >= '0' && rest[0] <= '2') s.life = static_cast<uint8_t>(rest[0] - '0');
+    } else if (starts(verb, "life:", rest)) {
+        change_life(static_cast<int>(number(rest)));
+    } else if (strcmp(verb, "renew") == 0) {
+        if (program_running()) { say("Stop the program first"); return; }
+        machine::toollife::g_service.renew(s.tool);
+        char msg[64];
+        k_snprintf(msg, sizeof(msg), "T%u starts at 0 hours. MEASURE it before use", static_cast<unsigned>(s.tool + 1));
+        say(msg);
+    } else if (strcmp(verb, "fetch") == 0) {
+        if (!changer.present()) { say("No tool changer: use OFFSETS, CHANGE TOOL"); return; }
+        char line[12];
+        k_snprintf(line, sizeof(line), "T%u", static_cast<unsigned>(s.tool + 1));
+        (void)run(line);
+    } else if (strcmp(verb, "wear") == 0) {
+        if (!machine::toolsetter::g_service.present()) { say("No tool setter on this machine"); return; }
+        if (bring(s.tool)) (void)run("M37 P5");
     } else if (starts(verb, "job:", rest)) {
         if (rest[0] >= '0' && rest[0] <= '6' && rest[0] != '3') s.job = static_cast<uint8_t>(rest[0] - '0');
-    } else if (strcmp(verb, "calibrate") == 0) {
+    } else if (strcmp(verb, "calibrate") == 0 || strcmp(verb, "height") == 0) {
         if (!machine::toolsetter::g_service.present()) { say("No tool setter on this machine"); return; }
-        (void)run("M37 P3");
+        // Brings the pin first, if the machine has one.
+        size_t pin = 0;
+        while (pin < kTools && tool(pin).kind != ToolKind::Master) ++pin;
+        if (pin == kTools || bring(pin)) (void)run(verb[0] == 'h' ? "M37 P7" : "M37 P3");
     } else if (starts(verb, "target:", rest)) {
         const int n = static_cast<int>(s.target) + static_cast<int>(number(rest));
         s.target = static_cast<uint16_t>(n < 0 ? 0 : n > static_cast<int>(kTools) ? static_cast<int>(kTools) : n);
@@ -370,7 +426,15 @@ void action(const char* verb) noexcept {
 
 int bind_index(const char* name) noexcept {
     for (int i = 0; i < Row0; ++i) if (strcmp(name, kNames[i]) == 0) return i;
-    // row:<n>:name, row:<n>:selected, angle:<n>:name, angle:<n>:on
+    // row:<n>:name, row:<n>:selected, angle:<n>:name, angle:<n>:on, pot:<n>:name, :selected, :life, :due
+    if (strncmp(name, "pot:", 4) == 0) {
+        size_t n = 0, i = 4;
+        for (; name[i] >= '0' && name[i] <= '9' && n < 100; ++i) n = n * 10 + static_cast<size_t>(name[i] - '0');
+        if (i == 4 || n >= kPockets || name[i] != ':') return -1;
+        constexpr const char* kOf[4] = {"name", "selected", "life", "due"};
+        for (int k = 0; k < 4; ++k) if (strcmp(name + i + 1, kOf[k]) == 0) return Pocket0 + static_cast<int>(n) * 4 + k;
+        return -1;
+    }
     const bool row = strncmp(name, "row:", 4) == 0;
     if (!row && strncmp(name, "angle:", 6) != 0) return -1;
     const char* p = name + (row ? 4 : 6);
@@ -525,7 +589,39 @@ void text(int bind, char* out, size_t size) noexcept {
             else k_snprintf(out, size, "POCKET %u  T%u  %s", static_cast<unsigned>(changer.pocket()), static_cast<unsigned>(n), n >= 1 && n <= kTools ? tool(n - 1u).name : "");
             return;
         }
+        case LifeUsed: {
+            const double h = t.used_s / 3600.0;
+            if (t.kind == ToolKind::Probe || t.kind == ToolKind::Master) { k_snprintf(out, size, "IT DOES NOT CUT, SO IT DOES NOT WEAR"); return; }
+            if (t.limit_h == 0) { k_snprintf(out, size, "HAS CUT %.2f H, NO LIMIT SET", h); return; }
+            k_snprintf(out, size, "HAS CUT %.2f OF %u H   %s %+.3f  LENGTH %+.3f", h, static_cast<unsigned>(t.limit_h), side_name(t),
+                       static_cast<double>(t.aged_side), static_cast<double>(t.aged_length));
+            return;
+        }
+        case LifeLimit: k_snprintf(out, size, t.limit_h == 0 ? "HOURS OFF" : "HOURS %u", static_cast<unsigned>(t.limit_h)); return;
+        case LifeSide: k_snprintf(out, size, "%s %+d um", side_name(t), static_cast<int>(t.side_um)); return;
+        case LifeLength: k_snprintf(out, size, "LENGTH %+d um", static_cast<int>(t.length_um)); return;
         default: break;
+    }
+    if (bind >= Pocket0) {
+        const size_t n = static_cast<size_t>(bind - Pocket0) / 4;
+        const uint16_t held = in_pocket(n);
+        if (held == 0) return;
+        const auto& p = tool(held - 1u);
+        if ((bind - Pocket0) % 4 == 0) {
+            char name[16];
+            kernel::util::safe_strcpy(name, p.name, sizeof(name));
+            const bool here = changer.present() && changer.known() && changer.tool() == held;
+            k_snprintf(out, size, "%2u%c T%-3u%s", static_cast<unsigned>(n + 1), here ? '*' : changer.present() && changer.pocket() == n + 1 ? '>' : ' ', static_cast<unsigned>(held), name);
+        } else if (p.kind == ToolKind::Probe || p.kind == ToolKind::Master) {
+            k_snprintf(out, size, "-");
+        } else if (p.limit_h == 0) {
+            k_snprintf(out, size, "%u H", static_cast<unsigned>(p.used_s / 3600u));
+        } else if (p.due()) {
+            k_snprintf(out, size, "CHANGE");
+        } else {
+            k_snprintf(out, size, "%u %%", static_cast<unsigned>(p.percent()));
+        }
+        return;
     }
     if (bind < Row0) { k_snprintf(out, size, "%ld", 0L); return; }
     if (bind < Angle0) { row_text(s.page * kRows + static_cast<size_t>(bind - Row0) / 2, out, size); return; }
@@ -541,6 +637,7 @@ int32_t value(int bind) noexcept {
         case Kind: return static_cast<int32_t>(tool(s.tool).kind);
         case Ext: return s.ext;
         case Job: return s.job;
+        case LifeField: return s.life;
         case ChangerStopped: return machine::toolchanger::g_service.state() == machine::toolchanger::State::Stopped ? 1 : 0;
         case TableOn: {
             size_t at = 0;
@@ -551,6 +648,11 @@ int32_t value(int bind) noexcept {
         default: break;
     }
     if (bind >= Row0 && bind < Angle0) return (bind - Row0) % 2 == 1 && s.page * kRows + static_cast<size_t>(bind - Row0) / 2 == s.tool ? 1 : 0;
+    if (bind >= Pocket0) {
+        const uint16_t held = in_pocket(static_cast<size_t>(bind - Pocket0) / 4);
+        const int of = (bind - Pocket0) % 4;
+        return held == 0 ? 0 : of == 1 ? held == s.tool + 1 : of == 3 ? tool(held - 1u).due() : 0;
+    }
     if (bind >= Angle0 && (bind - Angle0) % 2 == 1) {
         const int32_t n = steps(), at = locked_at();
         return n > 0 && at >= 0 && static_cast<int64_t>(at) * n == static_cast<int64_t>((bind - Angle0) / 2) * 360'000 ? 1 : 0;

@@ -56,11 +56,33 @@ left and right, are two weldments of their own that are bolted on.
   368 to 488 mm. A part 350 mm across and 400 mm high swings free between A-110 and A30, and Y
   reaches its edge all round as C turns (X stops 10 mm short of it). How high it can be in practice
   depends on the tool: Z has 370 mm for both.
-- **A torque motor at each end of the cradle**, aligned and wired to one drive. Together they push
-  105 Nm for a moment; the table on its side needs 64 Nm, and for longer the brake holds it. The
+- **A torque motor at each end of the cradle**, aligned and wired to one drive. Each has the size of
+  Hiwin's TMRW15: stator 160 mm across and 90 mm high, 59 Nm for a second and 31 Nm for good with
+  water. Together 119 Nm; the table on its side needs 63 Nm, so for longer the brake holds it. The
   middle of a part more than 25 mm over the table lies above the A axis and takes load off them.
-- **Table bearing**: YRTC120-XL, 120 x 210 x 40 mm. Schaeffler's catalogue (TPI 120) gives 5,800 N/µm
-  axially, 3,640 N/µm radially and 900 rpm, so the table turns at up to 900 rpm, not 1,200. The model takes the stiffness of the bearing alone.
+  The figures are from a distributor's table; bore and bolt circle have to come from Hiwin's drawing.
+- **The motors are 100 mm long** (they were 118), because the bearing moved out of them: a crossed
+  roller bearing of 80 x 120 x 16 sits in a round flange of the cradle, on a nose of the motor's
+  housing. The arm runs into that flange with a chamfer, and gets narrower right below it. Between
+  arm and motor there are now 40 mm instead of 22, and nothing flat faces the bed where chips could
+  wedge. A TMRW13 would save another 20 mm, but the pair gives 71 Nm: too little over the 63.
+- **Ring encoders**: RESA30 of 115 mm on A and 255 mm on C. Renishaw's data sheet gives +/-6.8 and +/-3.6
+  arc seconds as typical once installed, and speeds far above ours. At the edge of the table that is
+  5.6 and 3 um. A ring of 150 mm on A would give +/-5.5, if its hood grew with it.
+- **Beside a bought table**: Detron's DTFS-170P, also with torque motors, has a face of 170 mm, turns at
+  250 rpm, indexes within 20 and 30 arc seconds, takes 30 kg and clamps with air: 230 Nm on the
+  table and 400 Nm on the tilt, if its list is read in that order. Ours has no clamp on C, and only
+  a brake on one end of A. For heavy cuts it needs both; they are not designed.
+- **Table bearing**: ZKLDF120, 120 x 210 x 40 mm, for up to 3,000 rpm in turning. Schaeffler's catalogue
+  (TPI 120) allows 4,300 rpm without load, against 900 for the YRTC120-XL that was here and fits the
+  same seat and bolts. It is softer: 1,500 N/µm axially, 400 radially and 5.5 kNm/mrad, against 5,800,
+  3,640 and 18.2. For the whole machine that was 3 % in X, 4 % in Y and 2 % in Z. The model takes the bearing alone.
+- **3,000 rpm asks for more than a bearing**: the rim then runs at 53 m/s, and the table alone holds
+  15 kJ. The nearest motors in the Hiwin table reach 1,600 rpm with full cooled torque, so ours needs
+  a faster winding. Fixture and part have to be balanced and held for it; none of that is worked out.
+  Programs that turn should set the limit of their chuck with G50.
+- **The tilt** goes up to 100 rpm, at 1,500 degrees/s², which takes 96 of the motors' 119 Nm. Within its
+  140 degrees it gets to 76 rpm before it has to brake, so 250 rpm would never be reached.
 - **The cradle is one closed box**: its floor is 66 mm deep, the arms 46 mm, the corners slanted to
   clear the slides. What was compared, the last column with the damper in the ram:
 
@@ -92,6 +114,25 @@ left and right, are two weldments of their own that are bolted on.
   is what the height of the loop comes from: a tool of 185 mm passes 10 mm over the ones in the lowest
   row, so no tool may be thicker than 50 mm, and none in the library is. A flatter loop needs shorter tools.
   The plate and the 30 tools are not in the stress model.
+  - *Drive*: a NEMA 23 ClearPath inside the loop, a gearbox of 8:1 and a toothed belt of 3:1, so three
+    motor turns for a pocket. Sprockets of 24 teeth. The two left ones sit on a slide that a screw pushes
+    out to take up wear. At 15 pockets a second the motor runs at 2,700 rpm; it needs about 1 Nm of
+    its 3 to speed up, half of that an estimate for the friction in the guide.
+  - *Level tools*: a groove of hard plastic round the whole loop holds the outer lip of every carrier
+    from both sides. A tool therefore cannot droop, in the rows, at the ends or on the wheels.
+  - *Swinging down*: each pot hangs with two pins in the forks of its carrier, which are open to the
+    inside. Across its inner side it has a rail like a C. The pots of the top row roll over two cam
+    rollers of 13 mm on the lever; the lips of the rail hold the pot on them once it has left the forks.
+  - *Rod end*: the rod of 10 mm carries a fork of DIN 71752 (10 x 20, M10 x 1.25) with a nut that locks
+    it, and the horn of the lever stands in the fork as a tongue with a bush of bronze. The cylinder
+    hangs on two trunnions of 12 mm screwed into its front head, in bushes with a collar. The rod
+    uses 49.4 mm of the stroke. Two M8 screws end the swing, not the cylinder: one sets the pot
+    level, the other upright.
+  - *Air*: a cylinder of 25 mm bore and 50 mm stroke pushes the pot up with 250 N at 6 bar, 2.6 times
+    what the heaviest tool needs. Its valve has two coils and stays where it is without power, and
+    a check valve shuts the air in. Cushions brake it over the last quarter of its way, both ways.
+  - *Switches*: two look at a cam on the lever itself, for up and down, and a third sees the
+    carrier that stands in line. miniOS turns the chain only while the pot is up.
 
 ## The enclosure
 
@@ -135,7 +176,9 @@ the model.
 
 - **A leg at each end**: a foot of 35 mm on the two blocks, a web of 20 mm over the middle of the
   rail, and across it two ribs and the nut plate, right under the front and the back of the bridge.
-  The pockets between them are open to both sides, 62 mm high.
+  The pockets between them are open to both sides, 38 mm high. They were 62 until bridge, carriage and
+  Z ram came down by 24 mm; 30 mm over the heads of the M8 is what a short hex key needs. This does not
+  lengthen the travel of Z, which its rails set, but moves it down: from -20..350 to -44..326.
 - **Every bolt can be reached.** Each block has eight M8 x 45, put in from above through the foot.
   In the CAD model the screw goes in upright and a 6 mm key turns by a quarter or more at each.
 - **The rails are as far in as they can be.** The blocks are flush with the inside of the walls; the
@@ -171,14 +214,15 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 
 | | X | Y | Z |
 | --- | --- | --- | --- |
-| Stiffness, N/µm | 12.8 | 14.6 | 39.4 |
-| The same with the spindle turning on its bearings | 11.2 | 12.5 | 34.2 |
-| Weakest against a swinging force, N/µm | 1.3 | 0.8 | 2.6 |
-| The same with the 7.5 kg damper | 2.2 | 2.4 | not worked out |
+| Stiffness, N/µm | 13.9 | 15.5 | 39.0 |
+| The same with the spindle turning on its bearings | 12.0 | 13.1 | 33.8 |
+| Weakest against a swinging force, N/µm | 1.4 | 1.0 | 2.7 |
+| The same with the 7.5 kg damper | 2.0 | 2.6 | not worked out |
 
-- Natural frequencies: 71, 85, 108 and 127 Hz.
+- Natural frequencies: 72, 85, 110 and 130 Hz.
+- **Shorter legs under the bridge helped**: with 24 mm more it was 12.8 in X, 14.6 in Y and 39.4 in Z.
 - **X and Y stay below the aim.** A quarter of what gives way in X is the X guides and screw, then
-  the ram (20 %), the Z guides and screw (16 %) and the cradle (7 %). Thicker plate alone does not get
+  the ram (19 %), the Z guides and screw (16 %), and the cradle and the table's bearing (4 % each). Thicker plate alone does not get
   to 20: 5 mm more on the front of the bridge, the feet and the cheeks was worth 1 % in X.
 - **The larger guides on Y are not there for stiffness.** With the base still in one
   piece, size 20 gave 12.3, 13.9 and 37.6 N/µm and size 25 gave 12.4, 14.0 and 38.4: the Y guides and screws are only 4 % of what gives way in X
@@ -187,7 +231,7 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
   side walls filled (186 kg) and the whole base filled (625 kg) gave 13.4, 13.7 and 13.8 N/µm in X.
   Now walls and base hold 233 kg. The filling is there
   for damping, which the model only estimates.
-- Stress is small: 14 MPa at most from the weight, in one corner, 10 MPa from 1,000 N at the tool.
+- Stress is small: 11 MPa at most from the weight, in one corner, 9 MPa from 1,000 N at the tool.
 - What its own weight does as the axes move (`python scripts/mill_sag.py`, elements of 80 mm):
   the tool hangs 21 µm lower than without weight, which changes by up to 1 µm when Y moves 100 mm
   either way and by 0.2 µm when X moves 78 mm. When Z goes up by 140 mm it shifts 5 µm in Y. The cradle twists by
@@ -195,7 +239,7 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
   60 mm over the table twists it by another 6 µrad: 0.6 µm at 100 mm, on its side. The ball
   calibration finds all of this but the workpiece, which is not on the table then.
 - Heat: if bridge, carriage, ram and spindle get 1 °C warmer than the base, the tool moves
-  2.6 µm in Y and 2.6 µm in Z.
+  2.7 µm in Y and 2.6 µm in Z.
 
 ## The spindle
 
@@ -218,7 +262,7 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 - Welds count as perfect. The joint of the side walls carries only 54 mm around each bolt, and there
   as if it were solid; how much two milled faces give is not in it. Other bolted joints are missing.
 - One pose: all axes in the middle, table level. Neither the servo drives nor the magazine's
-  rack are in it. The bearings in the A motors are estimated, as is the torque of the table's motor.
+  rack are in it. The stiffness of the A bearings is estimated, as is the torque of the table's motor.
 - The 12 kN of the tool clamp are scaled from a larger Capto size, not from ISO 26623. The
   lock, the segments, the shaft's fatigue and the heat of the motor have not been analysed.
 - The slots count as welded shut.

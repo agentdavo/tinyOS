@@ -37,6 +37,9 @@ struct Changer {
     char   arm_up[32]{}, arm_down[32]{};       // inputs
     char   pot[32]{};                          // output: tip the pot down
     char   pot_up[32]{}, pot_down[32]{};       // inputs
+    // For a valve with two coils, which stays where it is without power: the other coil.
+    char   lift[32]{};                         // output, empty = the pot goes up when `pot` is off
+    char   in_line[32]{};                      // input: a pocket stands right at the change place, empty = none
     char   door[32]{};                         // output, empty = no door
     char   door_opened[32]{}, door_shut[32]{}; // inputs
 };

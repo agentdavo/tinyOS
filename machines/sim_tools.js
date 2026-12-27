@@ -133,6 +133,11 @@ const SimTools = (() => {
   // No maker's data for these: a blade standing 12 mm out of a plain head.
   for (const w of [2, 3, 4]) turn("-", `C3-GROOVE-${w}-22040`, "G", 90, 22, 40, 0.2, { name: `GROOVE ${w}`, est: 1, width: w });
 
+  // The master for the laser: a dead pin of 6.0000 mm in one piece with its shank, the end round, as
+  // Renishaw advises for the NC4. Its length and diameter are those on its certificate. No maker's
+  // data: the sizes are ours.
+  item("-", "C3-CAL-PIN-6", "CAL PIN 6", "master", 0, [{ part: "arbor", l: 50, d: 24 }, cut("pin", 6, 30)], { est: 1, corner: 3 });
+
   library.forEach((t, i) => {
     const last = t.stack[t.stack.length - 1];
     t.id = i;
@@ -152,7 +157,7 @@ const SimTools = (() => {
       "SKIVE M2 Z17 20R", "SHELL MILL 40", "BALL MILL 6", "BALL MILL 10", "DRILL 3.3", "DRILL 5", "DRILL 6.8", "DRILL 8.5",
       "DRILL 10.2", "DRILL 12", "SPOT DRILL 10", "SLOT MILL 4", "RMP400 PROBE"].map(chuck),
     ...["C3-PCLNR-22040-12", "C3-PCLNL-22040-12", "PSC32-MWLNR-22045-08", "C3ADJNR22050-15N", "C3SVJCR22045-16N", "C3-DTJNR-22040-16",
-      "C3-PSSNR-22032-12", "C3-SRSCR-22040-10", "C3PCLNR17090-12", "C3SCLCR11070-09"].map(code),
+      "C3-PSSNR-22032-12", "C3-SRSCR-22040-10", "C3PCLNR17090-12", "C3-CAL-PIN-6"].map(code),
   ].map((id) => ({ id, ext: library[id].ext, angle: library[id].kind === "turn" ? 180 : 0 }));
 
   /** The middle of a turning insert, where its screw is, in the plane of outline(). */
@@ -220,12 +225,12 @@ const SimTools = (() => {
   // about `hinge` (y, z), and then hangs over the end of the arm; the face of a tool is `pot`
   // from the plane of the chain. The numbers of the chain are also in scripts/mill_plates.py. The arm turns on `pivot`, `reach` to either side, and goes down by
   // `lift`. x, y, z: machine position for the change. longest: tool, from the face of the spindle.
-  const CHANGER = { pockets: 30, pitch: 57.15, across: 8, up: 3, row: 492, plane: 755, hinge: [694, 521], pot: 60, x: 0, y: 235, z: 280, safe: 350, longest: 185, pivot: 450, reach: 215, lift: 35, park: 0, grip: 90, swap: 270, gear: 20, turns: 3, angle: 45 };
+  const CHANGER = { pockets: 30, pitch: 57.15, across: 8, up: 3, row: 492, plane: 755, hinge: [694, 521], pot: 60, x: 0, y: 235, z: 280, safe: 326, longest: 185, pivot: 450, reach: 215, lift: 35, park: 0, grip: 90, swap: 270, gear: 20, turns: 3, angle: 45 };
   // Renishaw NC4 in two units, let into the side walls 500 mm apart: a beam along X behind
   // everything the tilting table reaches, and so low that the head never comes down to it:
   // only a tool can break it, and only behind the work. Housings 30 x 30 after the NC4+
   // Blue sheet; the depth is an estimate.
-  const SETTER = { x: 0, y: 200, z: 115, unit: 30, proud: 8 };
+  const SETTER = { x: 0, y: 208, z: 94, unit: 30, proud: 8 };
 
   /** What can run into the work, as cylinders along the axis from the tip: r, from,
    *  to. The one with `cuts` is the cutter; a turning head has none. */
@@ -236,7 +241,7 @@ const SimTools = (() => {
       const from = z - p.l;
       if (p.part === "cutter") {
         const long = Math.min(p.l, Math.max(8, p.shape === "drill" ? p.l : p.d * 3.8));
-        out.push({ r: p.d / 2, from, to: from + long, shape: p.shape, cuts: p.shape !== "probe" });
+        out.push({ r: p.d / 2, from, to: from + long, shape: p.shape, cuts: p.shape !== "probe" && p.shape !== "pin" });
         if (long < p.l) out.push({ r: p.d / 2, from: from + long, to: z });
       } else if (p.part === "map") {
         out.push({ r: p.d / 2, from, to: from + 10, shape: "mill", cuts: true }, { r: p.d / 2 - 0.6, from: from + 10, to: from + 28 }, { r: PSC.flange / 2, from: from + 28, to: z });
@@ -415,6 +420,7 @@ const SimTools = (() => {
             rod(g, M.steel, r, r, end + f, z + 6); add(g, fluted(p.d, f - r, 2, 0.42), M.ground, end + r + (f - r) / 2);
             add(g, new THREE.SphereGeometry(r, 20, 10), M.ground, end + r);
           }
+          if (p.shape === "pin") rod(g, M.ground, r, r, end + r, z, 48), add(g, new THREE.SphereGeometry(r, 32, 16), M.ground, end + r);
           if (p.shape === "drill") {
             const tip = r * 0.6;                    // 118 degrees
             add(g, fluted(p.d, p.l - tip, 2, 0.3), M.ground, end + tip + (p.l - tip) / 2);

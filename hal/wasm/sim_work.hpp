@@ -34,7 +34,7 @@ public:
 
     // A ball of radius r with its centre at tx, ty, tz over the middle of the table.
     bool touches(double tx, double ty, double tz, double r) const noexcept {
-        if (tz <= r && tx * tx + ty * ty < 1e4) return true;                        // the table
+        if (tz <= r && tx * tx + ty * ty < 170.0 * 170.0) return true;               // the table
         if (ball.r > 0.0) {
             const double dx = tx - ball.x, dy = ty - ball.y, dz = tz - ball.z, flat = dx * dx + dy * dy;
             if (flat + dz * dz <= (ball.r + r) * (ball.r + r) || (dz < 0.0 && flat <= (ball.stem + r) * (ball.stem + r))) return true;

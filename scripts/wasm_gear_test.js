@@ -197,7 +197,7 @@ const parts = {
       ["a mill for a cutter", "T1 M6\nM86 I40 K2", "no skiving cutter"],
       ["another module", "T8 M6\nM86 I40 K1", "another module"],
       ["cutter and gear with no angle between them", "T6 M6\nM86 I40 K2", "cross at"],
-      ["too fast for the table", "T8 M6\nM86 I20 K2\nM87 Z-12 R0 S3000 F0.4", "table can follow"],
+      ["too fast for the table", "T8 M6\nM86 I20 K2\nM87 Z-12 R0 S4000 F0.4", "table can follow"],
       ["a tool change while locked", "T8 M6\nM86 I40 K2\nT1 M6", "M88 first"],
       ["C while locked", "T8 M6\nM86 I40 K2\nG0 C10", "C is turning"],
     ]) {

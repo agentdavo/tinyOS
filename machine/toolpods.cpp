@@ -208,7 +208,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
                 const char* kind = field_value(rest, "kind", c, sizeof(c));
                 const auto is = [&](const char* k) { return kind && kernel::util::kstrcmp(kind, k) == 0; };
                 (void)table.set_tool_kind(row, is("turn") ? ToolKind::Turn : is("drill") ? ToolKind::Drill
-                                               : is("probe") ? ToolKind::Probe : is("skive") ? ToolKind::Skive : ToolKind::Mill,
+                                               : is("probe") ? ToolKind::Probe : is("skive") ? ToolKind::Skive : is("master") ? ToolKind::Master : ToolKind::Mill,
                                           static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f), station.name);
             }
         }
@@ -280,7 +280,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             struct { const char* key; char* to; } names[] = {
                 {"unclamp", ch.unclamp}, {"clamped", ch.clamped}, {"unclamped", ch.unclamped},
                 {"lower", ch.lower}, {"arm_up", ch.arm_up}, {"arm_down", ch.arm_down},
-                {"pot", ch.pot}, {"pot_up", ch.pot_up}, {"pot_down", ch.pot_down},
+                {"pot", ch.pot}, {"pot_up", ch.pot_up}, {"pot_down", ch.pot_down}, {"pot_lift", ch.lift}, {"in_line", ch.in_line},
                 {"door", ch.door}, {"door_opened", ch.door_opened}, {"door_shut", ch.door_shut}};
             for (auto& n : names) {
                 const char* v = field_value(rest, n.key, d, sizeof(d));

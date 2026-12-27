@@ -116,6 +116,8 @@
       for (let i = 0; i < 12; ++i) this.x.sim_bend(i >> 1, i & 1, Math.round((e[11 + i] || 0) * 1e6));
       for (let i = 0; i < 10; ++i) this.x.sim_more(i, Math.round((e[23 + i] || 0) * (i === 9 ? 1e6 : 1e9)));
     }
+    /** The laser really is y and z mm from where the drawing has it; M37 P3 finds that. */
+    setter(y, z) { this.x.sim_setter(Math.round(y * 1e3), Math.round(z * 1e3)); }
     /** What the calibration says about X, Y and Z over the space where the ball was, or null:
      *  `from` and `to` of the tool tip, mm; `before` and `after`: how far it is off at
      *  5 x 5 x 5 places, X fastest, um. `with`: `after` was measured, not only expected. */

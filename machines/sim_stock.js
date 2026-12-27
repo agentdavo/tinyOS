@@ -357,14 +357,15 @@ const SimStock = ((Gear, Heat) => {
     feel() { return { kind: 2, a: this.R, b: 0, top: this.top, bore: this.r, nu: 0, nv: 0 }; }
   }
 
-  /** The gauge, and beside it near the edge of the table a block with a ball of exactly
-   *  20 mm on a stem, its middle 100 mm high, to find with the probe where the axes of the
-   *  machine are. Far out and high up it moves most when the table tilts and turns. */
-  class BallGauge extends Gauge {
+  /** Near the edge of the table a block with a ball of exactly 20 mm on a stem, its middle
+   *  100 mm high, to find with the probe where the axes of the machine are. Far out and high
+   *  up it moves most when the table tilts and turns: 135 mm is as far as X, and Z at
+   *  A-60, still reach round it. The probe is calibrated on it too, so no ring is needed. */
+  class BallGauge {
     constructor(parent) {
-      super(parent);
-      const g = new THREE.Group(), b = this.ball = { r: 10, x: 78, y: 0, z: 100, stem: 5, half: 17, high: 58 };
-      parent.remove(this.mesh); g.add(this.mesh); parent.add(g);
+      this.top = SIZE.block.z; this.size = 40; this.removed = 0;
+      const g = new THREE.Group(), b = this.ball = { r: 10, x: 135, y: 0, z: 100, stem: 5, half: 17, high: 58 };
+      parent.add(g);
       const put = (geometry, z, rough) => { const m = mesh(g, geometry, this.size); geometry.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 3).fill(0.82), 3)); m.position.set(b.x, b.y, z); m.material.roughness = rough; m.material.flatShading = false; };
       put(new THREE.SphereGeometry(b.r, 64, 40), b.z, 0.12);
       const rod = (r, z0, z1) => { const q = new THREE.CylinderGeometry(r, r, z1 - z0, 48); q.rotateX(TAU / 4); put(q, (z0 + z1) / 2, 0.3); };
@@ -374,12 +375,14 @@ const SimStock = ((Gear, Heat) => {
         const q = new THREE.CylinderGeometry(3.4, 3.4, 0.8, 24); q.rotateX(TAU / 4);
         q.translate(x * 11.5, y * 11.5, 0); put(q, b.high, 0.5);
       }
-      this.skins = [this.mesh.material];
+      this.skins = [];
       this.mesh = g;
     }
+    renew() {}
+    upload() {}
     height(x, y) {
       const b = this.ball, d2 = (x - b.x) ** 2 + (y - b.y) ** 2;
-      return d2 < b.r * b.r ? b.z + Math.sqrt(b.r * b.r - d2) : super.height(x, y);
+      return d2 < b.r * b.r ? b.z + Math.sqrt(b.r * b.r - d2) : -1;
     }
     pass(p, q, turning, tool) {
       const b = this.ball, u = q.u;
@@ -392,10 +395,11 @@ const SimStock = ((Gear, Heat) => {
         if (near(b.z, b.r)) return 2;
         for (let z = 0; z < b.z; z += 5) if (near(z, z < b.high ? 1.15 * b.half : b.stem)) return 2;
       }
-      // The ring is only judged with the tool upright.
-      return u[2] > 0.9999 ? super.pass(p, q, turning, tool) : 0;
+      return 0;
     }
-    feel() { return { ...super.feel(), ball: this.ball }; }
+    turn(a, b, way, tool) { return this.pass(a, b, false, tool); }
+    stab() { return false; }
+    feel() { return { kind: 0, a: 0, b: 0, top: 0, bore: 0, nu: 0, nv: 0, ball: this.ball }; }
   }
 
   /** A turned disc, or a ring, that becomes a gear. Each layer remembers how much is

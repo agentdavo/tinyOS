@@ -25,6 +25,7 @@
 #include "machine/mcodes.hpp"
 #include "machine/motion_wiring.hpp"
 #include "machine/toolchanger.hpp"
+#include "machine/toollife.hpp"
 #include "machine/toollibrary.hpp"
 #include "machine/toolpods.hpp"
 #include "machine/toolsetter.hpp"
@@ -74,8 +75,10 @@ constexpr AxisData AXES[NUM_DRIVES] = {
     {5 * UNITS_PER_MM, -165, 165, 250, 2000, -120},
     {5 * UNITS_PER_MM, -200, 240, 250, 2000, 120},
     {5 * UNITS_PER_MM, -200, 240, 250, 2000, 120},
-    {5 * UNITS_PER_MM, -20, 350, 250, 2000, 300},
-    {360 * UNITS_PER_MM, -110, 30, 200, 1000, 0},
+    {5 * UNITS_PER_MM, -44, 326, 250, 2000, 300},
+    // A: 100 rpm. 1500 degrees/s2 and the weight of the table take 96 of the 119 Nm of its motors;
+    // over the whole tilt it gets to 76 rpm before it has to brake.
+    {360 * UNITS_PER_MM, -110, 30, 600, 1500, 0},
     {360 * UNITS_PER_MM, -3600, 3600, 200, 1000, 0},
     {60, 0, 0, 0, 0, 0},
     {4 * UNITS_PER_MM, -36000, 36000, 180, 360, 0},
@@ -182,8 +185,12 @@ BrakedLoad g_head{Z}, g_tilt{A};
 struct MotorLoad { double inertia, friction, peak; };        // kg m2, Nm, Nm, at the shaft
 constexpr MotorLoad LOADS[NUM_DRIVES] = {
     {1.4e-4, 0.12, 3.0}, {1.25e-4, 0.12, 3.0}, {1.25e-4, 0.12, 3.0}, {1.5e-4, 0.10, 3.0},
-    {TABLE_INERTIA, 3.00, 105.4}, {0.34, 1.50, 58.0},       // A: two motors on one drive {3.0e-3, 0.40, 28.0},
-    {1.5e-3, 0.15, 3.0}, {9.0e-4, 0.15, 3.0}};
+    {TABLE_INERTIA, 3.00, 118.8},                           // A: two motors on one drive, 59.4 Nm each
+    {0.34, 1.50, 58.0}, {3.0e-3, 0.40, 28.0},
+    // 32 kg of chain, carriers, pots and tools on a radius of 72.8 mm, 24 motor turns for one of
+    // the wheel: 0.18 kg m2 there. Friction is a tenth of the weight.
+    {3.5e-4, 0.11, 3.0}, {9.0e-4, 0.15, 3.0}};
+static_assert(LOADS[ARM].peak > 0.0);                       // one for each
 constexpr double HEAD_NM  = 0.55;                           // 70 kg on a 5 mm pitch screw
 // What the cut asks of the motors, from the page's model of the material: Nm at the
 // spindle and at the table, N on the tool along X, Y and Z. Not renewed, it ends.
@@ -251,7 +258,7 @@ double g_truth[11]{};
 // machines/sim_mill.js has the same in bend().
 double g_bend[6][2]{};
 double bend(size_t n, double at) noexcept {
-    static constexpr double MID[3] = {0.0, 0.0, 78.0}, HALF[3] = {80.0, 105.0, 68.0};
+    static constexpr double MID[3] = {0.0, 0.0, 62.0}, HALF[3] = {135.0, 155.0, 120.0};
     if (g_bend[n][0] == 0.0 && g_bend[n][1] == 0.0) return 0.0;
     double t = (at - MID[n / 2]) / HALF[n / 2], sn = 0.0, cs = 0.0;
     t = t < -1.4 ? -1.4 : t > 1.4 ? 1.4 : t;
@@ -269,7 +276,9 @@ class ToolGear {
 public:
     static constexpr int POCKETS = 30;
     static constexpr int EDGES = 3;
-    static constexpr float DRAWBAR_MS = 150.0f, SHUTTER_MS = 400.0f, ARM_MS = 250.0f, POT_MS = 400.0f;   // typical, not published
+    // The pot: how far it may be from an end for the switch there still to see its lever.
+    static constexpr float SEEN = 0.04f;
+    static constexpr float DRAWBAR_MS = 150.0f, SHUTTER_MS = 400.0f, ARM_MS = 250.0f, POT_MS = 460.0f;   // typical, not published
     // What a tool really measures. A new one is never quite as the list says; the
     // tool setter finds out. T1 is the one that machine zero was set with.
     struct Real { double length, side; cnc::offsets::ToolKind kind; bool known; int16_t library; uint8_t ext; double corner, width; char insert; };
@@ -281,8 +290,12 @@ public:
         for (size_t i = 0; i < pod->station_count && i < POCKETS; ++i) pocket_[i] = static_cast<uint8_t>(i + 1);
         pocket_[0] = 0;
         held_ = 1;
+        const auto& st = machine::toolpods::g_service.setter();
+        beam_[0] = st.y; beam_[1] = st.z;
         put_in();
     }
+    // Where the setter really is, mm from where the tool file has it. Only a calibration finds it.
+    void move_setter(double y, double z) noexcept { off_[0] = y; off_[1] = z; }
     // Whoever loads a tool of the library on the panel also puts it in the pocket.
     void put_in() noexcept {
         for (size_t i = 0; i < POCKETS; ++i) {
@@ -291,7 +304,7 @@ public:
             if (r.known && r.library == t.library && r.ext == t.ext) continue;
             const auto* item = t.library < 0 ? nullptr : machine::toollibrary::g_service.item(static_cast<size_t>(t.library));
             if (!item) continue;
-            const int off = i == 0 ? 0 : static_cast<int>((i * 7919u + static_cast<size_t>(t.library) * 31u) % 301u) - 150;  // up to 0.15 mm
+            const int off = i == 0 || item->kind == cnc::offsets::ToolKind::Master ? 0 : static_cast<int>((i * 7919u + static_cast<size_t>(t.library) * 31u) % 301u) - 150;  // up to 0.15 mm
             const double side = item->kind == cnc::offsets::ToolKind::Turn ? item->reach : item->radius;
             r = {item->length + t.ext - machine::toolpods::g_service.changer().gauge_zero + off * 1e-3,
                  side > 0.0 ? side + off * 2e-4 : 0.0, item->kind, true, t.library, t.ext,
@@ -309,10 +322,15 @@ public:
         const float clamp = clamp_, low = low_, pot = pot_;
         clamp_ = step(clamp_, want("tool_unclamp"), 1.0f / DRAWBAR_MS);
         door_  = step(door_, want("magazine_door"), 1.0f / SHUTTER_MS);
-        low_   = step(low_, want("arm_lower"), 1.0f / ARM_MS);
-        pot_   = step(pot_, want("pot_lower"), 1.0f / POT_MS);
+        low_   = cushioned(low_, want("arm_lower"), ARM_MS);
+        // Its valve has two coils and stays where it was put. The air in the cylinder is shut in, so
+        // without pressure the pot stays too, unless the valve that shuts it in leaks.
+        if (const bool lower = want("pot_lower") > 0.0f, lift = want("pot_lift") > 0.0f; lower != lift) valve_ = lower ? 1.0f : 0.0f;
+        if (pot_fault_ == PotFault::Leak) pot_ = step(pot_, 1.0f, 1e-4f);
+        else if (pot_fault_ != PotFault::NoAir) pot_ = cushioned(pot_, valve_, POT_MS);
         const double x = at(X), y = at(Y1), z = at(Z), arm = at(ARM), chain = at(CHAIN);
-        const double turn = chain / 12.0 - static_cast<int>(chain / 12.0 / POCKETS) * POCKETS;
+        const double at_ = chain / 12.0 + (pot_fault_ == PotFault::Belt ? 8.0 / 60.0 : 0.0);      // the belt jumped one of 60 teeth
+        const double turn = at_ - static_cast<int>(at_ / POCKETS) * POCKETS;
         const int near = static_cast<int>(turn < 0 ? turn - 0.5 : turn + 0.5);
         const size_t front = static_cast<size_t>((near % POCKETS + POCKETS) % POCKETS);
         const bool lined = close(turn, near, 0.02), moves = !close(arm, arm_, 1e-4), turns = !close(chain, chain_, 1e-4);
@@ -344,7 +362,7 @@ public:
         if (moves && low_ <= 0.0f && ((arm > 90.3 && arm < 176.0) || arm > 270.3 || jaw_[0] != 0 || jaw_[1] != 0)) hit(4);
         if (moves && low_ <= 0.0f && !parked && pot_ > 0.0f && pot_ < 1.0f) hit(5);
         if (pot != pot_ && !parked) hit(5);
-        if (turns && pot_ > 0.0f) hit(5);
+        if (turns && pot_ > 0.15f) hit(5);                      // so far it is still held in its carrier
         if (!parked && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) hit(6);
         if (clamp_ > 0.0f && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) hit(7);
         arm_ = arm; chain_ = chain;
@@ -352,7 +370,9 @@ public:
         put("tool_clamped", clamp_ <= 0.0f); put("tool_unclamped", clamp_ >= 1.0f);
         put("magazine_shut", door_ <= 0.0f); put("magazine_open", door_ >= 1.0f);
         put("arm_is_up", low_ <= 0.0f); put("arm_is_down", low_ >= 1.0f);
-        put("pot_is_up", pot_ <= 0.0f); put("pot_is_down", pot_ >= 1.0f);
+        put("pot_is_up", pot_ <= SEEN && pot_fault_ != PotFault::NoUp);
+        put("pot_is_down", pot_ >= 1.0f - SEEN * 0.1f && pot_fault_ != PotFault::NoDown);
+        put("pocket_in_line", lined);
         put("tool_setter", touching_);
         // The radio of the probe. Until it has an answer it shows an error, and a probe
         // that is not at rest.
@@ -369,7 +389,8 @@ public:
     // The stylus: a disc on an arm that gives way in any direction. Or a beam along X,
     // which a cutter breaks only while one of its edges points across. Every cycle.
     void touch() noexcept {
-        const auto& st = machine::toolpods::g_service.setter();
+        auto st = machine::toolpods::g_service.setter();
+        st.y = static_cast<float>(beam_[0] + off_[0]); st.z = static_cast<float>(beam_[1] + off_[1]);
         touching_ = false;
         if (const Real* t = real(held_); st.used && t) {
             double x = at(X), y = at(Y1), r = t->side;
@@ -422,7 +443,7 @@ public:
                            wz - g_truth[9] * at(X) - g_truth[10] * at(Y1) - bend(1, at(X)) - bend(3, at(Y1))};
             const double* m = g_more;
             const auto part_of = [](double v) { return v < -1.4 ? -1.4 : v > 1.4 ? 1.4 : v; };
-            const double tip = at(Z) - t->length, u = part_of(at(X) / 80.0), v = part_of(at(Y1) / 105.0), tilt = at(A) * (3.141592653589793 / 180.0);
+            const double tip = at(Z) - t->length, u = part_of(at(X) / 135.0), v = part_of(at(Y1) / 155.0), tilt = at(A) * (3.141592653589793 / 180.0);
             double sa = 0.0, ca = 1.0, s2 = 0.0, c2 = 1.0;
             kernel::util::math::sincos_d(tilt, sa, ca);
             kernel::util::math::sincos_d(2.0 * tilt, s2, c2);
@@ -459,12 +480,22 @@ public:
     float door() const noexcept { return door_; }
     float low() const noexcept { return low_; }
     float pot() const noexcept { return pot_; }
+    enum class PotFault : uint8_t { None = 0, NoAir, Leak, NoUp, NoDown, Belt, Count };
+    void spoil_pot(PotFault f) noexcept { pot_fault_ = f; }
     int jaw(size_t end) const noexcept { return jaw_[end]; }
     const uint8_t* pockets() const noexcept { return pocket_; }
 private:
+    double beam_[2]{}, off_[2]{};
     static constexpr double BALL = 2.9994, OFF_X = 0.0140, OFF_Y = -0.0085, GIVES = 6.0;   // mm
     static constexpr int WAKE_MS = 400, LATE = 40;                                         // cycles of 250 us
     bool probe_level() const noexcept { return awake_ < WAKE_MS || (late_ >> LATE & 1u) != 0; }
+    // An air cylinder from 0 to 1 in ms: it gathers speed over the first tenth, and a cushion
+    // brakes it over the last quarter to 15 % of its speed before it meets the stop.
+    static float cushioned(float v, float to, float ms) noexcept {
+        const float gone = to > 0.5f ? v : 1.0f - v, left = 1.0f - gone;
+        const float up = 0.25f + 7.5f * gone, down = 0.15f + 3.4f * left, least = up < down ? up : down;
+        return step(v, to, (least < 1.0f ? least : 1.0f) * 1.393f / ms);
+    }
     static float step(float v, float to, float by) noexcept { return v < to ? (v + by < to ? v + by : to) : (v - by > to ? v - by : to); }
     // How far a cutter reaches from its axis, `h` above its tip.
     static double wide(const Real& t, double h) noexcept {
@@ -503,7 +534,8 @@ private:
     uint8_t held_ = 0;
     int crash_ = 0;
     uint8_t jaw_[2]{};                                      // tools in the arm
-    float clamp_ = 0.0f, door_ = 0.0f, low_ = 0.0f, pot_ = 0.0f;
+    float clamp_ = 0.0f, door_ = 0.0f, low_ = 0.0f, pot_ = 0.0f, valve_ = 0.0f;
+    PotFault pot_fault_ = PotFault::None;
     double arm_ = 0.0, chain_ = 0.0;
     bool touching_ = false, wet_ = false, felt_ = false;
     int awake_ = 0, radio_ = 0, spun_ = 0;
@@ -1209,6 +1241,30 @@ SIM_EXPORT(sim_test_work_offset) int32_t sim_test_work_offset(int32_t idx, int32
 }
 SIM_EXPORT(sim_carry_on) int32_t sim_carry_on() { return machine::toolchanger::g_service.carry_on() == nullptr; }
 // Test hook: 1 = the ring of the spindle lock is stuck, 2 = it loses its oil, 0 = it works.
+// The pot of the tool chain: 0 whole, 1 no air, 2 it sinks, 3 and 4 its upper or lower switch is
+// dead, 5 the belt of the chain has jumped a tooth.
+SIM_EXPORT(sim_test_pot) void sim_test_pot(int32_t how) {
+    if (how >= 0 && how < static_cast<int32_t>(ToolGear::PotFault::Count)) g_gear.spoil_pot(static_cast<ToolGear::PotFault>(how));
+}
+// The life of a tool: seconds used, hours it may, wear expected by then on the side and the length, um.
+// The tool setter is y and z um from where the drawing has it.
+SIM_EXPORT(sim_setter) void sim_setter(int32_t y, int32_t z) { g_gear.move_setter(y * 1e-3, z * 1e-3); }
+SIM_EXPORT(sim_test_life) void sim_test_life(int32_t number, int32_t used, int32_t limit, int32_t side, int32_t length) {
+    if (number < 1 || number > static_cast<int32_t>(cnc::offsets::TOOL_OFFSET_COUNT)) return;
+    (void)cnc::offsets::g_service.set_tool_used(static_cast<size_t>(number - 1), static_cast<uint32_t>(used));
+    (void)machine::toollife::g_service.set(static_cast<size_t>(number - 1), static_cast<uint16_t>(limit), static_cast<int16_t>(side), static_cast<int16_t>(length));
+}
+// Seconds, hours it may, wear on the side and on the length, um.
+SIM_EXPORT(sim_test_lifeline) const int32_t* sim_test_lifeline(int32_t number) {
+    static int32_t out[4];
+    if (number < 1 || number > static_cast<int32_t>(cnc::offsets::TOOL_OFFSET_COUNT)) return nullptr;
+    const auto& t = cnc::offsets::g_service.tool_offsets()[number - 1];
+    out[0] = static_cast<int32_t>(t.used_s); out[1] = t.limit_h; out[2] = t.side_um; out[3] = t.length_um;
+    return out;
+}
+SIM_EXPORT(sim_test_used) int32_t sim_test_used(int32_t number) {
+    return number < 1 || number > static_cast<int32_t>(cnc::offsets::TOOL_OFFSET_COUNT) ? -1 : static_cast<int32_t>(cnc::offsets::g_service.tool_offsets()[number - 1].used_s);
+}
 SIM_EXPORT(sim_test_lock) void sim_test_lock(int32_t how) { g_lock.break_it(how); }
 // Test hooks: the table hangs behind its target by some counts, as under a heavy cut;
 // its angle encoder goes silent.

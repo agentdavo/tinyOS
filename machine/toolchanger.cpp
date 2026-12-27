@@ -8,6 +8,7 @@
 #include "miniOS.hpp"
 #include "motion/motion.hpp"
 #include "spindlelock.hpp"
+#include "toollife.hpp"
 #include "toolpods.hpp"
 #include "ui/operator_api.hpp"
 #include "util.hpp"
@@ -32,6 +33,7 @@ constexpr const char* kPath = "system/machine/magazine.cfg";
 constexpr size_t kX = 0, kY = 1, kZ = 2;
 constexpr int32_t kNear = 200;                               // 0.02 mm or degrees
 constexpr uint64_t kInputTimeoutUs = 5'000'000;
+constexpr uint8_t kLostMs = 10;                              // a switch may bounce for less
 constexpr float kArmReach = 140.0f;                          // the arm sweeps no further in front of the change place, mm
 constexpr float kTeachRange = 10.0f;                         // a taught angle this far from the old one is a mistake
 constexpr float kPush = 0.15f;                               // further on than this, a jaw pushes the tool it holds aside
@@ -182,6 +184,31 @@ bool Service::arm_out() const noexcept {
     return !parked() || !arm_up();
 }
 bool Service::pot_up() const noexcept { return on(it().pot_up) && !on(it().pot_down); }
+bool Service::pot_down() const noexcept { return on(it().pot_down) && !on(it().pot_up); }
+bool Service::in_line() const noexcept { return it().in_line[0] == '\0' || on(it().in_line); }
+
+// Never both coils of the valve at once.
+bool Service::tip(bool down) noexcept {
+    const auto& ch = it();
+    if (down) return (ch.lift[0] == '\0' || output(ch.lift, false)) && output(ch.pot, true);
+    return output(ch.pot, false) && (ch.lift[0] == '\0' || output(ch.lift, true));
+}
+
+// The cylinder holds the pot by its air alone. The chain turns only while the pot is up, whoever
+// turns it, and the arm works at a pot only while that is down.
+void Service::watch_pot() noexcept {
+    const auto& ch = it();
+    const size_t s = step();
+    const bool turns = !still(chain()), works = state() == State::Working && s >= ArmIn && s <= ArmBack;
+    if ((!turns || pot_up()) && (!works || pot_down())) { lost_ms_ = 0; return; }
+    if (++lost_ms_ < kLostMs) return;
+    lost_ms_ = 0;
+    motion::g_motion.stop_axis(turns ? chain() : ch.arm_axis);
+    char why[48];
+    kernel::util::k_snprintf(why, sizeof(why), "the pot moved: no %s", turns ? ch.pot_up : ch.pot_down);
+    if (state() == State::Working) stop(why);
+    else kernel::util::k_snprintf(problem_, sizeof(problem_), "%s", why);
+}
 
 // The spindle where the arm swaps its tool, or out of the arm's way.
 bool Service::in_reach(float by) const noexcept { return near(at(kX), it().x, by) && near(at(kY), it().y, by) && near(at(kZ), it().z, by); }
@@ -197,7 +224,7 @@ const char* Service::by_hand(Hand what) noexcept {
     const auto& s = m.axis(spindle());
     if (s.mode == motion::Mode::CSV && (s.velocity_goal != 0 || s.target_velocity != 0)) return "stop the spindle first";
     const bool raised = arm_up(), lowered = on(ch.arm_down) && !on(ch.arm_up), home = parked(), grip = gripping(), reach = in_reach();
-    const bool tipped = on(ch.pot_down) && !on(ch.pot_up);
+    const bool tipped = pot_down();
     constexpr const char* kPark = "bring the arm to its park place first";
     constexpr const char* kAway = "bring the spindle to the arm, or move Y to the front";
     constexpr const char* kRefused = "the axis is off, or moving";
@@ -214,7 +241,8 @@ const char* Service::by_hand(Hand what) noexcept {
         case Hand::PotDown:
         case Hand::PotUp:
             if (!home) return kPark;
-            return output(ch.pot, what == Hand::PotDown) ? nullptr : kWired;
+            if (!in_line()) return "no pocket stands at the change place";
+            return tip(what == Hand::PotDown) ? nullptr : kWired;
         case Hand::ArmPark: {
             if (!raised) return "lift the arm first";
             if (home) return nullptr;
@@ -329,16 +357,16 @@ bool Service::enter() noexcept {
             return motion::g_motion.set_axis_velocity(spindle(), 0);
         case RaiseZ:       return move(kZ, ch.z_safe);
         case ToPosition:   return pot_up() && move(kX, ch.x) && move(kY, ch.y) && turn_to(station_);
-        case Open:         return (ch.door[0] == '\0' || output(ch.door, true)) && output(ch.pot, true);
+        case Open:         return (ch.door[0] == '\0' || output(ch.door, true)) && tip(true);
         case ToHeight:     return move(kZ, ch.z);
-        case ArmIn:        return arm_up() && move(ch.arm_axis, other_ ? ch.swap : ch.grip);
+        case ArmIn:        return arm_up() && pot_down() && move(ch.arm_axis, other_ ? ch.swap : ch.grip);
         case Unclamp:      return output(ch.unclamp, true);
         case ArmLower:     return output(ch.lower, true);
-        case Swap:         return move(ch.arm_axis, other_ ? ch.grip : ch.swap);
+        case Swap:         return pot_down() && move(ch.arm_axis, other_ ? ch.grip : ch.swap);
         case ArmRaise:     return output(ch.lower, false);
         case Clamp:        return output(ch.unclamp, false);
         case ArmBack:      return arm_up() && move(ch.arm_axis, other_ ? ch.park : park2());
-        case Close:        return output(ch.pot, false) && (ch.door[0] == '\0' || output(ch.door, false));
+        case Close:        return in_line() && tip(false) && (ch.door[0] == '\0' || output(ch.door, false));
         case Leave:        return move(kZ, ch.z_safe);
         default:           return false;
     }
@@ -356,8 +384,10 @@ bool Service::done() noexcept {
             return motion::g_motion.oriented(spindle());
         }
         case RaiseZ: case ToHeight: case Leave: return there(kZ);
-        case ToPosition:   return there(kX) && there(kY) && there(chain());
-        case Open:         return door_open() && on(ch.pot_down) && !on(ch.pot_up);
+        case ToPosition:
+            if (!there(kX) || !there(kY) || !there(chain())) { until_us_ = now_us() + kInputTimeoutUs; return false; }
+            return in_line();
+        case Open:         return door_open() && pot_down();
         case ArmIn: case Swap: case ArmBack: return there(ch.arm_axis);
         case Unclamp:      return on(ch.unclamped) && !on(ch.clamped);
         case ArmLower:     return on(ch.arm_down) && !on(ch.arm_up);
@@ -373,7 +403,10 @@ void Service::next() noexcept {
     // Off the shank the old tool is the arm's; clamped, the new one is ours.
     if (s == ArmLower) select(0);
     if (s == ArmRaise && old_ != 0 && target_ != 0) (void)toolpods::g_service.trade_pockets(old_, target_);
-    if (s == Clamp) select(target_);
+    if (s == Clamp) {
+        select(target_);
+        if (target_ != 0) toollife::g_service.taken(target_ - 1u);
+    }
     if (s + 1 >= kSteps) {
         state_.store(State::Idle, std::memory_order_release);
         changed_.store(true, std::memory_order_release);
@@ -397,6 +430,8 @@ void Service::fetch() noexcept {
 }
 
 void Service::tick() noexcept {
+    if (!present()) return;
+    watch_pot();
     if (state() == State::Idle) { fetch(); return; }
     if (state() != State::Working) return;
     auto& m = motion::g_motion;
@@ -407,7 +442,13 @@ void Service::tick() noexcept {
         return;
     }
     if (!entered_) {
-        if (!enter()) { stop("a move was refused"); return; }
+        if (!enter()) {
+            char why[48] = "a move was refused";
+            if (step() == Close && !in_line()) kernel::util::k_snprintf(why, sizeof(why), "the chain has moved: no pocket in line");
+            else if (step() >= ArmIn && step() <= ArmBack && !pot_down()) kernel::util::k_snprintf(why, sizeof(why), "the pot moved: no %s", it().pot_down);
+            stop(why);
+            return;
+        }
         entered_ = true;
         return;
     }
@@ -416,7 +457,7 @@ void Service::tick() noexcept {
     if (s == StopSpindle && spindlelock::g_service.state() == spindlelock::State::Failed) { stop(spindlelock::g_service.problem()); return; }
     if (now_us() <= until_us_) return;
     const auto& ch = it();
-    const char* missing = s == Open ? (door_open() ? ch.pot_down : ch.door_opened) : s == Close ? (shut() ? ch.pot_up : ch.door_shut)
+    const char* missing = s == ToPosition ? ch.in_line : s == Open ? (door_open() ? ch.pot_down : ch.door_opened) : s == Close ? (shut() ? ch.pot_up : ch.door_shut)
                         : s == Unclamp ? ch.unclamped : s == Clamp ? ch.clamped : s == ArmLower ? ch.arm_down : s == ArmRaise ? ch.arm_up : nullptr;
     if (!missing) return;
     char why[48];

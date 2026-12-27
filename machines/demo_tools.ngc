@@ -1,0 +1,54 @@
+(miniOS demo: watch the tools being changed. Block of 80 x 80 x 50 mm)
+(eight changes with one short cut after each of the first four. Best seen from Pot and sensors)
+(A T alone is a preload: the chain brings that tool while this one still cuts)
+(M6 is the change: the pot swings down, the arm swaps both tools, the pot swings up)
+G90 G21 G17 G54 G94 G40 G49 G80
+G28 (up and back, table level)
+T9 M6 (shell mill 40: nothing was preloaded, so the change waits for the chain)
+T4 (preload the next one: watch the chain while this one mills)
+G43 H9
+S4000 M3 M8
+G0 X-66 Y0
+G0 Z-1
+G1 X66 F2500
+G0 Z30
+T4 M6 (end mill 12: its pot is in line already, only the arm has to work)
+T19 (half a round of the chain, the longest way there is: 1.5 s)
+G43 H4
+S9000 M3 M8
+G0 X-18 Y0
+G0 Z2
+G1 X18 Z-5 F900
+G1 X-18
+G0 Z30
+T19 M6 (slot mill 4)
+T13
+G43 H19
+S12000 M3 M8
+G0 X32 Y-20
+G0 Z2
+G1 Z-2.5 F300
+G1 Y20 F900
+G0 Z30
+T13 M6 (drill 5)
+T21
+G43 H13
+S5000 M3 M8
+G0 X26 Y26
+G0 Z2
+G1 Z-14 F700
+G0 Z30
+M5 M9
+(and now one after the other)
+T21 M6
+T16
+G4 P500
+T16 M6
+T28
+G4 P500
+T28 M6
+T1
+G4 P500
+T1 M6
+G28
+M30

@@ -51,7 +51,7 @@ constexpr FieldInfo kField[kFields] = {
 };
 
 struct State {
-    double value[kFields] = {20, 78, 0, 100, -60, 30, 4, 6};    // a 20.0000 mm ball is the usual one, on a block near the edge
+    double value[kFields] = {20, 135, 0, 100, -60, 30, 4, 6};    // a 20.0000 mm ball is the usual one, on a block near the edge
     size_t field = Ball;
     char   message[96]{};
 };

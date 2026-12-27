@@ -21,7 +21,8 @@ struct WorkOffset {
     OffsetVector value{};
 };
 
-enum class ToolKind : uint8_t { Mill = 0, Drill, Turn, Probe, Skive };
+// Master: a pin of known length and diameter, to calibrate the tool setter with.
+enum class ToolKind : uint8_t { Mill = 0, Drill, Turn, Probe, Skive, Master };
 
 struct ToolOffset {
     uint32_t tool = 0;
@@ -57,6 +58,18 @@ struct ToolOffset {
     // Grooving insert (G): its width. Threading insert (E): how high its point is
     // above its lowest one.
     float width = 0.0f;
+    // Its life: seconds it has cut, and the hours after which it is to be changed, 0 = never.
+    // With `side_um` and `length_um` it is taken to wear evenly: that much in `limit_h` hours,
+    // counted from when the size was last set. `aged_...` is the part that is already in
+    // `length` and in `radius` (the reach of a turning tool), so nobody has to add it.
+    uint32_t used_s = 0;
+    uint16_t limit_h = 0;
+    int16_t  side_um = 0, length_um = 0;
+    float    aged_side = 0.0f, aged_length = 0.0f;
+    uint32_t side_at_s = 0, length_at_s = 0;
+
+    bool due() const noexcept { return limit_h != 0 && used_s >= limit_h * 3600u; }
+    uint32_t percent() const noexcept { return limit_h == 0 ? 0 : static_cast<uint32_t>(static_cast<uint64_t>(used_s) * 100u / (limit_h * 3600u)); }
 };
 
 class Service {
@@ -76,6 +89,7 @@ public:
     bool set_external_axis(size_t axis, float value) noexcept;
     // Where the zero of a work offset is, with the external one.
     float zero(size_t idx, size_t axis) const noexcept { return work_offsets_[idx].value.axis[axis] + external_.axis[axis]; }
+    // A new size, typed or measured, is what the tool has now: its wear counts from here.
     bool set_tool_value(size_t idx, float length, float radius, float wear) noexcept;
     // Set the tool-length vector (X/Y/Z) directly. Used by 5-axis TCP setups
     // where length_x and length_y aren't zero. The legacy set_tool_value
@@ -88,6 +102,15 @@ public:
     bool set_tool_library(size_t idx, int16_t item, uint8_t ext, char insert) noexcept;
     bool set_tool_shape(size_t idx, float corner, float width) noexcept;
     bool set_tool_measured(size_t idx, bool measured) noexcept;
+    bool set_tool_life(size_t idx, uint16_t limit_h, int16_t side_um, int16_t length_um) noexcept;
+    bool set_tool_used(size_t idx, uint32_t used_s) noexcept;
+    // What the wear so far has already taken off, and when each size was set: for a saved setup.
+    bool set_tool_aged(size_t idx, float side, float length, uint32_t side_at_s, uint32_t length_at_s) noexcept;
+    // Takes the wear since the last time off the sizes, in whole micrometres. True if one
+    // changed. Never while the tool cuts: it would leave a step.
+    bool age_tool(size_t idx) noexcept;
+    // A new edge: the hours start again, at the size without the wear.
+    bool renew_tool(size_t idx) noexcept;
 
 private:
     std::array<WorkOffset, WORK_OFFSET_COUNT> work_offsets_{};
