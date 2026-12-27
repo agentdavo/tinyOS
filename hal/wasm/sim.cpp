@@ -184,7 +184,8 @@ BrakedLoad g_head{Z}, g_tilt{A};
 // not a particular motor's, and cutting forces are not in them: an estimate.
 struct MotorLoad { double inertia, friction, peak; };        // kg m2, Nm, Nm, at the shaft
 constexpr MotorLoad LOADS[NUM_DRIVES] = {
-    {1.4e-4, 0.12, 3.0}, {1.25e-4, 0.12, 3.0}, {1.25e-4, 0.12, 3.0}, {1.5e-4, 0.10, 3.0},
+    // X and Y turn screws of 32 mm, 6.7e-4 kg m2 for each metre: three quarters of what they have to speed up.
+    {4.6e-4, 0.15, 3.0}, {4.4e-4, 0.15, 3.0}, {4.4e-4, 0.15, 3.0}, {1.5e-4, 0.10, 3.0},
     {TABLE_INERTIA, 3.00, 118.8},                           // A: two motors on one drive, 59.4 Nm each
     {0.34, 1.50, 58.0}, {3.0e-3, 0.40, 28.0},
     // 32 kg of chain, carriers, pots and tools on a radius of 72.8 mm, 24 motor turns for one of

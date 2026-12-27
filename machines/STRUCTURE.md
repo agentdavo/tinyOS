@@ -18,8 +18,8 @@ that page has every plate with its flat pattern, the parts list and the weights.
 - **Polymer concrete** in the two side walls and in the base below them, poured after stress relief.
 - A **tuned damper**, 7.5 kg of lead on rubber, inside the ram around the tail of the spindle.
 
-- **Guides**: THK SPS with caged balls. Y, which carries everything, has SPS25LR: rails 35 mm wide
-  and 840 mm long, a standard length, and blocks 31 mm high and 180.1 mm long. X and Z have SPS20LR:
+- **Guides**: THK SPS with caged balls. X and Y have SPS25LR: rails 35 mm wide
+  and 720 and 840 mm long, blocks 31 mm high and 180.1 mm long. Z has SPS20LR:
   rails 30 mm wide, blocks 28 mm high and 150.5 mm long. They carry the same load in all four
   directions, which the flatter SPR does not. The sizes are from THK's catalogue and pages, not from
   its CAD files, and the shape of the ball grooves is only drawn after its pictures.
@@ -207,6 +207,47 @@ for each weldment; the order was tried in the CAD model and nothing blocks anoth
   Welding pulls the frame out of true; the seats are milled afterwards.
 - The 35 and 40 mm plates are beyond most laser cutters: flame or water jet.
 
+## The screws and their ends
+
+X and the two of Y are 32 x 5 mm, Z is 20 x 5. Each is held at its motor and floats at the other end.
+
+| | X and Y | Z |
+| --- | --- | --- |
+| Root of the thread | 28.8 mm | 16.8 mm |
+| Fixed bearing, two rows at 60 degrees | INA ZKLN2052-2Z-XL, 20 x 52 x 28 | INA ZKLF1560-2RS-PE, 15 x 60 x 25 |
+| Along the screw, against tilting | [650 N/µm, 140 Nm/mrad](https://medias.schaeffler.com/medias/en!hp.ec.br.pr/ZKLN..-2Z*ZKLN2052-2Z-XL) | [400 N/µm, 65 Nm/mrad](https://medias.schaeffler.cn/en/product/rotary/rolling-and-plain-bearings/super-precision-bearings/axial-super-precision-bearings/axial-angular-contact-ball-bearings-for-screw-drives/zklf1560-2rs-pe/p/395452) |
+| How it is held | in a bore, clamped by a cover with four M5 | screwed to a face on a circle of 46 mm |
+| Locknut | ZM20 | ZM15, 10 Nm |
+
+- **To check in Schaeffler's TPI 123 before ordering**: the screws of the ZKLF1560 (we drew three M6), the torque
+  of the ZM20 and both limiting speeds. The screws turn at up to 3000 rpm.
+- After the locknut come a coupling without play (30 x 30) and the motor, which carries no push. On Z
+  the spring-applied brake sits between locknut and coupling.
+- **At the other end** a 6002 is held on the screw by a circlip and slides in a bore of 32 H7. A
+  screw that gets 10 °C warmer grows by about 0.06 mm; it does so away from the motor.
+- **Nut of X and Y**: 32 x 5 to DIN 69051, body 50 mm, flange 80 mm with [flats of 62](https://nookindustries.com/ProductDetail/ProductConfig/?id=110557).
+  Between bridge and carriage there is room for it only in the gap between the two guide blocks, so
+  it sits in the middle of the carriage, on a holder of 16 mm. That also made the X screw 47 mm shorter.
+- **Y**: one milled piece is the housing of the bearing and the plate for the motor. Nothing may stand
+  beside it, as guide block and cable chain pass there, so its front bolts go through the bottom of the bore.
+- **X**: one milled block, 72 mm wide, bolted to the face of the bridge between the guide blocks. The
+  carriage passes over it with a groove of 10 mm in its main plate.
+- **Z**: a head of 30 mm across the top of the tower holds the bearing. A lantern with windows
+  on both sides carries the motor, 14 mm higher than before.
+- **The motors**: a screw of 32 mm has seven times the inertia of one of 20 mm. At 2 m/s² X now needs about 1.3 Nm
+  and Y the same on each side, where 0.5 did before; the model gives them 3.0 Nm at their peak. **Check the
+  curve of the motor you order.**
+
+| Along the screw, N/µm | X | Y | Z |
+| --- | --- | --- | --- |
+| Shaft, nut in the middle | 485 | 480 | 202 |
+| Nut (estimated) | 448 | 448 | 280 |
+| Bearing | 650 | 650 | 400 |
+| Mount, solved as a part of its own | 4,200 | 800 | 470 |
+| All of it | 165 | 141 | 76 |
+
+With screws of 20 mm on X and Y it was 70 for each.
+
 ## What the model says
 
 Stiffness is between spindle and table: how many newtons bend it by a thousandth of a
@@ -214,16 +255,28 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 
 | | X | Y | Z |
 | --- | --- | --- | --- |
-| Stiffness, N/µm | 13.9 | 15.5 | 39.0 |
-| The same with the spindle turning on its bearings | 12.0 | 13.1 | 33.8 |
-| Weakest against a swinging force, N/µm | 1.4 | 1.0 | 2.7 |
-| The same with the 7.5 kg damper | 2.0 | 2.6 | not worked out |
+| Stiffness, N/µm | 16.9 | 17.7 | 39.9 |
+| The same with the spindle turning on its bearings | 14.2 | 14.7 | 34.5 |
+| Weakest against a swinging force, N/µm | 1.2 | 1.4 | 3.1 |
+| The same with the 7.5 kg damper | 2.5 | 3.4 | not worked out |
 
-- Natural frequencies: 72, 85, 110 and 130 Hz.
-- **Shorter legs under the bridge helped**: with 24 mm more it was 12.8 in X, 14.6 in Y and 39.4 in Z.
-- **X and Y stay below the aim.** A quarter of what gives way in X is the X guides and screw, then
-  the ram (19 %), the Z guides and screw (16 %), and the cradle and the table's bearing (4 % each). Thicker plate alone does not get
-  to 20: 5 mm more on the front of the bridge, the feet and the cheeks was worth 1 % in X.
+- Natural frequencies: 77, 85, 116 and 152 Hz.
+- **Screws of 32 mm on X and Y and SPS25LR on X did most for it**: before, it was 13.9 in X, 15.5 in Y and
+  39.0 in Z. One at a time, on the frame before and with a simpler guess for the bearings:
+
+  | | X | Y | Z |
+  | --- | --- | --- | --- |
+  | SPS25LR on X | 14.3 | 16.4 | 40.1 |
+  | Screws of 25 mm on X and Y | 14.9 | 16.0 | 39.0 |
+  | Screws of 32 mm on X and Y | 15.8 | 16.4 | 39.0 |
+  | Screws of 32 mm and SPS25LR on X | 16.3 | 17.4 | 40.1 |
+
+- Against a swinging force X lost a little without the damper, 1.2 instead of 1.4: its worst swing is now at 152 Hz.
+- **Shorter legs under the bridge helped** too: with 24 mm more it was 12.8 in X where it was 13.9 then.
+- **X and Y stay below the aim.** What gives way in X is now the ram (23 %), the Z guides and screw (20 %),
+  the X guides and screw (15 %) and the carriage (10 %); in Y the ram (19 %), the Z guides and screw (18 %),
+  the bridge (16 %) and the carriage (15 %). The next steps would be a stiffer ram and larger guides on Z. Thicker
+  plate alone does little: 5 mm more on the front of the bridge, the feet and the cheeks was worth 1 % in X.
 - **The larger guides on Y are not there for stiffness.** With the base still in one
   piece, size 20 gave 12.3, 13.9 and 37.6 N/µm and size 25 gave 12.4, 14.0 and 38.4: the Y guides and screws are only 4 % of what gives way in X
   and 11 % in Y. They are there for M8 instead of M6, 1.6 times the load rating and a wider seat.
@@ -231,15 +284,16 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
   side walls filled (186 kg) and the whole base filled (625 kg) gave 13.4, 13.7 and 13.8 N/µm in X.
   Now walls and base hold 233 kg. The filling is there
   for damping, which the model only estimates.
-- Stress is small: 11 MPa at most from the weight, in one corner, 9 MPa from 1,000 N at the tool.
-- What its own weight does as the axes move (`python scripts/mill_sag.py`, elements of 80 mm):
+- Stress is small: 12 MPa at most from the weight, in one corner, 10 MPa from 1,000 N at the tool.
+- What its own weight does as the axes move (`python scripts/mill_sag.py`, elements of 80 mm, worked out
+  before X and Y got their 32 mm screws; the table does not hang on those):
   the tool hangs 21 µm lower than without weight, which changes by up to 1 µm when Y moves 100 mm
   either way and by 0.2 µm when X moves 78 mm. When Z goes up by 140 mm it shifts 5 µm in Y. The cradle twists by
-  4 µrad times the sine of the tilt and droops by up to 0.5 µm. A workpiece of 20 kg with its middle
-  60 mm over the table twists it by another 6 µrad: 0.6 µm at 100 mm, on its side. The ball
+  1.5 µrad times the sine of the tilt, the way it is tilted, and droops by up to 0.6 µm. A workpiece of 20 kg with its middle
+  60 mm over the table twists it by another 9 µrad: 0.9 µm at 100 mm, on its side. The ball
   calibration finds all of this but the workpiece, which is not on the table then.
 - Heat: if bridge, carriage, ram and spindle get 1 °C warmer than the base, the tool moves
-  2.7 µm in Y and 2.6 µm in Z.
+  2.7 µm in Y and 2.5 µm in Z.
 
 ## The spindle
 

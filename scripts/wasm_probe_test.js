@@ -208,7 +208,7 @@ const parts = {
   // gives way under its weight: one ball at 24 positions shows it all.
   async lean() {
     const os = await ready(), um = (i) => os.x.sim_axis_result(i) / 100;
-    const BENT = [[5, -2], [-4, 1.5], [6, 2], [-5, 2], [4, -1.5], [-3, 2]], MORE = [45, -35, 40, -30, 50, 60, -45, -9, 2, 0.35];
+    const BENT = [[5, -2], [-4, 1.5], [6, 2], [-5, 2], [4, -1.5], [-3, 2]], MORE = [45, -35, 40, -30, 50, 60, -45, 6.3, 2, 0.35];         // twist and droop: a bit more than the `sag` line says
     spoil(os, WRONG);
     BENT.forEach((c, n) => c.forEach((v, k) => os.x.sim_bend(n, k, v * 1000)));
     MORE.forEach((v, i) => os.x.sim_more(i, v * 1000));
@@ -225,6 +225,7 @@ const parts = {
     // One of them alone is certain to about 10 urad only; together they put the tip right, which is below.
     // The ball ran a little less far than the errors were written for.
     const half = [0, 1, 2].map((a) => (os.x.sim_axis_result(61 + 2 * a) - os.x.sim_axis_result(60 + 2 * a)) / 2000), by = [135, 135, 155, 155, 155, 1, 1, 1, 1, 1];
+    const more = MORE.map((_, i) => os.x.sim_axis_result(40 + i) / 1000);
     const off = MORE.map((v, i) => +(os.x.sim_axis_result(40 + i) / 1000 * (i < 5 ? by[i] / half[i < 2 ? 0 : 1] : 1) - v).toFixed(1));
     check("each turn within 30 urad, the twist of the table within 5, its droop within 0.3 um", off.every((d, i) => Math.abs(d) <= (i === 9 ? 0.3 : i > 6 ? 5 : 30)), `off by ${off.join(" ")}`);
     // Where the real tip is over the real table, for the probe and for a tool of another length.
@@ -241,13 +242,17 @@ const parts = {
     const after = tcp(PROBE), other = tcp(OTHER);
     check("G43.4 holds the tip over the table within 3 um", worst(before) > 30 && worst(after) < 3, `${before.map((v) => v.toFixed(1))} um before, ${after.map((v) => v.toFixed(1))} after`);
     check("and a tool of another length too", apart(OTHER) > 9 && worst(other) < 3, `T${OTHER}, ${row(os, OTHER).length} mm instead of ${row(os, PROBE).length}: ${other.map((v) => v.toFixed(1))} um`);
-    const shift = () => { const q = run(os, "G53 G0 A-50\nG53 G0 X60 Y80\nG53 G0 Z200\nG4 P100"); return [...["x", "y", "z"].map((a) => (q["enc_" + a] / q["cpr_" + a]) * 5), (q.enc_a / q.cpr_a) * 360]; };
+    let step = 0;                                              // of the encoder of A, urad
+    const shift = () => { const q = run(os, "G53 G0 A-50\nG53 G0 X60 Y80\nG53 G0 Z200\nG4 P100"); step = 2e6 * Math.PI / q.cpr_a; return [...["x", "y", "z"].map((a) => (q["enc_" + a] / q["cpr_" + a]) * 5), (q.enc_a / q.cpr_a) * 360]; };
     const with_ = shift(), saved = os.x.sim_test_setup(1);
     os.x.sim_axis_apply(0); os.step(300);
     const without = shift(), loaded = os.x.sim_test_setup(0);
     os.step(300);
     const again_ = shift(), far = (a, b) => 1000 * Math.hypot(...a.map((v, i) => v - b[i]));
-    check("saved and loaded, with the tilt", saved && loaded && far(with_, without) > 5 && Math.abs(with_[3] - without[3]) > 2e-4 && far(with_, again_) < 0.5, `${far(with_, without).toFixed(1)} um without, ${far(with_, again_).toFixed(2)} after loading`);
+    // A stands off its command by just what the fit says the table twists by at 50 degrees, to the nearest step.
+    const rad = -50 / 360 * 2 * Math.PI, twist = -(more[7] * Math.sin(rad) + more[8] * (Math.cos(rad) - 1)), moved = (q) => (q[3] - without[3]) / 360 * 2 * Math.PI * 1e6;
+    check("saved and loaded, with the tilt", saved && loaded && far(with_, without) > 5 && Math.abs(twist) > step / 2 && [with_, again_].every((q) => Math.abs(moved(q) - twist) <= step / 2) && far(with_, again_) < 0.5,
+      `${far(with_, without).toFixed(1)} um without, ${far(with_, again_).toFixed(2)} after loading; A by ${moved(with_).toFixed(2)} and ${moved(again_).toFixed(2)} urad, the fit says ${twist.toFixed(2)}`);
     s = set([[-55, 20], [-55, 200], [-20, 290], [-20, 110], [10, 40], [10, 160], [25, 250]].map((p) => pose(...p)));
     check("measured again: the ball stays where it is within 3.5 um", s.program_state === DONE && um(0) < 3.5, `${um(0)} um`);
   },

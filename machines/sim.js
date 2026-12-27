@@ -71,7 +71,7 @@
     cabinet: () => [[-900, 2150, 420], [-90, 900, -110]],
     x: () => [[380, -520, 900], [110, 190, 560]],
     y: () => [[960, -330, 900], [310, 260, 380]],
-    z: () => [[430, -330, 1180], [mill.carriage.position.x, mill.bridge.position.y + 101, 1010]],
+    z: () => [[mill.carriage.position.x + 480, mill.bridge.position.y - 30, 1210], [mill.carriage.position.x, mill.bridge.position.y + 101, 1070]],      // from the side, through the window at the brake
     a: () => [[-420, -860, 300], [-40, 0, 0]],
     tools: () => [[820, 2050, 860], [0, 800, 340]],
     change: () => [[-165, -280, 390], [0, 480, 335]],          // from the front, past the spindle at the arm and the pot behind it
@@ -217,7 +217,7 @@
   const LINE = (i) => i < 8 && !(i & 2);
   // They turn by up to 50 urad as they run, and differ in length by as much as 6 K would do.
   // SAG is that of the frame, from scripts/mill_sag.py.
-  const SAG = [-4.2e-6, 0, 0.00024];
+  const SAG = [1.5e-6, 0, 0.00024];
   const size = (i) => (LINE(i) ? 0.03 : i < 11 ? 1e-4 : i < 23 ? (i & 1 ? 0.007 : 0.003) : i < 28 ? 5e-5 : 7e-5);
   function spoil() {
     truth = truth.map((_, i) => (!$("errors").checked ? 0 : i < 30 ? (Math.random() * 2 - 1) * size(i) : SAG[i - 30]));

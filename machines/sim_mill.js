@@ -13,7 +13,7 @@
 "use strict";
 
 const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
-  const PITCH = 5, SCREW_R = 10;                 // 20 x 5 mm, right-hand thread
+  const PITCH = 5;                               // right-hand thread; the screws are 32 x 5 mm on X and Y, 20 x 5 on Z
   const STOCK = Stock.SIZE;
   const TOOL_LEN = Tools.ZERO_LENGTH;            // face of the spindle to the tip of tool 1
   const PIVOT = 25;                              // A axis above the table face
@@ -109,6 +109,15 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     return m;
   }
 
+  /** A ring round local Z, open in the middle. */
+  function ring(parent, material, r, bore, z0, z1) {
+    const shape = new THREE.Shape(), hole = new THREE.Path();
+    shape.absarc(0, 0, r, 0, TAU); hole.absarc(0, 0, bore, 0, TAU, true); shape.holes.push(hole);
+    const m = add(parent, new THREE.ExtrudeGeometry(shape, { depth: z1 - z0, bevelEnabled: false, curveSegments: 40 }), material, 0, 0, z0);
+    m.userData.os = false;
+    return m;
+  }
+
   /** What miniOS gets instead of a thread. */
   const osRod = (r, z0, z1) => {
     const g = new THREE.CylinderGeometry(r, r, z1 - z0, 10);
@@ -118,7 +127,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
   };
 
   /** The thread itself: a round groove winding once every 5 mm. */
-  function threadGeometry(length, PITCH) {
+  function threadGeometry(length, PITCH, SCREW_R) {
     // The rows of the mesh follow the groove, so few of them show it well.
     const AROUND = 24, ACROSS = 6, rings = Math.ceil((length / PITCH + 1) * ACROSS);
     const pos = [], col = [], idx = [];
@@ -188,7 +197,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     return add(parent, geometry(Frame[name]), material);
   }
 
-  // ----- linear guides THK SPS20LR, and SPS25LR on Y; sizes from scripts/mill_plates.py. In both, the cross
+  // ----- linear guides THK SPS20LR on Z, and SPS25LR on X and Y; sizes from scripts/mill_plates.py. In both, the cross
   // section stands in X and Y with the rail's foot on Y = 0, and it runs along Z.
   const SMALL = Frame.guides, LARGE = Frame.guides.y;
   /** Closed geometry from triangles of [x, y, z]. */
@@ -268,38 +277,58 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     const nipple = rod(g, M.brass, 2.5, b, b + 3); nipple.position.y = LM.M - 5.7; nipple.userData.os = false;
   }
 
-  /** A driven ballscrew along local +Z: bearings, coupling and ClearPath. What
-   *  turns is in `turn`. `gap` leaves room for a brake before the coupling; `posts`
-   *  carry the motor where the frame has no mount for it. */
-  function ballscrew(parent, length, gap = 0, posts = true, pitch = PITCH) {
+  /** A driven ballscrew along local +Z; its thread goes from 0 to `length`. What turns is in
+   *  `turn`. In front its bearing floats in a housing; at the servo end come the fixed
+   *  bearing, its locknut, a coupling and the ClearPath. All that holds them is part of the
+   *  frame, and so are the sizes in `ends` (scripts/mill_plates.py). */
+  function ballscrew(parent, length, axis, ends) {
     const g = new THREE.Group();
     parent.add(g);
     const turn = new THREE.Group();
     g.add(turn);
-    const thread = add(turn, threadGeometry(length, pitch), M.screw);
-    thread.userData.os = osRod(SCREW_R, 0, length); thread.castShadow = false;
-    const shade = rod(turn, M.steel, SCREW_R - 1.8, 0, length); shade.userData.os = false;            // throws the shadow for its many faces
-    rod(turn, M.steel, 7, -22, 0);
-    rod(turn, M.steel, 7, length, length + 62 + gap);
-    const c0 = length + 34 + gap;
-    rod(turn, M.black, 15, c0, c0 + 32);
+    const seat = ends.seat[axis], motor = ends.motor[axis], R = ends.d[axis] / 2, big = R > 12;
+    const [rb, wide, rn, wn, re] = ends.fixed[axis];
+    const thread = add(turn, threadGeometry(length, PITCH, R), M.screw);
+    thread.userData.os = osRod(R, 0, length); thread.castShadow = false;
+    const shade = rod(turn, M.steel, R - 1.8, 0, length); shade.userData.os = false;            // throws the shadow for its many faces
+    // Floating end: a journal of 15, the 6002 on it and the circlip that keeps it there.
+    rod(turn, M.steel, 7.5, -21, 0);
+    rod(turn, M.black, 9.5, -18.6, -17.4).userData.os = false;
+    rod(turn, M.ground, 10.5, -17, -8).userData.os = false;
+    ring(g, M.mark, 15, 10.6, -16.8, -8.2); ring(g, M.ground, 16, 15, -17, -8);
+    // Fixed end: the double row bearing and the slotted locknut. The one of Z is screwed on.
+    const b = seat + wide, n = b + wn, c0 = motor - 30, inner = re + 4.5, seal = big ? rb - 5 : 17.5;
+    rod(turn, M.steel, 7, length, length + c0 + 14);
+    rod(turn, M.ground, R, length, length + seat);
+    ring(g, M.ground, rb, seal, length + seat, length + b);
+    ring(g, M.mark, seal, inner + 0.2, length + seat + 1, length + b - 0.8);
+    rod(turn, M.ground, inner, length + seat, length + b).userData.os = false;
+    if (big) many(g, screwHead(4), M.steel, [45, 135, 225, 315].map((q) => [29.7 * Math.cos(q / 360 * TAU), 29.7 * Math.sin(q / 360 * TAU), length + b + 8]));
+    else many(g, screwHead(5), M.steel, [0, 1, 2].map((k) => [23 * Math.cos((k / 3 + 0.25) * TAU), 23 * Math.sin((k / 3 + 0.25) * TAU), length + b - 4.5]));
+    rod(turn, M.steel, rn - 1.8, length + b, length + n);
+    for (let k = 0; k < 6; ++k) {
+      const a = k / 6 * TAU, t = add(turn, new THREE.BoxGeometry(5.6, rn * 0.58, wn - 2), M.steel, (rn - 2.8) * Math.cos(a), (rn - 2.8) * Math.sin(a), length + b + wn / 2);
+      t.rotation.z = a; t.userData.os = false;
+    }
+    for (const [z0, z1] of [[c0, c0 + 12.5], [c0 + 17.5, c0 + 30]]) rod(turn, M.casting, 15, length + z0, length + z1);
+    rod(turn, M.mark, 13.5, length + c0 + 12.5, length + c0 + 17.5).userData.os = false;             // the star between its hubs
     for (const a of [0, Math.PI]) {                          // clamp screws show it turn
-      const s = add(turn, new THREE.BoxGeometry(4, 7, 26), M.mark, 15 * Math.cos(a), 15 * Math.sin(a), c0 + 16);
+      const s = add(turn, new THREE.BoxGeometry(3, 6, 6), M.black, 14.4 * Math.cos(a), 14.4 * Math.sin(a), length + c0 + 6);
       s.rotation.z = a;
     }
-    for (const z of [-17, length + 15]) add(g, new THREE.BoxGeometry(46, 46, 22), M.castingDark, 0, 0, z);
-    const m0 = c0 + 44;
-    for (const [x, y] of posts ? [[-29, -29], [29, -29], [-29, 29], [29, 29]] : []) {
-      const p = rod(g, M.steel, 4, length + 26 + gap, m0 - 8); p.position.x = x; p.position.y = y;
-    }
-    servo(g, m0);
+    servo(g, length + motor);
     return { group: g, turn, length };
   }
-  function ballnut(parent) {
+  /** Its flange begins at 16. `wide`: the nut of a 32 mm screw, with flats at +-X. */
+  function ballnut(parent, wide = false) {
     const g = new THREE.Group();
     parent.add(g);
-    rod(g, M.brass, 18, -24, 16);
-    rod(g, M.brass, 27, 16, 27);
+    if (!wide) { rod(g, M.brass, 18, -24, 16); rod(g, M.brass, 27, 16, 27); return g; }
+    rod(g, M.brass, 25, -29, 16);
+    const shape = new THREE.Shape(), a = Math.acos(31 / 40);
+    shape.absarc(0, 0, 40, a, Math.PI - a); shape.absarc(0, 0, 40, Math.PI + a, TAU - a); shape.closePath();
+    add(g, new THREE.ExtrudeGeometry(shape, { depth: 12, bevelEnabled: false, curveSegments: 40 }), M.brass, 0, 0, 16).userData.os = osBox(-31, -40, 0, 31, 40, 12);
+    many(g, screwHead(6), M.steel, [60, 90, 120, 240, 270, 300].map((q) => [32.5 * Math.cos(q / 360 * TAU), 32.5 * Math.sin(q / 360 * TAU), 28])).userData.os = false;
     return g;
   }
   const point = (g, axis) => g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
@@ -469,7 +498,7 @@ void main() {
     // ----- base: bed, two side walls and the wall behind. The walls lean out over
     // the motor and the bearing of the tilting table, which stand on a ledge of the
     // bed, so the machine is only as wide as the travel of X and the magazine need.
-    const WALL = 250, HALF = 388, { x: GX, y: GY, z: GZ } = Frame.guides, TOP = GY.base, SCREW = GY.screw;       // inner face and what runs on top
+    const WALL = 250, HALF = 388, { x: GX, y: GY, z: GZ, screws: ENDS } = Frame.guides, TOP = GY.base, SCREW = GY.screw;       // inner face and what runs on top
     const BED = 280;                                         // top of the bed under the walls
     const EDGE = 385, LEDGE = Frame.joint.plane;             // inside of the rim round the ledges, and their height
     const SLOPE = 35 / 360 * TAU, SWING = 235;               // the cradle reaches 216 mm from the A axis
@@ -558,12 +587,12 @@ void main() {
     // ----- Y: a rail and a driven screw on each wall
     const ys = [-1, 1].map((side) => {
       rail(base, VZ, VY, side * GY.at, GY.ends[0], TOP, GY.ends[1] - GY.ends[0], LARGE);
-      const s = ballscrew(base, GY.thread[1] - GY.thread[0], 0, false);
+      const s = ballscrew(base, GY.thread[1] - GY.thread[0], "y", ENDS);
       point(s.group, VY);
       s.group.rotateZ(side * Math.PI / 2);                    // connectors outwards
       s.group.position.set(side * SCREW, GY.thread[0], GY.high);
       const [a, b] = GY.thread;                               // what holds its bearings and the motor down
-      many(base, screwHead(6), M.steel, [-24, 24].flatMap((u) => [a - 37, a + 3, b - 6, b + 48].map((y) => [side * SCREW + u, y, TOP + 15])));
+      many(base, screwHead(6), M.steel, [-1, 1].flatMap((q) => [[24, a - 37, 15], [24, a + 3, 15], [24, b + ENDS.motor.y - 25, 11]].map(([u, y, h]) => [side * SCREW + q * u, y, TOP + h])));
       return s;
     });
 
@@ -571,30 +600,31 @@ void main() {
     const bridge = group(root);
     for (const side of [-1, 1]) {
       for (const y of GY.blocks) block(bridge, VZ, VY, side * GY.at, y, TOP, LARGE);
-      const n = ballnut(bridge); point(n, VY); n.position.set(side * SCREW, GY.nut - 16, GY.high);
+      const n = ballnut(bridge, true); point(n, VY); n.position.set(side * SCREW, GY.nut - 16, GY.high);
       many(bridge, screwHead(6.5), M.steel, GY.bolts.flatMap((y) => [-1, 1].map((q) => [side * GY.at + q * GY.size.B / 2, y, GY.foot])));
     }
     cast(bridge, "bridge");
     cast(bridge, "bridge covers", 0, M.castingDark).userData.os = false;
     const FRONT = VY.clone().negate();
-    for (const z of GX.at) rail(bridge, FRONT, VX, GX.ends[0], GX.base, z, GX.ends[1] - GX.ends[0]);
-    const x = ballscrew(bridge, 575);                        // so long that the carriage never reaches the motor
+    for (const z of GX.at) rail(bridge, FRONT, VX, GX.ends[0], GX.base, z, GX.ends[1] - GX.ends[0], LARGE);
+    const [xy, xz, x0, x1] = ENDS.x;
+    const x = ballscrew(bridge, x1 - x0, "x", ENDS);          // so long that the carriage never reaches the motor
+    many(bridge, screwHead(6), M.steel, [-26, 26].map((q) => [x1 + ENDS.seat.x - 13, 142, xz + q]), FRONT);
     point(x.group, VX);
     x.group.rotateZ(Math.PI / 2);                            // plugs upwards
-    x.group.position.set(-292, 177, 546);
+    x.group.position.set(x0, xy, xz);
 
     // ----- X carriage with the tower for the Z screw
     const carriage = group(bridge);
     cast(carriage, "carriage");
-    for (const x of GX.blocks) for (const z of GX.at) block(carriage, FRONT, VX, x, GX.base, z);
+    for (const x of GX.blocks) for (const z of GX.at) block(carriage, FRONT, VX, x, GX.base, z, LARGE);
     for (const s of [-1, 1]) for (const z of GZ.blocks) block(carriage, VY, VZ, s * GZ.at, GZ.base, z);
-    const xnut = ballnut(carriage); point(xnut, VX); xnut.position.set(-66, 177, 546);
-    box(carriage, M.casting, -86, 148, 528, -52, 163, 564);
+    const xnut = ballnut(carriage, true); point(xnut, VX); xnut.rotateZ(Math.PI / 2); xnut.position.set(GX.nut - 16, xy, xz);      // between the blocks, its flats to the front and back
 
     // ----- Z ram: the screw stands in the carriage, the nut is in the ram
-    const z = ballscrew(carriage, 460, 62);
-    z.group.position.set(0, 101, 516);
-    for (const zz of [499, 991]) box(carriage, M.casting, -26, 112, zz - 11, 26, 126, zz + 11);
+    const [zy, z0, z1] = ENDS.z;
+    const z = ballscrew(carriage, z1 - z0, "z", ENDS);
+    z.group.position.set(0, zy, z0);
     const ram = group(carriage);
     const N = TOOL_LEN;
     cast(ram, "ram");
@@ -618,7 +648,7 @@ void main() {
     many(ram, screwHead(4), M.steel, [-1, 1].flatMap((q) => [0, 1, 2, 3, 4, 5].map((i) => [q * 50, -66, N + 70 + i * 116])), VY.clone().negate());
     // Spring-applied brake: the disc turns with the screw, the two plates do not.
     const brake = group(z.group);
-    const B0 = 460 + 30;
+    const B0 = z1 - z0 + ENDS.seat.z + 34;                    // from the locknut of the bearing on
     rod(z.turn, M.ground, 34, B0 + 26, B0 + 32);
     for (let k = 0; k < 6; ++k) {
       const a = k / 6 * TAU;

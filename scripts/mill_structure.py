@@ -65,12 +65,14 @@ DESIGN = {
     "yside": 15.0,
     "yskin": 12.0,
     # Bought parts
-    "screw": 20.0,            # diameter of the ballscrews
+    "screw": 32.0,            # diameter of the ballscrews of X and Y; the drawing has SCREW in mill_plates.py
+    "zscrew": 20.0,           # and of Z
     "apart": 112.0,           # X blocks, from the middle
     "rails": 75.0,            # X rails, from the middle of the bridge
     "upper": 734.0,           # height of the upper Z blocks
-    "guide": "SPS20LR",       # X and Z; or "ball", "roller"
-    "yguide": "SPS25LR",      # Y, for its stiffness only: the sizes are LY in mill_plates.py
+    "guide": "SPS20LR",       # Z; or "ball", "roller"
+    "yguide": "SPS25LR",      # Y, and X, for their stiffness only: the sizes are LY in mill_plates.py
+    "xguide": "SPS25LR",
 }
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
@@ -90,14 +92,16 @@ A_BEARING, C_BEARING = (770, 770), (1500, 400)
 STUB = 255.0                                          # the bearing of A from the middle
 JOINT_DAMPING = 0.03
 FOOT = 1000.0                                         # one levelling foot, N/um
-SPAN = {"y": 300.0, "x": 290.0, "z": 230.0}          # free length of each screw
+SPAN = {"y": 285.0, "x": 282.0, "z": 230.0}          # free length of each screw
+MOUNT = {"y": 800.0, "x": 4200.0, "z": 470.0}         # the seat of its fixed bearing along the screw, N/um, each solved as a part of its own
 
 
-def screw_stiffness(d, span):
-    """One ballscrew along its axis, N/um: shaft, nut and bearing one behind the other."""
+def screw_stiffness(d, axis):
+    """One ballscrew along its axis, N/um: shaft, nut, bearing and what holds the bearing,
+    one behind the other. ZKLN2052 from 30 mm on, or the ZKLF1560 that a 20 mm screw can take."""
     core = math.pi / 4 * (d - 3.2) ** 2
-    shaft, nut, bearing = 210e3 * core / span / 1e3, 14.0 * d, 9.0 * d + 40
-    return 1 / (1 / shaft + 1 / nut + 1 / bearing)
+    shaft, nut, bearing = 210e3 * core / SPAN[axis] / 1e3, 14.0 * d, 650.0 if d >= 30 else 400.0
+    return 1 / (1 / shaft + 1 / nut + 1 / bearing + 1 / MOUNT[axis])
 
 
 def build(d, bare=False):
@@ -124,21 +128,22 @@ def build(d, bare=False):
     zs, xs, W, c = (546 - d["rails"], 546 + d["rails"]), d["apart"], d["ramw"], d["carriage"]
     zr, end, k = W - Z_IN, 360, d["cradle"]
     half, up = LM["L1"] / 2, LM["M1"]                  # a block over its balls; height of a rail
-    long, high, wide = LY["L1"] / 2, LY["M1"], LY["W1"] / 2          # the same on Y
+    long, high, wide = LY["L1"] / 2, LY["M1"], LY["W1"] / 2          # the same on X and Y
     for a, b in (plates.A_LEFT, plates.A_RIGHT):       # the motors, with the nose that the bearing sits on
         nose = (b, -STUB) if a < 0 else (STUB, a)
         made["base"] += rod("x", (0, PIVOT), plates.A_R, a, b) + rod("x", (0, PIVOT), plates.A_SEAT[0], *nose)
     for z in zs:
-        made["bridge"] += box(-end, 205 - up, z - 15, end, 205, z + 15)
+        made["bridge"] += box(-end, 205 - high, z - wide, end, 205, z + wide)
     for s in (-1, 1):
         for y in Y_BLOCKS:
             made["bridge"] += box(s * Y_RAIL - 36, y - long, TOP + high + THIN, s * Y_RAIL + 36, y + long, TOP + LY["M"])
         for z in zs:
-            made["carriage"] += box(s * xs - half, 205 - LM["M"], z - 30, s * xs + half, 205 - up - THIN, z + 30)
+            made["carriage"] += box(s * xs - long, 205 - LY["M"], z - 36, s * xs + long, 205 - high - THIN, z + 36)
         for z in (Z_LOW, d["upper"]):
             made["carriage"] += box(s * zr - 30, 62 + up + THIN, z - half, s * zr + 30, 62 + LM["M"], z + half)
         made["ram"] += box(s * zr - 15, 62, Z_ENDS[0], s * zr + 15, 62 + up, Z_ENDS[1])
-    zmotor = box(-36, 65, 986, 36, 137, 1078)
+    at = plates.Z_THREAD[1] + plates.MOTOR["z"]
+    zmotor = box(-36, 65, at, 36, 137, at + 92)
     spindle = rod("z", (0, 0), plates.CARTRIDGE, 166, 420) + rod("z", (0, 0), 40, 150, 166) + rod("z", (0, 0), 23, 120, 150)
     housing = rod("z", (0, 0), plates.C_R, -d["depth"] + d["floor"] + PIVOT, -32)
     made["cradle"] += housing + rod("x", (0, PIVOT), plates.A_SEAT[0], -STUB + 2, -plates.ARM_OUT) + rod("x", (0, PIVOT), plates.A_SEAT[0], plates.ARM_OUT, STUB - 2)
@@ -151,14 +156,13 @@ def build(d, bare=False):
         parts[name] = ([box(s * Y_RAIL - wide, Y_ENDS[0], TOP, s * Y_RAIL + wide, Y_ENDS[1], TOP + high)], STEEL)
     # Layers: solid, direction across it, direction of travel, height, stiffness of one.
     layers = {}
-    drive = {a: screw_stiffness(d["screw"], SPAN[a]) for a in SPAN}
-    _, X_BLOCK, Z_BLOCK = GUIDES[d["guide"]]
-    Y_BLOCK = GUIDES[d["yguide"]][0]
+    drive = {a: screw_stiffness(d["zscrew" if a == "z" else "screw"], a) for a in SPAN}
+    X_BLOCK, Y_BLOCK, Z_BLOCK = (GUIDES[d[k]][i] for i, k in enumerate(("xguide", "yguide", "guide")))
     for s in (-1, 1):
         for y in Y_BLOCKS:
             layers[f"y{s}{y}"] = (box(s * Y_RAIL - wide, y - long, TOP + high, s * Y_RAIL + wide, y + long, TOP + high + THIN), "z", "y", Y_BLOCK, drive["y"] / 2)
         for z in zs:
-            layers[f"x{s}{z}"] = (box(s * xs - half, 205 - up - THIN, z - 15, s * xs + half, 205 - up, z + 15), "y", "x", X_BLOCK, drive["x"] / 4)
+            layers[f"x{s}{z}"] = (box(s * xs - long, 205 - high - THIN, z - wide, s * xs + long, 205 - high, z + wide), "y", "x", X_BLOCK, drive["x"] / 4)
         for z in (Z_LOW, d["upper"]):
             layers[f"z{s}{z}"] = (box(s * zr - 15, 62 + up, z - half, s * zr + 15, 62 + up + THIN, z + half), "y", "z", Z_BLOCK, drive["z"] / 4)
     for name, a in (("aL", -STUB), ("aR", STUB - 2)):  # a ring, as the bearing is: that is what keeps it from tilting
@@ -564,7 +568,8 @@ def write_mesh(d, name):
     zs, xs, zr = (546 - d["rails"], 546 + d["rails"]), d["apart"], d["ramw"] - Z_IN
     guides = {"size": LM, "rail": plates.LM_RAIL, "y": {"at": Y_RAIL, "base": TOP, "ends": Y_ENDS, "blocks": Y_BLOCKS, "size": LY, "rail": plates.LY_RAIL, "bolts": [y for x, y in plates.Y_BOLTS if x > 0],
               "foot": TOP + LY["M"] + d["foot"], "screw": plates.Y_SCREW, "high": plates.Y_HIGH, "thread": plates.Y_THREAD, "nut": plates.Y_NUT[1]},
-              "x": {"at": zs, "base": 205, "ends": (-360, 360), "blocks": (-xs, xs)}, "z": {"at": zr, "base": 62, "ends": Z_ENDS, "blocks": (Z_LOW, d["upper"])}}
+              "x": {"at": zs, "base": 205, "ends": (-360, 360), "blocks": (-xs, xs), "nut": plates.X_NUT}, "z": {"at": zr, "base": 62, "ends": Z_ENDS, "blocks": (Z_LOW, d["upper"])},
+              "screws": {"seat": plates.SEAT, "motor": plates.MOTOR, "d": plates.SCREW, "fixed": plates.FIXED, "x": (*plates.X_SCREW, *plates.X_THREAD), "z": (plates.Z_SCREW, *plates.Z_THREAD)}}
     joint = {"plane": JOINT, "top": JOINT + d["joint"], "x": BOLT_X, "y": BOLT_Y}
     tilt = {"arm": plates.ARM_OUT, "bed": plates.BED, "centre": plates.CENTRE, "table": plates.TABLE, "r": plates.A_R, "left": plates.A_LEFT, "right": plates.A_RIGHT, "stub": plates.A_STUB, "flange": plates.A_FLANGE, "seat": plates.A_SEAT,
             "motor": plates.C_R, "low": -d["depth"], "floor": -d["depth"] + d["floor"], "yoke": d["yoke"], "slide": (*plates.SLIDE, plates.SLIDE_IN)}
