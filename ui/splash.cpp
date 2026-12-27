@@ -10,6 +10,7 @@
 #include "splash.hpp"
 #include "ui.hpp"
 
+#include "../machine/toolchanger.hpp"
 #include "../miniOS.hpp"
 #include "../ui/ui_builder_tsv.hpp"
 #include "../util.hpp"
@@ -539,6 +540,7 @@ void ui_pass(Framebuffer& fb, uint32_t& ticks_since_present, bool services) {
     auto& screen = screen_manager(fb);
     if (services) {
         operator_api::step_demo_tick();
+        machine::toolchanger::g_service.save_if_changed();
         ui_builder::tick();
         ++ticks_since_present;
     }

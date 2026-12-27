@@ -102,7 +102,7 @@ page	id=comp_tabs	title=Comp Tabs
 panel	id=ctabs_root	x=20	y=156	w=1040	h=64	bg=#0C1322	border=#2D3B50
 button	id=ctab_pec	parent=ctabs_root	x=28	y=162	w=336	h=52	text=PITCH ERROR	bg=#182234	color=#CBD5E1	action=goto:pec	scale=2	focus=860
 button	id=ctab_geom	parent=ctabs_root	x=372	y=162	w=336	h=52	text=GEOMETRY	bg=#182234	color=#CBD5E1	action=goto:geometry	scale=2	focus=862
-button	id=ctab_sphere	parent=ctabs_root	x=716	y=162	w=336	h=52	text=VOLUMETRIC	bg=#182234	color=#CBD5E1	action=goto:sphere	scale=2	focus=864
+button	id=ctab_sphere	parent=ctabs_root	x=716	y=162	w=336	h=52	text=5-AXIS	bg=#182234	color=#CBD5E1	action=goto:sphere	scale=2	focus=864
 
 # ============================================================
 # dashboard -- main operator page.
@@ -728,7 +728,7 @@ label	id=tool_ed_wear_lbl	parent=offsets_root	x=720	y=1510	w=320	h=24	text=WEAR 
 input	id=tool_length	parent=offsets_root	x=40	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=tool_length	action=commit:tool:length	focus=240
 input	id=tool_radius_in	parent=offsets_root	x=380	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=tool_radius	action=commit:tool:radius	focus=242
 input	id=tool_wear_in	parent=offsets_root	x=720	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#F59E0B	color=#FEF3C7	bind=tool_wear	action=commit:tool:wear	focus=244
-button	id=offsets_tools_btn	parent=offsets_root	x=40	y=1626	w=1000	h=72	text=ALL TOOLS, LIBRARY, MEASURING, MILL-TURN	bg=#5B21B6	color=#F8FAFC	action=goto:tools	scale=2	focus=272
+button	id=offsets_tools_btn	parent=offsets_root	x=40	y=1626	w=1000	h=72	text=ALL TOOLS, LIBRARY, PROBE, MILL-TURN	bg=#5B21B6	color=#F8FAFC	action=goto:tools	scale=2	focus=272
 
 action	widget=wcs_g54	event=click	target=offset:work:0
 action	widget=wcs_g55	event=click	target=offset:work:1
@@ -752,11 +752,12 @@ include	page=bottom_nav
 # ============================================================
 page	id=tool_tabs	title=Tool Tabs
 panel	id=ttabs_root	x=20	y=72	w=1040	h=76	bg=#0C1322	border=#2D3B50
-button	id=ttab_offsets	parent=ttabs_root	x=26	y=78	w=200	h=64	text=OFFSETS	bg=#182234	color=#CBD5E1	action=goto:offsets	scale=2	focus=1080
-button	id=ttab_tools	parent=ttabs_root	x=232	y=78	w=200	h=64	text=TOOLS	bg=#182234	color=#CBD5E1	action=goto:tools	scale=2	focus=1082
-button	id=ttab_changer	parent=ttabs_root	x=438	y=78	w=200	h=64	text=CHANGER	bg=#182234	color=#CBD5E1	action=goto:changer	scale=2	focus=1084
-button	id=ttab_millturn	parent=ttabs_root	x=644	y=78	w=200	h=64	text=MILL-TURN	bg=#182234	color=#CBD5E1	action=goto:millturn	scale=2	focus=1086
-button	id=ttab_gear	parent=ttabs_root	x=850	y=78	w=200	h=64	text=GEAR	bg=#182234	color=#CBD5E1	action=goto:gear	scale=2	focus=1088
+button	id=ttab_offsets	parent=ttabs_root	x=26	y=78	w=164	h=64	text=OFFSETS	bg=#182234	color=#CBD5E1	action=goto:offsets	scale=2	focus=1080
+button	id=ttab_tools	parent=ttabs_root	x=198	y=78	w=164	h=64	text=TOOLS	bg=#182234	color=#CBD5E1	action=goto:tools	scale=2	focus=1082
+button	id=ttab_changer	parent=ttabs_root	x=370	y=78	w=164	h=64	text=CHANGER	bg=#182234	color=#CBD5E1	action=goto:changer	scale=2	focus=1084
+button	id=ttab_millturn	parent=ttabs_root	x=542	y=78	w=164	h=64	text=MILL-TURN	bg=#182234	color=#CBD5E1	action=goto:millturn	scale=2	focus=1086
+button	id=ttab_gear	parent=ttabs_root	x=714	y=78	w=164	h=64	text=GEAR	bg=#182234	color=#CBD5E1	action=goto:gear	scale=2	focus=1088
+button	id=ttab_measure	parent=ttabs_root	x=886	y=78	w=164	h=64	text=PROBE	bg=#182234	color=#CBD5E1	action=goto:measure	scale=2	focus=1090
 
 # ============================================================
 # tools -- the tool table, the tool library and measuring. Every tools: bind
@@ -923,33 +924,38 @@ label	id=ac_problem_lbl	parent=ac_root	x=40	y=760	w=150	h=28	text=PROBLEM	color=
 label	id=ac_problem	parent=ac_root	x=200	y=748	w=840	h=48	text=---	color=#FCA5A5	bg=#0A101D	border=#2D3B50	bind=tools:problem	align=center	scale=2
 button	id=ac_carry_on	parent=ac_root	x=40	y=808	w=496	h=96	text=GO ON	bg=#15803D	color=#F8FAFC	scale=2	active_if=tools:changer_stopped:1	hold=1000	focus=1212
 button	id=ac_give_up	parent=ac_root	x=544	y=808	w=496	h=96	text=GIVE UP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1214
-label	id=ac_state_info	parent=ac_root	x=40	y=912	w=1000	h=34	text=GO ON repeats the interrupted step. After GIVE UP, clear the magazine by hand.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_state_info	parent=ac_root	x=40	y=912	w=1000	h=34	text=GO ON repeats the interrupted step. After GIVE UP, bring the arm to its park place by hand.	color=#94A3B8	bg=#111827	scale=1
 
-# --- by hand (y=968, h=304) ---
-panel	id=ac_hand_panel	parent=ac_root	x=20	y=968	w=1040	h=304	bg=#111827	border=#2D3B50
-label	id=ac_hand_title	parent=ac_root	x=40	y=980	w=600	h=36	text=BY HAND	color=#94A3B8	bg=#111827	scale=2
-label	id=ac_hand	parent=ac_root	x=40	y=1022	w=1000	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=tools:by_hand	align=center	scale=2
-button	id=ac_hand_0	parent=ac_root	x=40	y=1084	w=244	h=82	text=POCKET -	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1216
-button	id=ac_hand_1	parent=ac_root	x=292	y=1084	w=244	h=82	text=POCKET +	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1218
-button	id=ac_hand_2	parent=ac_root	x=544	y=1084	w=244	h=82	text=SLIDE OUT	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1220
-button	id=ac_hand_3	parent=ac_root	x=796	y=1084	w=244	h=82	text=SLIDE HOME	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1222
-button	id=ac_hand_4	parent=ac_root	x=40	y=1174	w=244	h=82	text=SHUTTER OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1224
-button	id=ac_hand_5	parent=ac_root	x=292	y=1174	w=244	h=82	text=SHUTTER SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1226
-button	id=ac_hand_6	parent=ac_root	x=544	y=1174	w=244	h=82	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1228
-button	id=ac_hand_7	parent=ac_root	x=796	y=1174	w=244	h=82	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1230
+# --- by hand (y=968, h=374) ---
+panel	id=ac_hand_panel	parent=ac_root	x=20	y=968	w=1040	h=374	bg=#111827	border=#2D3B50
+label	id=ac_hand_title	parent=ac_root	x=40	y=980	w=200	h=36	text=BY HAND	color=#94A3B8	bg=#111827	scale=2
+label	id=ac_pocket	parent=ac_root	x=250	y=976	w=790	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=tools:pocket	align=center	scale=2
+label	id=ac_hand	parent=ac_root	x=40	y=1026	w=1000	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=tools:by_hand	align=center	scale=2
+button	id=ac_hand_0	parent=ac_root	x=40	y=1086	w=244	h=74	text=POCKET -	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1216
+button	id=ac_hand_1	parent=ac_root	x=292	y=1086	w=244	h=74	text=POCKET +	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1218
+button	id=ac_hand_2	parent=ac_root	x=544	y=1086	w=244	h=74	text=POT DOWN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1220
+button	id=ac_hand_3	parent=ac_root	x=796	y=1086	w=244	h=74	text=POT UP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1222
+button	id=ac_hand_4	parent=ac_root	x=40	y=1168	w=244	h=74	text=ARM TO PARK	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1224
+button	id=ac_hand_5	parent=ac_root	x=292	y=1168	w=244	h=74	text=ARM TO TOOLS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1226
+button	id=ac_hand_6	parent=ac_root	x=544	y=1168	w=244	h=74	text=ARM DOWN	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1228
+button	id=ac_hand_7	parent=ac_root	x=796	y=1168	w=244	h=74	text=ARM UP	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1230
+button	id=ac_hand_8	parent=ac_root	x=40	y=1250	w=244	h=74	text=SHUTTER OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1232
+button	id=ac_hand_9	parent=ac_root	x=292	y=1250	w=244	h=74	text=SHUTTER SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
+button	id=ac_hand_10	parent=ac_root	x=544	y=1250	w=244	h=74	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
+button	id=ac_hand_11	parent=ac_root	x=796	y=1250	w=244	h=74	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1238
 
-# --- tool setter (y=1284, h=176) ---
-panel	id=ac_set_panel	parent=ac_root	x=20	y=1284	w=1040	h=176	bg=#111827	border=#2D3B50
-label	id=ac_set_title	parent=ac_root	x=40	y=1296	w=300	h=36	text=TOOL SETTER	color=#94A3B8	bg=#111827	scale=2
-label	id=ac_setter	parent=ac_root	x=350	y=1292	w=690	h=48	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:setter	align=center	scale=2
-button	id=ac_calibrate	parent=ac_root	x=40	y=1352	w=496	h=72	text=FIND ITS HEIGHT	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1232
-label	id=ac_set_info	parent=ac_root	x=556	y=1352	w=484	h=72	text=M37 P3, with a tool of known length	color=#94A3B8	bg=#111827	scale=1
-label	id=ac_message	parent=ac_root	x=40	y=1472	w=1000	h=56	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
-panel	id=ac_info_panel	parent=ac_root	x=20	y=1540	w=1040	h=184	bg=#111827	border=#2D3B50
-label	id=ac_info_0	parent=ac_root	x=40	y=1550	w=1000	h=36	text=- After power-on, say once what the spindle holds, before the first change.	color=#94A3B8	bg=#111827	scale=1
-label	id=ac_info_1	parent=ac_root	x=40	y=1592	w=1000	h=36	text=- A change runs as T.. M6 in MODE MDI. E-STOP, RESET and an open door stop it where it is.	color=#94A3B8	bg=#111827	scale=1
-label	id=ac_info_2	parent=ac_root	x=40	y=1634	w=1000	h=36	text=- Until it has finished, no axis can be jogged: the magazine may be under the spindle.	color=#94A3B8	bg=#111827	scale=1
-label	id=ac_info_3	parent=ac_root	x=40	y=1676	w=1000	h=36	text=- By hand, each button first asks for what makes it safe, such as Z above the tools.	color=#94A3B8	bg=#111827	scale=1
+# --- tool setter (y=1354, h=144) ---
+panel	id=ac_set_panel	parent=ac_root	x=20	y=1354	w=1040	h=144	bg=#111827	border=#2D3B50
+label	id=ac_set_title	parent=ac_root	x=40	y=1366	w=300	h=36	text=TOOL SETTER	color=#94A3B8	bg=#111827	scale=2
+label	id=ac_setter	parent=ac_root	x=350	y=1362	w=690	h=48	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:setter	align=center	scale=2
+button	id=ac_calibrate	parent=ac_root	x=40	y=1416	w=496	h=74	text=FIND ITS HEIGHT (M37 P3)	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1240
+button	id=ac_teach	parent=ac_root	x=544	y=1416	w=496	h=74	text=ARM AND POCKETS	bg=#1E3A8A	color=#F8FAFC	action=goto:arm	scale=2	focus=1242
+label	id=ac_message	parent=ac_root	x=40	y=1508	w=1000	h=52	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
+panel	id=ac_info_panel	parent=ac_root	x=20	y=1570	w=1040	h=154	bg=#111827	border=#2D3B50
+label	id=ac_info_0	parent=ac_root	x=40	y=1576	w=1000	h=34	text=- After power-on, say once what the spindle holds, before the first change.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_info_1	parent=ac_root	x=40	y=1612	w=1000	h=34	text=- The arm puts the old tool in the pocket of the new one: the list follows by itself.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_info_2	parent=ac_root	x=40	y=1648	w=1000	h=34	text=- E-STOP, RESET and an open door stop a change. Until it is done, no axis can be jogged.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_info_3	parent=ac_root	x=40	y=1684	w=1000	h=34	text=- ARM TO TOOLS with the arm down swaps the two tools. No jogging until the arm is parked.	color=#94A3B8	bg=#111827	scale=1
 
 action	widget=ac_minus_0	event=click	target=tools:target:-10
 action	widget=ac_minus_1	event=click	target=tools:target:-1
@@ -967,7 +973,104 @@ action	widget=ac_hand_4	event=click	target=tools:hand:4
 action	widget=ac_hand_5	event=click	target=tools:hand:5
 action	widget=ac_hand_6	event=click	target=tools:hand:6
 action	widget=ac_hand_7	event=click	target=tools:hand:7
+action	widget=ac_hand_8	event=click	target=tools:hand:8
+action	widget=ac_hand_9	event=click	target=tools:hand:9
+action	widget=ac_hand_10	event=click	target=tools:hand:10
+action	widget=ac_hand_11	event=click	target=tools:hand:11
 action	widget=ac_calibrate	event=click	target=tools:calibrate
+include	page=bottom_nav
+
+# ============================================================
+# arm -- setting up the arm of the tool changer, and the list of the pockets.
+# ============================================================
+page	id=arm	title=Arm
+panel	id=ar_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=ar_root_title	parent=ar_root	x=40	y=20	w=1000	h=40	text=TOOL ARM AND POCKETS	bg=#080D18	color=#F8FAFC	align=center	scale=2
+include	page=tool_tabs
+
+# --- angle (y=164, h=372) ---
+panel	id=ar_ang_panel	parent=ar_root	x=20	y=164	w=1040	h=372	bg=#111827	border=#2D3B50
+label	id=ar_ang_title	parent=ar_root	x=40	y=176	w=700	h=36	text=ANGLE OF THE ARM, DEGREES	color=#94A3B8	bg=#111827	scale=2
+label	id=ar_angle	parent=ar_root	x=40	y=218	w=1000	h=88	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:arm_angle	align=center	scale=4
+label	id=ar_state	parent=ar_root	x=40	y=316	w=1000	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=tools:by_hand	align=center	scale=2
+button	id=ar_nudge_0	parent=ar_root	x=40	y=378	w=160	h=84	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1200
+button	id=ar_nudge_1	parent=ar_root	x=208	y=378	w=160	h=84	text=-0.1	bg=#334155	color=#F8FAFC	scale=2	focus=1202
+button	id=ar_nudge_2	parent=ar_root	x=376	y=378	w=160	h=84	text=-0.01	bg=#334155	color=#F8FAFC	scale=2	focus=1204
+button	id=ar_nudge_3	parent=ar_root	x=544	y=378	w=160	h=84	text=+0.01	bg=#334155	color=#F8FAFC	scale=2	focus=1206
+button	id=ar_nudge_4	parent=ar_root	x=712	y=378	w=160	h=84	text=+0.1	bg=#334155	color=#F8FAFC	scale=2	focus=1208
+button	id=ar_nudge_5	parent=ar_root	x=880	y=378	w=160	h=84	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1210
+label	id=ar_ang_info	parent=ar_root	x=40	y=472	w=1000	h=50	text=Small steps round a taught place only. The jaws must close on both tools without a pull.	color=#94A3B8	bg=#111827	scale=1
+
+# --- places (y=548, h=328) ---
+panel	id=ar_pl_panel	parent=ar_root	x=20	y=548	w=1040	h=328	bg=#111827	border=#2D3B50
+label	id=ar_pl_title	parent=ar_root	x=40	y=560	w=1000	h=36	text=TAUGHT PLACES	color=#94A3B8	bg=#111827	scale=2
+label	id=ar_pl_lbl_0	parent=ar_root	x=40	y=626	w=400	h=36	text=PARKED	color=#CBD5E1	bg=#111827	scale=2
+label	id=ar_pl_0	parent=ar_root	x=450	y=604	w=290	h=78	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:arm_park	align=center	scale=2
+button	id=ar_teach_0	parent=ar_root	x=752	y=604	w=288	h=78	text=TAKE THIS ANGLE	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1212
+label	id=ar_pl_lbl_1	parent=ar_root	x=40	y=714	w=400	h=36	text=AT THE TOOLS	color=#CBD5E1	bg=#111827	scale=2
+label	id=ar_pl_1	parent=ar_root	x=450	y=692	w=290	h=78	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:arm_grip	align=center	scale=2
+button	id=ar_teach_1	parent=ar_root	x=752	y=692	w=288	h=78	text=TAKE THIS ANGLE	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1214
+label	id=ar_pl_lbl_2	parent=ar_root	x=40	y=802	w=400	h=36	text=OTHER END AT THE TOOLS	color=#CBD5E1	bg=#111827	scale=2
+label	id=ar_pl_2	parent=ar_root	x=450	y=780	w=290	h=78	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:arm_swap	align=center	scale=2
+button	id=ar_teach_2	parent=ar_root	x=752	y=780	w=288	h=78	text=TAKE THIS ANGLE	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1216
+
+# --- by hand (y=888, h=270) ---
+panel	id=ar_hand_panel	parent=ar_root	x=20	y=888	w=1040	h=270	bg=#111827	border=#2D3B50
+button	id=ar_hand_0	parent=ar_root	x=40	y=900	w=244	h=74	text=POCKET -	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1218
+button	id=ar_hand_1	parent=ar_root	x=292	y=900	w=244	h=74	text=POCKET +	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1220
+button	id=ar_hand_2	parent=ar_root	x=544	y=900	w=244	h=74	text=POT DOWN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1222
+button	id=ar_hand_3	parent=ar_root	x=796	y=900	w=244	h=74	text=POT UP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1224
+button	id=ar_hand_4	parent=ar_root	x=40	y=982	w=244	h=74	text=ARM TO PARK	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1226
+button	id=ar_hand_5	parent=ar_root	x=292	y=982	w=244	h=74	text=ARM TO TOOLS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1228
+button	id=ar_hand_6	parent=ar_root	x=544	y=982	w=244	h=74	text=ARM DOWN	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1230
+button	id=ar_hand_7	parent=ar_root	x=796	y=982	w=244	h=74	text=ARM UP	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1232
+button	id=ar_hand_8	parent=ar_root	x=40	y=1064	w=244	h=74	text=SHUTTER OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
+button	id=ar_hand_9	parent=ar_root	x=292	y=1064	w=244	h=74	text=SHUTTER SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
+button	id=ar_hand_10	parent=ar_root	x=544	y=1064	w=244	h=74	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1238
+button	id=ar_hand_11	parent=ar_root	x=796	y=1064	w=244	h=74	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1240
+
+# --- pockets (y=1170, h=276) ---
+panel	id=ar_pk_panel	parent=ar_root	x=20	y=1170	w=1040	h=276	bg=#111827	border=#2D3B50
+label	id=ar_pk_title	parent=ar_root	x=40	y=1182	w=1000	h=36	text=THE POCKET AT THE CHANGE PLACE	color=#94A3B8	bg=#111827	scale=2
+label	id=ar_pocket	parent=ar_root	x=40	y=1224	w=1000	h=60	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=tools:pocket	align=center	scale=2
+button	id=ar_minus_0	parent=ar_root	x=40	y=1296	w=110	h=84	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1244
+button	id=ar_minus_1	parent=ar_root	x=158	y=1296	w=110	h=84	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1246
+label	id=ar_target	parent=ar_root	x=276	y=1296	w=200	h=84	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:target	align=center	scale=3
+button	id=ar_plus_0	parent=ar_root	x=484	y=1296	w=110	h=84	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1248
+button	id=ar_plus_1	parent=ar_root	x=602	y=1296	w=110	h=84	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1250
+button	id=ar_holds	parent=ar_root	x=720	y=1296	w=320	h=84	text=IT HOLDS THIS TOOL	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1252
+label	id=ar_pk_info	parent=ar_root	x=40	y=1392	w=1000	h=40	text=Only needed if the list is wrong, for example after a change that was given up.	color=#94A3B8	bg=#111827	scale=1
+
+label	id=ar_message	parent=ar_root	x=40	y=1458	w=1000	h=56	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
+button	id=ar_save	parent=ar_root	x=40	y=1526	w=496	h=88	text=SAVE	bg=#15803D	color=#F8FAFC	scale=2	hold=1000	focus=1254
+button	id=ar_back	parent=ar_root	x=544	y=1526	w=496	h=88	text=BACK TO THE CHANGER	bg=#1E3A8A	color=#F8FAFC	action=goto:changer	scale=2	focus=1256
+action	widget=ar_nudge_0	event=click	target=tools:nudge:-1
+action	widget=ar_nudge_1	event=click	target=tools:nudge:-0.1
+action	widget=ar_nudge_2	event=click	target=tools:nudge:-0.01
+action	widget=ar_nudge_3	event=click	target=tools:nudge:+0.01
+action	widget=ar_nudge_4	event=click	target=tools:nudge:+0.1
+action	widget=ar_nudge_5	event=click	target=tools:nudge:+1
+action	widget=ar_teach_0	event=click	target=tools:teach:0
+action	widget=ar_teach_1	event=click	target=tools:teach:1
+action	widget=ar_teach_2	event=click	target=tools:teach:2
+action	widget=ar_hand_0	event=click	target=tools:hand:0
+action	widget=ar_hand_1	event=click	target=tools:hand:1
+action	widget=ar_hand_2	event=click	target=tools:hand:2
+action	widget=ar_hand_3	event=click	target=tools:hand:3
+action	widget=ar_hand_4	event=click	target=tools:hand:4
+action	widget=ar_hand_5	event=click	target=tools:hand:5
+action	widget=ar_hand_6	event=click	target=tools:hand:6
+action	widget=ar_hand_7	event=click	target=tools:hand:7
+action	widget=ar_hand_8	event=click	target=tools:hand:8
+action	widget=ar_hand_9	event=click	target=tools:hand:9
+action	widget=ar_hand_10	event=click	target=tools:hand:10
+action	widget=ar_hand_11	event=click	target=tools:hand:11
+action	widget=ar_minus_0	event=click	target=tools:target:-10
+action	widget=ar_minus_1	event=click	target=tools:target:-1
+action	widget=ar_plus_0	event=click	target=tools:target:+1
+action	widget=ar_plus_1	event=click	target=tools:target:+10
+action	widget=ar_holds	event=click	target=tools:pocket_holds
+action	widget=ar_save	event=click	target=tools:save
 include	page=bottom_nav
 
 # ============================================================
@@ -1055,6 +1158,145 @@ action	widget=mt_plus_1	event=click	target=tools:speed:+100
 action	widget=mt_cw	event=click	target=tools:table:cw
 action	widget=mt_ccw	event=click	target=tools:table:ccw
 action	widget=mt_stop	event=click	target=tools:table:stop
+include	page=bottom_nav
+
+# ============================================================
+# measure -- the workpiece probe: calibration, measuring cycles, results. Every
+# measure: bind and action is in ui/measure_page.cpp.
+# ============================================================
+page	id=measure	title=Probe
+panel	id=me_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=me_root_title	parent=me_root	x=40	y=20	w=1000	h=40	text=WORKPIECE PROBE	bg=#080D18	color=#F8FAFC	align=center	scale=2
+include	page=tool_tabs
+
+# --- the probe (y=164, h=200) ---
+panel	id=me_probe_panel	parent=me_root	x=20	y=164	w=1040	h=200	bg=#111827	border=#2D3B50
+label	id=me_probe	parent=me_root	x=40	y=176	w=640	h=52	text=---	color=#DDD6FE	bg=#0A101D	border=#2D3B50	bind=measure:probe	align=center	scale=2
+label	id=me_on	parent=me_root	x=690	y=176	w=350	h=52	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=measure:on	align=center	scale=2
+label	id=me_touch	parent=me_root	x=690	y=236	w=170	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=measure:touch	align=center	scale=2
+label	id=me_battery	parent=me_root	x=868	y=236	w=172	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=measure:battery	align=center	scale=1
+label	id=me_ball	parent=me_root	x=40	y=236	w=640	h=44	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:ball	align=center	scale=1
+button	id=me_get	parent=me_root	x=40	y=288	w=324	h=64	text=INTO THE SPINDLE	bg=#1D4ED8	color=#F8FAFC	scale=2	hold=1000	focus=1400
+button	id=me_sw_on	parent=me_root	x=378	y=288	w=324	h=64	text=SWITCH ON	bg=#15803D	color=#F8FAFC	scale=2	hold=1000	focus=1402
+button	id=me_sw_off	parent=me_root	x=716	y=288	w=324	h=64	text=SWITCH OFF	bg=#334155	color=#F8FAFC	scale=2	focus=1404
+
+# --- what to do (y=372, h=350) ---
+panel	id=me_cyc_panel	parent=me_root	x=20	y=372	w=1040	h=350	bg=#111827	border=#2D3B50
+button	id=me_c_0	parent=me_root	x=40	y=384	w=192	h=70	text=FACE X	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:0:1	focus=1406
+button	id=me_c_1	parent=me_root	x=242	y=384	w=192	h=70	text=FACE Y	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:1:1	focus=1408
+button	id=me_c_2	parent=me_root	x=444	y=384	w=192	h=70	text=FACE Z	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:2:1	focus=1410
+button	id=me_c_3	parent=me_root	x=646	y=384	w=192	h=70	text=WIDTH X	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:3:1	focus=1412
+button	id=me_c_4	parent=me_root	x=848	y=384	w=192	h=70	text=WIDTH Y	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:4:1	focus=1414
+button	id=me_c_5	parent=me_root	x=40	y=462	w=192	h=70	text=BORE, BOSS	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:5:1	focus=1416
+button	id=me_c_6	parent=me_root	x=242	y=462	w=192	h=70	text=CORNER OUT	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:6:1	focus=1418
+button	id=me_c_7	parent=me_root	x=444	y=462	w=192	h=70	text=CORNER IN	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:7:1	focus=1420
+button	id=me_c_8	parent=me_root	x=646	y=462	w=192	h=70	text=SIDE ANGLE	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:8:1	focus=1422
+button	id=me_c_9	parent=me_root	x=848	y=462	w=192	h=70	text=SLOPE Y	bg=#0F766E	color=#F8FAFC	scale=2	active_if=measure:cycle:9:1	focus=1424
+button	id=me_c_10	parent=me_root	x=40	y=544	w=324	h=64	text=PROBE LENGTH	bg=#5B21B6	color=#F8FAFC	scale=2	active_if=measure:cycle:10:1	focus=1426
+button	id=me_c_11	parent=me_root	x=378	y=544	w=324	h=64	text=BALL CENTRE	bg=#5B21B6	color=#F8FAFC	scale=2	active_if=measure:cycle:11:1	focus=1428
+button	id=me_c_12	parent=me_root	x=716	y=544	w=324	h=64	text=BALL RADIUS	bg=#5B21B6	color=#F8FAFC	scale=2	active_if=measure:cycle:12:1	focus=1430
+label	id=me_title	parent=me_root	x=40	y=618	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=measure:title	align=center	scale=2
+label	id=me_code	parent=me_root	x=40	y=668	w=1000	h=44	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=measure:code	align=center	scale=2
+
+# --- its numbers (y=730, h=436) ---
+panel	id=me_field_panel	parent=me_root	x=20	y=730	w=1040	h=436	bg=#111827	border=#2D3B50
+button	id=me_f_0	parent=me_root	x=40	y=742	w=240	h=60	text=X	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=measure:pick:0:1	focus=1432
+label	id=me_v_0	parent=me_root	x=288	y=742	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:field:0	align=center	scale=2
+button	id=me_f_1	parent=me_root	x=40	y=810	w=240	h=60	text=Y	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=measure:pick:1:1	focus=1434
+label	id=me_v_1	parent=me_root	x=288	y=810	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:field:1	align=center	scale=2
+button	id=me_f_2	parent=me_root	x=40	y=878	w=240	h=60	text=Z	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=measure:pick:2:1	focus=1436
+label	id=me_v_2	parent=me_root	x=288	y=878	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:field:2	align=center	scale=2
+button	id=me_f_3	parent=me_root	x=40	y=946	w=240	h=60	text=SIZE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=measure:pick:3:1	focus=1438
+label	id=me_v_3	parent=me_root	x=288	y=946	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:field:3	align=center	scale=2
+button	id=me_f_4	parent=me_root	x=548	y=742	w=240	h=60	text=CLEARANCE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=measure:pick:4:1	focus=1440
+label	id=me_v_4	parent=me_root	x=796	y=742	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:field:4	align=center	scale=2
+button	id=me_f_5	parent=me_root	x=548	y=810	w=240	h=60	text=BETWEEN	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=measure:pick:5:1	focus=1442
+label	id=me_v_5	parent=me_root	x=796	y=810	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:field:5	align=center	scale=2
+button	id=me_f_6	parent=me_root	x=548	y=878	w=240	h=60	text=INTO	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=measure:pick:6:1	focus=1444
+label	id=me_v_6	parent=me_root	x=796	y=878	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:field:6	align=center	scale=2
+button	id=me_f_7	parent=me_root	x=548	y=946	w=240	h=60	text=WITHIN	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=measure:pick:7:1	focus=1446
+label	id=me_v_7	parent=me_root	x=796	y=946	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:field:7	align=center	scale=2
+label	id=me_sel	parent=me_root	x=40	y=1018	w=716	h=60	text=---	color=#94A3B8	bg=#0A101D	border=#2D3B50	bind=measure:selected	align=center	scale=2
+label	id=me_value	parent=me_root	x=764	y=1018	w=276	h=60	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=measure:value	align=center	scale=2
+button	id=me_s_0	parent=me_root	x=40	y=1090	w=104	h=64	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1448
+button	id=me_s_1	parent=me_root	x=152	y=1090	w=104	h=64	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1450
+button	id=me_s_2	parent=me_root	x=264	y=1090	w=104	h=64	text=-0.1	bg=#334155	color=#F8FAFC	scale=2	focus=1452
+button	id=me_s_3	parent=me_root	x=376	y=1090	w=104	h=64	text=-0.001	bg=#334155	color=#F8FAFC	scale=2	focus=1454
+button	id=me_s_4	parent=me_root	x=488	y=1090	w=104	h=64	text=ZERO	bg=#334155	color=#F8FAFC	scale=2	focus=1456
+button	id=me_s_5	parent=me_root	x=600	y=1090	w=104	h=64	text=+0.001	bg=#334155	color=#F8FAFC	scale=2	focus=1458
+button	id=me_s_6	parent=me_root	x=712	y=1090	w=104	h=64	text=+0.1	bg=#334155	color=#F8FAFC	scale=2	focus=1460
+button	id=me_s_7	parent=me_root	x=824	y=1090	w=104	h=64	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1462
+button	id=me_s_8	parent=me_root	x=936	y=1090	w=104	h=64	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1464
+
+# --- go, and what was found (y=1174, h=430) ---
+panel	id=me_res_panel	parent=me_root	x=20	y=1174	w=1040	h=430	bg=#111827	border=#2D3B50
+button	id=me_run	parent=me_root	x=40	y=1186	w=1000	h=76	text=MEASURE	bg=#15803D	color=#F8FAFC	scale=2	hold=600	focus=1466
+label	id=me_message	parent=me_root	x=40	y=1270	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=measure:message	align=center	scale=1
+label	id=me_l_0	parent=me_root	x=40	y=1324	w=192	h=24	text=X	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_0	parent=me_root	x=40	y=1350	w=192	h=48	text=---	color=#7DD3FC	bg=#0A101D	border=#2D3B50	bind=measure:result:0	align=center	scale=2
+label	id=me_l_1	parent=me_root	x=242	y=1324	w=192	h=24	text=Y	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_1	parent=me_root	x=242	y=1350	w=192	h=48	text=---	color=#7DD3FC	bg=#0A101D	border=#2D3B50	bind=measure:result:1	align=center	scale=2
+label	id=me_l_2	parent=me_root	x=444	y=1324	w=192	h=24	text=Z	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_2	parent=me_root	x=444	y=1350	w=192	h=48	text=---	color=#7DD3FC	bg=#0A101D	border=#2D3B50	bind=measure:result:2	align=center	scale=2
+label	id=me_l_3	parent=me_root	x=646	y=1324	w=192	h=24	text=SIZE	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_3	parent=me_root	x=646	y=1350	w=192	h=48	text=---	color=#7DD3FC	bg=#0A101D	border=#2D3B50	bind=measure:result:3	align=center	scale=2
+label	id=me_l_4	parent=me_root	x=848	y=1324	w=192	h=24	text=ANGLE	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_4	parent=me_root	x=848	y=1350	w=192	h=48	text=---	color=#7DD3FC	bg=#0A101D	border=#2D3B50	bind=measure:result:4	align=center	scale=2
+label	id=me_l_5	parent=me_root	x=40	y=1406	w=192	h=24	text=X OFF	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_5	parent=me_root	x=40	y=1432	w=192	h=48	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=measure:result:5	align=center	scale=2
+label	id=me_l_6	parent=me_root	x=242	y=1406	w=192	h=24	text=Y OFF	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_6	parent=me_root	x=242	y=1432	w=192	h=48	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=measure:result:6	align=center	scale=2
+label	id=me_l_7	parent=me_root	x=444	y=1406	w=192	h=24	text=Z OFF	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_7	parent=me_root	x=444	y=1432	w=192	h=48	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=measure:result:7	align=center	scale=2
+label	id=me_l_8	parent=me_root	x=646	y=1406	w=192	h=24	text=SIZE OFF	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_8	parent=me_root	x=646	y=1432	w=192	h=48	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=measure:result:8	align=center	scale=2
+label	id=me_l_9	parent=me_root	x=848	y=1406	w=192	h=24	text=ANGLE OFF	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=me_r_9	parent=me_root	x=848	y=1432	w=192	h=48	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=measure:result:9	align=center	scale=2
+label	id=me_line_0	parent=me_root	x=40	y=1492	w=1000	h=32	text=	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=measure:line:0	scale=1
+label	id=me_line_1	parent=me_root	x=40	y=1528	w=1000	h=32	text=	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=measure:line:1	scale=1
+label	id=me_line_2	parent=me_root	x=40	y=1564	w=1000	h=32	text=	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=measure:line:2	scale=1
+
+# --- the external offset (y=1612, h=112) ---
+panel	id=me_ext_panel	parent=me_root	x=20	y=1612	w=1040	h=112	bg=#111827	border=#2D3B50
+label	id=me_ext_title	parent=me_root	x=40	y=1622	w=700	h=28	text=EXTERNAL OFFSET: MOVES G54 TO G59 TOGETHER	color=#94A3B8	bg=#111827	scale=1
+label	id=me_ext	parent=me_root	x=40	y=1656	w=740	h=56	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=measure:external	align=center	scale=1
+button	id=me_ext_clear	parent=me_root	x=794	y=1632	w=246	h=80	text=SET TO 0	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1468
+
+action	widget=me_get	event=click	target=measure:get
+action	widget=me_sw_on	event=click	target=measure:on
+action	widget=me_sw_off	event=click	target=measure:off
+action	widget=me_c_0	event=click	target=measure:cycle:0
+action	widget=me_c_1	event=click	target=measure:cycle:1
+action	widget=me_c_2	event=click	target=measure:cycle:2
+action	widget=me_c_3	event=click	target=measure:cycle:3
+action	widget=me_c_4	event=click	target=measure:cycle:4
+action	widget=me_c_5	event=click	target=measure:cycle:5
+action	widget=me_c_6	event=click	target=measure:cycle:6
+action	widget=me_c_7	event=click	target=measure:cycle:7
+action	widget=me_c_8	event=click	target=measure:cycle:8
+action	widget=me_c_9	event=click	target=measure:cycle:9
+action	widget=me_c_10	event=click	target=measure:cycle:10
+action	widget=me_c_11	event=click	target=measure:cycle:11
+action	widget=me_c_12	event=click	target=measure:cycle:12
+action	widget=me_f_0	event=click	target=measure:field:0
+action	widget=me_f_1	event=click	target=measure:field:1
+action	widget=me_f_2	event=click	target=measure:field:2
+action	widget=me_f_3	event=click	target=measure:field:3
+action	widget=me_f_4	event=click	target=measure:field:4
+action	widget=me_f_5	event=click	target=measure:field:5
+action	widget=me_f_6	event=click	target=measure:field:6
+action	widget=me_f_7	event=click	target=measure:field:7
+action	widget=me_s_0	event=click	target=measure:step:-10
+action	widget=me_s_1	event=click	target=measure:step:-1
+action	widget=me_s_2	event=click	target=measure:step:-0.1
+action	widget=me_s_3	event=click	target=measure:step:-0.001
+action	widget=me_s_4	event=click	target=measure:zero
+action	widget=me_s_5	event=click	target=measure:step:0.001
+action	widget=me_s_6	event=click	target=measure:step:0.1
+action	widget=me_s_7	event=click	target=measure:step:1
+action	widget=me_s_8	event=click	target=measure:step:10
+action	widget=me_run	event=click	target=measure:run
+action	widget=me_ext_clear	event=click	target=measure:clear_external
 include	page=bottom_nav
 
 # ============================================================
@@ -1224,7 +1466,7 @@ button	id=service_network	parent=service_root	x=380	y=694	w=320	h=78	text=NETWOR
 button	id=service_lights_out	parent=service_root	x=720	y=694	w=320	h=78	text=LIGHTS-OUT	bg=#B45309	color=#F8FAFC	scale=2	focus=350
 button	id=service_pec	parent=service_root	x=40	y=784	w=320	h=78	text=PITCH ERROR	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=346
 button	id=service_geometry	parent=service_root	x=380	y=784	w=320	h=78	text=GEOMETRY	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=347
-button	id=service_sphere	parent=service_root	x=720	y=784	w=320	h=78	text=VOLUMETRIC	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=348
+button	id=service_sphere	parent=service_root	x=720	y=784	w=320	h=78	text=5-AXIS	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=348
 
 # --- live state & multiline klog tail (y=902, h=566) ---
 panel	id=service_tier5_panel	parent=service_root	x=20	y=902	w=1040	h=566	bg=#111827	border=#2D3B50
@@ -1675,7 +1917,7 @@ button	id=probe_w_edgex	parent=probe_root	x=720	y=222	w=320	h=118	text=X EDGE	bg
 button	id=probe_w_edgey	parent=probe_root	x=40	y=354	w=320	h=118	text=Y EDGE	bg=#0F766E	color=#F8FAFC	active_if=probe:wizard:cycle:4	scale=2	focus=476
 button	id=probe_w_bore	parent=probe_root	x=380	y=354	w=320	h=118	text=BORE CENTER	bg=#0F766E	color=#F8FAFC	active_if=probe:wizard:cycle:5	scale=2	focus=478
 button	id=probe_w_pocket	parent=probe_root	x=720	y=354	w=320	h=118	text=3D POCKET	bg=#0F766E	color=#F8FAFC	active_if=probe:wizard:cycle:6	scale=2	focus=480
-button	id=probe_w_sphere	parent=probe_root	x=40	y=486	w=1000	h=108	text=REFERENCE SPHERE (3D VOLUMETRIC)	bg=#1E3A8A	color=#F8FAFC	active_if=probe:wizard:cycle:7	scale=2	focus=482
+button	id=probe_w_sphere	parent=probe_root	x=40	y=486	w=1000	h=108	text=REFERENCE SPHERE	bg=#1E3A8A	color=#F8FAFC	active_if=probe:wizard:cycle:7	scale=2	focus=482
 
 # --- status panel (y=632, h=292) ---
 panel	id=probe_st_panel	parent=probe_root	x=20	y=632	w=1040	h=292	bg=#111827	border=#2D3B50
@@ -1716,7 +1958,7 @@ panel	id=probe_note_panel	parent=probe_root	x=20	y=1424	w=1040	h=292	bg=#111827	
 label	id=probe_note_title	parent=probe_root	x=40	y=1436	w=500	h=36	text=PROBING WORKFLOW	color=#94A3B8	bg=#111827	scale=2
 label	id=probe_note_1	parent=probe_root	x=40	y=1488	w=1000	h=48	text=1. Select a cycle above -> Confirming -> tap START to probe (fault-gated).	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
 label	id=probe_note_2	parent=probe_root	x=40	y=1548	w=1000	h=48	text=2. Inspect PX/PY/PZ once complete, then tap ACCEPT to commit to active WCS.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-label	id=probe_note_3	parent=probe_root	x=40	y=1608	w=1000	h=48	text=3. REFERENCE SPHERE feeds points directly into COMP -> VOLUMETRIC fit.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
+label	id=probe_note_3	parent=probe_root	x=40	y=1608	w=1000	h=48	text=3. The axes of a five-axis machine: COMP -> 5-AXIS, with the probe in the spindle.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
 
 action	widget=probe_w_qualify	event=click	target=probe:wizard:select:qualify
 action	widget=probe_w_zsurf	event=click	target=probe:wizard:select:z
@@ -1804,9 +2046,9 @@ button	id=pec_back_btn	parent=pec_root	x=550	y=1212	w=490	h=108	text=BACK	bg=#33
 panel	id=pec_guide_panel	parent=pec_root	x=20	y=1356	w=1040	h=360	bg=#111827	border=#2D3B50
 label	id=pec_guide_title	parent=pec_root	x=40	y=1370	w=600	h=36	text=PITCH ERROR CALIBRATION GUIDE	color=#94A3B8	bg=#111827	scale=2
 label	id=pec_guide_1	parent=pec_root	x=40	y=1420	w=1000	h=52	text=1. Select X, Y, Z, B, or C above and step across travel with a laser interferometer.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-label	id=pec_guide_2	parent=pec_root	x=40	y=1484	w=1000	h=52	text=2. Enter nominal POSITION and measured ERROR in encoder counts, then tap ADD.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
+label	id=pec_guide_2	parent=pec_root	x=40	y=1484	w=1000	h=52	text=2. Enter nominal POSITION and measured ERROR in 0.0001 mm, then tap ADD.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
 label	id=pec_guide_3	parent=pec_root	x=40	y=1548	w=1000	h=52	text=3. Kernel linearly interpolates between monotonic table points at 4 kHz servo rate.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-label	id=pec_guide_4	parent=pec_root	x=40	y=1612	w=1000	h=52	text=4. Toggle ENABLE / DISABLE to apply live; use GEOMETRY & VOLUMETRIC tabs for 3D fit.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
+label	id=pec_guide_4	parent=pec_root	x=40	y=1612	w=1000	h=52	text=4. ENABLE / DISABLE takes effect at once. The error is actual minus commanded.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
 
 action	widget=pec_axis_x	event=click	target=cal:pec:axis:0
 action	widget=pec_axis_y	event=click	target=cal:pec:axis:1
@@ -1840,13 +2082,13 @@ label	id=geom_xz_v	parent=geom_root	x=502	y=380	w=538	h=68	text=+0 urad	color=#F
 label	id=geom_yz_lbl	parent=geom_root	x=40	y=462	w=120	h=68	text=YZ	color=#38BDF8	bg=#0A101D	border=#1E3A8A	align=center	scale=2
 input	id=geom_yz_in	parent=geom_root	x=176	y=462	w=310	h=68	text=0	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=cal:geom:yz	action=commit:cal:geom:yz	focus=634
 label	id=geom_yz_v	parent=geom_root	x=502	y=462	w=538	h=68	text=+0 urad	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=cal:geom:yz	align=right	scale=2
-label	id=geom_note	parent=geom_root	x=40	y=548	w=1000	h=24	text=Positive XY = Y tilted +urad relative to X. Type integer, press Enter.	color=#64748B	bg=#111827	scale=1
+label	id=geom_note	parent=geom_root	x=40	y=548	w=1000	h=24	text=Positive XY: more than 90 degrees between X+ and Y+. Type a whole number, press Enter.	color=#64748B	bg=#111827	scale=1
 
 # --- rotary index offset panel (y=608, h=176) ---
 panel	id=geom_rot_panel	parent=geom_root	x=20	y=608	w=1040	h=176	bg=#111827	border=#2D3B50
-label	id=geom_rot_title	parent=geom_root	x=40	y=620	w=700	h=36	text=ROTARY INDEX OFFSET (B TRUNNION)	color=#94A3B8	bg=#111827	scale=2
-label	id=geom_rot_lbl	parent=geom_root	x=40	y=680	w=200	h=68	text=B OFFSET	color=#94A3B8	bg=#111827	align=center	scale=2
-label	id=geom_rot_v	parent=geom_root	x=260	y=676	w=780	h=76	text=+0 cnt	color=#FBBF24	bg=#0A101D	border=#92400E	bind=cal:rotary:offset	align=center	scale=3
+label	id=geom_rot_title	parent=geom_root	x=40	y=620	w=1000	h=36	text=ROTARY AXES	color=#94A3B8	bg=#111827	scale=2
+label	id=geom_rot_lbl	parent=geom_root	x=40	y=676	w=620	h=76	text=Where they are and how they tilt is measured with a ball.	color=#CBD5E1	bg=#0A101D	border=#1E293B	scale=1
+button	id=geom_rot_goto	parent=geom_root	x=680	y=676	w=360	h=76	text=5-AXIS	bg=#0F766E	color=#F8FAFC	action=goto:sphere	scale=2	focus=635
 
 # --- enable + transport (y=800, h=200) ---
 panel	id=geom_ctl_panel	parent=geom_root	x=20	y=800	w=1040	h=200	bg=#111827	border=#2D3B50
@@ -1861,88 +2103,179 @@ panel	id=geom_guide_panel	parent=geom_root	x=20	y=1016	w=1040	h=280	bg=#111827	b
 label	id=geom_guide_title	parent=geom_root	x=40	y=1028	w=500	h=36	text=CALIBRATION GUIDE	color=#94A3B8	bg=#111827	scale=2
 label	id=geom_guide_1	parent=geom_root	x=40	y=1080	w=1000	h=48	text=1. Measure XY/XZ/YZ out-of-squareness via granite square or ballbar.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
 label	id=geom_guide_2	parent=geom_root	x=40	y=1140	w=1000	h=48	text=2. Enter microradians (1 urad = 1 um per meter) and press Enter.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-label	id=geom_guide_3	parent=geom_root	x=40	y=1200	w=1000	h=48	text=3. Toggle ENABLE / DISABLE; switch to VOLUMETRIC tab for 3D sphere fit.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
+label	id=geom_guide_3	parent=geom_root	x=40	y=1200	w=1000	h=48	text=3. ENABLE / DISABLE takes effect at once. The page 5-AXIS measures these three with a ball.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
 
 # --- 5-axis kinematic reference (y=1312, h=404) ---
 panel	id=geom_kin_panel	parent=geom_root	x=20	y=1312	w=1040	h=404	bg=#111827	border=#2D3B50
 label	id=geom_kin_title	parent=geom_root	x=40	y=1326	w=600	h=36	text=5-AXIS KINEMATIC REFERENCE	color=#94A3B8	bg=#111827	scale=2
-label	id=geom_kin_1	parent=geom_root	x=40	y=1380	w=1000	h=58	text=Linear axes (X / Y / Z): orthogonal gantry carriage; squareness applied live in RT.	color=#7DD3FC	bg=#0A101D	border=#1E293B	scale=1
-label	id=geom_kin_2	parent=geom_root	x=40	y=1452	w=1000	h=58	text=Rotary B (Trunnion): tilting cradle about Y; B OFFSET corrects home index zero.	color=#FBBF24	bg=#0A101D	border=#1E293B	scale=1
-label	id=geom_kin_3	parent=geom_root	x=40	y=1524	w=1000	h=58	text=Rotary C (Table): continuous platter about Z mounted on the B trunnion cradle.	color=#FBBF24	bg=#0A101D	border=#1E293B	scale=1
-label	id=geom_kin_4	parent=geom_root	x=40	y=1596	w=1000	h=58	text=Tip: Combine PEC + Geometry + Volumetric comp before running 5-axis RTCP (G43.4).	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
+label	id=geom_kin_1	parent=geom_root	x=40	y=1380	w=1000	h=58	text=X stays as it is; Y and Z are moved a little so that the three are square.	color=#7DD3FC	bg=#0A101D	border=#1E293B	scale=1
+label	id=geom_kin_2	parent=geom_root	x=40	y=1452	w=1000	h=58	text=Rotary axes: the page 5-AXIS measures where their lines run and how they are tilted.	color=#FBBF24	bg=#0A101D	border=#1E293B	scale=1
+label	id=geom_kin_3	parent=geom_root	x=40	y=1524	w=1000	h=58	text=G43.4 then turns about the real lines. Pitch errors of the screws belong on the page PEC.	color=#FBBF24	bg=#0A101D	border=#1E293B	scale=1
+label	id=geom_kin_4	parent=geom_root	x=40	y=1596	w=1000	h=58	text=Order: warm up, PEC, 5-AXIS, a test cut.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
 
 action	widget=geom_enable_btn	event=click	target=cal:geom:enable:toggle
 action	widget=geom_back_btn	event=click	target=goto:service
 include	page=bottom_nav
 
 # ============================================================
-# sphere -- volumetric compensation (setup_tabs + comp_tabs).
+# sphere -- 5-AXIS: where the axes are, found with a ball (ui/axes_page.cpp).
 # ============================================================
-page	id=sphere	title=Volumetric Comp
+page	id=sphere	title=5-Axis
 panel	id=sphere_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
-label	id=sphere_title	parent=sphere_root	x=40	y=20	w=1000	h=40	text=VOLUMETRIC COMPENSATION	color=#F8FAFC	bg=#080D18	align=center	scale=2
+label	id=sphere_title	parent=sphere_root	x=40	y=20	w=1000	h=40	text=5-AXIS CALIBRATION	color=#F8FAFC	bg=#080D18	align=center	scale=2
 include	page=setup_tabs
 include	page=comp_tabs
 
-# --- config readout (y=236, h=208) ---
-panel	id=sphere_cfg_panel	parent=sphere_root	x=20	y=236	w=1040	h=208	bg=#111827	border=#2D3B50
-label	id=sphere_cfg_title	parent=sphere_root	x=40	y=248	w=600	h=36	text=SPHERE CONFIG	color=#94A3B8	bg=#111827	scale=2
-label	id=sphere_diam_lbl	parent=sphere_root	x=40	y=294	w=320	h=24	text=DIAMETER	color=#64748B	bg=#111827	align=center	scale=1
-label	id=sphere_diam_v	parent=sphere_root	x=40	y=326	w=320	h=92	text=20.00 mm	color=#7DD3FC	bg=#0A101D	border=#2D3B50	bind=cal:sphere:diameter	align=center	scale=3
-label	id=sphere_probe_lbl	parent=sphere_root	x=380	y=294	w=320	h=24	text=PROBE SIZE	color=#64748B	bg=#111827	align=center	scale=1
-label	id=sphere_probe_v	parent=sphere_root	x=380	y=326	w=320	h=92	text=0 um	color=#7DD3FC	bg=#0A101D	border=#2D3B50	bind=cal:sphere:probe_um	align=center	scale=3
-label	id=sphere_pts_lbl	parent=sphere_root	x=720	y=294	w=320	h=24	text=POINTS	color=#64748B	bg=#111827	align=center	scale=1
-label	id=sphere_pts_v	parent=sphere_root	x=720	y=326	w=320	h=92	text=0	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=cal:sphere:points	align=center	scale=3
+# --- the ball and where to measure it (y=236, h=580) ---
+panel	id=sphere_cfg_panel	parent=sphere_root	x=20	y=236	w=1040	h=580	bg=#111827	border=#2D3B50
+label	id=sphere_cfg_title	parent=sphere_root	x=40	y=246	w=1000	h=36	text=A BALL ON THE TABLE, MEASURED AT MANY ANGLES	color=#94A3B8	bg=#111827	scale=2
+button	id=ax_f_0	parent=sphere_root	x=40	y=292	w=240	h=60	text=BALL DIAMETER	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=axes5:pick:0:1	focus=1900
+label	id=ax_v_0	parent=sphere_root	x=288	y=292	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:field:0	align=center	scale=2
+button	id=ax_f_1	parent=sphere_root	x=40	y=360	w=240	h=60	text=BALL AT X	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=axes5:pick:1:1	focus=1902
+label	id=ax_v_1	parent=sphere_root	x=288	y=360	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:field:1	align=center	scale=2
+button	id=ax_f_2	parent=sphere_root	x=40	y=428	w=240	h=60	text=BALL AT Y	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=axes5:pick:2:1	focus=1904
+label	id=ax_v_2	parent=sphere_root	x=288	y=428	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:field:2	align=center	scale=2
+button	id=ax_f_3	parent=sphere_root	x=40	y=496	w=240	h=60	text=BALL HEIGHT	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=axes5:pick:3:1	focus=1906
+label	id=ax_v_3	parent=sphere_root	x=288	y=496	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:field:3	align=center	scale=2
+button	id=ax_f_4	parent=sphere_root	x=548	y=292	w=240	h=60	text=TILT FROM	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=axes5:pick:4:1	focus=1908
+label	id=ax_v_4	parent=sphere_root	x=796	y=292	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:field:4	align=center	scale=2
+button	id=ax_f_5	parent=sphere_root	x=548	y=360	w=240	h=60	text=TILT TO	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=axes5:pick:5:1	focus=1910
+label	id=ax_v_5	parent=sphere_root	x=796	y=360	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:field:5	align=center	scale=2
+button	id=ax_f_6	parent=sphere_root	x=548	y=428	w=240	h=60	text=TILTS	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=axes5:pick:6:1	focus=1912
+label	id=ax_v_6	parent=sphere_root	x=796	y=428	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:field:6	align=center	scale=2
+button	id=ax_f_7	parent=sphere_root	x=548	y=496	w=240	h=60	text=PLACES ROUND	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=axes5:pick:7:1	focus=1914
+label	id=ax_v_7	parent=sphere_root	x=796	y=496	w=244	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:field:7	align=center	scale=2
+label	id=ax_sel	parent=sphere_root	x=40	y=568	w=740	h=48	text=---	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=axes5:selected	scale=2
+label	id=ax_val	parent=sphere_root	x=790	y=568	w=250	h=48	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=axes5:value	align=center	scale=2
+button	id=ax_s_0	parent=sphere_root	x=40	y=626	w=118	h=72	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1916
+button	id=ax_s_1	parent=sphere_root	x=166	y=626	w=118	h=72	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1918
+button	id=ax_s_2	parent=sphere_root	x=292	y=626	w=118	h=72	text=-0.1	bg=#334155	color=#F8FAFC	scale=2	focus=1920
+button	id=ax_s_3	parent=sphere_root	x=418	y=626	w=118	h=72	text=-0.001	bg=#334155	color=#F8FAFC	scale=2	focus=1922
+button	id=ax_s_4	parent=sphere_root	x=544	y=626	w=118	h=72	text=+0.001	bg=#334155	color=#F8FAFC	scale=2	focus=1924
+button	id=ax_s_5	parent=sphere_root	x=670	y=626	w=118	h=72	text=+0.1	bg=#334155	color=#F8FAFC	scale=2	focus=1926
+button	id=ax_s_6	parent=sphere_root	x=796	y=626	w=118	h=72	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1928
+button	id=ax_s_7	parent=sphere_root	x=922	y=626	w=118	h=72	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1930
+button	id=ax_write	parent=sphere_root	x=40	y=710	w=660	h=92	text=WRITE THE PROGRAM BALL5X.NGC	bg=#1D4ED8	color=#F8FAFC	scale=2	focus=1932
+button	id=ax_probe	parent=sphere_root	x=716	y=710	w=324	h=92	text=PROBE PAGE	bg=#0F766E	color=#F8FAFC	action=goto:measure	scale=2	focus=1934
 
-# --- error stats panel (y=460, h=404) ---
-panel	id=sphere_err_panel	parent=sphere_root	x=20	y=460	w=1040	h=404	bg=#111827	border=#2D3B50
-label	id=sphere_err_title	parent=sphere_root	x=40	y=472	w=600	h=36	text=LAST REPORTED ERROR	color=#94A3B8	bg=#111827	scale=2
-label	id=sphere_err_status_lbl	parent=sphere_root	x=720	y=478	w=120	h=24	text=FIT	color=#64748B	bg=#111827	align=right	scale=1
-label	id=sphere_err_status_v	parent=sphere_root	x=852	y=470	w=188	h=40	text=PENDING	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=cal:sphere:computed	align=center	scale=2
-label	id=sphere_pos_hdr	parent=sphere_root	x=40	y=520	w=300	h=36	text=POSITIONAL	color=#94A3B8	bg=#111827	scale=2
-label	id=sphere_pos_x_lbl	parent=sphere_root	x=40	y=562	w=120	h=46	text=X	color=#38BDF8	bg=#0A101D	border=#1E3A8A	align=center	scale=2
-label	id=sphere_pos_x_v	parent=sphere_root	x=176	y=562	w=864	h=46	text=+0 urad	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=cal:sphere:err_pos_x	align=right	scale=2
-label	id=sphere_pos_y_lbl	parent=sphere_root	x=40	y=618	w=120	h=46	text=Y	color=#38BDF8	bg=#0A101D	border=#1E3A8A	align=center	scale=2
-label	id=sphere_pos_y_v	parent=sphere_root	x=176	y=618	w=864	h=46	text=+0 urad	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=cal:sphere:err_pos_y	align=right	scale=2
-label	id=sphere_pos_z_lbl	parent=sphere_root	x=40	y=674	w=120	h=46	text=Z	color=#38BDF8	bg=#0A101D	border=#1E3A8A	align=center	scale=2
-label	id=sphere_pos_z_v	parent=sphere_root	x=176	y=674	w=864	h=46	text=+0 urad	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=cal:sphere:err_pos_z	align=right	scale=2
-label	id=sphere_sq_hdr	parent=sphere_root	x=40	y=736	w=300	h=36	text=SQUARENESS	color=#94A3B8	bg=#111827	scale=2
-label	id=sphere_sq_xy_lbl	parent=sphere_root	x=40	y=784	w=100	h=52	text=XY	color=#38BDF8	bg=#0A101D	border=#1E3A8A	align=center	scale=2
-label	id=sphere_sq_xy_v	parent=sphere_root	x=152	y=784	w=212	h=52	text=+0	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=cal:sphere:err_sq_xy	align=right	scale=2
-label	id=sphere_sq_xz_lbl	parent=sphere_root	x=380	y=784	w=100	h=52	text=XZ	color=#38BDF8	bg=#0A101D	border=#1E3A8A	align=center	scale=2
-label	id=sphere_sq_xz_v	parent=sphere_root	x=492	y=784	w=212	h=52	text=+0	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=cal:sphere:err_sq_xz	align=right	scale=2
-label	id=sphere_sq_yz_lbl	parent=sphere_root	x=720	y=784	w=100	h=52	text=YZ	color=#38BDF8	bg=#0A101D	border=#1E3A8A	align=center	scale=2
-label	id=sphere_sq_yz_v	parent=sphere_root	x=832	y=784	w=208	h=52	text=+0	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=cal:sphere:err_sq_yz	align=right	scale=2
+# --- what was found, what is in use (y=828, h=892) ---
+panel	id=sphere_err_panel	parent=sphere_root	x=20	y=828	w=1040	h=892	bg=#111827	border=#2D3B50
+label	id=ax_h_0	parent=sphere_root	x=40	y=838	w=400	h=34	text=ERROR	color=#94A3B8	bg=#111827	scale=2
+label	id=ax_h_1	parent=sphere_root	x=450	y=838	w=350	h=34	text=FOUND	color=#94A3B8	bg=#111827	align=right	scale=2
+label	id=ax_h_2	parent=sphere_root	x=810	y=838	w=230	h=34	text=IN USE	color=#94A3B8	bg=#111827	align=right	scale=2
+label	id=ax_n_0	parent=sphere_root	x=40	y=878	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:0	scale=2
+label	id=ax_e_0	parent=sphere_root	x=450	y=878	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:0	align=right	scale=2
+label	id=ax_a_0	parent=sphere_root	x=810	y=878	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:0	align=right	scale=2
+label	id=ax_n_1	parent=sphere_root	x=40	y=922	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:1	scale=2
+label	id=ax_e_1	parent=sphere_root	x=450	y=922	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:1	align=right	scale=2
+label	id=ax_a_1	parent=sphere_root	x=810	y=922	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:1	align=right	scale=2
+label	id=ax_n_2	parent=sphere_root	x=40	y=966	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:2	scale=2
+label	id=ax_e_2	parent=sphere_root	x=450	y=966	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:2	align=right	scale=2
+label	id=ax_a_2	parent=sphere_root	x=810	y=966	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:2	align=right	scale=2
+label	id=ax_n_3	parent=sphere_root	x=40	y=1010	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:3	scale=2
+label	id=ax_e_3	parent=sphere_root	x=450	y=1010	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:3	align=right	scale=2
+label	id=ax_a_3	parent=sphere_root	x=810	y=1010	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:3	align=right	scale=2
+label	id=ax_n_4	parent=sphere_root	x=40	y=1054	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:4	scale=2
+label	id=ax_e_4	parent=sphere_root	x=450	y=1054	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:4	align=right	scale=2
+label	id=ax_a_4	parent=sphere_root	x=810	y=1054	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:4	align=right	scale=2
+label	id=ax_n_5	parent=sphere_root	x=40	y=1098	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:5	scale=2
+label	id=ax_e_5	parent=sphere_root	x=450	y=1098	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:5	align=right	scale=2
+label	id=ax_a_5	parent=sphere_root	x=810	y=1098	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:5	align=right	scale=2
+label	id=ax_n_6	parent=sphere_root	x=40	y=1142	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:6	scale=2
+label	id=ax_e_6	parent=sphere_root	x=450	y=1142	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:6	align=right	scale=2
+label	id=ax_a_6	parent=sphere_root	x=810	y=1142	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:6	align=right	scale=2
+label	id=ax_n_7	parent=sphere_root	x=40	y=1186	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:7	scale=2
+label	id=ax_e_7	parent=sphere_root	x=450	y=1186	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:7	align=right	scale=2
+label	id=ax_a_7	parent=sphere_root	x=810	y=1186	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:7	align=right	scale=2
+label	id=ax_n_8	parent=sphere_root	x=40	y=1230	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:8	scale=2
+label	id=ax_e_8	parent=sphere_root	x=450	y=1230	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:8	align=right	scale=2
+label	id=ax_a_8	parent=sphere_root	x=810	y=1230	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:8	align=right	scale=2
+label	id=ax_n_9	parent=sphere_root	x=40	y=1274	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:9	scale=2
+label	id=ax_e_9	parent=sphere_root	x=450	y=1274	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:9	align=right	scale=2
+label	id=ax_a_9	parent=sphere_root	x=810	y=1274	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:9	align=right	scale=2
+label	id=ax_n_10	parent=sphere_root	x=40	y=1318	w=400	h=40	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:name:10	scale=2
+label	id=ax_e_10	parent=sphere_root	x=450	y=1318	w=350	h=40	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:found:10	align=right	scale=2
+label	id=ax_a_10	parent=sphere_root	x=810	y=1318	w=230	h=40	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:active:10	align=right	scale=2
+label	id=ax_t_0	parent=sphere_root	x=40	y=1370	w=241	h=24	text=POSITIONS	color=#64748B	bg=#111827	align=center	scale=1
+label	id=ax_r_0	parent=sphere_root	x=40	y=1396	w=241	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:count	align=center	scale=2
+label	id=ax_t_1	parent=sphere_root	x=293	y=1370	w=241	h=24	text=BALL OFF BY UP TO	color=#64748B	bg=#111827	align=center	scale=1
+label	id=ax_r_1	parent=sphere_root	x=293	y=1396	w=241	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:before	align=center	scale=2
+label	id=ax_t_2	parent=sphere_root	x=546	y=1370	w=241	h=24	text=WOULD BE LEFT	color=#64748B	bg=#111827	align=center	scale=1
+label	id=ax_r_2	parent=sphere_root	x=546	y=1396	w=241	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:after	align=center	scale=2
+label	id=ax_t_3	parent=sphere_root	x=799	y=1370	w=241	h=24	text=CORRECTION	color=#64748B	bg=#111827	align=center	scale=1
+label	id=ax_r_3	parent=sphere_root	x=799	y=1396	w=241	h=56	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:applied	align=center	scale=2
+button	id=ax_apply	parent=sphere_root	x=40	y=1466	w=244	h=96	text=USE THE RESULT	bg=#15803D	color=#F8FAFC	scale=2	hold=1000	focus=1936
+button	id=ax_clear	parent=sphere_root	x=292	y=1466	w=260	h=96	text=BACK TO DRAWING	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1938
+button	id=ax_charts	parent=sphere_root	x=560	y=1466	w=236	h=96	text=CHARTS	bg=#0F766E	color=#F8FAFC	action=goto:straight	scale=2	focus=1940
+button	id=sphere_back_btn	parent=sphere_root	x=804	y=1466	w=236	h=96	text=BACK	bg=#334155	color=#F8FAFC	scale=2	focus=1942
+label	id=ax_msg	parent=sphere_root	x=40	y=1574	w=1000	h=44	text=	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=axes5:message	scale=1
+label	id=ax_note_1	parent=sphere_root	x=40	y=1626	w=1000	h=40	text=1. Warm up the machine, calibrate the probe (PROBE PAGE), WRITE, MODE AUTO, CYCLE START.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
+label	id=ax_note_2	parent=sphere_root	x=40	y=1670	w=1000	h=40	text=2. USE THE RESULT, SAVE, run the ball again. CHARTS: straightness, from 20 positions on.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
 
-# --- transport panel (y=880, h=200) ---
-panel	id=sphere_ctl_panel	parent=sphere_root	x=20	y=880	w=1040	h=200	bg=#111827	border=#2D3B50
-label	id=sphere_ctl_title	parent=sphere_root	x=40	y=894	w=400	h=36	text=CONTROLS	color=#94A3B8	bg=#111827	scale=2
-label	id=sphere_active_lbl	parent=sphere_root	x=640	y=900	w=120	h=24	text=ACTIVE	color=#64748B	bg=#111827	align=right	scale=1
-label	id=sphere_active_v	parent=sphere_root	x=772	y=892	w=268	h=44	text=OFF	color=#FEF3C7	bg=#0A101D	border=#2D3B50	bind=cal:sphere:enabled	align=center	scale=2
-button	id=sphere_compute_btn	parent=sphere_root	x=40	y=952	w=240	h=108	text=COMPUTE	bg=#1D4ED8	color=#F8FAFC	scale=2	focus=650
-button	id=sphere_enable_btn	parent=sphere_root	x=293	y=952	w=240	h=108	text=ENABLE	bg=#15803D	color=#F8FAFC	scale=2	focus=652
-button	id=sphere_clear_btn	parent=sphere_root	x=546	y=952	w=240	h=108	text=CLEAR PTS	bg=#B45309	color=#F8FAFC	scale=2	focus=654
-button	id=sphere_back_btn	parent=sphere_root	x=799	y=952	w=241	h=108	text=BACK	bg=#334155	color=#F8FAFC	scale=2	focus=656
-
-# --- volumetric capture link (y=1096, h=212) ---
-panel	id=sphere_note_panel	parent=sphere_root	x=20	y=1096	w=1040	h=212	bg=#111827	border=#2D3B50
-label	id=sphere_note_title	parent=sphere_root	x=40	y=1110	w=500	h=36	text=POINT COLLECTION	color=#94A3B8	bg=#111827	scale=2
-label	id=sphere_note_1	parent=sphere_root	x=40	y=1158	w=660	h=52	text=1. Measure 7+ points via Guided Probing -> REFERENCE SPHERE.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-label	id=sphere_note_2	parent=sphere_root	x=40	y=1222	w=660	h=52	text=2. Return here and tap COMPUTE, then ENABLE volumetric comp.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-button	id=sphere_goto_probe	parent=sphere_root	x=720	y=1158	w=320	h=116	text=OPEN PROBE	bg=#0F766E	color=#F8FAFC	action=goto:probe	scale=2	focus=658
-
-# --- 21-error volumetric model notes (y=1324, h=392) ---
-panel	id=sphere_model_panel	parent=sphere_root	x=20	y=1324	w=1040	h=392	bg=#111827	border=#2D3B50
-label	id=sphere_model_title	parent=sphere_root	x=40	y=1338	w=640	h=36	text=21-ERROR VOLUMETRIC MODEL NOTES	color=#94A3B8	bg=#111827	scale=2
-label	id=sphere_model_1	parent=sphere_root	x=40	y=1392	w=1000	h=56	text=1. Distribute 7+ probe touches across +/-X, +/-Y, +Z and diagonal octants.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-label	id=sphere_model_2	parent=sphere_root	x=40	y=1460	w=1000	h=56	text=2. COMPUTE fits positional scale (X/Y/Z) and squareness (XY/XZ/YZ) residuals.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-label	id=sphere_model_3	parent=sphere_root	x=40	y=1528	w=1000	h=56	text=3. Enabling volumetric comp layers 3D error correction onto live servo setpoints.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-label	id=sphere_model_4	parent=sphere_root	x=40	y=1596	w=1000	h=56	text=4. Re-probe sphere after ENABLE to verify sub-10 um volumetric residual.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
-
-action	widget=sphere_compute_btn	event=click	target=cal:sphere:compute
-action	widget=sphere_enable_btn	event=click	target=cal:sphere:enable:toggle
-action	widget=sphere_clear_btn	event=click	target=cal:sphere:clear
+action	widget=ax_f_0	event=click	target=axes5:field:0
+action	widget=ax_f_1	event=click	target=axes5:field:1
+action	widget=ax_f_2	event=click	target=axes5:field:2
+action	widget=ax_f_3	event=click	target=axes5:field:3
+action	widget=ax_f_4	event=click	target=axes5:field:4
+action	widget=ax_f_5	event=click	target=axes5:field:5
+action	widget=ax_f_6	event=click	target=axes5:field:6
+action	widget=ax_f_7	event=click	target=axes5:field:7
+action	widget=ax_s_0	event=click	target=axes5:step:-10
+action	widget=ax_s_1	event=click	target=axes5:step:-1
+action	widget=ax_s_2	event=click	target=axes5:step:-0.1
+action	widget=ax_s_3	event=click	target=axes5:step:-0.001
+action	widget=ax_s_4	event=click	target=axes5:step:0.001
+action	widget=ax_s_5	event=click	target=axes5:step:0.1
+action	widget=ax_s_6	event=click	target=axes5:step:1
+action	widget=ax_s_7	event=click	target=axes5:step:10
+action	widget=ax_write	event=click	target=axes5:write
+action	widget=ax_apply	event=click	target=axes5:apply
+action	widget=ax_clear	event=click	target=axes5:clear
 action	widget=sphere_back_btn	event=click	target=goto:service
+include	page=bottom_nav
+
+# ============================================================
+# straight -- AXIS CHARTS: how straight X, Y and Z run and how far the tip is off in the
+# space where the ball was, before and after (ui/axes_page.cpp draws them).
+# ============================================================
+page	id=straight	title=Axis charts
+panel	id=str_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=str_title	parent=str_root	x=40	y=20	w=1000	h=40	text=HOW STRAIGHT THE AXES RUN	color=#F8FAFC	bg=#080D18	align=center	scale=2
+include	page=setup_tabs
+include	page=comp_tabs
+
+# --- six curves, one scale (y=232, h=788) ---
+panel	id=str_panel	parent=str_root	x=20	y=232	w=1040	h=788	bg=#111827	border=#2D3B50
+panel	id=str_k_0	parent=str_root	x=40	y=248	w=28	h=8	bg=#D97706	border=#D97706
+label	id=str_l_0	parent=str_root	x=78	y=240	w=300	h=24	text=BEFORE: the machine alone	color=#CBD5E1	bg=#111827	scale=1
+panel	id=str_k_1	parent=str_root	x=400	y=248	w=28	h=8	bg=#0EA5E9	border=#0EA5E9
+label	id=str_l_1	parent=str_root	x=438	y=240	w=600	h=24	text=AFTER: measured again with the correction in use. Dots: one per position	color=#CBD5E1	bg=#111827	scale=1
+graph	id=str_c_0	parent=str_root	x=40	y=272	w=496	h=240	bind=axes5:curve:0
+graph	id=str_c_1	parent=str_root	x=544	y=272	w=496	h=240	bind=axes5:curve:1
+graph	id=str_c_2	parent=str_root	x=40	y=518	w=496	h=240	bind=axes5:curve:2
+graph	id=str_c_3	parent=str_root	x=544	y=518	w=496	h=240	bind=axes5:curve:3
+graph	id=str_c_4	parent=str_root	x=40	y=764	w=496	h=240	bind=axes5:curve:4
+graph	id=str_c_5	parent=str_root	x=544	y=764	w=496	h=240	bind=axes5:curve:5
+
+# --- the space (y=1032, h=416) ---
+label	id=str_s_t	parent=str_root	x=40	y=1032	w=1000	h=34	text=THE SPACE THE BALL WENT THROUGH: X, Y AND Z ALONE	color=#94A3B8	bg=#080D18	scale=2
+graph	id=str_space	parent=str_root	x=20	y=1070	w=1040	h=400	bind=axes5:space
+
+label	id=str_t_0	parent=str_root	x=40	y=1480	w=241	h=24	text=TIP OVER THE TABLE, BEFORE	color=#94A3B8	bg=#080D18	align=center	scale=1
+label	id=str_r_0	parent=str_root	x=40	y=1506	w=241	h=52	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:drawn	align=center	scale=2
+label	id=str_t_1	parent=str_root	x=293	y=1480	w=241	h=24	text=TIP OVER THE TABLE, AFTER	color=#94A3B8	bg=#080D18	align=center	scale=1
+label	id=str_r_1	parent=str_root	x=293	y=1506	w=241	h=52	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:used	align=center	scale=2
+label	id=str_t_2	parent=str_root	x=546	y=1480	w=241	h=24	text=POSITIONS NOT IN THE FIT	color=#94A3B8	bg=#080D18	align=center	scale=1
+label	id=str_r_2	parent=str_root	x=546	y=1506	w=241	h=52	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:check	align=center	scale=2
+label	id=str_t_3	parent=str_root	x=799	y=1480	w=241	h=24	text=STRAIGHTNESS	color=#94A3B8	bg=#080D18	align=center	scale=1
+label	id=str_r_3	parent=str_root	x=799	y=1506	w=241	h=52	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:straight	align=center	scale=2
+label	id=str_note	parent=str_root	x=40	y=1568	w=1000	h=36	text=	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=axes5:note	scale=1
+button	id=str_apply	parent=str_root	x=40	y=1616	w=326	h=96	text=USE THE RESULT	bg=#15803D	color=#F8FAFC	scale=2	hold=1000	focus=1950
+button	id=str_clear	parent=str_root	x=377	y=1616	w=326	h=96	text=BACK TO DRAWING	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1952
+button	id=str_back	parent=str_root	x=714	y=1616	w=326	h=96	text=5-AXIS	bg=#334155	color=#F8FAFC	action=goto:sphere	scale=2	focus=1954
+
+action	widget=str_apply	event=click	target=axes5:apply
+action	widget=str_clear	event=click	target=axes5:clear
 include	page=bottom_nav
 
 # ============================================================

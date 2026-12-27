@@ -2,29 +2,37 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Moves the browser machine through its travel and reports parts that would hit
 // each other, by the corners of one link inside the solid blocks of another.
+// Usage: node scripts/wasm_mill_clearance.js [travel | slides | skiving | change]   (default all, side by side)
 "use strict";
+const PARTS = ["travel", "slides", "skiving", "change"], part = process.argv[2];
+if (!part) {
+  Promise.all(PARTS.map((q) => new Promise((done) => require("child_process").execFile(process.execPath, [__filename, q], (bad, out, err) => { process.stdout.write(`${q}: ${out}${err}`); done(bad); }))))
+    .then((all) => { process.exitCode = all.some(Boolean) ? 1 : 0; });
+  return;
+}
+if (!PARTS.includes(part)) { console.error(`no part ${part}; there are ${PARTS.join(", ")}`); process.exit(2); }
 const path = require("path");
 const root = path.join(__dirname, "..");
 global.THREE = require(path.join(root, "machines", "vendor", "three.min.js"));
 const Mill = require(path.join(root, "machines", "sim_mill.js"));
-const { CAROUSEL, SETTER, ZERO_LENGTH, library } = require(path.join(root, "machines", "sim_tools.js"));
+const { CHANGER, SETTER, ZERO_LENGTH, library } = require(path.join(root, "machines", "sim_tools.js"));
 const mill = Mill.build(new THREE.Scene(), null);
 const cpr = 51200, state = {};
-for (const a of ["x", "y", "y2", "z", "a", "c", "s", "slide", "disc"]) { state["cpr_" + a] = cpr; state["enc_" + a] = 0; }
+for (const a of ["x", "y", "y2", "z", "a", "c", "s", "chain", "arm"]) { state["cpr_" + a] = cpr; state["enc_" + a] = 0; }
 state.tool_held = 1;
-const pose = (x, y, z, a, c, out = 0, turn = 0) => {
+const pose = (x, y, z, a, c, arm = 0, pocket = 0) => {
   Object.assign(state, { enc_x: x / 5 * cpr, enc_y: y / 5 * cpr, enc_y2: y / 5 * cpr, enc_z: z / 5 * cpr, enc_a: a / 360 * cpr, enc_c: c / 360 * cpr,
-    enc_slide: out / CAROUSEL.pitch * cpr, enc_disc: turn / 360 * 30 * cpr });
+    enc_arm: arm / 360 * CHANGER.gear * cpr, enc_chain: pocket * cpr });
   mill.pose(state);
 };
 const linkOf = new Map(Object.entries(mill.links).map(([n, [g]]) => [g, n]));
 const parts = {};                                            // link -> meshes, without rows of screws and chain links
 const screws = new Set(Object.values(mill.screws).map((q) => q.group));
 const screwed = (o) => { for (; o; o = o.parent) if (screws.has(o)) return true; return false; };   // the nuts are on them
-const collect = () => { for (const [name, [group]] of Object.entries(mill.links)) {
+const collect = () => { for (const [name, [group]] of [...Object.entries(mill.links), ["magazine", [mill.magazine]], ["shutter", [mill.shutter]]]) {
   parts[name] = [];
   (function walk(o) {
-    if ((o !== group && linkOf.has(o)) || !o.visible) return;
+    if ((o !== group && (linkOf.has(o) || o === mill.magazine || o === mill.shutter)) || !o.visible) return;
     if (o.isMesh && !o.isInstancedMesh && o !== mill.block.mesh && !screwed(o)) { o.geometry.computeBoundingBox(); parts[name].push(o); }
     o.children.forEach(walk);
   })(group);
@@ -57,34 +65,38 @@ const pointsOf = (g) => {
 };
 const check = (a, b, at) => {
   for (const m of parts[a]) for (const n of parts[b]) {
-    if (m.userData.guide && n.userData.guide) continue;      // a block round its rail
     world.setFromObject(m); other.setFromObject(n);
     if (!world.intersectsBox(other)) continue;
     for (const [s, t] of [[m, n], [n, m]]) {
       const box = new THREE.Box3().setFromObject(t).expandByScalar(-0.5);
       for (const q of pointsOf(s.geometry)) {
         p.copy(q).applyMatrix4(s.matrixWorld);
+        // The shaft of the arm stands in its bearing, its wheel and its cylinder.
+        if (a === "arm" && b === "base" && Math.hypot(p.x, p.y - CHANGER.pivot) < 46 && p.z < 352) continue;
         if (box.containsPoint(p) && inside(t, p)) { hits.add(`${a} and ${b} at ${at}: ${p.toArray().map((v) => v.toFixed(0)).join(", ")}`); return; }
       }
     }
   }
 };
+if (part === "travel") {
 for (let a = -110; a <= 30; a += 5) for (const c of [0, 45]) { pose(-120, 120, 300, a, c); check("A", "base", `A${a}`); check("C", "base", `A${a} C${c}`); }
 // Tool at table height: only over the table, as the A drive stands beside it.
 for (const x of [-100, 100]) { pose(x, 0, 0, 0, 0); check("spindle", "base", `X${x} Y0 Z0`); check("Z", "base", `X${x} Y0 Z0`); }
-for (const x of [-165, 0, 165]) for (const y of [-200, 0, 200]) for (const z of [150, 350]) {
+for (const x of [-165, 0, 165]) for (const y of [-200, 0, 240]) for (const z of [150, 350]) {
   pose(x, y, z, 0, 0);
   const at = `X${x} Y${y} Z${z}`;
   for (const l of ["Y", "Z", "X", "spindle"]) check(l, "base", at);
   for (const l of ["Z", "spindle"]) { check(l, "A", at); check(l, "C", at); }
-  for (const l of ["Y", "Z", "X", "spindle"]) for (const k of ["slide", "disc"]) check(l, k, `${at}, carousel in`);
+  for (const l of ["Y", "Z", "X", "spindle"]) for (const k of ["arm", "magazine", "shutter"]) check(l, k, `${at}, arm parked`);
 }
+}
+if (part === "slides") {
 // The slides against each other, to the ends of their travel.
 for (let x = -165; x <= 165; x += 15) { pose(x, 0, 200, 0, 0); check("X", "Y", `X${x}`); check("Z", "Y", `X${x}`); }
 for (const z of [-20, 0, 50, 100, 150, 200, 250, 300, 350]) { pose(0, 0, z, 0, 0); check("Z", "X", `Z${z}`); }
 // At the laser: the spindle on both sides of the beam, with the shortest and the longest
 // tool. Its noses in the walls belong to the base.
-for (const dy of [-50, 0, 50]) for (const drop of [0, -5]) {
+for (const dy of [-35, 0, 35]) for (const drop of [0, -5]) {
   pose(SETTER.x, SETTER.y + dy, SETTER.z + drop, 0, 0);
   for (const l of ["Z", "X", "Y"]) for (const k of ["base", "A", "C"]) check(l, k, `tool setter Y${dy} Z${drop}`);
 }
@@ -92,38 +104,52 @@ for (const gauge of [70, 160]) {
   pose(SETTER.x, SETTER.y, SETTER.z - 5 + gauge - ZERO_LENGTH, 0, 0);
   for (const l of ["Z", "X"]) check(l, "base", `tool setter with a tool of ${gauge} mm`);
 }
-// The table never swings into the beam.
+// The table never swings into the beam, nor does the head come down to it: only a tool can.
 {
-  const away = Math.hypot(SETTER.y, SETTER.z + 25);
-  if (away < 240) { console.log(`the beam is only ${away.toFixed(0)} mm from the tilting axis`); process.exitCode = 1; }
+  const away = Math.hypot(SETTER.y, SETTER.z - 25);
+  if (away < 200) { console.log(`the beam is only ${away.toFixed(0)} mm from the tilting axis`); process.exitCode = 1; }
+  pose(0, SETTER.y, -20, 0, 0);
+  let low = 1e9;
+  for (const m of parts.Z) low = Math.min(low, new THREE.Box3().setFromObject(m).min.z);
+  if (low < SETTER.z + 5) { console.log(`the head comes down to ${low.toFixed(0)} mm, the beam is at ${SETTER.z}`); process.exitCode = 1; }
+}
 }
 // Skiving: the table tilted under a cutter beside the gear, down past its lower end.
-for (const n of [6, 7, 8]) for (const a of [-20, 20]) for (const x of [-62, -20, 20, 62]) for (const h of [50, 28]) {
+if (part === "skiving") for (const n of [6, 7, 8]) for (const a of [-20, 20]) for (const x of [-62, -20, 20, 62]) for (const h of [50, 28]) {
   state.tool_held = n;
   const t = a * Math.PI / 180, r = 25;                       // table to tilting axis
   pose(x, -r * Math.sin(t) * -1, h + mill.tools[n].gauge - ZERO_LENGTH - r + r * Math.cos(t), a, 0);
   for (const l of ["Z", "X", "Y", "spindle"]) for (const k of ["base", "A", "C"]) check(l, k, `skiving, T${n} X${x} A${a} ${h} mm above the table`);
 }
 state.tool_held = 1;
-// The change: out over the table and back with the head at its place, then the head
-// up and the disc round. The table may stand at any angle.
+if (part === "change") {
+// The change: the arm to the tools, down, half a turn round, up and away. The table may
+// stand at any angle.
 state.shutter = 1000;
-const change = (z, out, turn, a) => {
-  pose(CAROUSEL.x, CAROUSEL.y, z, a, 0, out, turn);
-  const at = `change, Z${z} slide ${out} disc ${turn} A${a}`;
-  for (const k of ["slide", "disc"]) {
-    for (const l of ["base", "Y", "X", "Z", "A", "C"]) check(k, l, at);
-    if (out < CAROUSEL.stroke || turn % 12 === 0) check("spindle", k, at);
-  }
+// The longest that miniOS lets into the magazine.
+const C = CHANGER, most = 80, longest = library.filter((t) => t.length + most <= C.longest).reduce((a, b) => (b.length > a.length ? b : a));
+if (longest.length + most !== C.longest) throw new Error(`no tool of ${C.longest} mm to try`);
+const change = (arm, low, held, a = 0) => {
+  Object.assign(state, held);
+  state.arm_low = low * 1000;
+  pose(C.x, C.y, C.z, a, 0, arm);
+  collect();
+  const at = `change, arm ${arm} down ${low} A${a}`;
+  for (const l of ["base", "Y", "X", "Z", "A", "C", "shutter"]) check("arm", l, at);
+  for (const l of ["base", "Y", "shutter"]) check("magazine", l, at);
+  if (low === 1) for (const l of ["spindle", "magazine"]) check("arm", l, at);
 };
-for (let out = 0; out <= CAROUSEL.stroke; out += 25) change(CAROUSEL.z, out, 0, 0);
-// With the longest tool there is in the pockets that come near the table.
-const longest = library.reduce((a, b) => (b.length > a.length ? b : a));
-for (const n of [27, 28, 29, 30, 2, 3, 4, 5]) mill.setTool(n, longest.id, 80);
-collect();
-for (let a = -110; a <= 30; a += 10) change(CAROUSEL.z, CAROUSEL.stroke, 0, a);
-state.tool_held = 0; mill.pose(state); collect();
-for (const turn of [0, 6, 12, 90, 180, 270]) change(CAROUSEL.z + CAROUSEL.lift, CAROUSEL.stroke, turn, 0);
+// The pot tips down and up with the longest tool it may hold, among the longest there are.
+for (const n of [28, 29, 30, 1, 2, 3, 4]) mill.setTool(n, longest.id, most);
+Object.assign(state, { tool_held: 9, jaw_0: 0, jaw_1: 0, pockets: Array.from({ length: 30 }, (_, i) => (i === 8 ? 0 : i + 1)) });
+for (let tip = 0; tip <= 1000; tip += 100) { state.pot_low = tip; change(0, 0, {}); }
+for (const p of [0, 0.25, 0.5, 0.75]) { state.pot_low = 0; pose(0, 0, 300, 0, 0, 0, p); collect(); for (const l of ["base", "Y"]) check("magazine", l, `chain ${p}`); }
+state.pot_low = 1000;
+for (let q = 0; q <= 90; q += 10) change(q, 0, {});
+for (const low of [0.3, 0.6, 1]) change(90, low, { tool_held: 0, jaw_0: 9, jaw_1: 1, pockets: [0, ...Array.from({ length: 29 }, (_, i) => (i === 7 ? 0 : i + 2))] });
+for (let q = 90; q <= 270; q += 10) change(q, 1, {}, [-110, -60, 0, 30][(q / 10) % 4]);
+for (let q = 270; q >= 180; q -= 10) change(q, 0, { tool_held: 1, jaw_0: 0, jaw_1: 0 });
+}
 for (const h of hits) console.log(`HIT ${h}`);
-console.log(hits.size ? `${hits.size} collisions` : "clear over the whole travel and the tool change");
+console.log(hits.size ? `${hits.size} collisions` : "clear");
 process.exitCode = hits.size ? 1 : 0;

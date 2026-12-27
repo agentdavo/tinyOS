@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# M-codes of the browser machine, beside those miniOS has itself. The format is in
+# devices/embedded_mcodes.tsv. The conveyor under the bed keeps running after the
+# program, until the last chips are out.
+mcode	number=31	does=on	target=chip_conveyor	when=before
+mcode	number=33	does=off	target=chip_conveyor	when=after
+mcode	number=70	does=on	target=air_blast_cmd	when=before
+mcode	number=71	does=off	target=air_blast_cmd	when=after

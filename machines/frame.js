@@ -11,7 +11,7 @@
   const material = (q) => (q.kind === "bought" ? "" : q.kind === "turned" ? (q.part === "spindle" ? "steel, see note" : "S355J2")
     : /stainless/.test(q.note) ? "1.4301" : q.kind === "sheet" ? "DC01" : "S355J2");
   const sizeOf = (q) => (q.kind === "plate" || q.kind === "sheet" ? `${q.t} × ${f1(q.size[0])} × ${f1(q.size[1])}`
-    : q.kind === "section" ? `${q.stock}, ${f1(q.size[0])} long` : q.kind === "turned" ? `${q.stock}, ${f1(q.t)} long` : q.stock);
+    : q.kind === "section" ? `${q.stock}, ${f1(q.size[0])} long` : q.kind === "turned" || q.kind === "milled" ? `${q.stock}, ${f1(q.t)} long` : q.stock);
 
   // ----- the picture
   const canvas = $("view");
@@ -26,7 +26,7 @@
   const sun = new THREE.DirectionalLight(0xffffff, 0.65);
   camera.add(sun); sun.position.set(-600, 900, 400); scene.add(camera);
 
-  const tint = { plate: 0x9fb0b8, sheet: 0xc9d2d2, section: 0x7f98a8, turned: 0xb9b4a4, bought: 0x53626b };
+  const tint = { plate: 0x9fb0b8, sheet: 0xc9d2d2, section: 0x7f98a8, turned: 0xb9b4a4, milled: 0xb9b4a4, bought: 0x53626b };
   const mats = {};
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   for (const [k, c] of Object.entries(tint)) mats[k] = new THREE.MeshStandardMaterial({ color: c, metalness: 0.25, roughness: 0.6, side: THREE.DoubleSide });
@@ -35,8 +35,8 @@
 
   // Where each assembly goes when the machine is pulled apart; bought parts go with
   // the axis they belong to.
-  const away = { base: [0, 0, 0], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260],
-    covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], spindle: [620, -1000, 700] };
+  const away = { base: [0, 0, 0], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
+    conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "shutter lower": [0, 260, -60], "magazine cover": [0, 860, 420], spindle: [620, -1000, 700] };
   const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
   const pieces = shapes.map((s) => {
     const q = lines[s.i], at = new Float32Array(s.t.length * 3);

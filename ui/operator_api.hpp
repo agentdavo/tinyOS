@@ -382,20 +382,6 @@ struct CalibrationSnapshot {
     int32_t  geom_xy_urad = 0;
     int32_t  geom_xz_urad = 0;
     int32_t  geom_yz_urad = 0;
-
-    // Volumetric (sphere) compensation.
-    bool     sphere_enabled         = false;
-    bool     sphere_errors_computed = false;
-    float    sphere_diameter_mm     = 0.0f;
-    int32_t  sphere_probe_radius_um = 0;
-    size_t   sphere_point_count     = 0;
-    // Last computed error stats (positional + squareness).
-    int32_t  sphere_err_pos_x_urad = 0;
-    int32_t  sphere_err_pos_y_urad = 0;
-    int32_t  sphere_err_pos_z_urad = 0;
-    int32_t  sphere_err_sq_xy_urad = 0;
-    int32_t  sphere_err_sq_xz_urad = 0;
-    int32_t  sphere_err_sq_yz_urad = 0;
 };
 
 CalibrationSnapshot calibration_snapshot();
@@ -414,12 +400,9 @@ bool cal_pec_commit_point();
 void cal_pec_clear();
 void cal_pec_set_enabled(bool en);
 
-// Geometry / volumetric mutators. set_pair selects "xy"/"xz"/"yz".
+// Geometry mutators. set_pair selects "xy"/"xz"/"yz".
 void cal_geom_set(const char* pair, int32_t urad);
 void cal_geom_set_enabled(bool en);
-void cal_sphere_compute();
-void cal_sphere_set_enabled(bool en);
-void cal_sphere_clear();
 
 struct FileSnapshot {
     struct FileEntry {

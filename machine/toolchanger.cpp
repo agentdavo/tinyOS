@@ -4,12 +4,14 @@
 
 #include "automation/signals.hpp"
 #include "cnc/offsets.hpp"
+#include "fs/vfs.hpp"
 #include "miniOS.hpp"
 #include "motion/motion.hpp"
 #include "spindlelock.hpp"
 #include "toolpods.hpp"
 #include "ui/operator_api.hpp"
 #include "util.hpp"
+#include "workprobe.hpp"
 
 namespace machine::toolchanger {
 
@@ -18,17 +20,22 @@ Service g_service;
 namespace {
 
 enum Step : size_t {
-    StopSpindle, RaiseZ, ToPosition, OpenDoor, DownToPocket, MagazineOut, Unclamp, LiftOff,
-    Turn, ComeDown, Clamp, MagazineHome, CloseDoor, Leave, kSteps
+    StopSpindle, RaiseZ, ToPosition, Open, ToHeight, ArmIn, Unclamp, ArmLower,
+    Swap, ArmRaise, Clamp, ArmBack, Close, Leave, kSteps
 };
 constexpr const char* kText[kSteps] = {
-    "STOPPING THE SPINDLE", "RAISING Z", "TO THE CHANGE POSITION", "OPENING THE MAGAZINE",
-    "DOWN TO THE POCKET", "MAGAZINE OUT", "UNCLAMPING", "LIFTING OFF",
-    "TURNING THE CAROUSEL", "DOWN ON THE TOOL", "CLAMPING", "MAGAZINE BACK",
-    "CLOSING THE MAGAZINE", "RAISING Z"};
+    "STOPPING THE SPINDLE", "RAISING Z", "TO THE CHANGE POSITION", "SHUTTER OPEN, POT DOWN",
+    "SPINDLE TO THE ARM", "ARM TO THE TOOLS", "UNCLAMPING", "ARM DOWN WITH THE TOOLS",
+    "SWAPPING", "ARM UP", "CLAMPING", "ARM TO ITS PARK PLACE",
+    "POT UP, SHUTTER SHUT", "RAISING Z"};
+constexpr const char* kPath = "system/machine/magazine.cfg";
 constexpr size_t kX = 0, kY = 1, kZ = 2;
-constexpr int32_t kNear = 200;                               // 0.02 mm
+constexpr int32_t kNear = 200;                               // 0.02 mm or degrees
 constexpr uint64_t kInputTimeoutUs = 5'000'000;
+constexpr float kArmReach = 140.0f;                          // the arm sweeps no further in front of the change place, mm
+constexpr float kTeachRange = 10.0f;                         // a taught angle this far from the old one is a mistake
+constexpr float kPush = 0.15f;                               // further on than this, a jaw pushes the tool it holds aside
+constexpr int32_t kTurn = 360 * motion::COUNTS_PER_UNIT;
 
 uint64_t now_us() noexcept {
     auto* timer = kernel::g_platform ? kernel::g_platform->get_timer_ops() : nullptr;
@@ -38,10 +45,27 @@ bool on(const char* signal) noexcept {
     bool value = false;
     return automation::signals::get_named_signal_bool(signal, value) && value;
 }
-int32_t counts(float mm) noexcept {
-    return static_cast<int32_t>(mm * static_cast<float>(motion::COUNTS_PER_UNIT) + (mm < 0 ? -0.5f : 0.5f));
+bool output(const char* name, bool value) noexcept { return automation::signals::set_named_signal_bool(name, value); }
+int32_t counts(float v) noexcept {
+    return static_cast<int32_t>(v * static_cast<float>(motion::COUNTS_PER_UNIT) + (v < 0 ? -0.5f : 0.5f));
 }
+float at(size_t axis) noexcept {
+    return static_cast<float>(motion::g_motion.axis(axis).actual_pos.load(std::memory_order_relaxed)) / static_cast<float>(motion::COUNTS_PER_UNIT);
+}
+bool near(float a, float b, float by = 0.05f) noexcept { return a - b < by && b - a < by; }
 size_t spindle() noexcept { return static_cast<size_t>(kernel::ui::operator_api::spindle_axis_index()); }
+const toolpods::Changer& it() noexcept { return toolpods::g_service.changer(); }
+size_t chain() noexcept { return static_cast<size_t>(toolpods::g_service.pod(it().pod)->motion_axis); }
+// Where the arm parks with its other end in front.
+float park2() noexcept { return it().swap - (it().grip - it().park); }
+bool parked() noexcept { return near(at(it().arm_axis), it().park) || near(at(it().arm_axis), park2()); }
+bool gripping() noexcept { return near(at(it().arm_axis), it().grip) || near(at(it().arm_axis), it().swap); }
+bool still(size_t axis) noexcept {
+    const auto state = motion::g_motion.axis(axis).traj_state;
+    return state == motion::TrajState::Holding || state == motion::TrajState::Idle;
+}
+bool all_still() noexcept { return still(kX) && still(kY) && still(kZ) && still(chain()) && still(it().arm_axis); }
+bool shut() noexcept { return it().door[0] == '\0' || on(it().door_shut); }
 
 } // namespace
 
@@ -50,49 +74,69 @@ const char* Service::step_text() const noexcept {
     const size_t s = step();
     return state() == State::Idle ? (known() ? "READY" : "WHICH TOOL IS IN THE SPINDLE?") : s < kSteps ? kText[s] : "";
 }
-bool Service::present() const noexcept { return toolpods::g_service.changer().used; }
+bool Service::present() const noexcept { return it().used; }
 
 void Service::select(uint16_t tool) noexcept {
     tool_.store(tool, std::memory_order_release);
     if (tool != 0) (void)cnc::offsets::g_service.select_tool(static_cast<size_t>(tool - 1));
 }
 
+size_t Service::row() const noexcept {
+    const uint16_t n = tool();
+    return present() && known() && n != 0 ? static_cast<size_t>(n - 1) : cnc::offsets::g_service.active_tool();
+}
+
 const char* Service::declare(uint16_t tool) noexcept {
     size_t pod = 0, station = 0;
     if (!present()) return "no tool changer";
     if (busy()) return "a tool change is not finished";
-    if (tool != 0 && (!toolpods::g_service.lookup_virtual_tool(tool, pod, station) ||
-                      pod != toolpods::g_service.changer().pod)) return "no pocket for this tool";
+    if (tool != 0 && (!toolpods::g_service.lookup_virtual_tool(tool, pod, station) || pod != it().pod)) return "no pocket for this tool";
     select(tool);
     known_.store(true, std::memory_order_release);
+    changed_.store(true, std::memory_order_release);
+    return nullptr;
+}
+
+const char* Service::pocket_holds(uint16_t tool) noexcept {
+    if (!present()) return "no tool changer";
+    if (busy()) return "a tool change is not finished";
+    if (tool == 0) return "empty is only the pocket of the tool in the spindle";
+    const uint16_t now = pocket_tool();
+    if (now == tool) return nullptr;
+    if (!toolpods::g_service.trade_pockets(now, tool)) return "no pocket for this tool";
+    changed_.store(true, std::memory_order_release);
     return nullptr;
 }
 
 const char* Service::start(uint16_t tool) noexcept {
-    const auto& ch = toolpods::g_service.changer();
     size_t pod = 0;
     if (!present()) return "no tool changer";
     if (busy()) return "a tool change is not finished";
+    if (workprobe::g_service.busy()) return "the probe is measuring";
     if (!known()) return "say which tool is in the spindle first";
-    if (tool != 0 && (!toolpods::g_service.lookup_virtual_tool(tool, pod, to_) || pod != ch.pod)) return "the tool is in no pocket";
-    if (tool_ != 0 && (!toolpods::g_service.lookup_virtual_tool(tool_, pod, from_) || pod != ch.pod)) return "no pocket for the old tool";
+    const auto& ch = it();
+    if (tool != 0 && (!toolpods::g_service.lookup_virtual_tool(tool, pod, station_) || pod != ch.pod)) return "the tool is in no pocket";
+    next_.store(0, std::memory_order_release);
     if (tool == tool_) return nullptr;
+    // Its own pocket is the empty one.
+    if (tool == 0 && (!toolpods::g_service.lookup_virtual_tool(tool_, pod, station_) || pod != ch.pod)) return "no pocket for the old tool";
     if (!motion::Kernel::cycle_permitted()) return "the door is open";
-    const uint8_t disc = static_cast<uint8_t>(toolpods::g_service.pod(ch.pod)->motion_axis);
-    for (const size_t axis : {kX, kY, kZ, static_cast<size_t>(disc), static_cast<size_t>(ch.slide_axis), spindle()}) {
+    for (const size_t axis : {kX, kY, kZ, chain(), static_cast<size_t>(ch.arm_axis), spindle()}) {
         const auto& a = motion::g_motion.axis(axis);
         if (a.fault_latched || !a.enabled || !a.drive || !a.drive->live()) return "the drives are off";
     }
-    if (!there(ch.slide_axis)) {
-        const int32_t off = motion::g_motion.axis(ch.slide_axis).commanded_position - counts(ch.slide_home);
-        if (off > kNear || off < -kNear) return "the magazine is not home";
-    }
+    if (!parked() || !arm_up()) return "the arm is not up and parked";
+    if (!pot_up()) return "the pot is not up";
+    if (workprobe::g_service.on()) workprobe::g_service.abort();       // no radio in the magazine
     target_     = tool;
+    old_        = tool_;
+    other_      = near(at(ch.arm_axis), park2());
     epoch_      = motion::g_motion.stop_epoch();
     entered_    = false;
     problem_[0] = '\0';
     step_.store(StopSpindle, std::memory_order_relaxed);
     state_.store(State::Working, std::memory_order_release);
+    changed_.store(true, std::memory_order_release);
     return nullptr;
 }
 
@@ -112,87 +156,139 @@ const char* Service::give_up() noexcept {
     known_.store(false, std::memory_order_release);
     problem_[0] = '\0';
     state_.store(State::Idle, std::memory_order_release);
+    changed_.store(true, std::memory_order_release);
     return nullptr;
 }
 
 size_t Service::pocket() const noexcept {
-    const auto* pod = present() ? toolpods::g_service.pod(toolpods::g_service.changer().pod) : nullptr;
-    if (!pod || pod->motion_axis < 0 || pod->station_count == 0) return 0;
-    constexpr int32_t kTurn = 360 * motion::COUNTS_PER_UNIT;
+    const auto* pod = present() ? toolpods::g_service.pod(it().pod) : nullptr;
+    if (!pod || pod->station_count == 0) return 0;
     const int32_t part = kTurn / static_cast<int32_t>(pod->station_count);
-    int32_t at = motion::g_motion.axis(static_cast<size_t>(pod->motion_axis)).commanded_position % kTurn;
-    if (at < 0) at += kTurn;
-    return static_cast<size_t>((at + part / 2) / part) % pod->station_count + 1;
+    int32_t now = motion::g_motion.axis(chain()).commanded_position % kTurn;
+    if (now < 0) now += kTurn;
+    return static_cast<size_t>((now + part / 2) / part) % pod->station_count + 1;
 }
-float Service::slide() const noexcept {
-    if (!present()) return 0.0f;
-    return static_cast<float>(motion::g_motion.axis(toolpods::g_service.changer().slide_axis).actual_pos.load(std::memory_order_relaxed)) /
-           static_cast<float>(motion::COUNTS_PER_UNIT);
+uint16_t Service::pocket_tool() const noexcept {
+    const size_t n = pocket();
+    return n == 0 ? 0 : toolpods::g_service.pod(it().pod)->stations[n - 1].virtual_tool;
 }
-bool Service::clamp_open() const noexcept {
-    const auto& ch = toolpods::g_service.changer();
-    return ch.used && (on(ch.unclamped) || !on(ch.clamped));
+float Service::arm() const noexcept { return present() ? at(it().arm_axis) : 0.0f; }
+bool Service::clamp_open() const noexcept { return present() && (on(it().unclamped) || !on(it().clamped)); }
+bool Service::door_open() const noexcept { return present() && (it().door[0] == '\0' || on(it().door_opened)); }
+bool Service::arm_up() const noexcept { return on(it().arm_up) && !on(it().arm_down); }
+bool Service::arm_out() const noexcept {
+    // Not while it is still unknown where the arm is, or RESET could never bring it back.
+    if (!present() || !motion::g_motion.axis(it().arm_axis).drive || !motion::g_motion.axis(it().arm_axis).drive->live()) return false;
+    return !parked() || !arm_up();
 }
-bool Service::door_open() const noexcept {
-    const auto& ch = toolpods::g_service.changer();
-    return ch.used && (ch.door[0] == '\0' || on(ch.door_opened));
-}
+bool Service::pot_up() const noexcept { return on(it().pot_up) && !on(it().pot_down); }
+
+// The spindle where the arm swaps its tool, or out of the arm's way.
+bool Service::in_reach(float by) const noexcept { return near(at(kX), it().x, by) && near(at(kY), it().y, by) && near(at(kZ), it().z, by); }
+bool Service::clear_of_arm() const noexcept { return at(kY) < it().y - kArmReach || (known() && tool() == 0 && at(kZ) > it().z + 25.0f); }
 
 const char* Service::by_hand(Hand what) noexcept {
-    const auto& ch = toolpods::g_service.changer();
+    const auto& ch = it();
     auto& m = motion::g_motion;
     if (!present()) return "no tool changer";
     if (busy()) return "a tool change is not finished";
     if (m.estop_latched() || m.stop_active() || m.hold_active()) return "the machine is stopped";
-    const auto at = [&](size_t axis) { return static_cast<float>(m.axis(axis).actual_pos.load(std::memory_order_relaxed)) / static_cast<float>(motion::COUNTS_PER_UNIT); };
-    const auto near = [](float a, float b) { return a - b < 0.05f && b - a < 0.05f; };
+    if (!motion::Kernel::cycle_permitted()) return "the door is open";
     const auto& s = m.axis(spindle());
     if (s.mode == motion::Mode::CSV && (s.velocity_goal != 0 || s.target_velocity != 0)) return "stop the spindle first";
-    const bool up = at(kZ) > ch.z + ch.lift - 0.05f;
-    const bool in = near(slide(), ch.slide_home);
-    // The tool in the spindle hangs down among those in the magazine.
-    const bool clear = (known() && tool() == 0) || at(kY) < ch.y - 100.0f || at(kY) > ch.y + 100.0f;
-    constexpr const char* kUp = "raise Z above the tools first";
-    constexpr const char* kClear = "empty the spindle, or move Y 100 mm away";
+    const bool raised = arm_up(), lowered = on(ch.arm_down) && !on(ch.arm_up), home = parked(), grip = gripping(), reach = in_reach();
+    const bool tipped = on(ch.pot_down) && !on(ch.pot_up);
+    constexpr const char* kPark = "bring the arm to its park place first";
+    constexpr const char* kAway = "bring the spindle to the arm, or move Y to the front";
     constexpr const char* kRefused = "the axis is off, or moving";
+    constexpr const char* kWired = "its output is not wired";
+    const float angle = at(ch.arm_axis);
+    if (!all_still()) return kRefused;
     switch (what) {
         case Hand::PocketBack:
         case Hand::PocketOn: {
-            const auto& pod = *toolpods::g_service.pod(ch.pod);
-            if (!in && !up) return kUp;
-            if (!in && !clear) return kClear;
-            const size_t n = pod.station_count, disc = static_cast<size_t>(pod.motion_axis);
-            const size_t to = (pocket() - 1 + (what == Hand::PocketOn ? 1 : n - 1)) % n;
-            constexpr int32_t kTurn = 360 * motion::COUNTS_PER_UNIT;
-            const int32_t now = m.axis(disc).commanded_position;
-            if (m.axis(disc).traj_state != motion::TrajState::Holding) return kRefused;
-            int32_t off = (pod.stations[to].position_counts - now) % kTurn;
-            if (off > kTurn / 2) off -= kTurn;
-            if (off < -kTurn / 2) off += kTurn;
-            return m.move_to(disc, now + off) ? nullptr : kRefused;
+            if (!pot_up()) return "lift the pot first";
+            const size_t n = toolpods::g_service.pod(ch.pod)->station_count;
+            return turn_to((pocket() - 1 + (what == Hand::PocketOn ? 1 : n - 1)) % n) ? nullptr : kRefused;
         }
-        case Hand::SlideOut:
+        case Hand::PotDown:
+        case Hand::PotUp:
+            if (!home) return kPark;
+            return output(ch.pot, what == Hand::PotDown) ? nullptr : kWired;
+        case Hand::ArmPark: {
+            if (!raised) return "lift the arm first";
+            if (home) return nullptr;
             if (!door_open()) return "open the shutter first";
-            if (!up) return kUp;
-            if (!clear) return kClear;
-            return m.move_to(ch.slide_axis, counts(ch.slide_out)) ? nullptr : kRefused;
-        case Hand::SlideHome:
+            // Away from the tools only backwards, or the jaws drag them along.
+            const bool second = angle > (ch.grip + ch.swap) * 0.5f;
+            const float to = second ? park2() : ch.park, tools = second ? ch.swap : ch.grip;
+            if ((angle > tools + 0.05f || angle < to) && (!pot_up() || !clear_of_arm())) return "move Y to the front and lift the pot first";
+            // Backing off needs no exact place, and the axes cannot be moved to it either.
+            if (!in_reach(1.0f) && !clear_of_arm()) return kAway;
+            if (in_reach(1.0f) && clamp_open()) return "clamp the tool first";
+            return m.move_to(ch.arm_axis, counts(to)) ? nullptr : kRefused;
+        }
+        case Hand::ArmTools:
             if (!door_open()) return "open the shutter first";
-            // As in a change: off the tools, or with its own tool held in the open pocket.
-            if (!up && !(near(at(kX), ch.x) && near(at(kY), ch.y) && near(at(kZ), ch.z) && !clamp_open())) return kUp;
-            return m.move_to(ch.slide_axis, counts(ch.slide_home)) ? nullptr : kRefused;
+            if (!reach && !clear_of_arm()) return kAway;
+            // With what it holds, half a turn; or on from where a change was given up.
+            if (lowered) return m.move_to(ch.arm_axis, counts(near(angle, ch.swap) ? ch.grip : ch.swap)) ? nullptr : kRefused;
+            if (!raised) return "lift the arm first";
+            if (grip) return nullptr;
+            if (!home) return kPark;
+            if (!tipped) return "tip the pot down first";
+            return m.move_to(ch.arm_axis, counts(near(angle, ch.park) ? ch.grip : ch.swap)) ? nullptr : kRefused;
+        case Hand::ArmDown:
+        case Hand::ArmUp:
+            if (!grip) return "bring the arm to the tools first";
+            if (!tipped) return "tip the pot down first";
+            if (reach ? !(on(ch.unclamped) && !on(ch.clamped)) : !clear_of_arm()) return reach ? "unclamp the tool first" : kAway;
+            if (what == Hand::ArmDown) known_.store(false, std::memory_order_release);
+            return output(ch.lower, what == Hand::ArmDown) ? nullptr : kWired;
         case Hand::DoorOpen:
         case Hand::DoorShut:
             if (ch.door[0] == '\0') return "there is no shutter";
-            if (what == Hand::DoorShut && !in) return "the slide is not home";
-            return automation::signals::set_named_signal_bool(ch.door, what == Hand::DoorOpen) ? nullptr : "its output is not wired";
+            if (what == Hand::DoorShut && !home) return kPark;
+            return output(ch.door, what == Hand::DoorOpen) ? nullptr : kWired;
         case Hand::Clamp:
         case Hand::Unclamp:
-            // What it held falls, or stays in the pocket.
+            // What it held falls, or stays in the arm.
             if (what == Hand::Unclamp) known_.store(false, std::memory_order_release);
-            return automation::signals::set_named_signal_bool(ch.unclamp, what == Hand::Unclamp) ? nullptr : "its output is not wired";
+            return output(ch.unclamp, what == Hand::Unclamp) ? nullptr : kWired;
+        case Hand::Count: break;
     }
     return "unknown";
+}
+
+const char* Service::nudge(float degrees) noexcept {
+    const auto& ch = it();
+    auto& m = motion::g_motion;
+    if (!present()) return "no tool changer";
+    if (busy()) return "a tool change is not finished";
+    if (m.estop_latched() || m.stop_active() || m.hold_active()) return "the machine is stopped";
+    if (!motion::Kernel::cycle_permitted()) return "the door is open";
+    if (!arm_up()) return "lift the arm first";
+    if (!door_open()) return "open the shutter first";
+    if (!all_still()) return "an axis is off, or moving";
+    const float to = static_cast<float>(m.axis(ch.arm_axis).commanded_position) / static_cast<float>(motion::COUNTS_PER_UNIT) + degrees;
+    // Only round its places: anywhere else there is nothing to teach, and much to hit.
+    bool there = false;
+    for (const float p : {ch.park, park2(), ch.grip, ch.swap}) there = there || near(to, p, kTeachRange);
+    if (!there) return "too far from its places";
+    const float place = near(to, ch.grip, kTeachRange) ? ch.grip : ch.swap;
+    if (degrees > 0.0f && near(to, place, kTeachRange) && to > place + kPush && (!pot_up() || in_reach(1.0f))) return "it would push the tools: take the angle first";
+    return m.move_to(ch.arm_axis, counts(to)) ? nullptr : "the axis is off, or moving";
+}
+
+const char* Service::teach(Place place) noexcept {
+    const auto& ch = it();
+    if (!present()) return "no tool changer";
+    if (busy()) return "a tool change is not finished";
+    const float now = static_cast<float>(motion::g_motion.axis(ch.arm_axis).commanded_position) / static_cast<float>(motion::COUNTS_PER_UNIT);
+    const float old = place == Place::Park ? ch.park : place == Place::Grip ? ch.grip : ch.swap;
+    if (!near(now, old, kTeachRange)) return "this is not near that place";
+    toolpods::g_service.set_arm(place == Place::Park ? now : ch.park, place == Place::Grip ? now : ch.grip, place == Place::Swap ? now : ch.swap);
+    return nullptr;
 }
 
 void Service::stop(const char* why) noexcept {
@@ -206,6 +302,16 @@ bool Service::move(size_t axis, float to) noexcept {
     if (a.commanded_position == goal_[axis] && a.traj_state == motion::TrajState::Holding) return true;
     return motion::g_motion.move_to(axis, goal_[axis]);
 }
+// The nearest way round to a pocket.
+bool Service::turn_to(size_t station) noexcept {
+    const size_t axis = chain();
+    const int32_t now = motion::g_motion.axis(axis).commanded_position;
+    int32_t off = (toolpods::g_service.pod(it().pod)->stations[station].position_counts - now) % kTurn;
+    if (off > kTurn / 2) off -= kTurn;
+    if (off < -kTurn / 2) off += kTurn;
+    goal_[axis] = now + off;
+    return off == 0 || motion::g_motion.move_to(axis, goal_[axis]);
+}
 bool Service::there(size_t axis) const noexcept {
     const auto& a = motion::g_motion.axis(axis);
     const int32_t off = a.actual_pos.load(std::memory_order_relaxed) - goal_[axis];
@@ -214,23 +320,7 @@ bool Service::there(size_t axis) const noexcept {
 
 // Gives the orders of a step. False if one was refused.
 bool Service::enter() noexcept {
-    const auto& ch = toolpods::g_service.changer();
-    const auto& pod = *toolpods::g_service.pod(ch.pod);
-    const size_t disc = static_cast<size_t>(pod.motion_axis);
-    const bool holds = tool_ != 0;
-    // The nearest way round to a pocket.
-    const auto turn_to = [&](size_t station) {
-        constexpr int32_t kTurn = 360 * motion::COUNTS_PER_UNIT;
-        const int32_t at = motion::g_motion.axis(disc).commanded_position;
-        int32_t off = (pod.stations[station].position_counts - at) % kTurn;
-        if (off > kTurn / 2) off -= kTurn;
-        if (off < -kTurn / 2) off += kTurn;
-        goal_[disc] = at + off;
-        return off == 0 || motion::g_motion.move_to(disc, goal_[disc]);
-    };
-    const auto output = [](const char* name, bool value) {
-        return automation::signals::set_named_signal_bool(name, value);
-    };
+    const auto& ch = it();
     until_us_ = now_us() + kInputTimeoutUs;
     switch (step()) {
         case StopSpindle:
@@ -238,27 +328,24 @@ bool Service::enter() noexcept {
             spindlelock::g_service.begin();
             return motion::g_motion.set_axis_velocity(spindle(), 0);
         case RaiseZ:       return move(kZ, ch.z_safe);
-        // The empty pocket comes round meanwhile, or the one with the new tool.
-        case ToPosition:   return move(kX, ch.x) && move(kY, ch.y) && turn_to(holds ? from_ : to_);
-        case OpenDoor:     return ch.door[0] == '\0' || output(ch.door, true);
-        // An empty spindle stays above the shank.
-        case DownToPocket: return move(kZ, holds ? ch.z : ch.z + ch.lift);
-        case MagazineOut:  return move(ch.slide_axis, ch.slide_out);
+        case ToPosition:   return pot_up() && move(kX, ch.x) && move(kY, ch.y) && turn_to(station_);
+        case Open:         return (ch.door[0] == '\0' || output(ch.door, true)) && output(ch.pot, true);
+        case ToHeight:     return move(kZ, ch.z);
+        case ArmIn:        return arm_up() && move(ch.arm_axis, other_ ? ch.swap : ch.grip);
         case Unclamp:      return output(ch.unclamp, true);
-        case LiftOff:      return move(kZ, ch.z + ch.lift);
-        case Turn:         return target_ == 0 || turn_to(to_);
-        case ComeDown:     return target_ == 0 || move(kZ, ch.z);
+        case ArmLower:     return output(ch.lower, true);
+        case Swap:         return move(ch.arm_axis, other_ ? ch.grip : ch.swap);
+        case ArmRaise:     return output(ch.lower, false);
         case Clamp:        return output(ch.unclamp, false);
-        case MagazineHome: return move(ch.slide_axis, ch.slide_home);
-        case CloseDoor:    return ch.door[0] == '\0' || output(ch.door, false);
+        case ArmBack:      return arm_up() && move(ch.arm_axis, other_ ? ch.park : park2());
+        case Close:        return output(ch.pot, false) && (ch.door[0] == '\0' || output(ch.door, false));
         case Leave:        return move(kZ, ch.z_safe);
         default:           return false;
     }
 }
 
 bool Service::done() noexcept {
-    const auto& ch = toolpods::g_service.changer();
-    const size_t disc = static_cast<size_t>(toolpods::g_service.pod(ch.pod)->motion_axis);
+    const auto& ch = it();
     switch (step()) {
         case StopSpindle: {
             const auto& s = motion::g_motion.axis(spindle());
@@ -268,33 +355,49 @@ bool Service::done() noexcept {
             if (!aligned_) { aligned_ = motion::g_motion.orient(spindle(), ch.angle_mdeg, epoch_); return false; }
             return motion::g_motion.oriented(spindle());
         }
-        case RaiseZ: case DownToPocket: case LiftOff: case Leave: return there(kZ);
-        case ToPosition:   return there(kX) && there(kY) && there(disc);
-        case OpenDoor:     return ch.door[0] == '\0' || on(ch.door_opened);
-        case MagazineOut: case MagazineHome: return there(ch.slide_axis);
+        case RaiseZ: case ToHeight: case Leave: return there(kZ);
+        case ToPosition:   return there(kX) && there(kY) && there(chain());
+        case Open:         return door_open() && on(ch.pot_down) && !on(ch.pot_up);
+        case ArmIn: case Swap: case ArmBack: return there(ch.arm_axis);
         case Unclamp:      return on(ch.unclamped) && !on(ch.clamped);
-        case Turn:         return target_ == 0 || there(disc);
-        case ComeDown:     return target_ == 0 || there(kZ);
+        case ArmLower:     return on(ch.arm_down) && !on(ch.arm_up);
+        case ArmRaise:     return arm_up();
         case Clamp:        return on(ch.clamped) && !on(ch.unclamped);
-        case CloseDoor:    return ch.door[0] == '\0' || on(ch.door_shut);
+        case Close:        return pot_up() && shut();
         default:           return false;
     }
 }
 
 void Service::next() noexcept {
     const size_t s = step();
-    // Off the shank the old tool is the magazine's; clamped, the new one is ours.
-    if (s == LiftOff) select(0);
+    // Off the shank the old tool is the arm's; clamped, the new one is ours.
+    if (s == ArmLower) select(0);
+    if (s == ArmRaise && old_ != 0 && target_ != 0) (void)toolpods::g_service.trade_pockets(old_, target_);
     if (s == Clamp) select(target_);
     if (s + 1 >= kSteps) {
         state_.store(State::Idle, std::memory_order_release);
+        changed_.store(true, std::memory_order_release);
         return;
     }
     entered_ = false;
     step_.store(s + 1, std::memory_order_relaxed);
 }
 
+// Brings the next pocket round while the machine works. Nothing waits for it: the change
+// itself looks where the chain stands.
+void Service::fetch() noexcept {
+    const uint16_t want = next_.load(std::memory_order_acquire);
+    if (want == 0) return;
+    size_t pod = 0, station = 0;
+    const auto& m = motion::g_motion;
+    if (m.hold_active() || !motion::Kernel::cycle_permitted()) return;
+    next_.store(0, std::memory_order_release);
+    if (!present() || !known() || want == tool() || m.estop_latched() || m.stop_active() || !pot_up() || !parked()) return;
+    if (toolpods::g_service.lookup_virtual_tool(want, pod, station) && pod == it().pod) (void)turn_to(station);
+}
+
 void Service::tick() noexcept {
+    if (state() == State::Idle) { fetch(); return; }
     if (state() != State::Working) return;
     auto& m = motion::g_motion;
     if (m.stop_epoch() != epoch_ || m.estop_latched()) { stop("the machine was stopped"); return; }
@@ -311,13 +414,73 @@ void Service::tick() noexcept {
     if (done()) { next(); return; }
     const size_t s = step();
     if (s == StopSpindle && spindlelock::g_service.state() == spindlelock::State::Failed) { stop(spindlelock::g_service.problem()); return; }
-    if ((s == OpenDoor || s == Unclamp || s == Clamp || s == CloseDoor) && now_us() > until_us_) {
-        const auto& ch = toolpods::g_service.changer();
-        char why[48];
-        kernel::util::k_snprintf(why, sizeof(why), "no %s", s == OpenDoor ? ch.door_opened : s == CloseDoor ? ch.door_shut
-                                                              : s == Unclamp ? ch.unclamped : ch.clamped);
-        stop(why);
+    if (now_us() <= until_us_) return;
+    const auto& ch = it();
+    const char* missing = s == Open ? (door_open() ? ch.pot_down : ch.door_opened) : s == Close ? (shut() ? ch.pot_up : ch.door_shut)
+                        : s == Unclamp ? ch.unclamped : s == Clamp ? ch.clamped : s == ArmLower ? ch.arm_down : s == ArmRaise ? ch.arm_up : nullptr;
+    if (!missing) return;
+    char why[48];
+    kernel::util::k_snprintf(why, sizeof(why), "no %s", missing);
+    stop(why);
+}
+
+// One line for each pocket, as pocket=tool, and what the spindle held.
+void Service::save_if_changed() noexcept {
+    if (!present() || !changed_.exchange(false, std::memory_order_acq_rel)) return;
+    const auto* pod = toolpods::g_service.pod(it().pod);
+    static char text[512];
+    int used = kernel::util::k_snprintf(text, sizeof(text), "whole=%d\nspindle=%u\n", known() && !busy() ? 1 : 0, static_cast<unsigned>(tool()));
+    for (size_t i = 0; i < pod->station_count && used > 0 && static_cast<size_t>(used) + 16 < sizeof(text); ++i) {
+        used += kernel::util::k_snprintf(text + used, sizeof(text) - static_cast<size_t>(used), "%u=%u\n",
+                                         static_cast<unsigned>(i + 1), static_cast<unsigned>(pod->stations[i].virtual_tool));
     }
+    // Always as long: write_blob keeps a new copy in memory whenever a file grows.
+    size_t end = used > 0 && static_cast<size_t>(used) < sizeof(text) ? static_cast<size_t>(used) : 0;
+    while (end < sizeof(text)) text[end++] = '\n';
+    (void)kernel::vfs::write_blob(kPath, text, sizeof(text), nullptr);
+}
+
+void Service::load() noexcept {
+    const char* data = nullptr;
+    size_t size = 0;
+    static char text[512];
+    if (!present()) return;
+    if (!kernel::vfs::lookup(kPath, data, size) || !data || size == 0) {
+        auto* fs = kernel::g_platform ? kernel::g_platform->get_fs_ops() : nullptr;
+        if (!fs || !fs->read(kPath, text, sizeof(text), &size) || size == 0) return;
+        data = text;
+    }
+    const auto* pod = toolpods::g_service.pod(it().pod);
+    const size_t n = pod->station_count;
+    uint16_t tools[toolpods::Pod::MAX_STATIONS]{};
+    long whole = 0, held = 0;
+    size_t got = 0;
+    for (size_t i = 0; i < size;) {
+        const char* key = data + i;
+        size_t len = 0;
+        while (i < size && data[i] != '=' && data[i] != '\n') { ++i; ++len; }
+        if (i >= size || data[i] != '=') { ++i; continue; }
+        long value = 0;
+        for (++i; i < size && data[i] >= '0' && data[i] <= '9' && value < 100'000; ++i) value = value * 10 + (data[i] - '0');
+        while (i < size && data[i] != '\n') ++i;
+        ++i;
+        if (key[0] == 'w') { whole = value; continue; }
+        if (key[0] == 's') { held = value; continue; }
+        size_t pocket = 0;
+        for (size_t k = 0; k < len && key[k] >= '0' && key[k] <= '9' && pocket < 1000; ++k) pocket = pocket * 10 + static_cast<size_t>(key[k] - '0');
+        if (pocket >= 1 && pocket <= n && value > 0 && value < 0xFFFF && tools[pocket - 1] == 0) { tools[pocket - 1] = static_cast<uint16_t>(value); ++got; }
+    }
+    // It has to be the same tools as in the tool file, each of them once.
+    bool same = got == n;
+    for (size_t i = 0; i < n && same; ++i) {
+        size_t times = 0;
+        for (size_t k = 0; k < n; ++k) times += tools[k] == pod->stations[i].virtual_tool;
+        same = times == 1;
+    }
+    if (!same) { early_uart_puts("[changer] magazine.cfg does not fit the tool file: the pockets are as in the tool file\n"); return; }
+    for (size_t i = 0; i < n; ++i) (void)toolpods::g_service.assign_virtual_tool(it().pod, i, tools[i]);
+    last_ = static_cast<uint16_t>(held);
+    if (whole == 0) kernel::util::k_snprintf(problem_, sizeof(problem_), "last change not finished: check the pockets");
 }
 
 } // namespace machine::toolchanger

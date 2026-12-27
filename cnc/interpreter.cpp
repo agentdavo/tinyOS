@@ -18,6 +18,7 @@
 #include "../machine/toolchanger.hpp"
 #include "../machine/toolpods.hpp"
 #include "../machine/toolsetter.hpp"
+#include "../machine/workprobe.hpp"
 #include "../machine/spindlelock.hpp"
 #include "../util.hpp"
 #include "../util_math.hpp"
@@ -91,6 +92,9 @@ struct ParsedLine {
     int per_rev = -1;               // G95 = 1, G94 = 0
     int css = -1;                   // G96 = 1, G97 = 0
     double s_word = 0.0;
+    // G65: P is the number of a probing cycle and every other word belongs to it.
+    long call = -1;
+    machine::workprobe::Words words{};
     // The first thing on the line that miniOS cannot do. Skipping it would cut
     // something else than was programmed, so the program stops there.
     char error[48]{};
@@ -347,7 +351,7 @@ bool Runtime::load_selected(size_t channel) noexcept {
     ch.cycle_p_ms = 0;
     for (int i = 0; i < 6; ++i) ch.g92_offset[i] = 0;
     ch.active_work = offsets::g_service.active_work();
-    ch.active_tool = offsets::g_service.active_tool();
+    ch.active_tool = machine::toolchanger::g_service.row();
     ch.pending_tool = ch.active_tool;
     ch.pending_none = false;
     ch.length_tool = ch.active_tool;
@@ -388,6 +392,7 @@ bool Runtime::load_selected(size_t channel) noexcept {
 static int32_t lock_angle(const Runtime::ChannelState& state, const ParsedLine& parsed) noexcept;
 
 static const char* not_ready(const Runtime::ChannelState& ch) noexcept {
+    if (machine::toolchanger::g_service.arm_out()) return "the tool arm is not parked: ARM TO PARK";
     const int table = table_axis();
     if (table < 0) return nullptr;
     const auto& a = motion::g_motion.axis(static_cast<size_t>(table));
@@ -413,7 +418,7 @@ bool Runtime::start(size_t channel) noexcept {
     // Another program may have been opened since: never go on in its middle.
     if (ch.program_index != programs::g_store.loaded(channel)) ch.loaded = false;
     if (scanning(channel)) return false;
-    if (machine::toolchanger::g_service.busy() || machine::toolsetter::g_service.busy()) return false;
+    if (machine::toolchanger::g_service.busy() || machine::toolsetter::g_service.busy() || machine::workprobe::g_service.busy()) return false;
     if (!ch.loaded && !load_selected(channel)) return false;
     const char* wrong = not_ready(ch);
     char why[48];
@@ -478,6 +483,15 @@ void Runtime::rewind(size_t channel) noexcept {
     ch.loaded = false;
 }
 
+bool Runtime::any_executing() const noexcept {
+    for (size_t c = 0; c < programs::MAX_CHANNELS; ++c) if (executing(c)) return true;
+    return false;
+}
+
+bool Runtime::machine_at_work() const noexcept {
+    return any_executing() || motion::g_motion.path_axes() != 0 || motion::g_motion.stop_active();
+}
+
 bool Runtime::executing(size_t channel) const noexcept {
     if (channel >= programs::MAX_CHANNELS) return false;
     const State st = channels_[channel].state;
@@ -511,6 +525,7 @@ bool Runtime::halt_if_stopped(size_t channel) noexcept {
     // Fault, not Complete: the job scheduler counts Complete as a finished part.
     const char* lost = ch.gear.on ? motion::g_motion.sync_link().lost.load(std::memory_order_acquire) : nullptr;
     if (!lost) lost = machine::spindlelock::g_service.tripped();
+    if (!lost) lost = machine::workprobe::g_service.tripped();
     set_fault(ch, estop ? "E-STOP" : lost ? lost : "stopped by operator");
     ch.halted = !lost;
     rewind(channel);
@@ -833,6 +848,8 @@ static int axis_offset_slot(char word) {
         case 'Y': return 1;
         case 'Z': return 2;
         case 'A': return 3;
+        case 'B': return 4;
+        case 'C': return 5;
         default: return -1;
     }
 }
@@ -944,6 +961,39 @@ static int word_length(const char* s, size_t from, size_t to) noexcept {
     return static_cast<int>(n - from < 12 ? n - from : 12);
 }
 
+// The words behind G65. They are numbers for the cycle: S is no speed here and T
+// changes no tool.
+static void parse_call(const char* s, size_t& i, ParsedLine& parsed) {
+    auto& w = parsed.words;
+    parsed.call = 0;
+    while (s[i] != '\0' && s[i] != ';' && parsed.error[0] == '\0') {
+        if (is_space(s[i])) { ++i; continue; }
+        if (s[i] == '(') {
+            while (s[i] != '\0' && s[i] != ')') ++i;
+            if (s[i] == ')') ++i;
+            continue;
+        }
+        const size_t word_at = i;
+        const char word = to_upper_ascii(s[i++]);
+        if (word < 'A' || word > 'Z' || word == 'G' || word == 'N' || word == 'O' || word == 'L') {
+            while (s[i] && !is_space(s[i])) ++i;
+            LINE_ERROR(parsed, "%.*s: not with G65", word_length(s, word_at, i), &s[word_at]);
+            return;
+        }
+        const double v = parse_number(s, i, word, parsed);
+        const size_t k = word >= 'I' && word <= 'K' ? static_cast<size_t>(word - 'I') : 3;
+        if (w.is(word) && k == 3) { LINE_ERROR(parsed, "%c stands there twice", word); return; }
+        w.has |= 1u << (word - 'A');
+        w.v[word - 'A'] = static_cast<float>(v);
+        if (k < 3) {
+            if (w.times[k] >= machine::workprobe::Words::REPEAT) { LINE_ERROR(parsed, "too many %c", word); return; }
+            w.ijk[k][w.times[k]++] = static_cast<float>(v);
+        }
+        if (word == 'P') parsed.call = v >= 1.0 && v < 100000.0 && v == static_cast<long>(v) ? static_cast<long>(v) : 0;
+    }
+    if (!machine::workprobe::Service::known(parsed.call)) LINE_ERROR(parsed, w.is('P') ? "G65 P%ld is not known here" : "G65 needs P", parsed.call);
+}
+
 static bool parse_line(const char* s, ParsedLine& parsed) {
     size_t i = 0;
     if (s[0] == '\xEF' && s[1] == '\xBB' && s[2] == '\xBF') i = 3;      // UTF-8 mark at the start of a file
@@ -968,8 +1018,15 @@ static bool parse_line(const char* s, ParsedLine& parsed) {
         if (word == 'N' || word == 'O') {
             (void)parse_number(s, i, word, parsed);
         } else if (word == 'G') {
+            const bool first = !saw_any_word;
             saw_any_word = true;
             const double gv = parse_number(s, i, word, parsed);
+            if (gv == 65.0) {
+                if (!first) { LINE_ERROR(parsed, "G65 must be the first word"); return true; }
+                parse_call(s, i, parsed);
+                if (s[i] == ';') in_comment = true;
+                break;
+            }
             const double in_range = gv >= 0.0 && gv < 1000.0 ? gv * 10.0 : 0.5;
             const int tenths = static_cast<int>(in_range + 0.5);
             const bool whole = absf(static_cast<float>(in_range - tenths)) < 1e-3f;
@@ -1104,8 +1161,7 @@ static void check_line(const Runtime& runtime, size_t channel, ParsedLine& parse
 static int32_t work_offset_counts(const Runtime::ChannelState& state, char word, uint8_t axis_idx) {
     const int slot = axis_offset_slot(word);
     if (slot < 0) return 0;
-    const auto& work = offsets::g_service.work_offsets()[state.active_work];
-    return round_to_i32(work.value.axis[slot] * motion::g_motion.counts_per_unit(axis_idx));
+    return round_to_i32(offsets::g_service.zero(state.active_work, static_cast<size_t>(slot)) * motion::g_motion.counts_per_unit(axis_idx));
 }
 
 static int32_t tool_length_counts(const Runtime::ChannelState& state, char word) {
@@ -1927,6 +1983,7 @@ static bool run_machine_code(Runtime::ChannelState& state, size_t channel, long 
 
 // Does something that is not part of the path, right when the line is read?
 static bool acts_at_once(const ParsedLine& parsed) noexcept {
+    if (parsed.call >= 0) return true;
     if (parsed.home || parsed.dwell || parsed.css >= 0 || (parsed.scaling_off && parsed.set_spindle)) return true;
     if (parsed.set_spindle && parsed.m_code_count == 0) return true;
     for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) {
@@ -2374,6 +2431,16 @@ static bool waited(Runtime::ChannelState& state, Runtime& runtime, size_t channe
             }
             if (!m.oriented(static_cast<size_t>(spindle_axis()), &state.lock_mdeg)) state.lock_mdeg = -1;
             break;
+        case For::Probe: {
+            const auto& p = machine::workprobe::g_service;
+            if (p.busy()) return false;
+            if (p.state() == machine::workprobe::State::Failed) {
+                set_fault(state, p.message());
+                return false;
+            }
+            if (!m.oriented(static_cast<size_t>(spindle_axis()), &state.lock_mdeg)) state.lock_mdeg = -1;
+            break;
+        }
         case For::Lock:
         case For::Unlock:
         case For::SpindleOn: {
@@ -2422,6 +2489,45 @@ static bool waited(Runtime::ChannelState& state, Runtime& runtime, size_t channe
     return true;
 }
 
+// A line with G65. Null, or why its cycle does not begin.
+static const char* begin_probing(Runtime::ChannelState& state, Runtime& runtime, size_t channel, const ParsedLine& parsed) noexcept {
+    if (state.tcp_active) return "not with G43.4 (G49 first)";
+    if (state.cutter_comp != 0) return "not with G41 or G42 (G40 first)";
+    if (state.table_on || state.gear.on) return "the table is turning or locked";
+    if (state.spindle_on && parsed.call != 9833) return "the spindle is turning (M5 first)";
+    if (channel != 0) return "only in channel 0";
+    machine::workprobe::Place at{};
+    static constexpr char kLetters[] = "XYZABC";
+    for (size_t i = 0; i < 6; ++i) {
+        uint8_t axis = 0;
+        if (!runtime.has_axis(channel, kLetters[i]) || !runtime.resolve_axis_word(channel, kLetters[i], axis)) {
+            if (i < 3) return "the machine needs X, Y and Z for it";
+            continue;
+        }
+        const double zero = static_cast<double>(work_offset_counts(state, kLetters[i], axis)) + state.g92_offset[i] + tool_length_counts(state, kLetters[i]);
+        const double per = motion::g_motion.counts_per_unit(axis);
+        if (i < 3) { at.zero[i] = zero / per; at.length[i] = tool_length_counts(state, kLetters[i]) / static_cast<double>(per); continue; }
+        at.turn[i - 3] = (motion::g_motion.axis(axis).commanded_position - zero) / per;
+        at.way[i - 3] = 1;
+        if (const auto* chain = runtime.tcp_chain()) {
+            const char name[2] = {kLetters[i], '\0'};
+            const size_t n = render::kinematic::find_axis_by_name(*chain, name);
+            if (n < chain->axis_count) {
+                const auto& d = chain->axes[n].axis_direction;
+                at.way[i - 3] = d.x + d.y + d.z > 0.0f ? -1 : 1;
+            }
+        }
+    }
+    at.work = state.active_work;
+    at.row = machine::toolchanger::g_service.present() ? machine::toolchanger::g_service.row() : state.active_tool;
+    at.length_on = state.tool_length_active;
+    at.inch = state.inch_mode;
+    at.epoch = state.run_epoch;
+    if (const char* wrong = machine::workprobe::g_service.start(parsed.call, parsed.words, at)) return wrong;
+    if (parsed.call == 9832) { state.spindle = 0; state.spindle_on = false; }
+    return nullptr;
+}
+
 // The door and the ladder's inhibit hold whatever is working, not just the
 // start button. A machine that stands still is left alone, so that it can be
 // jogged while it is being set up.
@@ -2429,7 +2535,7 @@ static void enforce_interlock() noexcept {
     if (motion::Kernel::cycle_permitted()) return;
     bool working = macros::g_runtime.moving() || probe::g_runtime.active() ||
                    machine::toolchanger::g_service.state() == machine::toolchanger::State::Working ||
-                   machine::toolsetter::g_service.busy() ||
+                   machine::toolsetter::g_service.busy() || machine::workprobe::g_service.busy() ||
                    motion::g_motion.spindle_commanded();
     // At M0 the door may be opened: nothing turns and nothing moves.
     for (size_t c = 0; c < programs::MAX_CHANNELS; ++c) working |= g_runtime.executing(c) && g_runtime.snapshot(c).state != State::Paused;
@@ -2460,6 +2566,10 @@ static constexpr size_t kMovesPerTick = 16;
 
 enum class Took : uint8_t { Line, Nothing, Fault };
 static void apply_modes(Runtime::ChannelState& state, Runtime& runtime, size_t channel, const ParsedLine& parsed) noexcept;
+static bool changes_tool(const ParsedLine& parsed) noexcept {
+    for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) if (parsed.m_codes[mi] == 6) return true;
+    return false;
+}
 
 // Reads the next line and applies what it changes for the lines after it. Its
 // M-codes and its motion are left to tick_channel.
@@ -2510,6 +2620,8 @@ static Took take_line(Runtime::ChannelState& state, Runtime& runtime, size_t cha
         return Took::Fault;
     }
     apply_modes(state, runtime, channel, parsed);
+    // A T on its own: its pocket comes round while the machine goes on cutting.
+    if (parsed.tool_word > 0 && !changes_tool(parsed)) machine::toolchanger::g_service.prepare(static_cast<uint16_t>(parsed.tool_word));
     return Took::Line;
 }
 
@@ -2683,6 +2795,7 @@ static bool dry_code(Runtime::ChannelState& state, Runtime& runtime, size_t chan
                     state.spindle_on = false;
                     state.lock_mdeg = c.angle_mdeg;
                     r.ring = false;
+                    r.probe_line = 0;               // the change switches it off
                     dry_place(state, runtime, channel, 'X', static_cast<double>(c.x));
                     dry_place(state, runtime, channel, 'Y', static_cast<double>(c.y));
                     dry_place(state, runtime, channel, 'Z', static_cast<double>(c.z_safe));
@@ -2772,8 +2885,35 @@ static bool dry_code(Runtime::ChannelState& state, Runtime& runtime, size_t chan
     return def.does == machine::mcodes::Does::Nothing || note_output(state, def.target, def.does == machine::mcodes::Does::On, mc, false);
 }
 
+// The measuring cycles end where they began, and what they found is in the offsets
+// already: a restart does not measure again.
+static void dry_probing(Runtime::ChannelState& state, Runtime& runtime, size_t channel, const ParsedLine& parsed) noexcept {
+    auto& r = state.restore;
+    if (parsed.call == 9832) {
+        r.probe_line = state.line;
+        state.spindle = 0;
+        state.spindle_on = false;
+        if (motion::g_motion.axis(static_cast<size_t>(spindle_axis())).turn.steps != 0) { state.lock_mdeg = 0; r.ring = true; }
+        if (state.tool_length_active) runtime.apply_tool_length(channel);
+    } else if (parsed.call == 9833) {
+        r.probe_line = 0;
+    } else if (parsed.call == 9810) {
+        for (size_t i = 0; i < 3; ++i) {
+            const char letter = static_cast<char>('X' + i);
+            uint8_t axis = 0;
+            if (!parsed.words.is(letter) || !runtime.resolve_axis_word(channel, letter, axis)) continue;
+            state.targets[axis] = units_to_counts_for_axis(state, axis, parsed.words.get(letter), false) + work_offset_counts(state, letter, axis) +
+                                  state.g92_offset[i] + tool_length_counts(state, letter);
+            r.known |= 1ull << axis;
+            r.lost &= ~(1ull << axis);
+        }
+        runtime.refresh_tip(channel);
+    }
+}
+
 static bool dry_line(Runtime::ChannelState& state, Runtime& runtime, size_t channel, const ParsedLine& parsed) noexcept {
     auto& r = state.restore;
+    if (parsed.call >= 0) { dry_probing(state, runtime, channel, parsed); return true; }
     if (parsed.css == 0 && state.css && state.table_on) state.table_told = table_speed(state, runtime, channel, true);
     apply_modes(state, runtime, channel, parsed);
     // M5, M9 and some of the machine's own come after the motion.
@@ -2879,6 +3019,8 @@ bool Runtime::finish_scan(size_t channel) noexcept {
     const uint64_t all = axes_of(*this, channel, kAll);
     if (state.gear.on) {
         kernel::util::k_snprintf(why, sizeof(why), "inside gear cutting: start at line %lu", static_cast<unsigned long>(r.gear_line));
+    } else if (r.probe_line != 0) {
+        kernel::util::k_snprintf(why, sizeof(why), "the probe is on: start at line %lu", static_cast<unsigned long>(r.probe_line));
     } else if (r.lost != 0) {
         char letter = '?';
         for (unsigned i = 6; i-- > 0;) if ((axes_of(*this, channel, 1u << i) & r.lost) != 0) letter = "XYZABC"[i];
@@ -3295,6 +3437,17 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         const Took took = take_line(state, *this, channel, parsed);
         if (took != Took::Line) return took == Took::Nothing;
     }
+    if (parsed.call >= 0) {
+        if (const char* wrong = begin_probing(state, *this, channel, parsed)) {
+            char text[96];
+            kernel::util::k_snprintf(text, sizeof(text), "P%ld: %s", parsed.call, wrong);
+            set_fault(state, text);
+            return false;
+        }
+        state.wait_for = ChannelState::For::Probe;
+        state.state = State::WaitingMacro;
+        return true;
+    }
 
     // Execute all M-codes on this line in order. Non-blocking M-codes (M3/4/5,
     // M6, M7/8/9, M10/11, M48/49, M62-65) do NOT suppress motion words on the
@@ -3485,6 +3638,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
                 return wait(ChannelState::For::TableOn);
             }
             if (turning_tool(state)) return refuse(mc == 4 ? "M4" : "M3", "not with a turning tool");
+            if (machine::toolpods::g_service.probe().used && machine::workprobe::Service::is_probe(state.active_tool)) return refuse(mc == 4 ? "M4" : "M3", "the probe must not turn");
             if (machine::toolchanger::g_service.clamp_open()) return refuse(mc == 4 ? "M4" : "M3", "the tool is not clamped");
             state.lock_mdeg = -1;
             if (spindle_axis() >= 0) {
@@ -3589,6 +3743,7 @@ void Runtime::tick() noexcept {
     machine::spindlelock::g_service.tick();
     machine::toolchanger::g_service.tick();
     machine::toolsetter::g_service.tick();
+    machine::workprobe::g_service.tick();
     // A program that was stopped leaves the table locked; it comes off at rest.
     if (motion::g_motion.sync_link().on.load(std::memory_order_acquire)) {
         bool wanted = false;

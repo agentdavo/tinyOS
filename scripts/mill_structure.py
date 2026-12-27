@@ -29,7 +29,7 @@ from netgen.occ import Glue, OCCGeometry, Pnt, Vertex
 import mill_plates as plates
 import mill_joints
 import mill_spindle
-from mill_plates import PIVOT, box, filling, rod, welded
+from mill_plates import LM, PIVOT, TOP, Y_BLOCKS, Y_ENDS, Y_RAIL, Z_ENDS, Z_IN, Z_LOW, box, filling, rod, welded
 
 # ----- sizes, mm. The outside keeps to what machines/sim_mill.js leaves room for.
 DESIGN = {
@@ -59,10 +59,10 @@ DESIGN = {
     "yskin": 12.0,
     # Bought parts
     "screw": 20.0,            # diameter of the ballscrews
-    "apart": 140.0,           # X blocks, from the middle
-    "rails": 80.0,            # X rails, from the middle of the bridge
-    "upper": 760.0,           # height of the upper Z blocks
-    "guide": "roller",        # or "ball"
+    "apart": 112.0,           # X blocks, from the middle
+    "rails": 75.0,            # X rails, from the middle of the bridge
+    "upper": 758.0,           # height of the upper Z blocks
+    "guide": "SPS20LR",       # or "ball", "roller"
 }
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
@@ -71,8 +71,10 @@ STEEL = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.0015)
 WELDED = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.002)      # S355, stress relieved
 MINERAL = (35e3, 0.22, 2.35e-9, 12.5e-6, 0.012)      # polymer concrete cast into the steel
 # Stiffness of the bought parts, N/um: across the layer, sideways, and how much they damp.
-# Guides of size 25, preloaded: vertical, sideways.
-GUIDES = {"ball": ((550, 400),) * 3, "roller": ((1100, 850),) * 3}
+# Guides of size 25, preloaded: vertical, sideways. THK prints curves for the SPS25LR with the
+# light preload C1 only: 15 kN press it down by 9 um and lift it by 13 um. Scaled to the
+# load rating of size 20 that is 1100 and 800; the medium preload C0 is stiffer.
+GUIDES = {"SPS20LR": ((1100, 850),) * 3, "ball": ((550, 400),) * 3, "roller": ((1100, 850),) * 3}
 A_BEARING, C_BEARING = (900, 900), (1800, 1000)
 JOINT_DAMPING = 0.03
 FOOT = 1000.0                                         # one levelling foot, N/um
@@ -96,18 +98,19 @@ def build(d, bare=False):
         return {n: ([q], WELDED) for n, q in made.items()}, {}
     fill = filling(d, made["base"]) if d["fill"] != "none" else []
     zs, xs, W, c = (570 - d["rails"], 570 + d["rails"]), d["apart"], d["ramw"], d["carriage"]
-    zr, end, k = W - 12, 165 + xs + 43, d["cradle"]
+    zr, end, k = W - Z_IN, 360, d["cradle"]
+    half, up = LM["L1"] / 2, LM["M1"]                  # a block over its balls; height of a rail
     made["base"] += rod("x", (0, PIVOT), 78, -306, -188) + rod("x", (0, PIVOT), 62, 188, 290)
     for z in zs:
-        made["bridge"] += box(-end, 190, z - 11, end, 205, z + 11)
+        made["bridge"] += box(-end, 205 - up, z - 15, end, 205, z + 15)
     for s in (-1, 1):
-        for y in (165, 365):
-            made["bridge"] += box(s * 275 - 23, y - 32, 381 + THIN, s * 275 + 23, y + 32, 462 - d["foot"])
+        for y in Y_BLOCKS:
+            made["bridge"] += box(s * Y_RAIL - 30, y - half, TOP + up + THIN, s * Y_RAIL + 30, y + half, TOP + LM["M"])
         for z in zs:
-            made["carriage"] += box(s * xs - 40, 124 + c, z - 24, s * xs + 40, 190 - THIN, z + 24)
-        for z in (512, d["upper"]):
-            made["carriage"] += box(s * zr - 23, 78 + THIN, z - 36, s * zr + 23, 124, z + 36)
-        made["ram"] += box(s * zr - 11, 62, 166, s * zr + 11, 78, 805)
+            made["carriage"] += box(s * xs - half, 205 - LM["M"], z - 30, s * xs + half, 205 - up - THIN, z + 30)
+        for z in (Z_LOW, d["upper"]):
+            made["carriage"] += box(s * zr - 30, 62 + up + THIN, z - half, s * zr + 30, 62 + LM["M"], z + half)
+        made["ram"] += box(s * zr - 15, 62, Z_ENDS[0], s * zr + 15, 62 + up, Z_ENDS[1])
     zmotor = box(-36, 65, 1010, 36, 137, 1102)
     spindle = rod("z", (0, 0), plates.CARTRIDGE, 166, 420) + rod("z", (0, 0), 40, 150, 166) + rod("z", (0, 0), 23, 120, 150)
     housing = rod("z", (0, 0), 78, -176 + k + PIVOT, -32)
@@ -118,18 +121,18 @@ def build(d, bare=False):
     if fill:
         parts["filling"] = (fill, MINERAL)
     for s, name in ((-1, "railL"), (1, "railR")):
-        parts[name] = ([box(s * 275 - 11, -85, 360, s * 275 + 11, 600, 381)], STEEL)
+        parts[name] = ([box(s * Y_RAIL - 15, Y_ENDS[0], TOP, s * Y_RAIL + 15, Y_ENDS[1], TOP + up)], STEEL)
     # Layers: solid, direction across it, direction of travel, height, stiffness of one.
     layers = {}
     drive = {a: screw_stiffness(d["screw"], SPAN[a]) for a in SPAN}
     Y_BLOCK, X_BLOCK, Z_BLOCK = GUIDES[d["guide"]]
     for s in (-1, 1):
-        for y in (165, 365):
-            layers[f"y{s}{y}"] = (box(s * 275 - 11, y - 32, 381, s * 275 + 11, y + 32, 381 + THIN), "z", "y", Y_BLOCK, drive["y"] / 2)
+        for y in Y_BLOCKS:
+            layers[f"y{s}{y}"] = (box(s * Y_RAIL - 15, y - half, TOP + up, s * Y_RAIL + 15, y + half, TOP + up + THIN), "z", "y", Y_BLOCK, drive["y"] / 2)
         for z in zs:
-            layers[f"x{s}{z}"] = (box(s * xs - 40, 190 - THIN, z - 11, s * xs + 40, 190, z + 11), "y", "x", X_BLOCK, drive["x"] / 4)
-        for z in (512, d["upper"]):
-            layers[f"z{s}{z}"] = (box(s * zr - 11, 78, z - 36, s * zr + 11, 78 + THIN, z + 36), "y", "z", Z_BLOCK, drive["z"] / 4)
+            layers[f"x{s}{z}"] = (box(s * xs - half, 205 - up - THIN, z - 15, s * xs + half, 205 - up, z + 15), "y", "x", X_BLOCK, drive["x"] / 4)
+        for z in (Z_LOW, d["upper"]):
+            layers[f"z{s}{z}"] = (box(s * zr - 15, 62 + up, z - half, s * zr + 15, 62 + up + THIN, z + half), "y", "z", Z_BLOCK, drive["z"] / 4)
     layers["aL"] = (rod("x", (0, PIVOT), 50, -188, -186), "x", None, A_BEARING, 0)
     layers["aR"] = (rod("x", (0, PIVOT), 46, 186, 188), "x", None, A_BEARING, 0)
     layers["c"] = (rod("z", (0, 0), 78, -32, -30), "z", None, C_BEARING, 0)
@@ -515,7 +518,7 @@ def shell_is_hollow(points, tri, shell, start):
     return bool((mine.min(0) > q.min(0)).all() and (mine.max(0) < q.max(0)).all())
 
 
-SHOWN = ("base", "bridge", "carriage", "ram", "cradle", "rack", "covers", "bridge covers", "shutter")
+SHOWN = ("base", "bridge", "carriage", "ram", "cradle", "rack", "arm", "conveyor", "covers", "bridge covers", "shutter", "shutter lower", "magazine cover")
 
 
 def write_mesh(d, name):
@@ -530,15 +533,19 @@ def write_mesh(d, name):
             p += q
         text += f"  {json.dumps(n)}: {{ p: {json.dumps([c for q in p for c in q], separators=(',', ':'))}, t: {json.dumps([c for q in t for c in q], separators=(',', ':'))} }},\n"
         print(f"{n:<14}{len(p):6} points {len(t):6} triangles")
+    zs, xs, zr = (570 - d["rails"], 570 + d["rails"]), d["apart"], d["ramw"] - Z_IN
+    guides = {"size": LM, "rail": plates.LM_RAIL, "y": {"at": Y_RAIL, "base": TOP, "ends": Y_ENDS, "blocks": Y_BLOCKS},
+              "x": {"at": zs, "base": 205, "ends": (-360, 360), "blocks": (-xs, xs)}, "z": {"at": zr, "base": 62, "ends": Z_ENDS, "blocks": (Z_LOW, d["upper"])}}
+    text += f"  guides: {json.dumps(guides, separators=(',', ':'))},\n"
     text += "};\n\nif (typeof module !== \"undefined\") module.exports = Frame;\n"
     with open(name, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
 
 
-GROUPS = {"base": "Base", "bridge": "Bridge", "carriage": "X carriage", "ram": "Z ram", "cradle": "Tilting cradle", "rack": "Rack of the magazine",
-          "covers": "Trays and covers", "bridge covers": "Bridge covers", "shutter": "Shutter", "spindle": "Spindle", "bought": "Guides and drives"}
+GROUPS = {"base": "Base", "bridge": "Bridge", "carriage": "X carriage", "ram": "Z ram", "cradle": "Tilting cradle", "rack": "Tool changer", "arm": "Swap arm",
+          "conveyor": "Chip conveyor", "covers": "Chutes and covers", "bridge covers": "Bridge covers", "shutter": "Shutter, upper leaf", "shutter lower": "Shutter, lower leaf", "magazine cover": "Cover of the magazine", "spindle": "Spindle", "bought": "Guides and drives"}
 
-CODES = dict(zip(GROUPS, ("A", "B", "C", "D", "E", "F", "G", "H", "J", "S", "X")))
+CODES = dict(zip(GROUPS, ("A", "B", "C", "D", "E", "F", "L", "K", "G", "H", "J", "M", "N", "S", "X")))
 
 
 def write_page(d, r, name):
@@ -598,7 +605,7 @@ def main():
     if q.step:
         os.makedirs(q.step, exist_ok=True)
         list_ = plates.pieces(d)
-        for name in SHOWN[:6]:
+        for name in SHOWN[:7]:
             welded(list_, name).WriteStep(os.path.join(q.step, name + ".step"))
     if q.mesh:
         write_mesh(d, q.mesh)

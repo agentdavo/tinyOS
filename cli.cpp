@@ -27,6 +27,7 @@
 #include "automation/ladder_runtime.hpp"
 #include "automation/macro_runtime.hpp"
 #include "automation/signals.hpp"
+#include "machine/kincal.hpp"
 #include "machine/machine_registry.hpp"
 #include "machine/mcodes.hpp"
 #include "machine/motion_wiring.hpp"
@@ -451,7 +452,7 @@ static int cmd_setup_save(const char*, kernel::hal::UARTDriverOps* uart) {
 }
 static int cmd_setup_load(const char*, kernel::hal::UARTDriverOps* uart) {
     const bool ok = kernel::ui::operator_api::load_setup();
-    uart->puts(ok ? "setup_load: ok\n" : "setup_load: FAIL (no setup file or parse error)\n");
+    uart->puts(ok ? "setup_load: ok\n" : "setup_load: FAIL (no setup file, parse error, or a program is running)\n");
     return ok ? 0 : 1;
 }
 static int cmd_motion_enable(const char* args, kernel::hal::UARTDriverOps* uart) {
@@ -724,17 +725,24 @@ static int cmd_offsets(const char*, kernel::hal::UARTDriverOps* uart) {
                              svc.work_offsets()[svc.active_work()].name,
                              static_cast<unsigned long>(svc.tool_offsets()[svc.active_tool()].tool));
     uart->puts(buf);
+    const auto& ext = svc.external();
+    kernel::util::k_snprintf(buf, sizeof(buf), "external X%.4f Y%.4f Z%.4f A%.4f B%.4f C%.4f, added to all:\n",
+                             static_cast<double>(ext.axis[0]), static_cast<double>(ext.axis[1]), static_cast<double>(ext.axis[2]),
+                             static_cast<double>(ext.axis[3]), static_cast<double>(ext.axis[4]), static_cast<double>(ext.axis[5]));
+    uart->puts(buf);
     uart->puts("work offsets:\n");
     for (size_t i = 0; i < cnc::offsets::WORK_OFFSET_COUNT; ++i) {
         const auto& w = svc.work_offsets()[i];
         kernel::util::k_snprintf(buf, sizeof(buf),
-            "  %s%s X%.3f Y%.3f Z%.3f A%.3f\n",
+            "  %s%s X%.3f Y%.3f Z%.3f A%.3f B%.3f C%.3f\n",
             i == svc.active_work() ? "* " : "  ",
             w.name,
             static_cast<double>(w.value.axis[0]),
             static_cast<double>(w.value.axis[1]),
             static_cast<double>(w.value.axis[2]),
-            static_cast<double>(w.value.axis[3]));
+            static_cast<double>(w.value.axis[3]),
+            static_cast<double>(w.value.axis[4]),
+            static_cast<double>(w.value.axis[5]));
         uart->puts(buf);
     }
     uart->puts("tool offsets:\n");
@@ -801,6 +809,8 @@ static int cmd_offset_set(const char* args, kernel::hal::UARTDriverOps* uart) {
         case 'y': axis_idx = 1; break;
         case 'z': axis_idx = 2; break;
         case 'a': axis_idx = 3; break;
+        case 'b': axis_idx = 4; break;
+        case 'c': axis_idx = 5; break;
         default: uart->puts("offset_set: bad axis\n"); return 1;
     }
     const bool ok = cnc::offsets::g_service.set_work_axis(work, axis_idx, static_cast<float>(value));
@@ -3956,6 +3966,13 @@ static int cmd_cal_add(const char* args, kernel::hal::UARTDriverOps* uart) {
     return idx >= 0 ? 0 : 1;
 }
 
+// The drives follow these at once, so not in the middle of a cut.
+static bool cal_blocked(kernel::hal::UARTDriverOps* uart) {
+    if (!cnc::interp::g_runtime.machine_at_work()) return false;
+    uart->puts("not now: stop the program first\n");
+    return true;
+}
+
 static int cmd_cal_enable(const char* args, kernel::hal::UARTDriverOps* uart) {
     // cal_enable <axis> <0|1> — enable/disable linear calibration
     if (!args || !*args) {
@@ -3968,6 +3985,7 @@ static int cmd_cal_enable(const char* args, kernel::hal::UARTDriverOps* uart) {
     if (!cli_parse_long(p, axis)) { uart->puts("cal_enable: bad axis\n"); return 1; }
     if (!cli_parse_long(p, enable)) { uart->puts("cal_enable: bad enable\n"); return 1; }
 
+    if (cal_blocked(uart)) return 1;
     const bool ok = motion::g_motion.enable_linear_cal(
         static_cast<uint8_t>(axis), enable != 0);
     char buf[64];
@@ -3985,6 +4003,7 @@ static int cmd_cal_clear(const char* args, kernel::hal::UARTDriverOps* uart) {
     const char* p = args;
     long axis = 0;
     if (!cli_parse_long(p, axis)) { uart->puts("cal_clear: bad axis\n"); return 1; }
+    if (cal_blocked(uart)) return 1;
     motion::g_motion.clear_linear_cal(static_cast<uint8_t>(axis));
     char buf[64];
     kernel::util::k_snprintf(buf, sizeof(buf), "cal_clear ax%ld => ok\n", axis);
@@ -4042,6 +4061,7 @@ static int cmd_cal_geometry(const char* args, kernel::hal::UARTDriverOps* uart) 
     }
     if (cli_parse_long(p, urad)) {
         // Set value
+        if (cal_blocked(uart)) return 1;
         const bool ok = motion::g_motion.set_geometry_error(pair, static_cast<int32_t>(urad));
         char buf[64];
         kernel::util::k_snprintf(buf, sizeof(buf), "cal_geometry %s %ld urad => %s\n",
@@ -4066,6 +4086,7 @@ static int cmd_cal_geo_enable(const char* args, kernel::hal::UARTDriverOps* uart
     const char* p = args;
     long enable = 0;
     if (!cli_parse_long(p, enable)) { uart->puts("cal_geo_enable: bad value\n"); return 1; }
+    if (cal_blocked(uart)) return 1;
     motion::g_motion.enable_geometry(enable != 0);
     char buf[64];
     kernel::util::k_snprintf(buf, sizeof(buf), "cal_geo_enable %ld => ok\n", enable);
@@ -4168,18 +4189,26 @@ static int cmd_sphere_compute(const char* args, kernel::hal::UARTDriverOps* uart
     return ok ? 0 : 1;
 }
 
-static int cmd_sphere_enable(const char* args, kernel::hal::UARTDriverOps* uart) {
-    // sphere_enable <0|1>
-    if (!args || !*args) {
-        uart->puts("usage: sphere_enable <0|1>\n");
-        return 1;
+static int cmd_kincal(const char* args, kernel::hal::UARTDriverOps* uart) {
+    // kincal [apply|clear] - the axes of a five-axis machine, measured with a ball
+    auto& c = machine::kincal::g_service;
+    if (args && *args) {
+        const bool apply = kernel::util::kstrcmp(args, "apply") == 0;
+        if (!apply && kernel::util::kstrcmp(args, "clear") != 0) { uart->puts("usage: kincal [apply|clear]\n"); return 1; }
+        if (const char* why = apply ? c.apply() : c.clear()) { uart->puts("kincal: "); uart->puts(why); uart->puts("\n"); return 1; }
     }
-    const char* p = args;
-    long enable = 0;
-    if (!cli_parse_long(p, enable)) { uart->puts("sphere_enable: bad value\n"); return 1; }
-    motion::g_motion.sphere_enable(enable != 0);
-    char buf[64];
-    kernel::util::k_snprintf(buf, sizeof(buf), "sphere_enable %ld => ok\n", enable);
+    if (!c.present()) { uart->puts("kincal: no two rotary axes under the table\n"); return 0; }
+    const auto& r = c.result();
+    char buf[160], name[40];
+    for (size_t i = 0; i < machine::kincal::PARAMS; ++i) {
+        const bool line = i < machine::kincal::LINES && (i & 2u) == 0;
+        const double by = line ? 1e3 : 1e6;
+        c.name(i, name, sizeof(name));
+        kernel::util::k_snprintf(buf, sizeof(buf), "%s: %.1f +- %.1f %s\n", name, r.found.v[i] * by, r.sure.v[i] * by, line ? "um" : "urad");
+        uart->puts(buf);
+    }
+    kernel::util::k_snprintf(buf, sizeof(buf), "%u positions, off by up to %.4f mm, the fit by %.4f; %s\n", static_cast<unsigned>(r.poses), r.before_worst, r.after_worst,
+                             c.any_applied() ? "in use" : "axes as drawn");
     uart->puts(buf);
     return 0;
 }
@@ -4211,7 +4240,7 @@ static int cmd_sphere_auto(const char* args, kernel::hal::UARTDriverOps* uart) {
         uart->puts("  0: top, 1:N, 2:S, 3:E, 4:W, 5:NE, 6:SW\n");
         uart->puts("\nNOTE: This outputs the measurement points.\n");
         uart->puts("      Your probe routine should call sphere_add for each.\n");
-        uart->puts("      See probe_calibrate for fully automated version.\n");
+        uart->puts("      G65 P9881, P9880 and P9882 measure the axes with it: see kincal.\n");
         return 1;
     }
     const char* p = args;
@@ -4322,116 +4351,6 @@ static int cmd_probe_wizard(const char*, kernel::hal::UARTDriverOps* uart) {
             static_cast<long>(w.result_z));
         uart->puts(buf);
     }
-    return 0;
-}
-
-static int cmd_probe_calibrate(const char* args, kernel::hal::UARTDriverOps* uart) {
-    // probe_calibrate <sphere_x> <sphere_y> <sphere_z> [radius_mm]
-    // Fully automated sphere calibration: moves to each point, probes, records
-    // Uses rapid speed to approach, probe speed to touch, 3 hits average
-    if (!args || !*args) {
-        uart->puts("usage: probe_calibrate <sphere_x> <sphere_y> <sphere_z> [radius_mm]\n");
-        uart->puts("  sphere_*: sphere center position in mm\n");
-        uart->puts("  radius_mm: approach distance (default 15mm)\n");
-        uart->puts("\nAutomatically measures 7-point hemisphere:\n");
-        uart->puts("  - Moves at rapid speed (1000mm/min)\n");
-        uart->puts("  - Probes at probe speed (200mm/min)\n");
-        uart->puts("  - Does 3 hits per point, averages\n");
-        uart->puts("  - Computes 21-error volumetric model\n");
-        return 1;
-    }
-
-    const char* p = args;
-    long sx = 0, sy = 0, sz = 0, radius = 15;
-    if (!cli_parse_long(p, sx)) { uart->puts("probe_calibrate: bad sphere_x\n"); return 1; }
-    if (!cli_parse_long(p, sy)) { uart->puts("probe_calibrate: bad sphere_y\n"); return 1; }
-    if (!cli_parse_long(p, sz)) { uart->puts("probe_calibrate: bad sphere_z\n"); return 1; }
-    (void)cli_parse_long(p, radius);
-
-    // Get calibration settings
-    int32_t probe_radius = motion::g_motion.sphere_probe_radius();
-    int32_t probe_hits = motion::g_motion.sphere_probe_hits();
-    int32_t rapid_spd = motion::g_motion.sphere_rapid_speed();
-    int32_t probe_spd = motion::g_motion.sphere_probe_speed();
-
-    char buf[128];
-    kernel::util::k_snprintf(buf, sizeof(buf),
-        "probe_calibrate: sphere at (%ld,%ld,%ld)mm r=%ldmm\n",
-        sx, sy, sz, radius);
-    uart->puts(buf);
-    kernel::util::k_snprintf(buf, sizeof(buf),
-        "  probe_r=%dµm hits=%d rapid=%dmmpm probe=%dmmpm\n",
-        (int)probe_radius, (int)probe_hits, (int)rapid_spd, (int)probe_spd);
-    uart->puts(buf);
-
-    // Clear existing points
-    motion::g_motion.sphere_clear_points();
-    uart->puts("Cleared existing points.\n");
-
-    // Calculate approach offsets (at 45° elevation for hemisphere)
-    int32_t h = static_cast<int32_t>(radius * 707 / 1000) * 10000;  // horizontal
-    int32_t d = static_cast<int32_t>(radius * 500 / 1000) * 10000;   // diagonal
-
-    // 7 measurement points (counts = mm * 10000)
-    int32_t targets[7][3] = {
-        // Point 0: top
-        {static_cast<int32_t>(sx * 10000), static_cast<int32_t>(sy * 10000), static_cast<int32_t>((sz + radius) * 10000)},
-        // Point 1: North +Y
-        {static_cast<int32_t>(sx * 10000), static_cast<int32_t>((sy * 10000) + h), static_cast<int32_t>((sz * 10000) + h)},
-        // Point 2: South -Y
-        {static_cast<int32_t>(sx * 10000), static_cast<int32_t>((sy * 10000) - h), static_cast<int32_t>((sz * 10000) + h)},
-        // Point 3: East +X
-        {static_cast<int32_t>((sx * 10000) + h), static_cast<int32_t>(sy * 10000), static_cast<int32_t>((sz * 10000) + h)},
-        // Point 4: West -X
-        {static_cast<int32_t>((sx * 10000) - h), static_cast<int32_t>(sy * 10000), static_cast<int32_t>((sz * 10000) + h)},
-        // Point 5: NE +X+Y
-        {static_cast<int32_t>((sx * 10000) + d), static_cast<int32_t>((sy * 10000) + d), static_cast<int32_t>((sz * 10000) + h)},
-        // Point 6: SW -X-Y
-        {static_cast<int32_t>((sx * 10000) - d), static_cast<int32_t>((sy * 10000) - d), static_cast<int32_t>((sz * 10000) + h)},
-    };
-
-    const char* point_names[] = {"top", "N", "S", "E", "W", "NE", "SW"};
-
-    // NOTE: In a real system, this would:
-    // 1. Move to approach position at rapid_spd
-    // 2. Move toward sphere at probe_spd until probe triggers
-    // 3. Record trigger position
-    // 4. Repeat 3 times (probe_hits)
-    // 5. Average the 3 readings
-    // 6. Apply probe radius compensation
-
-    uart->puts("\n[SIMULATION] Would measure 7 points:\n");
-    for (int i = 0; i < 7; ++i) {
-        // In real system: actual = probe_trigger(targets[i][0], targets[i][1], targets[i][2])
-        // For simulation, we just record the target as the "actual" (no probe available)
-        int32_t act_x = targets[i][0];  // Would be probe result
-        int32_t act_y = targets[i][1];
-        int32_t act_z = targets[i][2];
-
-        motion::g_motion.sphere_add_point(targets[i][0], targets[i][1], targets[i][2],
-                                           act_x, act_y, act_z);
-
-        kernel::util::k_snprintf(buf, sizeof(buf),
-            "  pt%d (%s): cmd(%ld,%ld,%ld) act(%ld,%ld,%ld)\n",
-            i, point_names[i],
-            (long)targets[i][0], (long)targets[i][1], (long)targets[i][2],
-            (long)act_x, (long)act_y, (long)act_z);
-        uart->puts(buf);
-    }
-
-    // Compute error model
-    uart->puts("\nComputing volumetric errors...\n");
-    bool ok = motion::g_motion.sphere_compute_errors();
-    if (!ok) {
-        uart->puts("probe_calibrate: FAILED - need 7+ points\n");
-        return 1;
-    }
-
-    motion::g_motion.sphere_enable(true);
-    uart->puts("Volumetric compensation ENABLED.\n");
-    motion::g_motion.dump_sphere_cal(uart);
-
-    uart->puts("\nprobe_calibrate: COMPLETE\n");
     return 0;
 }
 
@@ -6902,11 +6821,10 @@ CLI::CLI() {
     register_command("sphere_config", cmd_sphere_config, "sphere_config [diam_mm] [probe_um] — set sphere params");
     register_command("sphere_add", cmd_sphere_add, "sphere_add <cmd_x> <cmd_y> <cmd_z> <act_x> <act_y> <act_z>");
     register_command("sphere_compute", cmd_sphere_compute, "sphere_compute — compute 21-error model from points");
-    register_command("sphere_enable", cmd_sphere_enable, "sphere_enable <0|1> — enable volumetric comp");
+    register_command("kincal", cmd_kincal, "kincal [apply|clear] — axes measured with a ball (G65 P9881)");
     register_command("sphere_clear", cmd_sphere_clear, "sphere_clear — clear measurement points");
     register_command("sphere", cmd_sphere, "sphere — show sphere calibration status");
     register_command("sphere_auto", cmd_sphere_auto, "sphere_auto <cx> <cy> <cz> <radius> — show 7-point hemisphere");
-    register_command("probe_calibrate", cmd_probe_calibrate, "probe_calibrate <sx> <sy> <sz> [r] — fully automated sphere probe");
     register_command("probe_wizard", cmd_probe_wizard, "probe_wizard — show guided probing wizard state, cycle, progress, and last capture");
     register_command("skiving_config", cmd_skiving_config, "skiving_config <ts1> <teeth> <c1_cpr> [offset]");
     register_command("skiving_engage", cmd_skiving_engage, "skiving_engage <c1> <b> <ts1> <teeth> [ramp]");

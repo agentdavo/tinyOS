@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Tests the tool changer, the tool setter and the table as a lathe spindle of the
-// simulated machine. Its carousel, clamp and setter know nothing of the control's
+// simulated machine. Its chain, arm, clamp and setter know nothing of the control's
 // plans: a step in the wrong order is a crash code. Parts run on their own:
-// Usage: node scripts/wasm_tools_test.js [change|stops|measure1|measure2|measure3|laser|cycles1|cycles2|turning|lock|alarms ...]
+// Usage: node scripts/wasm_tools_test.js [change|arm|picked|teach|by_hand|stops|stops2|measure1|measure2|measure3|laser|cycles1|cycles2|turning|lock|alarms ...]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -37,6 +37,21 @@ const row = (os, n) => {                                     // the tool table, 
   const [length, radius, reach, measured, corner, width, wear] = new Int32Array(os.x.memory.buffer, os.x.sim_test_offset(n), 7);
   return { length: length / 1e4, radius: radius / 1e4, reach: reach / 1e4, measured, corner: corner / 1e4, width: width / 1e4, wear: wear / 1e4 };
 };
+
+/** Presses buttons of the panel by their names, as long as each wants. */
+function panel(os) {
+  const at = new Map();
+  for (const line of fs.readFileSync(path.join(root, "devices", "embedded_ui.tsv"), "utf8").split(/\r?\n/)) {
+    const w = Object.fromEntries(line.split("\t").slice(1).map((f) => [f.slice(0, f.indexOf("=")), f.slice(f.indexOf("=") + 1)]));
+    if (line.startsWith("button") && w.id) at.set(w.id, [+w.x + w.w / 2, +w.y + w.h / 2, +(w.hold || 0)]);
+  }
+  let crash = 0;
+  const tap = (x, y, hold = 0) => { os.touch(Math.round(x), Math.round(y), true); os.step(hold + 120); os.touch(Math.round(x), Math.round(y), false); os.step(250); };
+  tap(840, 1846); tap(540, 1660);                            // OFFSETS, then the pages with the tabs
+  return (...ids) => { for (const id of ids) { if (!at.has(id)) throw new Error(`no button ${id}`); tap(...at.get(id)); const c = os.state().changer_crash; if (c !== crash) check(`crash ${c} after ${id}`, false, `arm ${angle(os).toFixed(2)}`); crash = c; } };
+}
+const angle = (os) => { const s = os.state(); return s.enc_arm / s.cpr_arm * 360 / Tools.CHANGER.gear; };
+const pocketAt = (s) => ((Math.round(s.enc_chain / s.cpr_chain) % 30) + 30) % 30 + 1;
 
 const parts = {
   // The beam: coolant in it, calibrating it, and a cutter that is not what the table says.
@@ -123,32 +138,104 @@ const parts = {
     // From the library into the pocket, but not into the one whose tool is out.
     const id = Tools.library.findIndex((t) => t.code === "C3SVQBR15080-11");
     check("no other tool for the one in the spindle", !os.x.sim_test_load(5, id, 0));
+    check("a tool too long for the magazine is refused", !os.x.sim_test_load(9, Tools.library.findIndex((t) => t.name === "RMP400 PROBE"), 60));
     check("a library tool goes into a pocket", !!os.x.sim_test_load(9, id, 35) && Math.abs(row(os, 9).length - (80 + 35 - 120)) < 1e-3 && Math.abs(row(os, 9).reach - 15) < 1e-3);
     s = run(os, "T9 M6\nM37");
     const real = os.tool(9, 0);
     check("and is measured there", s.program_state === 6 && real.id === id && Math.abs(row(os, 9).length - real.length) < 0.003 && Math.abs(row(os, 9).reach - real.side) < 0.003,
       `${row(os, 9).length} ${row(os, 9).reach}, really ${real.length} ${real.side}`);
   },
-  async stops() {
-    // E-STOP in the middle of every step, RESET, and on with it.
+  // Tools change places in the chain, and the next one comes round while the machine cuts.
+  async arm() {
     const os = await machine();
-    let to = 1, done = 0;
-    for (let step = 1; step <= 13; ++step) {
-      to = to === 1 ? 17 : 1;
-      let since = -1, s = run(os, `T${to} M6`, (q, ms) => {
-        if (q.changer_state === 1 && q.changer_step === step && since < 0) since = ms;
-        return since < 0 || ms < since + 60;
-      });
-      const at = s.changer_step;
-      os.estop(); os.step(700); os.reset(); os.step(600);
-      const stopped = os.state();
-      const on = os.x.sim_carry_on();
-      for (let ms = 0; ms < 20000; ms += 5) { os.step(5); s = os.state(); if (s.changer_state !== 1) break; }
-      const ok = stopped.changer_state === 2 && on === 1 && s.changer_state === 0 && s.tool_held === to && !s.changer_crash;
-      if (ok) ++done; else check(`E-STOP in step ${at}`, false, `stopped ${stopped.changer_state}, went on ${on}, state ${s.changer_state} step ${s.changer_step}, holds ${s.tool_held} for ${to}, crash ${s.changer_crash}`);
+    let s = os.state(), now = 1, bad = [], seed = 7;
+    for (let i = 0; i < 14; ++i) {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      const to = i === 6 ? 0 : 1 + (seed >> 8) % 30, at = [...s.pockets].indexOf(to) + 1;
+      s = run(os, `T${to} M6`);
+      const all = [...s.pockets, s.tool_held].filter((t) => t).sort((p, q) => p - q);
+      if (s.program_state !== 6 || s.tool_held !== to || s.changer_crash || all.length !== 30 || all.some((t, k) => t !== k + 1)) bad.push(`T${to}: ${s.tool_held}, crash ${s.changer_crash}, ${os.faultText()}`);
+      // The old tool is in the pocket of the new one.
+      if (to && now && to !== now && s.pockets[at - 1] !== now) bad.push(`T${now} is not in pocket ${at}`);
+      now = to;
     }
-    check("a change survives an E-STOP in each of its steps", done === 13, `${done} of 13`);
+    check("14 changes at random: every tool is where the list says", !bad.length, bad.join("; ") || undefined);
+    let from = 0, whole = 0;
+    s = run(os, "T3 M6"); 
+    const want = [...s.pockets].indexOf(18) + 1;
+    let came = 0;
+    s = run(os, "T3 M6\nG0 Z100\nT18\nG4 P4000\nM6", (q, ms) => {
+      if (q.program_line < 6 || q.changer_state !== 1) return;
+      if (!from) { from = ms; came = pocketAt(q); }
+      whole = ms - from;
+    });
+    check("a T on its own brings the pocket round while the program goes on", came === want, `pocket ${came} of ${want}`);
+    check("and the M6 after it takes that tool", s.program_state === 6 && s.tool_held === 18 && !s.changer_crash, `change took ${(whole / 1000).toFixed(1)} s ${os.faultText()}`);
   },
+  // Picking a line of the table on the panel is for editing: the tool in the spindle counts.
+  async picked() {
+    const os = await machine();
+    let s = run(os, "T5 M6");
+    os.touch(840, 1846, true); os.step(120); os.touch(840, 1846, false); os.step(250);
+    os.touch(120, 1035, true); os.step(120); os.touch(120, 1035, false); os.step(250);        // the line of T3
+    s = run(os, "G43\nG0 Z100");
+    check("G43 takes the tool in the spindle, not the line picked", s.program_state === 6 && Math.abs(s.pos_z / 1e4 - 150 - row(os, 5).length) < 0.001 && row(os, 5).length !== row(os, 3).length, `Z ${s.pos_z / 1e4} ${os.faultText()}`);
+  },
+  // Setting up the arm from the panel: to the tools, a small step, take the angle.
+  async teach() {
+    const os = await machine(), press = panel(os), C = Tools.CHANGER;
+    run(os, "G0 Y0");                                        // out of the arm's way
+    press("ttab_changer", "ac_teach", "ar_hand_5");
+    check("ARM TO TOOLS is refused with the shutter shut", Math.abs(angle(os)) < 0.05);
+    press("ar_hand_8", "ar_hand_5");
+    check("and with the pot up", Math.abs(angle(os)) < 0.05);
+    press("ar_hand_2"); os.step(600);
+    press("ar_hand_5"); os.step(1500);
+    check("then it goes there", Math.abs(angle(os) - C.grip) < 0.01, angle(os).toFixed(3));
+    const y = os.state().pos_y;
+    let s = run(os, "G0 Y50", null, 3);
+    check("no program starts while the arm is out", s.pos_y === y && /not parked/.test(os.faultText()), os.faultText());
+    os.reset(); os.step(500);
+    press("ar_nudge_4", "ar_teach_1"); os.step(300);
+    check("+0.1 moves it by a tenth", Math.abs(angle(os) - C.grip - 0.1) < 0.005, angle(os).toFixed(3));
+    for (let i = 0; i < 5; ++i) press("ar_nudge_4", "ar_nudge_5");
+    check("no step pushes the tool in the jaw aside", angle(os) < C.grip + 0.26 && !os.state().changer_crash, angle(os).toFixed(3));
+    for (let i = 0; i < 12; ++i) press("ar_nudge_0");
+    os.step(300);
+    const far = angle(os);
+    check("back, small steps end 10 degrees from the taught place", far < C.grip - 8 && far >= C.grip - 10.2, far.toFixed(2));
+    press("ar_hand_6");
+    check("ARM DOWN is refused away from the tools", os.state().arm_low === 0);
+    press("ar_hand_4"); os.step(1500);
+    check("ARM TO PARK takes it back", Math.abs(angle(os)) < 0.05, angle(os).toFixed(3));
+    press("ar_hand_3"); os.step(600); press("ar_hand_9"); os.step(600);
+    let at = 0;
+    s = run(os, "T3 M6", (q) => { if (q.changer_step === 6) at = q.enc_arm / q.cpr_arm * 18; });
+    check("the next change uses the taught angle", s.program_state === 6 && s.tool_held === 3 && !s.changer_crash && Math.abs(at - C.grip - 0.1) < 0.01, `${at.toFixed(3)} ${os.faultText()}`);
+  },
+  // A change given up in the middle of the swap, and finished by hand.
+  async by_hand() {
+    const os = await machine(), press = panel(os);
+    const pick = (...ids) => press(...ids);
+    let since = -1, s = run(os, "T17 M6", (q, ms) => { if (q.changer_step === 8 && since < 0) since = ms; return since < 0 || ms < since + 150; });
+    os.estop(); os.step(700); os.reset(); os.step(600);
+    check("stopped half way round with both tools in the arm", s.arm_low === 1000 && os.state().jaw_0 + os.state().jaw_1 === 18, `${angle(os).toFixed(1)} degrees`);
+    press("ttab_changer", "ac_give_up", "ac_teach");
+    s = run(os, "G0 X10", null, 2);
+    check("given up: nothing starts while the arm is out", s.pos_x === s.cmd_x && /not parked/.test(os.faultText()), os.faultText());
+    os.reset(); os.step(500);
+    press("ar_hand_5"); os.step(1500);
+    check("ARM TO TOOLS goes on round", Math.abs(angle(os) - Tools.CHANGER.swap) < 0.01, angle(os).toFixed(3));
+    press("ar_hand_7"); os.step(500); press("ar_hand_10"); os.step(400);
+    press("ar_hand_4"); os.step(1500); press("ar_hand_3"); os.step(600); press("ar_hand_9"); os.step(600);
+    s = os.state();
+    check("up, clamp, park: T17 is in, T1 in its pocket", s.tool_held === 17 && s.pockets[16] === 1 && !s.changer_crash && !s.shutter && !s.pot_low, `T${s.tool_held}, crash ${s.changer_crash}`);
+    // The list still has T17 in that pocket. The number starts at T1.
+    press("ar_holds", "ar_back", "ac_plus_1", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_declare");
+    s = run(os, "T1 M6");
+    check("with the list put right, T1 comes back out of it", s.program_state === 6 && s.tool_held === 1 && s.pockets[16] === 17 && !s.changer_crash, `T${s.tool_held} ${os.faultText()}`);
+  },
+  stops: () => stops(1, 7), stops2: () => stops(8, 14),
   measure1: () => measure(0), measure2: () => measure(1), measure3: () => measure(2),
   async turning() {
     const os = await machine();
@@ -259,6 +346,26 @@ const parts = {
     }
   },
 };
+/** E-STOP in the middle of every step, RESET, and on with it. */
+async function stops(first, last) {
+  const os = await machine();
+  let to = 1, done = 0;
+  for (let step = first; step <= last; ++step) {
+    to = to === 1 ? 17 : 1;
+    let since = -1, s = run(os, `T${to} M6`, (q, ms) => {
+      if (q.changer_state === 1 && q.changer_step === step - 1 && since < 0) since = ms;
+      return since < 0 || ms < since + 60;
+    });
+    const at = s.changer_step;
+    os.estop(); os.step(700); os.reset(); os.step(600);
+    const stopped = os.state();
+    const on = os.x.sim_carry_on();
+    for (let ms = 0; ms < 20000; ms += 5) { os.step(5); s = os.state(); if (s.changer_state !== 1) break; }
+    const ok = stopped.changer_state === 2 && on === 1 && s.changer_state === 0 && s.tool_held === to && !s.changer_crash;
+    if (ok) ++done; else check(`E-STOP in step ${at + 1}`, false, `stopped ${stopped.changer_state}, went on ${on}, state ${s.changer_state} step ${s.changer_step}, holds ${s.tool_held} for ${to}, crash ${s.changer_crash}`);
+  }
+  check(`a change survives an E-STOP in steps ${first} to ${last}`, done === last - first + 1, `${done} of ${last - first + 1}`);
+}
 async function measure(third) {
   const os = await machine(), bad = [];
   let n = 0;

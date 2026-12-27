@@ -89,34 +89,65 @@ float parse_float_token(const char* s, size_t& idx) {
 Store g_store;
 
 Store::Store() {
+    // Each one brings its own tool and starts from the reference point, so that it cuts
+    // the same whatever ran before it. The simulator tests them on its block.
     add_seed("FACING.NGC",
-             "G90\n"
-             "G0 X0 Y0 Z5\n"
-             "G1 Z-1 F400\n"
-             "G1 X40 Y0\n"
-             "G1 X40 Y20\n"
-             "G1 X0 Y20\n"
-             "G1 X0 Y0\n"
-             "G0 Z5\n");
-    add_seed("POCKET.NGC",
-             "G90\n"
-             "G0 X5 Y5 Z5\n"
-             "G1 Z-2 F250\n"
-             "G1 X35 Y5\n"
-             "G1 X35 Y15\n"
-             "G1 X5 Y15\n"
-             "G1 X5 Y5\n"
-             "G1 X20 Y10\n"
-             "G0 Z5\n");
-    add_seed("DRILL.NGC",
-             "G90\n"
-             "G0 X10 Y10 Z5\n"
-             "G1 Z-6 F120\n"
+             "(face 1 mm off a block, 80 x 80 mm)\n"
+             "(program zero: centre of its top)\n"
+             "G90 G21 G17 G54 G94 G40 G49 G80\n"
+             "G28\n"
+             "T9 M6 (40 mm shell mill)\n"
+             "G43 H9\n"
+             "S2500 M3 M8\n"
+             "G0 X-66 Y-26\n"
              "G0 Z5\n"
-             "G91\n"
-             "G0 X20 Y0\n"
-             "G1 Z-6\n"
-             "G0 Z5\n");
+             "G1 Z-1 F2000\n"
+             "G1 X66 F1000\n"
+             "G0 Y0\n"
+             "G1 X-66\n"
+             "G0 Y26\n"
+             "G1 X66\n"
+             "G0 Z100\n"
+             "M5 M9\n"
+             "M30\n");
+    add_seed("POCKET.NGC",
+             "(pocket 44 x 24 mm, 3 mm deep)\n"
+             "(program zero: centre of the top of the work)\n"
+             "G90 G21 G17 G54 G94 G40 G49 G80\n"
+             "G28\n"
+             "T1 M6 (10 mm end mill)\n"
+             "G43 H1\n"
+             "S4000 M3 M8\n"
+             "G0 X-17 Y0\n"
+             "G0 Z5\n"
+             "G1 Z-3 F250\n"
+             "G1 X17 F900\n"
+             "G1 Y7\n"
+             "G1 X-17\n"
+             "G1 Y-7\n"
+             "G1 X17\n"
+             "G1 Y0\n"
+             "G0 Z100\n"
+             "M5 M9\n"
+             "M30\n");
+    add_seed("DRILL.NGC",
+             "(four holes, 5 mm, 15 mm deep, 40 mm apart)\n"
+             "(program zero: centre of the top of the work)\n"
+             "G90 G21 G17 G54 G94 G40 G49 G80\n"
+             "G28\n"
+             "T13 M6 (5 mm drill)\n"
+             "G43 H13\n"
+             "S3000 M3 M8\n"
+             "G0 X-20 Y-20\n"
+             "G0 Z5\n"
+             "G99 G81 X-20 Y-20 Z-15 R3 F300\n"
+             "X20\n"
+             "Y20\n"
+             "X-20\n"
+             "G80\n"
+             "G0 Z100\n"
+             "M5 M9\n"
+             "M30\n");
     for (size_t channel = 0; channel < MAX_CHANNELS; ++channel) {
         channels_[channel].selected = 0;
         channels_[channel].loaded = 0;
@@ -333,8 +364,8 @@ bool Store::parse_preview(ProgramEntry& entry) noexcept {
     size_t active_work = offsets::g_service.active_work();
     auto work_off = [&](size_t w) -> render::gles1::Vec3f {
         if (w >= offsets::WORK_OFFSET_COUNT) return {0.0f, 0.0f, 0.0f};
-        const auto& wo = offsets::g_service.work_offsets()[w].value;
-        return {wo.axis[0], wo.axis[1], wo.axis[2]};
+        const auto& all = offsets::g_service;
+        return {all.zero(w, 0), all.zero(w, 1), all.zero(w, 2)};
     };
     render::gles1::Vec3f wcs = work_off(active_work);
     entry.preview.active_work_offset = active_work;

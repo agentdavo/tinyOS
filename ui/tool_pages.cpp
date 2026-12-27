@@ -29,6 +29,7 @@ enum Bind : int {
     Selected = 0, Detail, Field, Value, Kind, Item1, Item2, Ext, Message, InSpindle, Page,
     Target, TargetName, Changer, Step, StepText, Problem, ChangerStopped,
     Lock, Table, TableOn, Speed, Modes, Feed, Limit, Setter, ByHand, Job, Extra,
+    ArmAngle, ArmPark, ArmGrip, ArmSwap, Pocket,
     Row0,
     Angle0 = Row0 + static_cast<int>(kRows) * 2,
 };
@@ -36,6 +37,7 @@ constexpr const char* kNames[] = {
     "selected", "detail", "field", "value", "kind", "item", "item_size", "ext", "message", "in_spindle", "page",
     "target", "target_name", "changer", "step", "step_text", "problem", "changer_stopped",
     "lock", "table", "table_on", "speed", "modes", "feed", "limit", "setter", "by_hand", "job", "extra",
+    "arm_angle", "arm_park", "arm_grip", "arm_swap", "pocket",
 };
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == Row0);
 static_assert(Angle0 + static_cast<int>(kAngles) * 2 == kBinds);
@@ -310,13 +312,25 @@ void action(const char* verb) noexcept {
     } else if (strcmp(verb, "carry_on") == 0) {
         answer(changer.carry_on(), "Going on with the tool change");
     } else if (strcmp(verb, "give_up") == 0) {
-        answer(changer.give_up(), "Given up. Clear the magazine, then say what the spindle holds");
+        answer(changer.give_up(), "Given up. Park the arm by hand, then say what the spindle holds");
     } else if (strcmp(verb, "declare") == 0) {
         answer(changer.declare(s.target), s.target == 0 ? "The spindle is empty" : "Noted: this tool is in the spindle");
     } else if (starts(verb, "hand:", rest)) {
         if (program_running()) { say("Stop the program first"); return; }
-        if (rest[0] < '0' || rest[0] > '7') return;
-        answer(changer.by_hand(static_cast<machine::toolchanger::Service::Hand>(rest[0] - '0')), "Moving by hand");
+        using Hand = machine::toolchanger::Service::Hand;
+        const int n = rest[0] < '0' || rest[0] > '9' ? -1 : static_cast<int>(number(rest));
+        if (n < 0 || n >= static_cast<int>(Hand::Count)) return;
+        answer(changer.by_hand(static_cast<Hand>(n)), "Moving by hand");
+    } else if (starts(verb, "nudge:", rest)) {
+        if (program_running()) { say("Stop the program first"); return; }
+        answer(changer.nudge(static_cast<float>(number(rest))), "Moving the arm");
+    } else if (starts(verb, "teach:", rest)) {
+        if (rest[0] < '0' || rest[0] > '2') return;
+        if (program_running()) { say("Stop the program first"); return; }
+        answer(changer.teach(static_cast<machine::toolchanger::Service::Place>(rest[0] - '0')), "Taken over. SAVE keeps it after power-off");
+    } else if (strcmp(verb, "pocket_holds") == 0) {
+        if (program_running()) { say("Stop the program first"); return; }
+        answer(changer.pocket_holds(s.target), "Noted. The tool that was listed there is now listed where this one was");
     } else if (starts(verb, "lock:", rest)) {
         const int32_t n = steps(), k = static_cast<int32_t>(number(rest));
         if (n == 0) { say("This spindle cannot be locked"); return; }
@@ -433,7 +447,10 @@ void text(int bind, char* out, size_t size) noexcept {
         case TargetName: name_of(s.target); return;
         case Changer:
             if (!changer.present()) k_snprintf(out, size, "NO TOOL CHANGER");
-            else if (!changer.known() && !changer.busy()) k_snprintf(out, size, "SAY WHICH TOOL IS IN THE SPINDLE");
+            else if (!changer.known() && !changer.busy()) {
+                if (changer.last() != 0) k_snprintf(out, size, "WHICH TOOL IS IN THE SPINDLE? LAST IT WAS T%u", static_cast<unsigned>(changer.last()));
+                else k_snprintf(out, size, "SAY WHICH TOOL IS IN THE SPINDLE");
+            }
             else k_snprintf(out, size, "%s", !changer.busy() ? "READY" : changer.state() == machine::toolchanger::State::Working ? "CHANGING" : "STOPPED PART WAY");
             return;
         case Step:
@@ -489,9 +506,25 @@ void text(int bind, char* out, size_t size) noexcept {
         }
         case ByHand:
             if (!changer.present()) { k_snprintf(out, size, "---"); return; }
-            k_snprintf(out, size, "POCKET %u   SLIDE %.1f mm   SHUTTER %s   TOOL %s", static_cast<unsigned>(changer.pocket()),
-                       static_cast<double>(changer.slide()), changer.door_open() ? "OPEN" : "SHUT", changer.clamp_open() ? "LOOSE" : "CLAMPED");
+            k_snprintf(out, size, "POT %s  ARM %.2f %s  SHUTTER %s  TOOL %s", changer.pot_up() ? "UP" : "DOWN", static_cast<double>(changer.arm()),
+                       changer.arm_up() ? "UP" : "DOWN", changer.door_open() ? "OPEN" : "SHUT", changer.clamp_open() ? "LOOSE" : "CLAMPED");
             return;
+        case ArmAngle:
+        case ArmPark:
+        case ArmGrip:
+        case ArmSwap: {
+            if (!changer.present()) { k_snprintf(out, size, "---"); return; }
+            const auto& c = machine::toolpods::g_service.changer();
+            k_snprintf(out, size, "%.4f", static_cast<double>(bind == ArmAngle ? changer.arm() : bind == ArmPark ? c.park : bind == ArmGrip ? c.grip : c.swap));
+            return;
+        }
+        case Pocket: {
+            const uint16_t n = changer.pocket_tool();
+            if (!changer.present()) k_snprintf(out, size, "---");
+            else if (n == changer.tool() && changer.known()) k_snprintf(out, size, "POCKET %u  EMPTY, FOR T%u", static_cast<unsigned>(changer.pocket()), static_cast<unsigned>(n));
+            else k_snprintf(out, size, "POCKET %u  T%u  %s", static_cast<unsigned>(changer.pocket()), static_cast<unsigned>(n), n >= 1 && n <= kTools ? tool(n - 1u).name : "");
+            return;
+        }
         default: break;
     }
     if (bind < Row0) { k_snprintf(out, size, "%ld", 0L); return; }

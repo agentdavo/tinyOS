@@ -34,7 +34,7 @@ item	code=PSC32-MAP25-50-3T	maker=SYIC	name=INSERT MILL 25	kind=mill	length=50	e
 item	code=PSC32-MAP32-50-3T	maker=SYIC	name=INSERT MILL 32	kind=mill	length=50	ext=60	radius=16	corner=0.8
 item	code=PSC32-FMB16-30	maker=SYIC	name=SHELL MILL 40	kind=mill	length=50	ext=60	radius=20	corner=0.8	est=1
 item	code=PSC32-32-90	maker=SYIC	name=TEST BAR 32	kind=probe	length=90	ext=0	radius=16
-item	code=PROBE	maker=-	name=TOUCH PROBE	kind=probe	length=105	ext=35	radius=3	est=1
+item	code=RMP400+C3X35	maker=RENISHAW	name=RMP400 PROBE	kind=probe	length=135	ext=0	radius=3	est=1
 item	code=SKIVE-M1-Z17-20R	maker=-	name=SKIVE M1 Z17 20R	kind=skive	length=70	ext=60	radius=10.2955	teeth=17	helix=20	module=1	est=1
 item	code=SKIVE-M1-Z23-20R	maker=-	name=SKIVE M1 Z23 20R	kind=skive	length=70	ext=60	radius=13.48805	teeth=23	helix=20	module=1	est=1
 item	code=SKIVE-M1-Z23-0	maker=-	name=SKIVE M1 Z23	kind=skive	length=70	ext=60	radius=12.75	teeth=23	helix=0	module=1	est=1

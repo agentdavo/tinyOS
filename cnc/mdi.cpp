@@ -102,8 +102,8 @@ bool Service::submit(const char* line) {
         status_ = Status::Error;
         return false;
     }
-    if (machine::toolchanger::g_service.busy() && !running_) {
-        copy_clamped(message_, sizeof(message_), "a tool change is not finished");
+    if (machine::toolchanger::g_service.in_the_way() && !running_) {
+        copy_clamped(message_, sizeof(message_), machine::toolchanger::g_service.busy() ? "a tool change is not finished" : "the tool arm is not parked");
         status_ = Status::Error;
         return false;
     }
@@ -123,9 +123,11 @@ bool Service::submit(const char* line) {
         status_ = Status::Error;
         return false;
     }
+    // A page may hand over two blocks at once, G43 and what needs it: shown as one.
     copy_clamped(last_, sizeof(last_), line);
+    for (char& c : last_) if (c == '\n') c = ';';
     ring_[ring_head_].tick = ++tick_;
-    copy_clamped(ring_[ring_head_].text, sizeof(ring_[ring_head_].text), line);
+    copy_clamped(ring_[ring_head_].text, sizeof(ring_[ring_head_].text), last_);
     ring_head_ = (ring_head_ + 1u) % HISTORY_SIZE;
     if (ring_size_ < HISTORY_SIZE) ++ring_size_;
 

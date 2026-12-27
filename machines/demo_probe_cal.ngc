@@ -1,0 +1,21 @@
+(miniOS probing demo: calibrate the probe in a 50 mm ring gauge)
+(its middle is exactly at X0 Y0 of G54, its top at Z0)
+G90 G21 G17 G54 G94 G40 G49 G80
+G28 (up and back, table level)
+T20 M6 (RMP400 radio probe)
+G43 H20
+G65 P9832 (on)
+G0 X35 Y0
+G65 P9810 Z8 F3000
+G65 P9801 Z0 T20 (its length, on the top)
+G43 H20
+G0 X0 Y0
+G65 P9810 Z-10
+G65 P9802 D50 (how far the ball is off the spindle axis)
+G65 P9803 D50 (its radius in X and Y)
+G65 P9804 D50 (and in twelve directions)
+G65 P9830 K1 (keep all of it as stylus 1)
+G65 P9814 D50 H0.005 M0.005 W1 (measure the ring: 50 mm, at X0 Y0)
+G65 P9810 Z60
+G65 P9833 (off)
+M30

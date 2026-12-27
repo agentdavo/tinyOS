@@ -167,7 +167,6 @@ bool Runtime::start_reference_sphere() noexcept {
         return false;
     }
     motion::g_motion.sphere_clear_points();
-    motion::g_motion.sphere_enable(false);
     (void)machine::g_registry.set_bool("probe_sphere_ready", false);
     (void)machine::g_registry.set_int("probe_sphere_point_count", 0);
     stage_ = Stage::Approach;
@@ -240,12 +239,11 @@ void Runtime::advance_stage() noexcept {
                 set_fault("sphere solve failed");
                 return;
             }
-            motion::g_motion.sphere_enable(true);
             (void)machine::g_registry.set_bool("probe_sphere_ready", true);
             active_ = false;
             done_ = true;
             stage_ = Stage::Complete;
-            kernel::util::k_snprintf(message_, sizeof(message_), "sphere model enabled");
+            kernel::util::k_snprintf(message_, sizeof(message_), "sphere measured");
             break;
         case Stage::Complete:
         case Stage::Fault:

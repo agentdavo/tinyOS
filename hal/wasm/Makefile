@@ -15,8 +15,8 @@ OBJ := $(patsubst %.cpp,$(OBJDIR)/%.o,$(SRC)) $(OBJDIR)/blobs.o
 
 # The machine on miniOS's own screen: exported from the page's model with
 # `node scripts/wasm_machine_obj.js`, in the places of the mill5 template.
-MESHES := base y x z spindle b c slide disc
-slot = $(if $(filter slide,$1),mill5_column,$(if $(filter disc,$1),mill3_column,mill5_$1))
+MESHES := base y x z spindle b c arm chain
+slot = $(if $(filter arm,$1),mill5_column,$(if $(filter chain,$1),mill3_column,mill5_$1))
 
 # hal/wasm/include comes first: it stands in for the few C library headers the
 # C++ ones ask for.
@@ -50,7 +50,7 @@ $(OBJDIR)/embedded_ui.tsv: devices/embedded_ui.tsv hal/wasm/ui.sed
 	@mkdir -p $(OBJDIR)
 	sed -f hal/wasm/ui.sed $< > $@
 
-$(OBJDIR)/blobs.S: $(OBJDIR)/embedded_ui.tsv $(CORE_S_EXTRA) scripts/wasm_blobs.py hal/wasm/topology.tsv hal/wasm/signals.tsv hal/wasm/kinematic.tsv hal/wasm/toolpods.tsv $(MESHES:%=hal/wasm/mesh/%.obj) build/esi_payload.bin
+$(OBJDIR)/blobs.S: $(OBJDIR)/embedded_ui.tsv $(CORE_S_EXTRA) scripts/wasm_blobs.py hal/wasm/topology.tsv hal/wasm/signals.tsv hal/wasm/kinematic.tsv hal/wasm/toolpods.tsv hal/wasm/mcodes.tsv $(MESHES:%=hal/wasm/mesh/%.obj) build/esi_payload.bin
 	@mkdir -p $(OBJDIR)
 	python3 scripts/wasm_blobs.py $@ \
 	    --replace embedded_ui.tsv=$(OBJDIR)/embedded_ui.tsv \
@@ -58,6 +58,7 @@ $(OBJDIR)/blobs.S: $(OBJDIR)/embedded_ui.tsv $(CORE_S_EXTRA) scripts/wasm_blobs.
 	    --replace embedded_signals.tsv=hal/wasm/signals.tsv \
 	    --replace kinematic_default_5axis.tsv=hal/wasm/kinematic.tsv \
 	    --replace embedded_toolpods.tsv=hal/wasm/toolpods.tsv \
+	    --replace embedded_mcodes.tsv=hal/wasm/mcodes.tsv \
 	    $(foreach m,$(MESHES),--replace $(call slot,$(m)).obj=hal/wasm/mesh/$(m).obj) $(CORE_S_EXTRA)
 
 $(OBJDIR)/blobs.o: $(OBJDIR)/blobs.S $(wildcard devices/*.tsv machines/*.tsv machines/*.obj machines/*.stl)

@@ -1,8 +1,10 @@
 (miniOS 5-axis demo: 80 x 80 x 50 mm block, 10 mm end mill)
 (program zero: centre of the top of the block)
-G90 G21 G17 G54
-S3000 M3 M8
-G0 A0 C0
+G90 G21 G17 G54 G94 G40 G49 G80
+G28 (up and back, table level)
+T1 M6 (10 mm end mill)
+G43 H1
+S3000 M3 M8 M31
 G0 X-50 Y-50 Z20
 G1 Z-6 F2000
 (outline)

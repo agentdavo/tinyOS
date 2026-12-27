@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Runs a demo of the browser machine without a browser: miniOS drives it, the model
 // of the page cuts the work, and any collision or wrong size is an error.
-// Usage: node scripts/wasm_cut.js [demo_5axis | demo_millturn | demo_gear | demo_ring | demo_gear_both | bad]   (default all)
+// Usage: node scripts/wasm_cut.js [demo_5axis | demo_millturn | demo_gear | demo_ring | demo_gear_both | demo_probe | demo_probe_cal | demo_ball | bad | after1 | after2 | after3]   (default all)
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -17,6 +17,10 @@ const WANT = {
     [31.5, 18.2, 34], [38, 0, 24, 0.6], [19, 32.91, 24, 0.6], [-19, -32.91, 24, 0.6], [32.91, 19, 34, 0.1],
     [24.7, 14.25, 42], [0, 28.5, 42], [22.08, 12.75, 49]] },
   demo_gear: { stock: "gear", teeth: 40, crown: 0.008 },
+  // Heights in the frame of the block, which stands crooked: the pocket is in its middle.
+  demo_probe: { stock: "block", at: { x: 1.3, y: -0.9, turn: -1.4 }, points: [[0, 0, 42], [14.75, 0, 42], [-14.75, 0, 42], [0, 15.25, 50], [35.75, 0, 50], [-35.75, 20, 50], [36.25, 0, 44], [0, -36.25, 44]] },
+  demo_probe_cal: { stock: "gauge" },
+  demo_ball: { stock: "ball", truth: [0.018, -0.012, 60e-6, -45e-6, -0.015, 0.022, -70e-6, 55e-6, 90e-6, -60e-6, 40e-6, 0.005, -0.002, -0.004, 0.0015, 0.006, 0.002, -0.005, 0.002, 0.004, -0.0015, -0.003, 0.002] },
   demo_ring: { stock: "ring", teeth: -61, crown: 0.005 },
   demo_gear_both: { stock: "both", gears: [{ teeth: 40, crown: 0.008 }, { teeth: -61, crown: 0.005 }] },
 };
@@ -70,36 +74,84 @@ function gear(b, want, fail) {
   console.log(`  depth within ${(deep * 1000).toFixed(1)} um, spaces within ${(off * 1000).toFixed(1)} um`);
 }
 
-async function run(name) {
-  const say = [], fail = (t) => { say.push(`  FAILED: ${t}`); process.exitCode = 1; };
+// Every program must bring its own tool, coordinates and speed: run after others that
+// leave a wrong tool, a tilted table and other modes behind, it removes what it always
+// does. Chips in cm3. In the air it would remove nothing.
+const CHIPS = { FACING: 5.96, POCKET: 3.07, DRILL: 1.11, demo_5axis: 14.74, demo_gear: 7.29, demo_ring: 2.44, demo_millturn: 79.74, demo_gear_both: 9.76 };
+const MESS = "T14 M6\nG43 H14\nG0 A-45 C30\nG91 G18 G55 G95 G20\nG0 Z-1\nM3 S500\nM30\n";
+const AFTER = {
+  after1: ["MESS", "FACING", "MESS", "POCKET", "MESS", "DRILL", "MESS", "demo_5axis"],
+  after2: ["demo_gear", "demo_5axis", "FACING", "MESS", "demo_gear", "demo_ring", "DRILL"],
+  after3: ["MESS", "demo_millturn", "POCKET", "MESS", "demo_gear_both"],
+};
+function text(name) {
+  if (name === "MESS") return MESS;
+  if (name.startsWith("demo")) return fs.readFileSync(at(`${name}.ngc`), "utf8");
+  const c = fs.readFileSync(at("..", "cnc", "programs.cpp"), "utf8"), from = c.indexOf(`add_seed("${name}.NGC"`);
+  if (from < 0) throw new Error(`${name} is not in cnc/programs.cpp`);
+  return [...c.slice(from, c.indexOf(");\n", from)).matchAll(/^ +"(.*)\\n"/gm)].map((m) => m[1]).join("\n") + "\n";
+}
+async function after(list) {
+  const { os, mill } = await machine();
+  for (const name of list) {
+    mill.stock(WANT[name] ? WANT[name].stock : "block"); mill.forget();
+    if (!os.loadProgram(text(name))) throw new Error(`${name} is not loaded`);
+    os.start();
+    let s, said = "";
+    for (let ms = 0; ms < 1500000; ms += 4) { os.step(4); s = os.state(); said = mill.run(s) || said; if (s.program_state === 6 || s.program_state === 7) break; }
+    const cm3 = mill.block.removed / 1000, ok = s.program_state === 6 && !said && !s.changer_crash && (name === "MESS" || Math.abs(cm3 / CHIPS[name] - 1) < 0.01);
+    if (name !== "MESS" || !ok) console.log(`${ok ? "ok" : "FAILED"}: ${name} after the others: ${cm3.toFixed(2)} cm3 of chips with T${s.tool_held}${said && ` (${said})`}${s.program_state === 6 ? "" : `, line ${s.program_line}: ${os.faultText()}`}`);
+    if (!ok) process.exitCode = 1;
+  }
+}
+
+/** miniOS and the page's model of the machine, with the drives on. */
+async function machine() {
   const os = await MiniOS.load(fs.readFileSync(at("..", "build", "wasm", "miniOS.wasm")), () => {});
   const mill = Mill.build(new THREE.Scene(), null);
-  mill.stock(WANT[name].stock);
   for (let n = 1; n < mill.tools.length; ++n) {
     const t = os.tool(n, Tools.ZERO_LENGTH);
     mill.setTool(n, t.id, t.ext); mill.tune(n, t.length, t.side);
   }
   os.reset(); os.step(500);
+  return { os, mill };
+}
+
+async function run(name) {
+  const say = [], fail = (t) => { say.push(`  FAILED: ${t}`); process.exitCode = 1; };
+  const { os, mill } = await machine();
+  mill.stock(WANT[name].stock, WANT[name].at); mill.forget();
+  const truth = WANT[name].truth;
+  if (truth) { mill.spoil(truth); os.truth(truth); }
   if (!os.loadProgram(fs.readFileSync(at(`${name}.ngc`), "utf8"))) throw new Error("not loaded");
   os.start();
   let s, ms = 0;
   const wrong = new Set();
-  for (; ms < 900000; ms += 4) {
+  for (; ms < 1500000; ms += 4) {
     os.step(4); s = os.state();
     const w = mill.run(s);
+    mill.feel(os, s);
     if (w && !wrong.has(w)) { wrong.add(w); fail(`${w} T${s.tool_held}, line ${s.program_line}, ${(ms / 1000).toFixed(1)} s, X${s.pos_x / 1e4} Y${s.pos_y / 1e4} Z${s.pos_z / 1e4}`); }
     if (s.changer_crash) { fail(`tool changer, code ${s.changer_crash}`); break; }
     if (s.program_state === 6 || s.program_state === 7) break;
   }
   if (s.program_state !== 6) fail(`state ${s.program_state} in line ${s.program_line}: ${os.faultText()}`);
   for (const g of WANT[name].gears || (WANT[name].teeth ? [WANT[name]] : [])) gear(mill.block.part(g.teeth), g, fail);
-  const h = mill.block.gear ? null : mill.block.pos.array;
+  const h = mill.block.gear || !mill.block.pos ? null : mill.block.pos.array;
   for (const [x, y, z, tol = 0.06] of WANT[name].points || []) {
     let best = 0, d = 1e9;
     for (let v = 0; v < mill.block.cells; ++v) { const q = Math.hypot(h[3 * v] - x, h[3 * v + 1] - y); if (q < d) { d = q; best = h[3 * v + 2]; } }
     if (Math.abs(best - z) > tol) fail(`height at ${x}, ${y} is ${best.toFixed(3)}, not ${z}`);
   }
+  if (truth) {
+    // With bent rails a line and a bend are not told apart to the last micrometre, but the
+    // ball has to be where the result says, at the places that only check it too.
+    const line = (i) => i < 8 && !(i & 2), off = truth.slice(0, 11).map((v, i) => os.x.sim_axis_error(i, 0) / 1e3 - v * (line(i) ? 1e3 : 1e6)), um = (i) => os.x.sim_axis_result(i) / 100;
+    if (off.some((d, i) => Math.abs(d) > (line(i) ? 6 : 30))) fail(`the errors of the axes are found wrong by ${off.map((d) => d.toFixed(1)).join(" ")}`);
+    if (os.x.sim_axis_result(7) !== 1 || um(1) > 2 || um(2) > 2.5) fail(`the result leaves ${um(1)} um, ${um(2)} um where it was only checked`);
+    else say.push(`  the ball was off by up to ${um(0)} um; the result explains it within ${um(1)} um, and ${um(2)} um where it was only checked`);
+  }
   say.unshift(`${name}: ${(ms / 1000).toFixed(0)} s on the machine, ${(mill.block.removed / 1000).toFixed(1)} cm3 of chips`);
   console.log(say.join("\n"));
 }
-(async () => { for (const n of process.argv[2] ? [process.argv[2]] : [...Object.keys(WANT), "bad"]) await (n === "bad" ? bad() : run(n)); })();
+(async () => { for (const n of process.argv[2] ? [process.argv[2]] : [...Object.keys(WANT), "bad", ...Object.keys(AFTER)]) await (n === "bad" ? bad() : AFTER[n] ? after(AFTER[n]) : run(n)); })();

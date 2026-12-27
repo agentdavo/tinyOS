@@ -844,20 +844,24 @@ bool Kernel::reset_motion() noexcept {
     return true;
 }
 
-void Kernel::bind_touch(uint8_t master, uint8_t slave, uint8_t bit) noexcept {
-    touch_.slave = slave; touch_.bit = bit; touch_.master = master;
+void Kernel::bind_touch(uint8_t master, uint8_t slave, uint8_t bit, size_t trigger) noexcept {
+    auto& in = touch_.in[trigger];
+    in.slave = slave; in.bit = bit; in.master = master;
 }
 
-void Kernel::arm_touch() noexcept {
+void Kernel::arm_touch(size_t trigger) noexcept {
+    touch_.armed.store(false, std::memory_order_release);
+    touch_.which.store(static_cast<uint8_t>(trigger), std::memory_order_release);
     touch_.hit.store(false, std::memory_order_release);
     touch_.armed.store(true, std::memory_order_release);
 }
 
 void Kernel::cycle_touch() noexcept {
-    if (touch_.master < 2) {
-        touch_level(machine::read_input_bit(touch_.master, touch_.slave, touch_.bit));
+    for (size_t i = 0; i < TRIGGERS; ++i) {
+        const auto& in = touch_.in[i];
+        if (in.master < 2) touch_level(machine::read_input_bit(in.master, in.slave, in.bit), i);
     }
-    if (!touch_.armed.load(std::memory_order_acquire) || !touch_active()) return;
+    if (!touch_.armed.load(std::memory_order_acquire) || !touch_active(touch_.which.load(std::memory_order_acquire))) return;
     for (size_t i = 0; i < MAX_AXES; ++i) touch_.at[i] = axes_[i].actual_pos.load(std::memory_order_relaxed);
     touch_.armed.store(false, std::memory_order_release);
     touch_.hit.store(true, std::memory_order_release);
@@ -1503,7 +1507,7 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
 
     if (a.drive) {
         const int32_t fb = __atomic_load_n(&a.drive->actual_position,
-                                           __ATOMIC_RELAXED);
+                                           __ATOMIC_RELAXED) - a.comp;
         a.actual_position_feedback = fb;
         a.actual_pos.store(fb, std::memory_order_relaxed);
         a.actual_torque_permille.store(__atomic_load_n(&a.drive->actual_torque, __ATOMIC_RELAXED), std::memory_order_relaxed);
@@ -1693,7 +1697,7 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
 
                 // Outer error = load - commanded. If the load trails, the
                 // trim is positive (pushes motor forward) until they match.
-                const int32_t lerr = a.load_position_counts - a.commanded_position;
+                const int32_t lerr = a.load_position_counts - a.commanded_position - a.comp;
                 a.load_following_error = lerr;
 
                 // PI. Gains scaled ×1000 so `kp_ppm=500` means +0.5 trim-count
@@ -1765,7 +1769,7 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
         // happened so we just add. The ClearPath's inner CSP loop closes
         // on this summed value; the motor shaft chases it, and the load
         // encoder tells the outer loop how well it's keeping up.
-        const int32_t final_target = a.commanded_position + a.outer_trim;
+        const int32_t final_target = a.commanded_position + a.outer_trim + a.comp;
         a.target_pos.store(final_target, std::memory_order_relaxed);
         if (!homing_itself && !a.slaved) {
             // At speed the drive gets the fraction of a unit too. What is left of it
@@ -3248,7 +3252,7 @@ void Kernel::cycle_gantry(GantryLink& g) noexcept {
     const int32_t gantry_cmd = side_of(primary.commanded_position) + g.settle;
     secondary.commanded_position = gantry_cmd;
     if (auto* d = secondary.drive) {
-        d->set_target(gantry_cmd, 0);
+        d->set_target(gantry_cmd + secondary.comp, 0);
     }
     secondary.target_pos.store(gantry_cmd, std::memory_order_relaxed);
 }
@@ -3289,6 +3293,7 @@ void Kernel::run_loop() {
         cycle_stop(t_now);
         cycle_resume();
     cycle_paths();
+    cycle_compensation();
 
         for (size_t c = 0; c < channel_count_; ++c) {
             cycle_channel(channels_[c], t_now);
@@ -3321,6 +3326,7 @@ void Kernel::test_cycle(ethercat::Master& a, ethercat::Master& b) noexcept {
     cycle_stop(t_now);
     cycle_resume();
     cycle_paths();
+    cycle_compensation();
     for (size_t c = 0; c < channel_count_; ++c) cycle_channel(channels_[c], t_now);
     cycle_sync();
     cycle_touch();
@@ -3337,6 +3343,7 @@ void Kernel::sim_cycle() noexcept {
     cycle_stop(t_now);
     cycle_resume();
     cycle_paths();
+    cycle_compensation();
     for (size_t c = 0; c < channel_count_; ++c) cycle_channel(channels_[c], t_now);
     cycle_sync();
     cycle_touch();
@@ -3904,6 +3911,7 @@ void Kernel::dump_rotary_cal(kernel::hal::UARTDriverOps* uart, uint8_t axis) con
 // ===== Machine Geometry (Squareness) =====
 
 bool Kernel::set_geometry_error(const char* pair, int32_t urad) {
+    if (urad > MAX_SQUARE_URAD || urad < -MAX_SQUARE_URAD) return false;
     if (kernel::util::kstrcmp(pair, "xy") == 0 || kernel::util::kstrcmp(pair, "XY") == 0) {
         geometry_.xy_error_urad = urad; return true;
     }
@@ -3959,89 +3967,47 @@ int Kernel::sphere_add_point(int32_t cmd_x, int32_t cmd_y, int32_t cmd_z,
     return static_cast<int>(sphere_cal_.point_count - 1);
 }
 
+// How far each axis is off and how that grows with X, Y and Z: least squares, one line
+// per axis. Touches on one small ball say little about it, so this is only shown, never
+// used; machine/kincal measures the geometry.
 bool Kernel::sphere_compute_errors() {
-    // Need minimum points for volumetric calibration
-    // For full 21-error model, need at least 7 non-collinear points
-    if (sphere_cal_.point_count < 7) return false;
-
-    // Simplified error computation:
-    // Compute mean position errors, then use difference to estimate various errors
-    int64_t sum_dx = 0, sum_dy = 0, sum_dz = 0;
-    for (size_t i = 0; i < sphere_cal_.point_count; ++i) {
-        const auto& pt = sphere_cal_.points[i];
-        if (!pt.valid) continue;
-        sum_dx += (pt.act_x - pt.cmd_x);
-        sum_dy += (pt.act_y - pt.cmd_y);
-        sum_dz += (pt.act_z - pt.cmd_z);
+    const size_t n = sphere_cal_.point_count;
+    if (n < 7) return false;
+    double slope[3][3]{};
+    for (size_t axis = 0; axis < 3; ++axis) {
+        double a[4][5]{};                                  // offset, then the slope over X, Y, Z
+        for (size_t i = 0; i < n; ++i) {
+            const auto& p = sphere_cal_.points[i];
+            const double v[4] = {1.0, p.cmd_x * 1e-6, p.cmd_y * 1e-6, p.cmd_z * 1e-6};
+            const double e = axis == 0 ? p.act_x - p.cmd_x : axis == 1 ? p.act_y - p.cmd_y : p.act_z - p.cmd_z;
+            for (size_t r = 0; r < 4; ++r) { for (size_t c = 0; c < 4; ++c) a[r][c] += v[r] * v[c]; a[r][4] += v[r] * e; }
+        }
+        for (size_t k = 0; k < 4; ++k) {
+            if (a[k][k] < 1e-9) return false;              // all points on one plane
+            for (size_t r = 0; r < 4; ++r) {
+                if (r == k) continue;
+                const double m = a[r][k] / a[k][k];
+                for (size_t c = k; c < 5; ++c) a[r][c] -= m * a[k][c];
+            }
+        }
+        for (size_t k = 0; k < 3; ++k) slope[axis][k] = a[k + 1][4] / a[k + 1][k + 1];   // counts per million counts
     }
-    int32_t n = static_cast<int32_t>(sphere_cal_.point_count);
-    int32_t mean_dx = static_cast<int32_t>(sum_dx / n);
-    int32_t mean_dy = static_cast<int32_t>(sum_dy / n);
-    int32_t mean_dz = static_cast<int32_t>(sum_dz / n);
-
-    // Convert to µrad assuming 1 count = 1 µm at 1mm = 1000 counts (0.1µm resolution)
-    // This is simplified - real implementation would use full matrix inversion
-    sphere_cal_.errors.pos_x_urad = mean_dx * 10 / n;  // scale to µrad
-    sphere_cal_.errors.pos_y_urad = mean_dy * 10 / n;
-    sphere_cal_.errors.pos_z_urad = mean_dz * 10 / n;
-
-    // Compute squareness from position-dependent errors
-    // (Simplified: look at how error changes across the workspace)
-    int64_t dx_dy = 0, dx_dz = 0, dy_dz = 0;
-    int64_t x2 = 0, y2 = 0, z2 = 0;
-    for (size_t i = 0; i < sphere_cal_.point_count; ++i) {
-        const auto& pt = sphere_cal_.points[i];
-        if (!pt.valid) continue;
-        // dx component intentionally not extracted — the regression below
-        // only uses dy / dz (the orthogonal-axis residuals against cmd_x /
-        // cmd_y). Reintroduce as `int32_t dx = pt.act_x - pt.cmd_x - mean_dx`
-        // if the fit gains a self-axis term.
-        int32_t dy = pt.act_y - pt.cmd_y - mean_dy;
-        int32_t dz = pt.act_z - pt.cmd_z - mean_dz;
-        dx_dy += static_cast<int64_t>(pt.cmd_x) * dy;
-        dx_dz += static_cast<int64_t>(pt.cmd_x) * dz;
-        dy_dz += static_cast<int64_t>(pt.cmd_y) * dz;
-        x2 += static_cast<int64_t>(pt.cmd_x) * pt.cmd_x;
-        y2 += static_cast<int64_t>(pt.cmd_y) * pt.cmd_y;
-        z2 += static_cast<int64_t>(pt.cmd_z) * pt.cmd_z;
-    }
-
-    // Squareness errors (in µrad) = error_gradient * scale
-    // Using small angle approximation
-    if (y2 > 0) sphere_cal_.errors.sq_xy_urad = static_cast<int32_t>((dx_dy * 1000) / y2);
-    if (z2 > 0) sphere_cal_.errors.sq_xz_urad = static_cast<int32_t>((dx_dz * 1000) / z2);
-    if (z2 > 0) sphere_cal_.errors.sq_yz_urad = static_cast<int32_t>((dy_dz * 1000) / z2);
-
+    const auto whole = [](double v) { return static_cast<int32_t>(v < 0.0 ? v - 0.5 : v + 0.5); };
+    auto& e = sphere_cal_.errors;
+    e.pos_x_urad = whole(slope[0][0]); e.pos_y_urad = whole(slope[1][1]); e.pos_z_urad = whole(slope[2][2]);
+    e.sq_xy_urad = whole(slope[1][0] + slope[0][1]);
+    e.sq_xz_urad = whole(slope[2][0] + slope[0][2]);
+    e.sq_yz_urad = whole(slope[2][1] + slope[1][2]);
     sphere_cal_.errors_computed = true;
     return true;
-}
-
-void Kernel::sphere_apply_correction(int32_t& x, int32_t& y, int32_t& z) const {
-    if (!sphere_cal_.enabled || !sphere_cal_.errors_computed) return;
-
-    const auto& e = sphere_cal_.errors;
-    // Apply position error compensation (simplified)
-    // Real implementation would apply full 21-error model
-    if (e.sq_xy_urad != 0) {
-        int64_t y_corr = (static_cast<int64_t>(x) * e.sq_xy_urad) / 1000000;
-        y += static_cast<int32_t>(y_corr);
-    }
-    if (e.sq_xz_urad != 0) {
-        int64_t z_corr = (static_cast<int64_t>(x) * e.sq_xz_urad) / 1000000;
-        z += static_cast<int32_t>(z_corr);
-    }
-    if (e.sq_yz_urad != 0) {
-        int64_t z_corr = (static_cast<int64_t>(y) * e.sq_yz_urad) / 1000000;
-        z += static_cast<int32_t>(z_corr);
-    }
 }
 
 void Kernel::dump_sphere_cal(kernel::hal::UARTDriverOps* uart) const {
     if (!uart) return;
     char buf[128];
     kernel::util::k_snprintf(buf, sizeof(buf),
-        "sphere_cal: enabled=%d diam=%.1fmm probe=%dµm hits=%d rapid=%dmmpm probe=%dmmpm pts=%zu computed=%d\n",
-        (int)sphere_cal_.enabled, (double)sphere_cal_.sphere_diam_mm,
+        "sphere_cal: diam=%.1fmm probe=%dµm hits=%d rapid=%dmmpm probe=%dmmpm pts=%zu computed=%d\n",
+        (double)sphere_cal_.sphere_diam_mm,
         (int)sphere_cal_.probe_radius_um, (int)sphere_cal_.probe_hits,
         (int)sphere_cal_.rapid_speed_mm_min, (int)sphere_cal_.probe_speed_mm_min,
         sphere_cal_.point_count, (int)sphere_cal_.errors_computed);
@@ -4078,38 +4044,69 @@ void Kernel::dump_sphere_cal(kernel::hal::UARTDriverOps* uart) const {
 }
 
 void Kernel::apply_compensation(int32_t& x, int32_t& y, int32_t& z) const {
-    // 1. Linear PEC (pitch error compensation)
-    // Assumes axis 0=X, 1=Y, 2=Z - adjust based on your setup
-    if (linear_cal_[0].enabled) x += get_linear_correction(0, x);
-    if (linear_cal_[1].enabled) y += get_linear_correction(1, y);
-    if (linear_cal_[2].enabled) z += get_linear_correction(2, z);
+    // The tables hold how far an axis is off (actual - commanded), so it goes the other way.
+    if (linear_cal_[0].enabled) x -= get_linear_correction(0, x);
+    if (linear_cal_[1].enabled) y -= get_linear_correction(1, y);
+    if (linear_cal_[2].enabled) z -= get_linear_correction(2, z);
+    int32_t by[3];
+    geometry_shift(x, y, z, by);
+    x += by[0]; y += by[1]; z += by[2];
+}
 
-    // 2. Rotary index offset (for rotary axes mapped to linear)
-    // This is applied separately in cycle_axis for rotary motion
-
-    // 3. Machine geometry (squareness compensation)
-    // Apply perpendicularity correction: Y' = Y + X * tan(XY_error)
-    // For small angles: tan(urad) ≈ urad / 1e6
-    if (geometry_.enabled) {
-        if (geometry_.xy_error_urad != 0) {
-            // Y correction based on X position
-            int64_t y_corr = (static_cast<int64_t>(x) * geometry_.xy_error_urad) / 1000000;
-            y += static_cast<int32_t>(y_corr);
-        }
-        if (geometry_.xz_error_urad != 0) {
-            // Z correction based on X position
-            int64_t z_corr = (static_cast<int64_t>(x) * geometry_.xz_error_urad) / 1000000;
-            z += static_cast<int32_t>(z_corr);
-        }
-        if (geometry_.yz_error_urad != 0) {
-            // Z correction based on Y position
-            int64_t z_corr = (static_cast<int64_t>(y) * geometry_.yz_error_urad) / 1000000;
-            z += static_cast<int32_t>(z_corr);
-        }
+void Kernel::geometry_shift(int32_t x, int32_t y, int32_t z, int32_t by[3]) const {
+    by[0] = by[1] = by[2] = 0;
+    if (!geometry_.enabled) return;
+    by[1] = static_cast<int32_t>(static_cast<int64_t>(x) * geometry_.xy_error_urad / 1'000'000);
+    by[2] = static_cast<int32_t>((static_cast<int64_t>(x) * geometry_.xz_error_urad + static_cast<int64_t>(y) * geometry_.yz_error_urad) / 1'000'000);
+    if (!straightness_set()) return;
+    const int32_t at[3] = {x, y, z};
+    for (size_t a = 0; a < 3; ++a) {
+        const int64_t long_ = static_cast<int64_t>(straight_to_[a]) - straight_from_[a];
+        if (long_ <= 0) continue;
+        int64_t u = static_cast<int64_t>(at[a]) - straight_from_[a];
+        u = (u < 0 ? 0 : u > long_ ? long_ : u) * static_cast<int64_t>(STRAIGHT_POINTS - 1);
+        const size_t i = static_cast<size_t>(u / long_ < static_cast<int64_t>(STRAIGHT_POINTS - 1) ? u / long_ : static_cast<int64_t>(STRAIGHT_POINTS - 2));
+        const int64_t part = u - static_cast<int64_t>(i) * long_;
+        for (size_t n = 2 * a; n < 2 * a + 2; ++n)
+            by[straight_target(n)] += straight_[n][i] + static_cast<int32_t>((straight_[n][i + 1] - straight_[n][i]) * part / long_);
     }
+}
 
-    // 4. Sphere-based volumetric compensation
-    sphere_apply_correction(x, y, z);
+bool Kernel::set_straightness(const int32_t from[3], const int32_t to[3], const int32_t table[STRAIGHT_TABLES][STRAIGHT_POINTS]) {
+    // Two millimetres long at least, and 0.2 mm off at most: more is no error but a fault.
+    for (size_t a = 0; a < 3; ++a) if (static_cast<int64_t>(to[a]) - from[a] < um(2000)) return false;
+    for (size_t n = 0; n < STRAIGHT_TABLES; ++n) for (size_t i = 0; i < STRAIGHT_POINTS; ++i) if (table[n][i] > um(200) || table[n][i] < -um(200)) return false;
+    straight_set_.store(false, std::memory_order_release);
+    for (size_t a = 0; a < 3; ++a) { straight_from_[a] = from[a]; straight_to_[a] = to[a]; }
+    for (size_t n = 0; n < STRAIGHT_TABLES; ++n) for (size_t i = 0; i < STRAIGHT_POINTS; ++i) straight_[n][i] = table[n][i];
+    straight_set_.store(true, std::memory_order_release);
+    return true;
+}
+
+void Kernel::clear_straightness() { straight_set_.store(false, std::memory_order_release); }
+
+// Before the axes are moved. The correction follows where X, Y and Z are commanded to
+// be. It grows by a few microns per millimetre at most; when a table is switched on, it
+// comes in at 1.6 mm/s instead of in one step.
+void Kernel::cycle_compensation() noexcept {
+    constexpr int32_t kMost = um(1000), kStep = 4;
+    int32_t p[3], q[3];
+    for (size_t i = 0; i < 3; ++i) p[i] = q[i] = axes_[i].commanded_position;
+    apply_compensation(q[0], q[1], q[2]);
+    for (size_t i = 0; i < 3; ++i) {
+        Axis& a = axes_[i];
+        // The drive that homes itself is about to give its position another meaning.
+        if (!a.drive || a.mode == Mode::Homing || a.counts_turns()) continue;
+        int32_t goal = q[i] - p[i];
+        goal = goal > kMost ? kMost : goal < -kMost ? -kMost : goal;
+        const int32_t by = goal - a.comp;
+        a.comp += by > kStep ? kStep : by < -kStep ? -kStep : by;
+    }
+    for (const auto& g : gantrys_) {
+        if (!g.in_use) continue;
+        const int32_t c = axes_[g.primary_axis].comp;
+        axes_[g.secondary_axis].comp = static_cast<int32_t>(static_cast<int64_t>(c) * g.ratio_num / g.ratio_den);
+    }
 }
 
 void Kernel::dump_positions(kernel::hal::UARTDriverOps* uart) const {

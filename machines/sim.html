@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>miniOS mill</title>
 <style>
   :root {
@@ -49,17 +49,54 @@
   .cut { display:grid; grid-template-columns:1fr auto; gap:2px 12px; margin:8px 0; font-size:12.5px; }
   .cut dt { color:var(--muted); } .cut dd { margin:0; text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; }
   .bad { color:var(--stop); font-weight:650; }
+  button { touch-action:manipulation; }
+  canvas { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  .phone { display:none; }
+  /* A phone held upright: the machine fills the first screen, the four keys stay at the
+     bottom under the thumb, everything else is below. 16 px and more in the fields, or
+     Safari zooms in on them. */
   @media (max-width:820px) {
     html,body { height:auto; }
-    body { grid-template-columns:1fr; }
-    main { height:68vh; order:-1; }
-    aside { border-right:0; overflow:visible; }
+    html { scroll-behavior:smooth; -webkit-text-size-adjust:100%; }
+    body { display:flex; flex-direction:column; --bar:calc(64px + env(safe-area-inset-bottom)); padding-bottom:var(--bar); }
+    main { height:calc(100vh - 160px); height:calc(100svh - var(--bar) - 96px); order:-1; flex:none; }
+    .screen main { height:calc(100vh - 64px); height:calc(100svh - var(--bar)); }
+    aside { border-right:0; overflow:visible; padding:10px max(12px, env(safe-area-inset-right)) 16px max(12px, env(safe-area-inset-left)); gap:18px; }
+    .phone { display:block; }
+    .intro { order:9; }
+    #hint { order:-1; min-height:66px; padding:8px 10px; font-size:14px; }
+    .keys { position:fixed; z-index:5; left:0; right:0; bottom:0; grid-template-columns:repeat(4,1fr); gap:6px;
+            padding:6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+            background:rgba(236,238,235,.96); border-top:1px solid var(--rule); }
+    .keys button { min-height:52px; padding:4px; }
+    button,select { min-height:44px; }
+    button,select,textarea { font-size:16px; }
+    select { max-width:100%; }
+    label { min-height:36px; }
+    label:has(select) { flex-wrap:wrap; min-width:0; max-width:100%; }
+    select { width:100%; min-width:0; }
+    aside > div { min-width:0; }
+    input[type=checkbox] { width:22px; height:22px; flex:none; }
+    .note { font-size:13.5px; } .cut { font-size:14.5px; gap:5px 12px; }
+  }
+  @media (max-width:820px), (max-height:480px) {
+    #views { top:max(8px, env(safe-area-inset-top)); left:0; right:0; padding:0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+             flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+    #views::-webkit-scrollbar { display:none; }
+    #views button { flex:none; min-height:44px; background:rgba(248,249,247,.9); }
+    #drives { position:static; max-width:100%; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-height:480px) and (min-width:821px) {
+    body { grid-template-columns:minmax(280px,38%) 1fr; }
+    aside { padding:10px 12px 10px max(12px, env(safe-area-inset-left)); gap:12px; }
+    .keys { grid-template-columns:repeat(4,1fr); gap:6px; position:sticky; top:0; z-index:2; } .keys button { padding:12px 2px; font-size:13px; }
+    #hint { min-height:0; } button,select,textarea { font-size:16px; }
   }
 </style>
 </head>
 <body>
 <aside>
-  <div>
+  <div class="intro">
     <h1>miniOS mill</h1>
     <p class="note">The real kernel, compiled to WebAssembly, drives nine emulated ClearPath-EC servos over EtherCAT. The table is also a lathe spindle. <a href="frame.html">Frame and parts list</a>, <a href="index.html">machine editor</a></p>
   </div>
@@ -75,7 +112,10 @@
       <option value="demo_millturn.ngc" data-stock="round">Turning, drilling and milling</option>
       <option value="demo_gear_both.ngc" data-stock="both" data-material="steel">Steel gear, helical teeth outside and inside</option>
       <option value="demo_gear.ngc" data-stock="gear">Helical gear, skived</option>
-      <option value="demo_ring.ngc" data-stock="ring">Ring gear, skived</option></select></label></div>
+      <option value="demo_ring.ngc" data-stock="ring">Ring gear, skived</option>
+      <option value="demo_probe.ngc" data-stock="block" data-crooked="1">Probe a crooked block, mill it, check it</option>
+      <option value="demo_probe_cal.ngc" data-stock="gauge">Calibrate the probe in a ring gauge</option>
+      <option value="demo_ball.ngc" data-stock="ball" data-errors="1">Find the errors of all five axes with a ball (18 minutes, try 10×)</option></select></label></div>
     <textarea id="program" spellcheck="false"></textarea>
     <div class="row" style="margin-top:8px">
       <button id="load">Load into miniOS</button>
@@ -87,10 +127,15 @@
     <h2>Workshop</h2>
     <div class="row">
       <button id="block">New workpiece</button>
-      <label>Stock <select id="stock"><option value="block">Block 80 × 80 × 50</option><option value="round">Round 96 × 50</option><option value="gear">Gear blank</option><option value="ring">Ring gear blank</option><option value="both">Blank for teeth outside and inside</option></select></label>
+      <label>Stock <select id="stock"><option value="block">Block 80 × 80 × 50</option><option value="round">Round 96 × 50</option><option value="gear">Gear blank</option><option value="ring">Ring gear blank</option><option value="both">Blank for teeth outside and inside</option><option value="gauge">Ring gauge 50 mm, for the probe</option><option value="ball">Ring gauge and a 20 mm ball on a block</option></select></label>
       <label>Speed <select id="speed"><option value="1">1×</option><option value="4">4×</option><option value="10">10×</option></select></label>
     </div>
-    <div style="margin-top:8px"><label><input type="checkbox" id="clear"> See through the castings</label>
+    <div style="margin-top:8px"><label><input type="checkbox" id="crooked"> Put the workpiece down crooked, for the probe to find</label>
+    <label><input type="checkbox" id="errors"> A real machine: its axes are not quite where they were drawn</label>
+    <div id="truth" class="note"></div>
+    <label>Accuracy map <select id="map"><option value="">Not shown</option><option value="before">Before the calibration</option><option value="after">With the correction</option></select></label>
+    <div id="map_text" class="note"></div>
+    <label><input type="checkbox" id="clear"> See through the castings</label>
     <label><input type="checkbox" id="path" checked> Show the tool path</label>
     <label><input type="checkbox" id="fluid" checked> Show coolant and chips</label></div>
     <div class="row" style="margin-top:8px"><label>Picture <select id="picture"><option value="full">Full</option><option value="fast">Faster</option></select></label></div>
@@ -101,20 +146,24 @@
       <label>Material <select id="material"><option value="aluminium">Aluminium 6082</option><option value="steel">Steel C45</option></select></label>
       <button id="sweep">Clear the chips</button>
     </div>
-    <label style="margin-top:8px"><input type="checkbox" id="heat" checked> Let hot spots glow</label>
+    <div class="row" style="margin-top:8px"><label>Heat in the work <select id="heat"><option value="1">Hot spots glow</option><option value="2">Thermal camera</option><option value="0">Not shown</option></select></label> <span id="c_scale" class="note"></span></div>
     <dl class="cut">
       <dt>Material removed per minute</dt><dd id="c_rate"></dd>
       <dt>Cutting power</dt><dd id="c_power"></dd>
+      <dt>Depth × width of the cut</dt><dd id="c_grip"></dd>
+      <dt>Chip, thickness and heat</dt><dd id="c_chip"></dd>
       <dt>Cutting force</dt><dd id="c_force"></dd>
       <dt>Torque at the spindle or table</dt><dd id="c_torque"></dd>
-      <dt>The tool would bend by</dt><dd id="c_bend"></dd>
-      <dt>Tool temperature</dt><dd id="c_tool"></dd>
+      <dt>Tool pushed aside by</dt><dd id="c_bend"></dd>
+      <dt>No chatter at any speed up to</dt><dd id="c_limit"></dd>
+      <dt>Cutting edge</dt><dd id="c_edge"></dd>
+      <dt>Tool and holder</dt><dd id="c_tool"></dd>
       <dt>Hottest place on the work</dt><dd id="c_hot"></dd>
       <dt>The work has grown by</dt><dd id="c_grow"></dd>
       <dt>Chips so far</dt><dd id="c_chips"></dd>
       <dt>Coolant (M8, M7, M9)</dt><dd id="c_coolant"></dd>
     </dl>
-    <p class="note">Simple formulas with textbook values, to show cause and effect. Not for choosing cutting data.</p>
+    <p class="note">Textbook formulas with the stiffness this frame and spindle were designed for, to show cause and effect. Not for choosing cutting data. The program does not feel the bending or the heat.</p>
   </div>
   <div>
     <h2>Two motors on Y</h2>
@@ -140,7 +189,7 @@
     <button data-view="machine">Machine</button><button data-view="screen">Touchscreen</button>
     <button data-view="work">Workpiece</button>
     <button data-view="x">X screw</button><button data-view="y">Y screws</button><button data-view="z">Z screw and brake</button><button data-view="a">Tilting table</button>
-    <button data-view="tools">Tool carousel</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
+    <button data-view="tools">Tool changer</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
   </div>
   <div id="drives"><table>
     <thead><tr><th>Axis</th><th>Drive</th><th>Position</th><th>Lag</th><th>Encoder counts</th><th>Motor turns</th><th>Status</th><th>EtherCAT</th></tr></thead>
@@ -151,12 +200,14 @@
 <script src="minios.js"></script>
 <script src="sim_tools.js"></script>
 <script src="sim_gear.js"></script>
+<script src="sim_heat.js"></script>
 <script src="sim_stock.js"></script>
 <script src="sim_frame.js"></script>
 <script src="sim_mill.js"></script>
 <script src="sim_physics.js"></script>
 <script src="sim_water.js"></script>
 <script src="sim_shop.js"></script>
+<script src="sim_map.js"></script>
 <script src="sim.js"></script>
 </body>
 </html>

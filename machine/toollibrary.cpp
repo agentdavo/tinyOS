@@ -110,6 +110,7 @@ const char* Service::load(size_t row, size_t idx, uint8_t ext) noexcept {
     if (changer.busy() || toolsetter::g_service.busy()) return "wait until the machine is done with the tools";
     if (changer.present() && !changer.known()) return "say which tool is in the spindle first";
     if (changer.present() && changer.tool() == row + 1) return "this tool is in the spindle: put it back first";
+    if (changer.present() && item(idx)->length + static_cast<float>(ext) > toolpods::g_service.changer().longest) return "too long for the magazine";
     size_t pod = 0, station = 0;
     if (changer.present() && !toolpods::g_service.lookup_virtual_tool(static_cast<uint16_t>(row + 1), pod, station)) return "no pocket for this tool";
     return fill(row, idx, ext) ? nullptr : "not in the tool table";

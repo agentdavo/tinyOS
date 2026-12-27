@@ -14,8 +14,6 @@ Service::Service() {
         work_offsets_[i].name = kNames[i];
         work_offsets_[i].value.axis[0] = static_cast<float>(i) * 12.5f;
         work_offsets_[i].value.axis[1] = static_cast<float>(i) * 3.0f;
-        work_offsets_[i].value.axis[2] = 0.0f;
-        work_offsets_[i].value.axis[3] = 0.0f;
     }
     for (size_t i = 0; i < TOOL_OFFSET_COUNT; ++i) {
         tool_offsets_[i].tool = static_cast<uint32_t>(i + 1);
@@ -43,6 +41,13 @@ bool Service::set_work_axis(size_t idx, size_t axis, float value) noexcept {
     if (idx >= WORK_OFFSET_COUNT || axis >= AXIS_COUNT) return false;
     kernel::core::ScopedLock lock(lock_);
     work_offsets_[idx].value.axis[axis] = value;
+    return true;
+}
+
+bool Service::set_external_axis(size_t axis, float value) noexcept {
+    if (axis >= AXIS_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    external_.axis[axis] = value;
     return true;
 }
 

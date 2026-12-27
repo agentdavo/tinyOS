@@ -90,11 +90,12 @@ Grouped exactly as in the inspector:
 - **Compensation (geometry)** cal:geom:{xy,xz,yz,enabled} (squareness
   errors in microradians; XY = +urad means Y is tilted +urad relative
   to X).
-- **Compensation (sphere)** cal:sphere:{enabled,diameter,probe_um,points,
-  computed,err_pos_x,err_pos_y,err_pos_z,err_sq_xy,err_sq_xz,err_sq_yz}.
-  `computed` renders READY when the last fit succeeded, PENDING
-  otherwise; `points` is the count of measured stars in the volumetric
-  fit (sphere_compute_errors needs >= 7 to succeed).
+- **Compensation (5-axis)** axes5:{selected,value,count,before,after,
+  applied,message}, axes5:field:0..7, axes5:{name,found,active}:0..10 for
+  the 11 errors that the ball on the table finds, and for the page of the
+  charts axes5:{check,drawn,used,straight,note}. A `graph` with
+  axes5:curve:0..5 draws how straight X, Y and Z run, with axes5:space the
+  space that the ball went through.
 - **MDI** mdi:{input,last,status,message,depth}
 - **EtherCAT** ec:{state,fault,slaves,miss,trips,p99,max,period,cycles,tx,rx,
   dc_fault,dc_drift_max,dc_drift_last,dc_samples,dc_trips}. The `dc_*`
@@ -189,9 +190,9 @@ Grouped exactly as in the inspector:
 - `cal:geom:enable:toggle` — flip the geometry compensation enable flag.
   Per-pair urad values are committed via the inputs (see commit targets
   below).
-- `cal:sphere:{compute,enable:toggle,clear}` — run the volumetric fit
-  on the existing point set, flip the enable flag, or drop all measured
-  points. Compute requires >= 7 points.
+- `axes5:{write,apply,clear}` — write BALL5X.NGC, put the result to use, or
+  go back to the axes as drawn. `axes5:field:0..7` and `axes5:step:<by>`
+  select and change what the program is written for.
 - Input commit targets: `commit:offset:{x,y,z,a}`,
   `commit:tool:{length,radius,wear}`, `commit:restart:line`,
   `commit:spindle:rpm`, `commit:cal:pec:{pos,err}`,

@@ -7,7 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.join(__dirname, "..");
-const { library, pockets, ZERO_LENGTH, CAROUSEL: C, SETTER: S, outline } = require(path.join(root, "machines", "sim_tools.js"));
+const { library, pockets, ZERO_LENGTH, CHANGER: C, SETTER: S, outline } = require(path.join(root, "machines", "sim_tools.js"));
 const row = (kind, o) => [kind, ...Object.entries(o).map(([k, v]) => `${k}=${v}`)].join("\t") + "\n";
 const head = "# SPDX-License-Identifier: MIT OR Apache-2.0\n# Written by scripts/wasm_tools.js from machines/sim_tools.js, do not edit.\n";
 
@@ -21,15 +21,17 @@ for (const t of library) {
   lib += row("item", { code: t.code, maker: t.maker, name: t.name, kind: t.kind, length: t.length, ext: t.ext, radius: t.radius,
     ...(t.kind === "turn" ? { reach: t.reach, insert: t.head.insert, ...(t.width ? { width: t.width } : {}) } : {}), ...(t.corner ? { corner: t.corner } : {}), ...(t.kind === "skive" ? { teeth: t.teeth, helix: t.helix, module: t.module } : {}), ...(t.est ? { est: 1 } : {}) });
 }
-let text = head + "# position: 0.0001 degrees.\n";
-text += row("pod", { id: "carousel", title: "Carousel", axis: 6, motion: "rotary", clamp_required: 0, gauge_zero: ZERO_LENGTH, x: 0, y: C.parked, z: C.z + ZERO_LENGTH });
+let text = head + "# position: 0.0001 degrees of a round of the chain. The arm puts the old tool where the\n# new one was, so this is only where the tools begin.\n";
+text += row("pod", { id: "magazine", title: "Magazine", axis: 6, motion: "rotary", clamp_required: 0, gauge_zero: ZERO_LENGTH, x: 0, y: C.pivot + C.reach, z: C.row });
 pockets.forEach((p, i) => {
-  text += row("station", { pod: "carousel", index: i, position: i * 3600000 / C.pockets, physical_tool: i + 1, virtual_tool: i + 1,
+  text += row("station", { pod: "magazine", index: i, position: i * 3600000 / C.pockets, physical_tool: i + 1, virtual_tool: i + 1,
     library: p.id, ext: p.ext, angle: p.angle, name: library[p.id].name });
 });
-text += row("changer", { pod: "carousel", slide_axis: 7, slide_home: 0, slide_out: C.stroke, x: C.x, y: C.y, z: C.z, lift: C.lift, z_safe: C.safe, angle: 0,
+text += row("changer", { pod: "magazine", arm_axis: 7, park: C.park, grip: C.grip, swap: C.swap, x: C.x, y: C.y, z: C.z, z_safe: C.safe, longest: C.longest, angle: 0,
+  lower: "arm_lower", arm_up: "arm_is_up", arm_down: "arm_is_down", pot: "pot_lower", pot_up: "pot_is_up", pot_down: "pot_is_down",
   unclamp: "tool_unclamp", clamped: "tool_clamped", unclamped: "tool_unclamped", door: "magazine_door", door_opened: "magazine_open", door_shut: "magazine_shut" });
 text += row("setter", { kind: "laser", x: S.x, y: S.y, z: S.z, radius: 0, z_safe: C.safe, signal: "tool_setter" });
+text += row("probe", { output: "probe_on", signal: "probe_touch", error: "probe_error", battery: "probe_battery" });
 text += row("lock", { output: "spindle_lock", locked: "spindle_locked", unlocked: "spindle_unlocked", teeth: 48 });
 // Each insert must have the area that ISO 1832 gives its shape and inscribed circle, and
 // end where the holder's reach and length say.

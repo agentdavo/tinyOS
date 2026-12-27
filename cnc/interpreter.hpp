@@ -180,6 +180,7 @@ public:
             uint64_t lost = 0;               // moved by G91 from a place nobody knows
             size_t   lost_line = 0;
             size_t   gear_line = 0;          // of M86
+            size_t   probe_line = 0;         // of G65 P9832, while the probe is on
             int32_t  to[motion::MAX_AXES]{};
             int32_t  highest = INT32_MIN;    // Z of those lines, for a machine without limits
             Output   outputs[MAX_OUTPUTS]{};
@@ -275,7 +276,7 @@ public:
 
         // WaitingMacro: for one of these, for a macro, or for an input if
         // `wait_signal` is set.
-        enum class For : uint8_t { Macro = 0, Changer, Setter, Lock, Unlock, SpindleOn, TableOn, TableSpeed, TableOff, GearLock, Restore };
+        enum class For : uint8_t { Macro = 0, Changer, Setter, Probe, Lock, Unlock, SpindleOn, TableOn, TableSpeed, TableOff, GearLock, Restore };
         For      wait_for = For::Macro;
         // The rest of the line, from its M-code `next_m` on, comes afterwards.
         uint8_t  next_m = 0;                // 0 = nothing is left of a line
@@ -321,6 +322,10 @@ public:
     // A program is being executed on the channel. Its text and selection must
     // not change under it.
     bool executing(size_t channel) const noexcept;
+    // A program is being executed on any channel, or X, Y, Z or another axis is on its way:
+    // not the moment to change what is corrected, or a whole setup.
+    bool any_executing() const noexcept;
+    bool machine_at_work() const noexcept;
     // Program `idx` has a new text: the next start reads it from the top.
     void program_changed(size_t idx) noexcept;
 

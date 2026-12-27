@@ -1,13 +1,14 @@
 (miniOS mill-turn demo: round stock, diameter 96 x 50 mm)
 (program zero: centre of its top. X is a radius while turning)
-G90 G21 G17 G54 G94
+G90 G21 G17 G54 G94 G40 G49 G80
+G28 (up and back, table level)
 (--- rough turning: C80 insert, edge towards the axis ---)
 T21 M6
 M37 (measure length and reach)
 M19 (lock the spindle at the tool's angle)
 G43 H21
 G50 S600
-G96 S180 M3 P2 M8 (the table turns: 180 m/min)
+G96 S180 M3 P2 M8 M31 (the table turns: 180 m/min)
 G95
 G0 X50 Y0
 G0 Z3

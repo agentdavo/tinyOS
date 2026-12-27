@@ -10,10 +10,10 @@ namespace cnc::offsets {
 
 constexpr size_t WORK_OFFSET_COUNT = 6;
 constexpr size_t TOOL_OFFSET_COUNT = 32;
-constexpr size_t AXIS_COUNT = 4;
+constexpr size_t AXIS_COUNT = 6;              // X Y Z A B C
 
 struct OffsetVector {
-    float axis[AXIS_COUNT]{0.0f, 0.0f, 0.0f, 0.0f};
+    float axis[AXIS_COUNT]{};
 };
 
 struct WorkOffset {
@@ -71,6 +71,11 @@ public:
     bool select_work(size_t idx) noexcept;
     bool select_tool(size_t idx) noexcept;
     bool set_work_axis(size_t idx, size_t axis, float value) noexcept;
+    // Moves all work offsets together.
+    const OffsetVector& external() const noexcept { return external_; }
+    bool set_external_axis(size_t axis, float value) noexcept;
+    // Where the zero of a work offset is, with the external one.
+    float zero(size_t idx, size_t axis) const noexcept { return work_offsets_[idx].value.axis[axis] + external_.axis[axis]; }
     bool set_tool_value(size_t idx, float length, float radius, float wear) noexcept;
     // Set the tool-length vector (X/Y/Z) directly. Used by 5-axis TCP setups
     // where length_x and length_y aren't zero. The legacy set_tool_value
@@ -87,6 +92,7 @@ public:
 private:
     std::array<WorkOffset, WORK_OFFSET_COUNT> work_offsets_{};
     std::array<ToolOffset, TOOL_OFFSET_COUNT> tool_offsets_{};
+    OffsetVector external_{};
     size_t active_work_ = 0;
     size_t active_tool_ = 0;
     mutable kernel::core::Spinlock lock_;

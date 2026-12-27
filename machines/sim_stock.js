@@ -5,11 +5,11 @@
 // lose, for the chips, the cutting force and the heat in sim_physics.js.
 "use strict";
 
-const SimStock = ((Gear) => {
+const SimStock = ((Gear, Heat) => {
   const TAU = Math.PI * 2;
   const CELLS = 4;                               // per mm
   const SIZE = { block: { x: 80, y: 80, z: 50 }, round: { r: 48, z: 50 } };   // bolted to the table from below
-  const FIELD = 64;                              // heat and coolant on the work: a map this wide
+  const FIELD = 64;                              // coolant on the work: a map this wide
   const RAW = [0.50, 0.53, 0.56], CUT = [0.80, 0.83, 0.86];                   // as sawn, and freshly cut
 
   /** The material of the work: bright where it was cut, it glows with the heat of the
@@ -20,13 +20,19 @@ const SimStock = ((Gear) => {
     map.needsUpdate = true;
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.55, vertexColors: true, flatShading: true, side: THREE.DoubleSide });
     m.userData.field = map;
+    const heat = m.userData.heat = { heatMap: { value: null }, heatDim: { value: new THREE.Vector3(1, 1, 1) }, heatSize: { value: new THREE.Vector3(size, size, 50) }, heatShow: { value: 0 }, heatFull: { value: 60 } };
     m.onBeforeCompile = (s) => {
-      s.uniforms.field = { value: map };
-      s.vertexShader = "varying vec2 vField;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n vField = position.xy / ${size.toFixed(1)} + 0.5;`);
-      s.fragmentShader = "uniform sampler2D field;\nvarying vec2 vField;\n" + s.fragmentShader
+      const deep = typeof WebGL2RenderingContext !== "undefined";      // else no heat to be seen
+      s.uniforms.field = { value: map }; Object.assign(s.uniforms, heat);
+      s.vertexShader = "varying vec2 vField; varying vec3 vPlace;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n vField = position.xy / ${size.toFixed(1)} + 0.5; vPlace = position;`);
+      s.fragmentShader = "uniform sampler2D field;\nvarying vec2 vField; varying vec3 vPlace;\n" + (deep ? Heat.LOOKUP : "") + s.fragmentShader
         .replace("#include <color_fragment>", "#include <color_fragment>\n vec4 onIt = texture2D(field, vField);\n diffuseColor.rgb *= 1.0 - 0.35 * onIt.g;")
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.06, onIt.g);")
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += onIt.r * onIt.r * vec3(1.0, 0.26, 0.05);");
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n ${deep ? `if (heatShow > 0.5) {
+  float hot = heatAt(vPlace);
+  if (heatShow < 1.5) { float g = clamp(hot / 80.0, 0.0, 1.0); totalEmissiveRadiance += g * g * vec3(1.0, 0.26, 0.05); }
+  else { diffuseColor.rgb *= 0.12; totalEmissiveRadiance += pow(heatColour(hot / heatFull), vec3(2.2)) * 0.9; }
+ }` : ""}`);
     };
     return m;
   }
@@ -91,6 +97,9 @@ const SimStock = ((Gear) => {
       for (let v = 0; v < base; ++v) { this.ring[v] = Math.round(Math.hypot(pos[3 * v], pos[3 * v + 1]) * N); last = Math.max(last, this.ring[v]); }
       this.high = new Float32Array(last + 1);
       this.low = new Float32Array(last + 1);
+      // How far a cell beside a cut is from the edge the cutter left, plus where metal
+      // is: between the cells the probe finds the wall from it (hal/wasm/sim_work.hpp).
+      this.edge = new Float32Array(base);
       this.area = new Float32Array(base);
       for (let v = 0; v < base; ++v) this.area[v] = round ? Math.max(this.ring[v], 0.25) / N * TAU / this.na / N : 1 / (N * N);
       this.renew();
@@ -99,10 +108,15 @@ const SimStock = ((Gear) => {
       for (let v = 0; v < this.cells; ++v) this.pos.array[3 * v + 2] = this.top;
       for (let v = 0; v < this.col.array.length; v += 3) this.col.array.set(RAW, v);
       this.high.fill(this.top);
+      this.edge.fill(1e3);
       this.stale = false;
       this.removed = 0;
+      this.taken();
       this.from = 0; this.to = this.pos.count - 1;
     }
+    /** What was cut since the last call: volume v, the same times its depth, x and y, and
+     *  the heights it was between. */
+    taken() { const c = this.cut; this.cut = { v: 0, d: 0, x: 0, y: 0, lo: 1e9, hi: -1e9 }; return c; }
     /** Before a picture is drawn: only what has changed goes to the graphics card. */
     upload() {
       if (this.to < this.from) return;
@@ -110,8 +124,11 @@ const SimStock = ((Gear) => {
       this.from = Infinity; this.to = -1;
     }
     lower(v, z) {
-      const at = 3 * v, h = this.pos.array;
-      this.removed += (h[at + 2] - z) * this.area[v];
+      const at = 3 * v, h = this.pos.array, deep = h[at + 2] - z, V = deep * this.area[v], c = this.cut;
+      this.removed += V;
+      c.v += V; c.d += V * deep; c.x += V * h[at]; c.y += V * h[at + 1];
+      if (z < c.lo) c.lo = z;
+      if (h[at + 2] > c.hi) c.hi = h[at + 2];
       h[at + 2] = z;
       this.col.array[at] = CUT[0]; this.col.array[at + 1] = CUT[1]; this.col.array[at + 2] = CUT[2];
       if (v < this.from) this.from = v;
@@ -183,7 +200,31 @@ const SimStock = ((Gear) => {
           if (this.at(p, u, turning && !!c.cuts, c)) touched = Math.max(touched, c.cuts ? 1 : 2);
         }
       }
+      // Also where no cell got lower: a circle closes in pieces shorter than the cells.
+      if (turning && tool.solids[0].cuts && a.u[2] > 0.999999 && b.u[2] > 0.999999) this.border(a.p, b.p, tool.solids[0]);
       return touched;
+    }
+    /** An upright cutter went from a to b: where its side left a wall. */
+    border(a, b, c) {
+      const R = c.r, z = Math.min(a[2], b[2]) + c.from + (c.shape === "ball" ? R : c.shape === "drill" ? 0.6 * R : 0);
+      if (z >= this.top) return;
+      const n = this.find(Math.min(a[0], b[0]) - R - 1.1, Math.max(a[0], b[0]) + R + 1.1, Math.min(a[1], b[1]) - R - 1.1, Math.max(a[1], b[1]) + R + 1.1);
+      const h = this.pos.array, dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+      for (let q = 0; q < n; ++q) {
+        const i = this.hit[q], v = 3 * i;
+        if (h[v + 2] < z - 0.02) continue;                   // it passed above
+        const px = h[v] - a[0], py = h[v + 1] - a[1], t = L > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / L)) : 0;
+        const d = Math.hypot(px - t * dx, py - t * dy) - R, was = this.edge[i];
+        // A step in the floor of a wider pocket has an edge of its own.
+        if (d < 1.1 && (d < was || (d > 0 && was < 0 && -was > d && h[v + 2] > z + 0.02))) this.edge[i] = d;
+      }
+    }
+    /** For the probe: the outline, and what was cut. */
+    feel() {
+      const h = new Float32Array(this.cells);
+      for (let v = 0; v < this.cells; ++v) h[v] = this.pos.array[3 * v + 2];
+      return this.round ? { kind: 2, a: SIZE.round.r, b: 0, top: this.top, bore: 0, nu: this.nr, nv: this.na, height: h, edge: this.edge }
+        : { kind: 1, a: SIZE.block.x / 2, b: SIZE.block.y / 2, top: this.top, bore: 0, nu: this.nx + 1, nv: this.ny + 1, height: h, edge: this.edge };
     }
     at(p, u, cuts, c) {
       if (u[2] < 0.05) return false;
@@ -216,7 +257,10 @@ const SimStock = ((Gear) => {
         if (c.shape === "drill" && k2 < 1e-9) lo += Math.sqrt(d2) * 0.6;       // 118 degrees
         const z = a[2] + lo;
         // Only from above: a height cannot show a hole with a roof.
-        if (z >= top - 0.011 || a[2] + hi < top) continue;
+        if (z >= top || a[2] + hi < top) continue;
+        // The last hundredth is cut too, or a floor would stay high for the probe; but
+        // it is no collision.
+        if (z >= top - 0.011) { if (cuts) this.lower(this.hit[q], Math.max(0, z)); continue; }
         touched = true;
         if (cuts) { this.lower(this.hit[q], Math.max(0, z)); this.stale = true; }
       }
@@ -287,6 +331,73 @@ const SimStock = ((Gear) => {
     }
   }
 
+  /** A ring gauge to calibrate the probe with: exactly 50 mm inside, hard and ground. */
+  class Gauge {
+    constructor(parent) {
+      this.r = 25; this.R = 45; this.top = SIZE.block.z; this.size = 2 * this.R; this.removed = 0;
+      const { r, R, top } = this, pts = [[r, 1], [r + 1, 0], [R - 1, 0], [R, 1], [R, top - 1], [R - 1, top], [r + 1, top], [r, top - 1], [r, 1]].map((p) => new THREE.Vector2(...p));
+      const g = new THREE.LatheGeometry(pts, 128); g.rotateX(TAU / 4);
+      g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.82), 3));
+      this.mesh = mesh(parent, g, this.size);
+      this.mesh.material.roughness = 0.18; this.mesh.material.flatShading = false;
+    }
+    renew() {}
+    upload() {}
+    height(x, y) { const d = Math.hypot(x, y); return d >= this.r && d <= this.R ? this.top : -1; }
+    /** Nothing cuts it: the first solid that gets into it has hit it. */
+    pass(a, b, turning, tool) {
+      for (const c of tool.solids) {
+        const d = Math.hypot(b.p[0], b.p[1]), z = b.p[2] + c.from;
+        if (z < this.top - 0.05 && d + c.r > this.r + 0.05 && d - c.r < this.R - 0.05) return 2;
+      }
+      return 0;
+    }
+    turn(a, b, way, tool) { return this.pass(a, b, false, tool); }
+    stab() { return false; }
+    feel() { return { kind: 2, a: this.R, b: 0, top: this.top, bore: this.r, nu: 0, nv: 0 }; }
+  }
+
+  /** The gauge, and beside it near the edge of the table a block with a ball of exactly
+   *  20 mm on a stem, its middle 100 mm high, to find with the probe where the axes of the
+   *  machine are. Far out and high up it moves most when the table tilts and turns. */
+  class BallGauge extends Gauge {
+    constructor(parent) {
+      super(parent);
+      const g = new THREE.Group(), b = this.ball = { r: 10, x: 78, y: 0, z: 100, stem: 5, half: 17, high: 58 };
+      parent.remove(this.mesh); g.add(this.mesh); parent.add(g);
+      const put = (geometry, z, rough) => { const m = mesh(g, geometry, this.size); geometry.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 3).fill(0.82), 3)); m.position.set(b.x, b.y, z); m.material.roughness = rough; m.material.flatShading = false; };
+      put(new THREE.SphereGeometry(b.r, 64, 40), b.z, 0.12);
+      const rod = (r, z0, z1) => { const q = new THREE.CylinderGeometry(r, r, z1 - z0, 48); q.rotateX(TAU / 4); put(q, (z0 + z1) / 2, 0.3); };
+      rod(b.stem, b.high + 6, b.z - 8); rod(9, b.high, b.high + 6);
+      const block = new THREE.BoxGeometry(2 * b.half, 2 * b.half, b.high - 0.4, 1, 1, 1); put(block, b.high / 2, 0.45);
+      for (const x of [-1, 1]) for (const y of [-1, 1]) {      // four screws down into the table
+        const q = new THREE.CylinderGeometry(3.4, 3.4, 0.8, 24); q.rotateX(TAU / 4);
+        q.translate(x * 11.5, y * 11.5, 0); put(q, b.high, 0.5);
+      }
+      this.skins = [this.mesh.material];
+      this.mesh = g;
+    }
+    height(x, y) {
+      const b = this.ball, d2 = (x - b.x) ** 2 + (y - b.y) ** 2;
+      return d2 < b.r * b.r ? b.z + Math.sqrt(b.r * b.r - d2) : super.height(x, y);
+    }
+    pass(p, q, turning, tool) {
+      const b = this.ball, u = q.u;
+      for (const c of tool.solids) {
+        // Nearest place of the tool's axis to a point, for the ball and up its stem.
+        const near = (z, r) => {
+          const d = [b.x - q.p[0], b.y - q.p[1], z - q.p[2]], t = Math.min(c.to, Math.max(c.from, d[0] * u[0] + d[1] * u[1] + d[2] * u[2]));
+          return Math.hypot(d[0] - t * u[0], d[1] - t * u[1], d[2] - t * u[2]) < c.r + r - 0.05;
+        };
+        if (near(b.z, b.r)) return 2;
+        for (let z = 0; z < b.z; z += 5) if (near(z, z < b.high ? 1.15 * b.half : b.stem)) return 2;
+      }
+      // The ring is only judged with the tool upright.
+      return u[2] > 0.9999 ? super.pass(p, q, turning, tool) : 0;
+    }
+    feel() { return { ...super.feel(), ball: this.ball }; }
+  }
+
   /** A turned disc, or a ring, that becomes a gear. Each layer remembers how much is
    *  left of the full depth and where its spaces are. */
   class GearBlank {
@@ -352,6 +463,11 @@ const SimStock = ((Gear) => {
       this.dirty = true;
     }
     get material() { return this.body.material; }
+    /** For the probe: a plain disc or ring. */
+    feel() {
+      const { w } = this, inner = Math.min(w.root, w.tip), outer = Math.max(w.root, w.tip);
+      return this.ring ? { kind: 2, a: this.other, b: 0, top: this.top, bore: inner, nu: 0, nv: 0 } : { kind: 2, a: outer, b: 0, top: this.top, bore: this.other, nu: 0, nv: 0 };
+    }
     layerZ(l) { return this.top - this.width + this.width * l / (this.layers - 1); }
     /** The half angle of a space at radius R with `left` still to go. */
     half(R, left) {
@@ -454,6 +570,7 @@ const SimStock = ((Gear) => {
 
   /** One blank with teeth outside and inside: two that meet on a cylinder in the wall. */
   class BothBlank {
+    feel() { return { ...this.outer.feel(), bore: this.inner.feel().bore }; }
     constructor(parent) {
       this.gear = true;
       this.group = this.mesh = new THREE.Group();
@@ -489,6 +606,6 @@ const SimStock = ((Gear) => {
     }
   }
 
-  return { Block, GearBlank, BothBlank, SIZE, CELLS, FIELD };
-})(typeof SimGear !== "undefined" ? SimGear : require("./sim_gear.js"));
+  return { Block, GearBlank, BothBlank, Gauge, BallGauge, SIZE, CELLS, FIELD };
+})(typeof SimGear !== "undefined" ? SimGear : require("./sim_gear.js"), typeof SimHeat !== "undefined" ? SimHeat : require("./sim_heat.js"));
 if (typeof module !== "undefined") module.exports = SimStock;

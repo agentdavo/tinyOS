@@ -44,6 +44,7 @@
       const i32 = new Int32Array(this.x.memory.buffer);
       const s = {};
       this.names.forEach((n, i) => { s[n] = i32[this.at + i]; });
+      s.pockets = new Uint8Array(this.x.memory.buffer, this.x.sim_pockets(), 30).slice();      // the tool in each pocket, 0 = none
       return s;
     }
 
@@ -93,6 +94,34 @@
     hold() { this.x.sim_hold(); }
     estop() { this.x.sim_estop(); }
     feedOverride(percent) { this.x.sim_feed_override(percent); }
+    /** The work that the probe can feel: feel() of a stock, and how it stands on the table. */
+    putWork(w, at) {
+      const um = (v) => Math.round(v * 1000);
+      const h = this.x.sim_work(w.kind, um(w.a), um(w.b), um(w.top), um(w.bore), um(at.x), um(at.y), um(at.turn), w.nu, w.nv);
+      const b = w.ball;
+      if (b) { const t = at.turn * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); this.x.sim_ball(um(b.r), um(at.x + b.x * c - b.y * s), um(at.y + b.x * s + b.y * c), um(b.z), um(b.stem), um(b.half || 0), um(b.high || 0), t); }
+      else this.x.sim_ball(0, 0, 0, 0, 0, 0, 0, 0);
+      if (!w.nu) return;
+      new Float32Array(this.x.memory.buffer, h, w.height.length).set(w.height);
+      new Float32Array(this.x.memory.buffer, this.x.sim_work_edges(), w.edge.length).set(w.edge);
+    }
+    /** How the axes of this machine really are: 11 errors in mm and radians, in the order of
+     *  machine/kincal.hpp, then how X, Y and Z bend: bow and S of six curves, mm. miniOS
+     *  does not know them; its calibration with a ball finds them. */
+    truth(e) {
+      for (let i = 0; i < 11; ++i) this.x.sim_truth(i, Math.round((e[i] || 0) * (i >= 8 || i & 2 ? 1e9 : 1e6)));
+      for (let i = 0; i < 12; ++i) this.x.sim_bend(i >> 1, i & 1, Math.round((e[11 + i] || 0) * 1e6));
+    }
+    /** What the calibration says about X, Y and Z over the space where the ball was, or null:
+     *  `from` and `to` of the tool tip, mm; `before` and `after`: how far it is off at
+     *  5 x 5 x 5 places, X fastest, um. `with`: `after` was measured, not only expected. */
+    accuracy() {
+      const m = new Float32Array(this.x.memory.buffer, this.x.sim_axis_map(), 9 + 125 * 6);
+      if (!m[0]) return null;
+      const at = (k) => Array.from({ length: 125 }, (_, n) => [...m.subarray(9 + 6 * n + k, 12 + 6 * n + k)]);
+      return { curves: !!m[1], with: !!m[2], from: [...m.subarray(3, 6)], to: [...m.subarray(6, 9)], before: at(0), after: at(3) };
+    }
+    probeText() { return this.cstr(this.x.sim_probe_text()); }
     /** What the cut asks of the motors: Nm at spindle and table, N on the tool. */
     cutLoad(spindle, table, f) { this.x.sim_cut_load(Math.round(spindle * 1000), Math.round(table * 1000), ...f.map((v) => Math.round(v * 10))); }
     slip() { this.x.sim_test_slip(); }

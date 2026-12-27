@@ -20,6 +20,7 @@
 #include "../machine/toollibrary.hpp"
 #include "../machine/toolpods.hpp"
 #include "../machine/toolsetter.hpp"
+#include "../machine/workprobe.hpp"
 #include "../hmi/hmi_service.hpp"
 #include "../fs/vfs.hpp"
 #include "../util.hpp"
@@ -270,8 +271,8 @@ bool manual_move_blocked_locked() {
     return g_machine.mode == Mode::Alarm || interpreter_running_locked() ||
            g_homing_run.load(std::memory_order_relaxed) ||
            motion::g_motion.hold_active() ||
-           // The magazine may be under the spindle, or the tool on the setter.
-           machine::toolchanger::g_service.busy() || machine::toolsetter::g_service.busy();
+           // The arm may hold the tool in the spindle, or the tool be on the setter.
+           machine::toolchanger::g_service.in_the_way() || machine::toolsetter::g_service.busy() || machine::workprobe::g_service.busy();
 }
 
 Mode current_mode_locked() {
@@ -282,7 +283,7 @@ Mode current_mode_locked() {
     if (g_homing_run.load(std::memory_order_relaxed) || axis_homing_active_locked()) return Mode::Homing;
     if (motion::g_motion.hold_active()) return Mode::Hold;
     if (program_paused_locked()) return Mode::Paused;
-    if (interpreter_running_locked() || motion_busy_locked() || machine::toolsetter::g_service.busy() ||
+    if (interpreter_running_locked() || motion_busy_locked() || machine::toolsetter::g_service.busy() || machine::workprobe::g_service.busy() ||
         machine::toolchanger::g_service.state() == machine::toolchanger::State::Working) return Mode::Running;
     return Mode::Ready;
 }
@@ -749,9 +750,9 @@ void spindle_start() {
     // Not with the door open, nor behind a hold that keeps it from turning.
     if (!motion::Kernel::cycle_permitted() || motion::g_motion.interlock_held()) return;
     // Nor with a loose tool, a turning tool, or while the machine handles the tools.
-    if (machine::toolchanger::g_service.clamp_open() || machine::toolchanger::g_service.busy() || machine::toolsetter::g_service.busy()) return;
-    const auto& table = cnc::offsets::g_service;
-    if (table.tool_offsets()[table.active_tool()].kind == cnc::offsets::ToolKind::Turn) return;
+    if (machine::toolchanger::g_service.clamp_open() || machine::toolchanger::g_service.in_the_way() || machine::toolsetter::g_service.busy() || machine::workprobe::g_service.busy()) return;
+    if (machine::toolpods::g_service.probe().used && machine::workprobe::Service::is_probe(machine::toolchanger::g_service.row())) return;
+    if (cnc::offsets::g_service.tool_offsets()[machine::toolchanger::g_service.row()].kind == cnc::offsets::ToolKind::Turn) return;
     core::ScopedLock lock(g_lock);
     if (g_spindle.requested_rpm == 0) return;
     // Refused while the spindle is still stopping; don't show it as running.
@@ -2046,18 +2047,6 @@ CalibrationSnapshot calibration_snapshot() {
     snap.geom_xy_urad = motion::g_motion.get_geometry_error("XY");
     snap.geom_xz_urad = motion::g_motion.get_geometry_error("XZ");
     snap.geom_yz_urad = motion::g_motion.get_geometry_error("YZ");
-
-    snap.sphere_enabled         = motion::g_motion.sphere_enabled();
-    snap.sphere_errors_computed = motion::g_motion.sphere_errors_computed();
-    snap.sphere_diameter_mm     = motion::g_motion.sphere_diameter();
-    snap.sphere_probe_radius_um = motion::g_motion.sphere_probe_radius();
-    snap.sphere_point_count     = motion::g_motion.sphere_point_count();
-    snap.sphere_err_pos_x_urad  = motion::g_motion.sphere_error_pos_x();
-    snap.sphere_err_pos_y_urad  = motion::g_motion.sphere_error_pos_y();
-    snap.sphere_err_pos_z_urad  = motion::g_motion.sphere_error_pos_z();
-    snap.sphere_err_sq_xy_urad  = motion::g_motion.sphere_error_sq_xy();
-    snap.sphere_err_sq_xz_urad  = motion::g_motion.sphere_error_sq_xz();
-    snap.sphere_err_sq_yz_urad  = motion::g_motion.sphere_error_sq_yz();
     return snap;
 }
 
@@ -2089,7 +2078,7 @@ int32_t cal_pec_pending_err() {
 }
 
 bool cal_pec_commit_point() {
-    if (any_master_deadline_faulted()) return false;
+    if (any_master_deadline_faulted() || cnc::interp::g_runtime.machine_at_work()) return false;
     uint8_t axis = 0;
     int32_t pos = 0, err = 0;
     {
@@ -2102,7 +2091,7 @@ bool cal_pec_commit_point() {
 }
 
 void cal_pec_clear() {
-    if (any_master_deadline_faulted()) return;
+    if (any_master_deadline_faulted() || cnc::interp::g_runtime.machine_at_work()) return;
     uint8_t axis = 0;
     {
         core::ScopedLock lock(g_lock);
@@ -2112,7 +2101,7 @@ void cal_pec_clear() {
 }
 
 void cal_pec_set_enabled(bool en) {
-    if (any_master_deadline_faulted()) return;
+    if (any_master_deadline_faulted() || cnc::interp::g_runtime.machine_at_work()) return;
     uint8_t axis = 0;
     {
         core::ScopedLock lock(g_lock);
@@ -2122,29 +2111,14 @@ void cal_pec_set_enabled(bool en) {
 }
 
 void cal_geom_set(const char* pair, int32_t urad) {
-    if (any_master_deadline_faulted()) return;
+    if (any_master_deadline_faulted() || cnc::interp::g_runtime.machine_at_work()) return;
     if (!pair || !*pair) return;
     (void)motion::g_motion.set_geometry_error(pair, urad);
 }
 
 void cal_geom_set_enabled(bool en) {
-    if (any_master_deadline_faulted()) return;
+    if (any_master_deadline_faulted() || cnc::interp::g_runtime.machine_at_work()) return;
     (void)motion::g_motion.enable_geometry(en);
-}
-
-void cal_sphere_compute() {
-    if (any_master_deadline_faulted()) return;
-    (void)motion::g_motion.sphere_compute_errors();
-}
-
-void cal_sphere_set_enabled(bool en) {
-    if (any_master_deadline_faulted()) return;
-    motion::g_motion.sphere_enable(en);
-}
-
-void cal_sphere_clear() {
-    if (any_master_deadline_faulted()) return;
-    motion::g_motion.sphere_clear_points();
 }
 
 // ===== Network setup =====

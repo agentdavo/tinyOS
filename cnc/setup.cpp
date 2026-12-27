@@ -5,8 +5,10 @@
 #include "../core.hpp"
 #include "../fs/vfs.hpp"
 #include "../hal.hpp"
+#include "../machine/kincal.hpp"
 #include "../machine/toollibrary.hpp"
 #include "../machine/toolpods.hpp"
+#include "../machine/workprobe.hpp"
 #include "../miniOS.hpp"
 #include "../motion/motion.hpp"
 #include "../util.hpp"
@@ -97,7 +99,7 @@ void write_active(Writer& w) noexcept {
 }
 
 void write_wcs(Writer& w) noexcept {
-    static const char kAxis[cnc::offsets::AXIS_COUNT] = {'X', 'Y', 'Z', 'A'};
+    static const char kAxis[cnc::offsets::AXIS_COUNT] = {'X', 'Y', 'Z', 'A', 'B', 'C'};
     const auto& work = cnc::offsets::g_service.work_offsets();
     w.puts("[wcs]\n");
     for (size_t i = 0; i < work.size(); ++i) {
@@ -105,6 +107,9 @@ void write_wcs(Writer& w) noexcept {
             w.printf("%s.%c=%ld\n", work[i].name, kAxis[a],
                      static_cast<long>(to_micro(work[i].value.axis[a])));
         }
+    }
+    for (size_t a = 0; a < cnc::offsets::AXIS_COUNT; ++a) {
+        w.printf("EXT.%c=%ld\n", kAxis[a], static_cast<long>(to_micro(cnc::offsets::g_service.external().axis[a])));
     }
     w.puts("\n");
 }
@@ -136,6 +141,24 @@ void write_tools(Writer& w) noexcept {
         w.printf("\n[setter]\nx=%ld\ny=%ld\nz=%ld\nradius=%ld\n", static_cast<long>(to_micro(s.x)), static_cast<long>(to_micro(s.y)), static_cast<long>(to_micro(s.z)),
                  static_cast<long>(to_micro(s.radius)));
     }
+    // What the calibration of the workpiece probe found. K1 to K5: its other styli.
+    if (auto& p = machine::workprobe::g_service; p.present()) {
+        w.printf("\n[probe]\nfast=%ld\nback=%ld\n", static_cast<long>(to_micro(p.fast())), static_cast<long>(to_micro(p.back())));
+        for (size_t k = 0; k <= machine::workprobe::Service::STYLI; ++k) {
+            const auto& s = k == 0 ? p.stylus() : p.kept(k - 1);
+            if (s.radius[0] <= 0.0f) continue;
+            for (size_t i = 0; i < 4; ++i) w.printf("K%u.%u=%ld\n", static_cast<unsigned>(k), static_cast<unsigned>(i), static_cast<long>(to_micro(i < 2 ? s.off[i] : s.radius[i - 2])));
+            for (size_t i = 0; s.round[0] > 0.0f && i < machine::workprobe::Service::DIRECTIONS; ++i)
+                w.printf("K%u.%u=%ld\n", static_cast<unsigned>(k), static_cast<unsigned>(i + 4), static_cast<long>(to_micro(s.round[i])));
+        }
+        for (size_t i = 0; i < machine::workprobe::Service::EXPERIENCE; ++i) {
+            if (p.experience(i) != 0.0f) w.printf("E%u=%ld\n", static_cast<unsigned>(i + 1), static_cast<long>(to_micro(p.experience(i))));
+        }
+    }
+    // Where the arm of the tool changer was taught to stand, degrees.
+    if (const auto& c = machine::toolpods::g_service.changer(); c.used) {
+        w.printf("\n[changer]\npark=%ld\ngrip=%ld\nswap=%ld\n", static_cast<long>(to_micro(c.park)), static_cast<long>(to_micro(c.grip)), static_cast<long>(to_micro(c.swap)));
+    }
     w.puts("\n");
 }
 
@@ -165,9 +188,23 @@ void write_geometry(Writer& w) noexcept {
     w.puts("\n");
 }
 
+// Where the rotary axes really are, in nanometres and nanoradians. From 20 on how X, Y and
+// Z bend, in nanometres, and from 40 on between where, in micrometres.
+void write_axes(Writer& w) noexcept {
+    w.puts("[axes]\n");
+    for (size_t i = 0; i < machine::kincal::LINES; ++i) {
+        const double v = machine::kincal::g_service.applied().v[i] * ((i & 2u) != 0 ? 1e9 : 1e6);
+        w.printf("%u=%ld\n", static_cast<unsigned>(i), static_cast<long>(v < 0.0 ? v - 0.5 : v + 0.5));
+    }
+    const auto& e = machine::kincal::g_service.applied();
+    const auto put = [&w](size_t key, double v) { w.printf("%u=%ld\n", static_cast<unsigned>(key), static_cast<long>(v < 0.0 ? v - 0.5 : v + 0.5)); };
+    for (size_t n = 0; n < machine::kincal::CURVES * machine::kincal::SHAPES; ++n) put(20 + n, e.bow[n / machine::kincal::SHAPES][n % machine::kincal::SHAPES] * 1e6);
+    for (size_t a = 0; a < 3; ++a) { put(40 + 2 * a, e.from[a] * 1e3); put(41 + 2 * a, e.to[a] * 1e3); }
+    w.puts("\n");
+}
+
 void write_sphere(Writer& w) noexcept {
     w.puts("[sphere]\n");
-    w.printf("enabled=%u\n", motion::g_motion.sphere_enabled() ? 1u : 0u);
     w.printf("diameter_um=%ld\n",
              static_cast<long>(to_micro(motion::g_motion.sphere_diameter())));
     w.printf("probe_radius_um=%ld\n", static_cast<long>(motion::g_motion.sphere_probe_radius()));
@@ -306,19 +343,26 @@ void apply_active(const char* key, const char* val, LoadCtx& ctx) noexcept {
     }
 }
 
-// Decode "G54.X" / "G55.A" -> (work_idx, axis_idx). Returns true on
-// recognized labels, false otherwise.
+// Decode "G54.X" / "G55.A" / "EXT.Z" -> (work_idx, axis_idx). Returns true on
+// recognized labels, false otherwise. The external offset is WORK_OFFSET_COUNT.
 bool decode_wcs_key(const char* key, size_t& work_out, size_t& axis_out) noexcept {
-    if (!key || key[0] != 'G' || !kernel::util::isdigit(key[1]) || !kernel::util::isdigit(key[2])) return false;
+    if (!key) return false;
+    if (starts_with(key, "EXT")) {
+        work_out = cnc::offsets::WORK_OFFSET_COUNT;
+    } else {
+        if (key[0] != 'G' || !kernel::util::isdigit(key[1]) || !kernel::util::isdigit(key[2])) return false;
+        const int wcs = (key[1] - '0') * 10 + (key[2] - '0');
+        if (wcs < 54 || wcs > 59) return false;
+        work_out = static_cast<size_t>(wcs - 54);
+    }
     if (key[3] != '.' || key[4] == '\0' || key[5] != '\0') return false;
-    const int wcs = (key[1] - '0') * 10 + (key[2] - '0');
-    if (wcs < 54 || wcs > 59) return false;
-    work_out = static_cast<size_t>(wcs - 54);
     switch (key[4]) {
         case 'X': axis_out = 0; return true;
         case 'Y': axis_out = 1; return true;
         case 'Z': axis_out = 2; return true;
         case 'A': axis_out = 3; return true;
+        case 'B': axis_out = 4; return true;
+        case 'C': axis_out = 5; return true;
         default:  return false;
     }
 }
@@ -330,7 +374,9 @@ void apply_wcs(const char* key, const char* val, LoadCtx& ctx) noexcept {
         ++ctx.unknown_keys;
         return;
     }
-    (void)cnc::offsets::g_service.set_work_axis(w, a, from_micro(static_cast<int32_t>(u)));
+    const float v = from_micro(static_cast<int32_t>(u));
+    if (w == cnc::offsets::WORK_OFFSET_COUNT) (void)cnc::offsets::g_service.set_external_axis(a, v);
+    else (void)cnc::offsets::g_service.set_work_axis(w, a, v);
     ++ctx.applied;
 }
 
@@ -393,6 +439,21 @@ void apply_setter(const char* key, const char* val, LoadCtx& ctx) noexcept {
     if (i > 2) { ++ctx.unknown_keys; return; }
     at[i] = from_micro(static_cast<int32_t>(u));
     pods.set_setter_place(at[0], at[1], at[2]);
+    ++ctx.applied;
+}
+
+// A few degrees from the tool file at most: anything else is of another machine.
+void apply_changer(const char* key, const char* val, LoadCtx& ctx) noexcept {
+    long u = 0;
+    auto& pods = machine::toolpods::g_service;
+    const auto& c = pods.changer();
+    float place[3] = {c.park, c.grip, c.swap};
+    const size_t i = eq(key, "park") ? 0 : eq(key, "grip") ? 1 : eq(key, "swap") ? 2 : 3;
+    if (!c.used || i > 2 || !parse_long(val, u)) { ++ctx.unknown_keys; return; }
+    const float to = from_micro(static_cast<int32_t>(u));
+    if (to - place[i] > 10.0f || place[i] - to > 10.0f) { ++ctx.unknown_keys; return; }
+    place[i] = to;
+    pods.set_arm(place[0], place[1], place[2]);
     ++ctx.applied;
 }
 
@@ -484,16 +545,54 @@ void apply_geometry(const char* key, const char* val, LoadCtx& ctx) noexcept {
     else { ++ctx.unknown_keys; }
 }
 
+void apply_axes(const char* key, const char* val, LoadCtx& ctx) noexcept {
+    using namespace machine::kincal;
+    long n = 0, which = 0;
+    const bool ok = parse_long(key, which) && which >= 0 && parse_long(val, n);
+    const size_t i = static_cast<size_t>(which);
+    auto e = g_service.applied();
+    // 5 mm, 5 milliradians and a bend of 0.1 mm: beyond that the file is wrong, not the machine.
+    if (ok && i < LINES && n <= 5'000'000 && n >= -5'000'000) e.v[i] = static_cast<double>(n) * ((i & 2u) != 0 ? 1e-9 : 1e-6);
+    else if (ok && i >= 20 && i < 20 + CURVES * SHAPES && n <= 100'000 && n >= -100'000) e.bow[(i - 20) / SHAPES][(i - 20) % SHAPES] = static_cast<double>(n) * 1e-6;
+    else if (ok && i >= 40 && i < 46 && n <= 100'000'000 && n >= -100'000'000) (i % 2 == 0 ? e.from : e.to)[(i - 40) / 2] = static_cast<double>(n) * 1e-3;
+    else { ++ctx.unknown_keys; return; }
+    machine::kincal::g_service.restore(e);
+    ++ctx.applied;
+}
+
 void apply_sphere(const char* key, const char* val, LoadCtx& ctx) noexcept {
     long n = 0;
     if (!parse_long(val, n)) { ++ctx.unknown_keys; return; }
-    if (eq(key, "enabled")) { motion::g_motion.sphere_enable(n != 0); ++ctx.applied; }
+    if (eq(key, "enabled")) { ++ctx.applied; }                // of older files; it never did anything
     else if (eq(key, "diameter_um")) { motion::g_motion.sphere_set_diameter(from_micro(static_cast<int32_t>(n))); ++ctx.applied; }
     else if (eq(key, "probe_radius_um")) { motion::g_motion.sphere_set_probe_radius(static_cast<int32_t>(n)); ++ctx.applied; }
     else if (eq(key, "probe_hits")) { motion::g_motion.sphere_set_probe_hits(static_cast<int32_t>(n)); ++ctx.applied; }
     else if (eq(key, "rapid_speed_mm_min")) { motion::g_motion.sphere_set_rapid_speed(static_cast<int32_t>(n)); ++ctx.applied; }
     else if (eq(key, "probe_speed_mm_min")) { motion::g_motion.sphere_set_probe_speed(static_cast<int32_t>(n)); ++ctx.applied; }
     else { ++ctx.unknown_keys; }
+}
+
+void apply_probe(const char* key, const char* val, LoadCtx& ctx) noexcept {
+    using machine::workprobe::Service;
+    auto& p = machine::workprobe::g_service;
+    long u = 0, a = 0, b = 0;
+    if (!parse_long(val, u)) { ++ctx.unknown_keys; return; }
+    const float v = from_micro(static_cast<int32_t>(u));
+    const auto number = [](const char*& s, long& out) {
+        if (!kernel::util::isdigit(*s)) return false;
+        for (out = 0; kernel::util::isdigit(*s); ++s) out = out * 10 + (*s - '0');
+        return true;
+    };
+    const char* s = key + 1;
+    if (eq(key, "fast") && v >= 1.0f && v <= 100.0f) p.fast() = v;
+    else if (eq(key, "back") && v >= 0.1f && v <= 4.0f) p.back() = v;
+    else if (key[0] == 'E' && number(s, a) && *s == '\0' && a >= 1 && a <= static_cast<long>(Service::EXPERIENCE)) p.experience(static_cast<size_t>(a - 1)) = v;
+    else if (key[0] == 'K' && number(s, a) && *s++ == '.' && number(s, b) && *s == '\0' &&
+             a <= static_cast<long>(Service::STYLI) && b < static_cast<long>(4 + Service::DIRECTIONS)) {
+        auto& to = a == 0 ? p.stylus() : p.kept(static_cast<size_t>(a - 1));
+        (b < 2 ? to.off[b] : b < 4 ? to.radius[b - 2] : to.round[b - 4]) = v;
+    } else { ++ctx.unknown_keys; return; }
+    ++ctx.applied;
 }
 
 void load_dispatch(const char* section, const char* key, const char* value, void* user) noexcept {
@@ -508,7 +607,10 @@ void load_dispatch(const char* section, const char* key, const char* value, void
     if (eq(section, "wcs"))      { apply_wcs(key, value, *ctx); return; }
     if (eq(section, "tool"))     { apply_tool(key, value, *ctx); return; }
     if (eq(section, "setter"))   { apply_setter(key, value, *ctx); return; }
+    if (eq(section, "probe"))    { apply_probe(key, value, *ctx); return; }
+    if (eq(section, "changer"))  { apply_changer(key, value, *ctx); return; }
     if (eq(section, "geometry")) { apply_geometry(key, value, *ctx); return; }
+    if (eq(section, "axes"))     { apply_axes(key, value, *ctx); return; }
     if (eq(section, "sphere"))   { apply_sphere(key, value, *ctx); return; }
     const uint8_t pec_axis = section_pec_axis(section);
     if (pec_axis != 0xFF)        { apply_pec(pec_axis, key, value, *ctx); return; }
@@ -527,6 +629,7 @@ bool save_to(const char* path) noexcept {
     write_tools(w);
     write_pec(w);
     write_geometry(w);
+    write_axes(w);
     write_sphere(w);
 
     bool persistent = false;
@@ -544,6 +647,11 @@ bool save_to(const char* path) noexcept {
 
 bool load_from(const char* path) noexcept {
     if (!path || !*path) return false;
+    // It changes offsets, corrections and the lines G43.4 turns about.
+    if (cnc::interp::g_runtime.machine_at_work()) {
+        log("[setup] not loaded: stop the program first\n");
+        return false;
+    }
     const char* data = nullptr;
     size_t size = 0;
     bool from_vfs = kernel::vfs::lookup(path, data, size) && data && size > 0;

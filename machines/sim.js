@@ -30,18 +30,28 @@
   const shop = SimShop.build(scene);
   const mill = Mill.build(scene, lcdTexture);
   scene.traverse((o) => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.55; });
-  const cutting = new SimPhysics.Cutting(), flying = new SimPhysics.Flying(mill);
+  const cutting = new SimPhysics.Cutting(SimHeat.Gpu.able(renderer) ? new SimHeat.Gpu(renderer) : null), flying = new SimPhysics.Flying(mill);
   const water = SimWater.Water.able(renderer) ? new SimWater.Water(renderer, mill, flying, sun) : null;
   if (water) water.tankMesh = shop.tank;
 
+  // How many pixels to a point. A Retina phone has 3: all of them while the view stands
+  // still, 2 while it turns, and fewer for good where the machine cannot keep up.
+  const phone = matchMedia("(max-width:820px), (max-height:480px)");
+  let most = 3, still = true;
+  const density = () => {
+    const { clientWidth: w, clientHeight: h } = canvas.parentElement;
+    const all = devicePixelRatio > 2 && w * h * devicePixelRatio ** 2 > 4.5e6 ? 2 : devicePixelRatio;
+    return Math.min(all, most, still ? 3 : 2);
+  };
   /** "full", or "fast" for a computer that cannot keep up. */
   function picture(kind) {
     const full = kind === "full";
-    renderer.setPixelRatio(full ? Math.min(devicePixelRatio, 2) : 1);
-    sun.shadow.mapSize.setScalar(full ? 4096 : 1024);
+    most = full ? 3 : 1;
+    renderer.setPixelRatio(density());
+    sun.shadow.mapSize.setScalar(!full ? 1024 : phone.matches ? 2048 : 4096);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     renderer.shadowMap.needsUpdate = true;
-    flying.detail = full ? 1 : 0.4;
+    flying.detail = !full ? 0.4 : phone.matches ? 0.6 : 1;
     if (water) water.on = full && !water.failed;                                // else the simple drops
   }
   picture("full");
@@ -60,12 +70,18 @@
     y: () => [[900, -420, 980], [170, 330, 380]],
     z: () => [[430, -330, 1180], [mill.carriage.position.x, mill.bridge.position.y + 101, 1010]],
     a: () => [[-420, -860, 300], [-40, 0, 0]],
-    tools: () => [[950, 1900, 1150], [0, 880, 320]],
-    setter: () => [[260, -330, 420], [-60, 150, 175]],
+    tools: () => [[760, 1500, 900], [0, 620, 460]],
+    setter: () => [[260, -330, 420], [-60, 200, 120]],
     screen: () => {
       mill.panel.updateWorldMatrix(true, false);
       // Far enough to see the whole screen and the keys below it.
       const tan = Math.tan(camera.fov * Math.PI / 360);
+      if (phone.matches) {                                     // the glass alone, below the row of buttons: the keys are on the page
+        const H = canvas.parentElement.clientHeight, strip = 58;
+        const far = Math.max((Mill.SCREEN.h + 6) / 2 / tan * H / (H - strip), (Mill.SCREEN.w + 6) / 2 / tan / camera.aspect);
+        const up = strip * far * tan / H, spot = (y) => mill.panel.localToWorld(mill.panel.worldToLocal(mill.glass.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(0, y, up))).toArray();
+        return [spot(-far), spot(0)];
+      }
       const d = Math.max((Mill.SCREEN.h + 165) / 2 / tan, (Mill.SCREEN.w + 70) / 2 / tan / camera.aspect);
       const at = (y) => mill.panel.localToWorld(new THREE.Vector3(0, y, -42)).toArray();
       return [at(-d), at(0)];
@@ -73,7 +89,9 @@
   };
   let fly = null;
   function goTo(name, now) {
-    $("drives").hidden = name === "screen";                    // it would cover the keys
+    $("drives").hidden = name === "screen" && !phone.matches;  // it would cover the keys
+    document.body.classList.toggle("screen", name === "screen");
+    if (phone.matches && !now) { resize(); scrollTo(0, 0); }
     const [eye, target] = VIEWS[name]().map((v) => new THREE.Vector3(...v));
     // A tall, narrow window has to stand further back.
     if (name !== "screen" && camera.aspect < 1.6) eye.sub(target).multiplyScalar(1.6 / camera.aspect).add(target);
@@ -85,11 +103,19 @@
 
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas.parentElement;
+    renderer.setPixelRatio(density());
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(() => { resize(); renderer.render(scene, camera); }).observe(canvas.parentElement);
+  // On a phone the table of the drives has no room in the picture.
+  const settle = () => (phone.matches ? document.querySelector("aside") : document.querySelector("main")).append($("drives"));
+  phone.addEventListener("change", settle);
+  settle();
+  // Nothing is drawn while the picture is scrolled away.
+  let inSight = true;
+  new IntersectionObserver((e) => { inSight = e[e.length - 1].isIntersecting; }).observe(canvas);
   resize();
   goTo("machine", true);
 
@@ -124,12 +150,17 @@
     os = null; dead = ""; mill.forget(); crash = ""; flying.clear(); if (water) water.clear();
     os = await MiniOS.load(wasm, (l) => console.debug(l));
     os.fitBrake($("brake").checked);
+    os.truth(truth);
     load();
     $("mains").textContent = "Cut the power";
   }
+  let refused = false;                                        // because a program runs: RESET ends it, then it is loaded
   function load() {
     const ok = call((o) => o.loadProgram($("program").value));
-    $("loaded").textContent = ok ? "Loaded." : "Not loaded: a program is running, or the text is over 256 KB: open it as a file.";
+    refused = !ok && !!os && !dead && running(call((o) => o.state()));
+    $("loaded").textContent = ok ? "Loaded." : refused ? "miniOS is still running the program before it. Press RESET: that stops it and loads this one."
+      : dead || !os ? "Not loaded: miniOS is not running." : "Not loaded: the text is over 256 KB. Open it as a file.";
+    return !!ok;
   }
   // Large files stay on this computer's disk and are read as the program runs.
   async function openFile(file) {
@@ -143,34 +174,62 @@
   }
   $("open").addEventListener("click", () => $("file").click());
   $("file").addEventListener("change", (e) => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ""; });
-  $("program").addEventListener("input", () => { $("loaded").textContent = "Changed. Load it to use it."; });
+  $("program").addEventListener("input", () => { refused = false; $("loaded").textContent = "Changed. Load it to use it."; });
   $("load").addEventListener("click", load);
 
   const running = (s) => !!s && s.program_state >= 2 && s.program_state <= 5;
   const press = {
-    reset: () => { crash = ""; if (running(last)) stopped = true; call((o) => o.reset()); },
+    reset: () => {
+      crash = ""; if (running(last)) stopped = true;
+      call((o) => o.reset());
+      if (refused) setTimeout(() => { if (refused && load()) setUp(); }, 300);
+    },
     start: () => { stopped = false; if (last && last.program_state !== 2 && !last.hold) mill.forget(); call((o) => o.start()); },
     hold: () => call((o) => o.hold()),
     estop: () => call((o) => o.estop()),
   };
   for (const k of Object.keys(press)) $(k).addEventListener("click", press[k]);
-  const renew = () => { mill.stock($("stock").value); mill.forget(); };
+  // Crooked: up to 1.5 mm and 1.5 degrees from where the program expects it.
+  const askew = () => { const r = () => (Math.random() * 2 - 1) * 1.5; return $("crooked").checked ? { x: r(), y: r(), turn: r() } : {}; };
+  // A machine as it comes from assembly: lines up to 0.03 mm beside their place, axes up
+  // to 0.1 mm in a metre out of square, rails bent by a few micrometres.
+  let truth = new Array(23).fill(0);
+  const LINE = (i) => i < 8 && !(i & 2);
+  function spoil() {
+    truth = truth.map((_, i) => ($("errors").checked ? (Math.random() * 2 - 1) * (LINE(i) ? 0.03 : i < 11 ? 1e-4 : i & 1 ? 0.007 : 0.003) : 0));
+    mill.spoil(truth);
+    call((o) => o.truth(truth));
+    const um = (i) => { const v = Math.round(truth[i] * (LINE(i) ? 1e3 : 1e6)); return (v < 0 ? "" : "+") + v; };
+    $("truth").textContent = $("errors").checked ? `Really: line of A in Y ${um(0)}, Z ${um(1)} µm, tilted about Y ${um(2)}, Z ${um(3)} µrad; line of C in X ${um(4)}, Y ${um(5)} µm, tilted about X ${um(6)}, Y ${um(7)} µrad; from square X to Y ${um(8)}, X to Z ${um(9)}, Y to Z ${um(10)} µrad; the rails of X, Y and Z are bent by ${[0, 1, 2].map((a) => (1000 * Math.max(...[0, 2].map((k) => Math.abs(truth[11 + 4 * a + k])))).toFixed(1)).join(", ")} µm. miniOS does not know this.` : "";
+  }
+  $("errors").addEventListener("change", spoil);
+  const renew = () => { mill.stock($("stock").value, askew()); mill.forget(); };
   $("block").addEventListener("click", renew);
   $("sweep").addEventListener("click", () => flying.clear());
   $("material").addEventListener("change", (e) => { cutting.material = e.target.value; });
   $("fluid").addEventListener("change", (e) => { flying.group.visible = e.target.checked; });
   $("picture").addEventListener("change", (e) => { byHand = true; picture(e.target.value); resize(); });
   $("stock").addEventListener("change", renew);
+  $("crooked").addEventListener("change", renew);
+  let set = null;                                             // the demo whose work is not on the table yet
   $("demo").addEventListener("change", async () => {
     const d = $("demo");
     try { $("program").value = await (await get(d.value)).text(); } catch (e) { $("loaded").textContent = `Not loaded (${e.message}).`; return; }
-    load();
-    if (running(last)) return;                                // the work in the machine stays
-    const { stock, material } = d.selectedOptions[0].dataset;
+    set = d.selectedOptions[0].dataset;
+    if (load()) setUp();                                      // else the work in the machine stays
+  });
+  function setUp() {
+    if (!set) return;
+    const { stock, material, crooked, errors } = set;
+    set = null;
+    $("crooked").checked = !!crooked;
+    if (errors && !$("errors").checked) { $("errors").checked = true; spoil(); }
     $("stock").value = stock;
     $("material").value = cutting.material = material || "aluminium";
     renew();
-  });
+  }
+  const map = new SimMap.Map3(scene);
+  $("map").addEventListener("change", () => { nextTable = 0; });
   $("clear").addEventListener("change", (e) => mill.seeThrough(e.target.checked));
   $("path").addEventListener("change", (e) => { mill.path.line.visible = mill.lathePath.line.visible = e.target.checked; });
   $("brake").addEventListener("change", (e) => call((o) => o.fitBrake(e.target.checked)));
@@ -235,7 +294,7 @@
   document.addEventListener("visibilitychange", lift);
 
   // ----- what the operator is told
-  const AXES = ["x", "y", "y2", "z", "a", "c", "s", "disc", "slide"];
+  const AXES = ["x", "y", "y2", "z", "a", "c", "s", "chain", "arm"];
   function hint(s) {
     const E = MiniOS.PROGRAM_STATES, tool = mill.held;
     if (dead) return [`miniOS stopped: ${dead}. Reload the page.`, true];
@@ -243,11 +302,13 @@
     if (s.estop && Math.abs(s.skew) > s.max_skew) return ["The two sides of Y drifted apart, so miniOS stopped everything. Press RESET, square the bridge, then RESET again.", true];
     if (s.estop) return ["E-STOP. Press RESET to switch the drives on again.", true];
     if (crash) return [`${crash} Press RESET, get a new workpiece, then START again.`, true];
+    if (s.changer_crash === 20) return ["The stylus of the probe broke: it was pushed too far into something. Reload the page.", true];
     if (s.changer_crash >= 8) return [["The spindle lock was pressed while the spindle turned.", "The spindle lock was pressed between two of its teeth.", "The motor turned against the spindle lock."][s.changer_crash - 8] + " Reload the page.", true];
     if (s.changer_crash) return ["The tool changer moved in a wrong order and hit something. Reload the page.", true];
     if (s.changer_state === 2) return ["The tool change stopped part way. Go on with it on miniOS's tool change page.", true];
     if (s.changer_state === 1) return ["Changing the tool.", false];
     if (s.setter_state === 1) return ["Measuring the tool in the laser beam.", false];
+    if (s.probe_state === 1) return [`The probe is measuring. ${call((o) => o.probeText()) || ""}`, false];
     if (s.squaring) return ["Squaring the bridge. Press RESET when it has stopped.", false];
     if (s.fault_y && Math.abs(s.skew) > s.max_skew) return ["The two sides of Y are out of square, so Y is locked. Press “Square the bridge”, then RESET.", true];
     if (AXES.some((a) => s["fault_" + a])) return ["An axis has a fault. Press RESET to clear it.", true];
@@ -262,7 +323,7 @@
   const rows = AXES.map((a, i) => {
     const tr = document.createElement("tr");
     for (let c = 0; c < 8; ++c) tr.appendChild(document.createElement("td"));
-    tr.children[0].textContent = ["X", "Y left", "Y right", "Z", "A", "C", "Spindle", "Carousel", "Slide"][i];
+    tr.children[0].textContent = ["X", "Y left", "Y right", "Z", "A", "C", "Spindle", "Tool chain", "Tool arm"][i];
     document.querySelector("#drives tbody").appendChild(tr);
     return { a, td: [...tr.children] };
   });
@@ -272,7 +333,7 @@
       const spindle = a === "s", cia = s["cia_" + a], turns = s["enc_" + a] / s["cpr_" + a];
       text(td[1], s.mains ? MiniOS.DRIVE_STATES[cia] : "No power");
       td[1].className = cia === 7 || !s.mains ? "bad" : "";
-      text(td[2], spindle ? (s.lock_ring >= 1000 ? `locked at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "disc" ? "°" : "mm"}`);
+      text(td[2], spindle ? (s.lock_ring >= 1000 ? `locked at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : a === "chain" ? `pocket ${((Math.round(s.pos_chain / s.units_per_mm / 12) % 30) + 30) % 30 + 1}` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "arm" ? "°" : "mm"}`);
       text(td[3], spindle ? "" : `${((s["cmd_" + a] - s["pos_" + a]) / s.units_per_mm).toFixed(4)}`);
       text(td[4], s["enc_" + a].toLocaleString("en"));
       text(td[5], turns.toFixed(2));
@@ -281,10 +342,13 @@
     }
     text($("skew"), `The encoders are ${(Math.abs(s.enc_y2 - s.enc_y) / 10240).toFixed(3)} mm apart. miniOS stops the machine at ${(s.max_skew / s.units_per_mm).toFixed(1)} mm.`);
     const c = cutting.out, deg = (v) => `${v.toFixed(v < 100 ? 1 : 0)} °C`;
-    const say = { rate: `${(c.rate * 0.06).toFixed(1)} cm³/min`, power: `${c.power.toFixed(0)} W`, force: `${c.force.toFixed(0)} N`,
-      torque: `${c.torque.toFixed(2)} Nm`, bend: c.onTable ? "–" : `${c.bend.toFixed(1)} µm`, tool: deg(c.tool), hot: deg(c.hot), grow: `${c.grow.toFixed(1)} µm`,
+    const say = { rate: `${(c.rate * 0.06).toFixed(1)} cm³/min`, power: `${c.power.toFixed(0)} W`, force: c.power ? `${c.force.toFixed(0)} N, up to ${c.peak.toFixed(0)}` : "0 N", grip: c.power && c.ae >= 0.05 ? `${c.ap.toFixed(1)} × ${c.ae.toFixed(1)} mm` : "–", chip: c.power ? `${(c.h * 1000).toFixed(0)} µm, ${deg(c.chip)}` : "–", edge: c.power ? deg(c.edge) : "–",
+      limit: c.limit ? `${c.limit.toFixed(1)} mm${c.ap > c.limit ? ", now over it" : ""}` : "–", scale: $("heat").value === "2" ? `white is ${deg(20 + (cutting.full || 0))}` : "",
+      torque: `${c.torque.toFixed(2)} Nm`, bend: `${c.bend.toFixed(1)} µm`, tool: deg(c.tool), hot: deg(c.hot), grow: `${c.grow.toFixed(1)} µm`,
       chips: `${(cutting.chipVolume / 1000).toFixed(1)} cm³`, coolant: ["off", "flood", "mist", "flood and mist"][s.coolant & 3] };
     for (const k of Object.keys(say)) text($("c_" + k), say[k]);
+    const which = $("map").value;
+    text($("map_text"), map.show(which, which ? call((o) => o.accuracy()) || null : null));
     const [msg, bad] = hint(s);
     if ($("hint").textContent !== msg) $("hint").textContent = msg;
     $("hint").className = bad ? "stop" : "";
@@ -293,7 +357,7 @@
   // ----- every frame
   const SLICE = 4;                                           // ms of machine time per look
   let before = performance.now(), owed = 0, nextTable = 0, loaded = false;
-  let busy = 0, slow = 0, pictures = 0, byHand = false;                              // frames in a row that took too long
+  let busy = 0, slow = 0, pictures = 0, lastTurn = 0, byHand = false;                              // frames in a row that took too long
   function runMachine(ms) {
     owed += ms;
     while (owed >= SLICE && os && !dead) {
@@ -305,6 +369,7 @@
       if (!last) continue;
       const wrong = mill.run(last);
       if (wrong && !last.estop && running(last)) crash = wrong;
+      call((o) => mill.feel(o, last));
       // The cut loads the motors, and miniOS's panel shows their torque.
       const c = cutting.step(SLICE / 1000, last, mill.block, mill.held, mill.tip);
       if (c.power > 0 || loaded) { loaded = c.power > 0; call((o) => o.cutLoad(c.onTable ? 0 : c.torque, c.onTable ? c.torque : 0, c.f)); }
@@ -338,8 +403,10 @@
         mill.brakeState(!!last.brake_fitted, !!last.brake_closed, !!last.brake_a_closed);
         // Drops and chips fly at the pace of the clock on the wall, however fast the machine runs.
         if (flying.group.visible) { flying.step(Math.min(dt / 1000, 0.04), last, cutting); flying.draw(); }
-        for (const skin of mill.block.skins || [mill.block.mesh.material]) cutting.paint(skin.userData.field, $("heat").checked);
+        cutting.heat.flush();
+        for (const skin of mill.block.skins || [mill.block.mesh.material]) cutting.paint(skin, Number($("heat").value));
         mill.refresh(last);
+        mill.conveyor.run(Math.min(dt / 1000, 0.04), !!(last.coolant & 8));
         shop.update(last, now, running(last));
         if (now >= nextTable || dead) { nextTable = now + 100; fitTools(); table(last); }
       }
@@ -351,14 +418,20 @@
       orbit.target.lerpVectors(fly.at0, fly.target, k);
       if (fly.t === 1) fly = null;
     }
-    orbit.update();
+    const turned = orbit.update() || !!fly;
+    if (turned) lastTurn = now;
+    if (still !== now - lastTurn > 250) {
+      still = !still;
+      if (density() !== renderer.getPixelRatio()) resize();
+    }
+    if (!inSight) { pictures = 2; slow = 0; return; }
     // Too slow: fewer pixels first, then simple coolant and coarser shadows. Before
     // drawing, as a new size clears the picture.
     const dense = renderer.getPixelRatio() > 1;
     slow = late > (dense ? 45 : 75) && late < 1000 && !document.hidden ? slow + late : Math.max(0, slow - 2 * late);
     if (slow > 4000 && !byHand && $("picture").value === "full") {
       slow = 0;
-      if (dense) renderer.setPixelRatio(1); else { $("picture").value = "fast"; picture("fast"); }
+      if (dense) most = renderer.getPixelRatio() > 2 ? 2 : 1; else { $("picture").value = "fast"; picture("fast"); }
       resize();
     }
     renderer.shadowMap.autoUpdate = false;                      // every third picture is often enough

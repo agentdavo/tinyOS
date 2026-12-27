@@ -19,7 +19,7 @@ function check(name, ok, detail) {
 }
 const log = [];
 const boot = () => MiniOS.load(wasm, (l) => { log.push(l); if (verbose) console.log("  |", l); });
-const AXES = ["x", "y", "y2", "z", "a", "c", "s", "disc", "slide"];
+const AXES = ["x", "y", "y2", "z", "a", "c", "s", "chain", "arm"];
 const Y2 = 2, Z = 3;
 const RUNNING = 2, COMPLETE = 6, FAULT = 7;
 const U = 10000;                  // motion counts per mm and degree

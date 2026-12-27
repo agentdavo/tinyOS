@@ -252,14 +252,14 @@ const parts = {
     }
   },
   // In the middle of the demos. The tools are measured there, so they are here as well.
-  async demo(name = "demo_millturn.ngc", at = [12, 30, 48, 58], before = [21, 24, 13, 4].map((t) => `T${t} M6\nM37\n`).join("")) {
+  async demo(name = "demo_millturn.ngc", at = [13, 31, 49, 59], before = [21, 24, 13, 4].map((t) => `T${t} M6\nM37\n`).join("")) {
     const lines = fs.readFileSync(path.join(root, "machines", name), "utf8").split(/\r?\n/);
     for (const k of at) {
       const off = await compare(lines, k, null, before);
       check(`${name}, behind line ${k}: ${lines[k - 1]}`, off === "", off);
     }
   },
-  demo2: () => parts.demo(undefined, [70, 86, 100]),
+  demo2: () => parts.demo(undefined, [71, 87, 101]),
   demo5: () => parts.demo("demo_5axis.ngc", [6, 14, 25, 40, 55, 70, 85], ""),
   async codes() {
     const setup = (os) => {

@@ -533,6 +533,10 @@ struct Axis {
     int32_t   load_position_counts      = 0;
     int32_t   load_following_error      = 0;   // load_pos - commanded
     int32_t   outer_trim                = 0;   // last PI output, clipped
+    // What the tables of the machine's own errors add to the drive's target: screw pitch
+    // and squareness. Everything on this side of the drive, the feedback too, is without
+    // it. Motion thread only.
+    int32_t   comp                      = 0;
 
     // Power skiving support: B-axis (tool spindle) for index tooth positions.
     // When configured, the axis operates in dual-mode: CSP for normal motion,
@@ -760,6 +764,7 @@ constexpr size_t MAX_CHANNELS = 2;          // mill + lathe on a mill-turn
 constexpr size_t MAX_BARRIERS = 4;          // how many barriers can be in flight
 constexpr size_t MAX_GEARS    = 4;          // how many gear-links can run concurrently
 constexpr size_t MAX_GANTRYS  = 2;          // how many gantry pairs can run concurrently
+constexpr int32_t MAX_SQUARE_URAD = 2000;   // 0.11 degrees: more is no error but a fault
 constexpr size_t MAX_CAL_POINTS = 32;       // max calibration points per axis
 constexpr size_t MAX_ROTARY_CAL = 4;        // max rotary axes with calibration
 constexpr size_t MAX_SPHERE_PTS = 64;       // max sphere measurement points
@@ -805,7 +810,6 @@ struct SphereMeasPoint {
 
 // Sphere-based calibration — measure at multiple positions, compute errors
 struct SphereCalibration {
-    bool                     enabled = false;
     float                   sphere_diam_mm = 20.0f;   // Renishaw sphere diameter
     int32_t                 probe_radius_um = 0;     // probe radius in micrometers
     int32_t                 probe_hits = 3;          // number of hits per point to average
@@ -843,7 +847,8 @@ struct RotaryCalibration {
 
 // Machine geometry — squareness errors between axis pairs.
 // Stores angular error (in microradians) between axis pairs: XY, XZ, YZ.
-// Example: XY = +100 means Y axis is pitched +100 µrad relative to X (not square).
+// XY = +100: the angle between X+ and Y+ is 90 degrees and 100 µrad, so Y has to move
+// 0.1 mm per metre of X with it. X and Y are put right this way, Z is what they are square to.
 struct MachineGeometry {
     bool    enabled = false;
     int32_t xy_error_urad = 0;   // X vs Y perpendicularity error (µrad)
@@ -1179,14 +1184,15 @@ public:
         return estop_latched_.load(std::memory_order_acquire);
     }
     // Any stop requested or still ramping / this axis only.
-    // The trigger of a touching probe or a tool setter. A machine reads it from an
-    // input terminal in every cycle (bind_touch); touch_level() is for one that has
-    // no terminal. From arm_touch() on, the first cycle with the trigger set keeps
-    // where all axes were.
-    void bind_touch(uint8_t master, uint8_t slave, uint8_t bit) noexcept;
-    void touch_level(bool on) noexcept { touch_.level.store(on, std::memory_order_release); }
-    [[nodiscard]] bool touch_active() const noexcept { return touch_.level.load(std::memory_order_acquire); }
-    void arm_touch() noexcept;
+    // The triggers of the tool setter (0) and of the probe in the spindle (1). A
+    // machine reads them from an input terminal in every cycle (bind_touch);
+    // touch_level() is for one that has no terminal. From arm_touch() on, the first
+    // cycle with this trigger set keeps where all axes were. One is armed at a time.
+    static constexpr size_t TRIGGERS = 2;
+    void bind_touch(uint8_t master, uint8_t slave, uint8_t bit, size_t trigger = 0) noexcept;
+    void touch_level(bool on, size_t trigger = 0) noexcept { touch_.in[trigger].level.store(on, std::memory_order_release); }
+    [[nodiscard]] bool touch_active(size_t trigger = 0) const noexcept { return touch_.in[trigger].level.load(std::memory_order_acquire); }
+    void arm_touch(size_t trigger = 0) noexcept;
     [[nodiscard]] bool touched() const noexcept { return touch_.hit.load(std::memory_order_acquire); }
     [[nodiscard]] int32_t touched_at(size_t i) const noexcept { return i < MAX_AXES ? touch_.at[i] : 0; }
 
@@ -1714,10 +1720,6 @@ public:
     // Uses least-squares fitting to compute 21 error parameters
     bool sphere_compute_errors();
     
-    // Enable/disable volumetric compensation
-    void sphere_enable(bool en) { sphere_cal_.enabled = en; }
-    bool sphere_enabled() const { return sphere_cal_.enabled; }
-    
     // Get individual error components
     int32_t sphere_error_pos_x() const { return sphere_cal_.errors.pos_x_urad; }
     int32_t sphere_error_pos_y() const { return sphere_cal_.errors.pos_y_urad; }
@@ -1726,15 +1728,23 @@ public:
     int32_t sphere_error_sq_xz() const { return sphere_cal_.errors.sq_xz_urad; }
     int32_t sphere_error_sq_yz() const { return sphere_cal_.errors.sq_yz_urad; }
     
-    // Apply volumetric correction to position
-    void sphere_apply_correction(int32_t& x, int32_t& y, int32_t& z) const;
-    
     // Dump sphere calibration status and errors
     void dump_sphere_cal(kernel::hal::UARTDriverOps* uart) const;
 
     // Apply all compensations to a commanded position (X, Y, Z).
-    // Applies linear PEC, rotary offset, and geometry transformation.
+    // Screw pitch (linear PEC), then squareness. See cycle_compensation().
     void apply_compensation(int32_t& x, int32_t& y, int32_t& z) const;
+    // The second half of it alone, counts to add to Y and Z for square axes and to all
+    // three for straight ones, with the axes at x, y, z. Nothing while the geometry is off.
+    void geometry_shift(int32_t x, int32_t y, int32_t z, int32_t by[3]) const;
+    // How X, Y and Z have to be moved so that each runs straight: along each of them a
+    // table from `from` to `to`, counts; beyond that its last value stays. Table n belongs
+    // to axis n / 2 and moves the other two in the order X, Y, Z. In force with the geometry.
+    static constexpr size_t STRAIGHT_TABLES = 6, STRAIGHT_POINTS = 33;
+    static constexpr size_t straight_target(size_t n) noexcept { const size_t axis = n / 2, k = n % 2; return k < axis ? k : k + 1; }
+    bool set_straightness(const int32_t from[3], const int32_t to[3], const int32_t table[STRAIGHT_TABLES][STRAIGHT_POINTS]);
+    void clear_straightness();
+    bool straightness_set() const { return straight_set_.load(std::memory_order_acquire); }
 
     // Task 9.9 — simulated continuous-rotation leader. When non-zero, each
     // cycle adds `velocity_cps * 250 µs / 1e6` counts to the axis's
@@ -1858,6 +1868,9 @@ private:
     std::array<LinearCalibration, MAX_AXES> linear_cal_{};
     std::array<RotaryCalibration, MAX_ROTARY_CAL> rotary_cal_{};
     MachineGeometry                       geometry_{};
+    int32_t                               straight_from_[3]{}, straight_to_[3]{};
+    int32_t                               straight_[STRAIGHT_TABLES][STRAIGHT_POINTS]{};
+    std::atomic<bool>                     straight_set_{false};
     SphereCalibration                     sphere_cal_{};
     MotionStats                          stats_;
     DriveStateMachine                    fsa_;
@@ -1921,8 +1934,9 @@ private:
     void take_rescale(Axis& a) noexcept;
     void cycle_touch() noexcept;
     struct Touch {
-        uint8_t master = 0xFF, slave = 0, bit = 0;
-        std::atomic<bool> level{false}, armed{false}, hit{false};
+        struct { uint8_t master = 0xFF, slave = 0, bit = 0; std::atomic<bool> level{false}; } in[TRIGGERS];
+        std::atomic<uint8_t> which{0};
+        std::atomic<bool> armed{false}, hit{false};
         int32_t at[MAX_AXES]{};
     } touch_;
     void axis_at_rest(size_t axis_idx) noexcept;
@@ -1952,6 +1966,7 @@ private:
     void step_path(PathQueue& p) noexcept;
     void release_path(PathQueue& p) noexcept;
     void cycle_paths() noexcept;
+    void cycle_compensation() noexcept;
     void stop_paths_of(size_t channel_idx) noexcept;
 
     void cycle_mpg(uint64_t now_us) noexcept;

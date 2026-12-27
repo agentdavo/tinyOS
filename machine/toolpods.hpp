@@ -13,22 +13,30 @@ enum class PodMotion : uint8_t {
     Rotary,
 };
 
-// An umbrella tool changer: the pod's disc turns on `Pod::motion_axis` and a slide
-// carries it under the spindle, which lifts off one tool and comes down on the
-// next. Positions in mm. A machine whose file has no `changer` line changes tools
+// A tool changer with a chain magazine and a swing arm. The pod's chain turns on
+// `Pod::motion_axis`, one round of it is 360 degrees. The pot at the change place tips
+// down; a double arm on its own servo takes the tools of the pot and of the spindle at
+// once, goes down, half a turn round and up again. Its jaws open to the front of the way
+// up in angle, so it comes to the tools from below their angle and leaves the same way.
+// Positions in mm and degrees. A machine whose file has no `changer` line changes tools
 // by hand. machine/toolchanger.cpp does it.
 struct Changer {
     float gauge_zero = 0.0f;            // machine zero is the tip of a tool this long
     bool   used = false;
     size_t pod = 0;
-    uint8_t slide_axis = 0xFF;
-    float  slide_home = 0.0f, slide_out = 0.0f;
-    float  x = 0.0f, y = 0.0f, z = 0.0f;       // spindle over the pocket, tool in it
-    float  lift = 0.0f;                        // Z up from there clears the shank
+    uint8_t arm_axis = 0xFF;
+    // Out of the way, at the tools with one end, and with the other: about half a turn on.
+    float  park = 0.0f, grip = 0.0f, swap = 0.0f;
+    float  x = 0.0f, y = 0.0f, z = 0.0f;       // the spindle with its tool in reach of the arm
     float  z_safe = 0.0f;                      // height to travel in X and Y
+    float  longest = 0.0f;                     // tool there is room for, from the face of the spindle, mm
     int32_t angle_mdeg = 0;                    // of the spindle
     char   unclamp[32]{};                      // output: open the clamp
     char   clamped[32]{}, unclamped[32]{};     // inputs
+    char   lower[32]{};                        // output: the arm down, with the tools
+    char   arm_up[32]{}, arm_down[32]{};       // inputs
+    char   pot[32]{};                          // output: tip the pot down
+    char   pot_up[32]{}, pot_down[32]{};       // inputs
     char   door[32]{};                         // output, empty = no door
     char   door_opened[32]{}, door_shut[32]{}; // inputs
 };
@@ -53,6 +61,15 @@ struct Lock {
     int32_t teeth = 0;
     char    output[32]{};                      // on: press it
     char    locked[32]{}, unlocked[32]{};      // inputs: right down, right up
+};
+
+// The workpiece probe in the spindle. A radio interface switches it on and off and
+// gives its trigger, an error and a warning for its battery. machine/workprobe.cpp.
+struct Probe {
+    bool used = false;
+    char output[32]{};                         // on: the probe is awake
+    char signal[32]{}, error[32]{};            // inputs: it touches; no answer from it
+    char battery[32]{};                        // input, may be missing
 };
 
 struct Station {
@@ -106,7 +123,11 @@ public:
     bool set_locked(size_t pod_idx, bool locked) noexcept;
     bool lookup_virtual_tool(uint16_t virtual_tool, size_t& pod_idx, size_t& station_idx) const noexcept;
     const Changer& changer() const noexcept { return changer_; }
+    void set_arm(float park, float grip, float swap) noexcept { changer_.park = park; changer_.grip = grip; changer_.swap = swap; }
+    // The two tools change places in the list. False if one of them has none.
+    bool trade_pockets(uint16_t a, uint16_t b) noexcept;
     const Setter& setter() const noexcept { return setter_; }
+    const Probe& probe() const noexcept { return probe_; }
     const Lock& lock() const noexcept { return ring_; }
     void set_setter_place(float x, float y, float z) noexcept { setter_.x = x; setter_.y = y; setter_.z = z; }
     void set_setter_radius(float r) noexcept { setter_.radius = r; }
@@ -148,6 +169,7 @@ private:
     Changer changer_{};
     Setter  setter_{};
     Lock    ring_{};
+    Probe probe_{};
     mutable kernel::core::Spinlock lock_;
     ChangeStatus change_status_{};
 };

@@ -12,7 +12,7 @@
 //   extensions C3-391.01-32 of 35, 60 and 80 mm: Sandvik Coromant
 //   inserts: the inscribed circles and angles of ISO 1832
 // `est` marks what no source gave. Never published, so chosen here: how far a cutter
-// stands out of its chuck, the lengths of the nuts, the touch probe, and the shape
+// stands out of its chuck, the lengths of the nuts, and the shape
 // of a turning head between the flange and the insert.
 "use strict";
 
@@ -44,7 +44,11 @@ const SimTools = (() => {
     item("SYIC", `PSC32-MAP${d}-50-${z}T`, `INSERT MILL ${d}`, "mill", 60, [{ part: "map", d, l: 50, z }], { corner: 0.8 });
   item("SYIC", "PSC32-FMB16-30", "SHELL MILL 40", "mill", 60, [{ part: "arbor", l: 30, d: 32 }, cut("shell", 40, 20)], { est: 1, corner: 0.8 });
   item("SYIC", "PSC32-32-90", "TEST BAR 32", "probe", 0, [{ part: "arbor", l: 90, d: 32 }]);
-  item("-", "PROBE", "TOUCH PROBE", "probe", 35, [{ part: "probe", d: 40, l: 55 }, cut("probe", 6, 50)], { est: 1 });
+  // Renishaw RMP400 (radio, 40 x 50 mm) on a short C3 adaptor of our own, 35 mm: the flange and
+  // a 20 mm collar round the spigot of the probe, as on Renishaw's C4 shank M-4071-0141 (40).
+  // Their C3 shank, M-4071-0147, is 48 long. The depth of the spigot has to be checked,
+  // with a 50 mm stylus and a 6 mm ruby ball.
+  item("RENISHAW", "RMP400+C3X35", "RMP400 PROBE", "probe", 0, [{ part: "probe", d: 40, l: 85 }, cut("probe", 6, 50)], { est: 1 });
 
   // Power skiving cutters. The makers build them to order for a gear, so these are no
   // products: the sizes follow from teeth, normal module and helix (right-handed is
@@ -134,7 +138,7 @@ const SimTools = (() => {
   const pockets = [
     ...["END MILL 10", "END MILL 6", "END MILL 8", "END MILL 12", "INSERT MILL 16", "SKIVE M2 Z17", "SKIVE M1 Z17 20R",
       "SKIVE M2 Z17 20R", "SHELL MILL 40", "BALL MILL 6", "BALL MILL 10", "DRILL 3.3", "DRILL 5", "DRILL 6.8", "DRILL 8.5",
-      "DRILL 10.2", "DRILL 12", "SPOT DRILL 10", "SLOT MILL 4", "TOUCH PROBE"].map(chuck),
+      "DRILL 10.2", "DRILL 12", "SPOT DRILL 10", "SLOT MILL 4", "RMP400 PROBE"].map(chuck),
     ...["C3-PCLNR-22040-12", "C3-PCLNL-22040-12", "PSC32-MWLNR-22045-08", "C3ADJNR22050-15N", "C3SVJCR22045-16N", "C3-DTJNR-22040-16",
       "C3-PSSNR-22032-12", "C3-SRSCR-22040-10", "C3PCLNR17090-12", "C3SCLCR11070-09"].map(code),
   ].map((id) => ({ id, ext: library[id].ext, angle: library[id].kind === "turn" ? 180 : 0 }));
@@ -198,11 +202,17 @@ const SimTools = (() => {
 
   // Where the holders wait and how they are changed. Machine positions of the zero
   // tool's tip; scripts/wasm_mill_clearance.js goes through the whole change.
-  const CAROUSEL = { pockets: 30, radius: 220, parked: 960, stroke: 550, x: 0, y: 190, z: 250, lift: 30, safe: 350, pitch: 20 };
-  // Renishaw NC4 in two units, let into the side walls 500 mm apart: a beam along X above
-  // everything the tilting table reaches, so that nothing stands in the work area.
-  // Housings 30 x 30 after the NC4+ Blue sheet; the depth is an estimate.
-  const SETTER = { x: 0, y: 150, z: 170, unit: 30, proud: 8 };
+  // A chain with the tools lying backwards runs round an upright rounded rectangle behind
+  // the bridge: `across` and `up` are its straight stretches in pockets, `row` the height
+  // of the lowest one. The pot in the middle of it tips down, `pot` below its hinge is the
+  // face of the tool. The arm turns on `pivot`, `reach` to either side, and goes down by
+  // `lift`. x, y, z: machine position for the change. longest: tool, from the face of the spindle.
+  const CHANGER = { pockets: 30, pitch: 46, across: 6, up: 5, row: 460, pot: 60, x: 0, y: 235, z: 280, safe: 350, longest: 185, pivot: 450, reach: 215, lift: 35, park: 0, grip: 90, swap: 270, gear: 20 };
+  // Renishaw NC4 in two units, let into the side walls 500 mm apart: a beam along X behind
+  // everything the tilting table reaches, and so low that the head never comes down to it:
+  // only a tool can break it, and only behind the work. Housings 30 x 30 after the NC4+
+  // Blue sheet; the depth is an estimate.
+  const SETTER = { x: 0, y: 200, z: 115, unit: 30, proud: 8 };
 
   /** What can run into the work, as cylinders along the axis from the tip: r, from,
    *  to. The one with `cuts` is the cutter; a turning head has none. */
@@ -331,7 +341,17 @@ const SimTools = (() => {
             m.position.x = (p.d / 2 - 2.5) * Math.cos(a); m.position.y = (p.d / 2 - 2.5) * Math.sin(a); m.rotation.z = a;
           }
         }
-        if (p.part === "probe") rod(g, M.black, p.d / 2 - 6, p.d / 2, end, end + 8), rod(g, M.black, p.d / 2, p.d / 2, end + 8, z - 4), rod(g, M.mark, 20.2, 20.2, end + 18, end + 24);
+        if (p.part === "probe") {
+          rod(g, M.steel, 9, 15, end, end + 3); rod(g, M.steel, p.d / 2 - 2, p.d / 2, end + 3, end + 6);
+          rod(g, M.black, p.d / 2, p.d / 2, end + 6, end + 26);                // the window of the radio, lamps behind it
+          rod(g, M.steel, p.d / 2, p.d / 2, end + 26, end + 48); rod(g, M.steel, p.d / 2, p.d / 2 - 2, end + 48, end + 50);
+          rod(g, M.steel, 15, 15, end + 50, top);                               // the collar, four screws hold the spigot
+          for (let i = 0; i < 4; ++i) { const a = i / 4 * TAU, m = rod(g, M.black, 2.5, 2.5, -0.4, 0.4, 6), d = new THREE.Vector3(Math.cos(a), Math.sin(a), 0); m.position.set(15 * d.x, 15 * d.y, end + 60); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d); }
+          for (let i = 0; i < 6; ++i) {
+            const m = add(g, new THREE.BoxGeometry(1.2, 5, 3), M.lamp || (M.lamp = new THREE.MeshStandardMaterial({ color: 0x20302a, emissive: 0x000000, roughness: 0.3 })), end + 16), a = i / 6 * TAU;
+            m.position.x = (p.d / 2) * Math.cos(a); m.position.y = (p.d / 2) * Math.sin(a); m.rotation.z = a; m.name = "lamp";
+          }
+        }
         if (p.part === "weldon") {
           rod(g, M.steel, p.d / 2 - 1, p.d / 2 - 1, end, Math.min(end + p.l - 17, top));
           if (z !== 0 || p.l > PSC.width + 2) rod(g, M.steel, p.d / 2 - 1, R - 1, end + p.l - 17, top);
@@ -392,6 +412,6 @@ const SimTools = (() => {
     }
     return { build, shank, flange };
   }
-  return { library, pockets, EXTENSIONS, PSC, ZERO_LENGTH, CAROUSEL, SETTER, outline, solids, edge, meshes };
+  return { library, pockets, EXTENSIONS, PSC, ZERO_LENGTH, CHANGER, SETTER, outline, solids, edge, meshes };
 })();
 if (typeof module !== "undefined") module.exports = SimTools;

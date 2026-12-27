@@ -85,7 +85,7 @@ namespace ui_builder {
 // add ~140 KB to .bss against the 128 MB image. The next time
 // bottom_nav grows another row, raise here.
 constexpr uint32_t MAX_WIDGETS = 2560;
-constexpr uint32_t MAX_PAGES = 32;
+constexpr uint32_t MAX_PAGES = 40;
 constexpr uint32_t MAX_ACTIONS = 768;
 constexpr uint32_t MAX_CHILD_LINKS = 256;
 constexpr uint32_t MAX_FIELD_LEN = 96;

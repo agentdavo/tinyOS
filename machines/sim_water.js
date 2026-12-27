@@ -4,7 +4,7 @@
 //                    surface, then lit with refraction, reflection and foam
 //   film           : a thin layer on table and work, moved on the GPU by gravity, by the
 //                    turning table, by the jets and by the shape of the work
-//   chute, pools   : streams down the bed, and water in the chip tray and the tank
+//   chute, pools   : streams down the bed, and water in the trough of the conveyor and the tank
 // It only draws: where the drops are comes from sim_physics.js. Without WebGL2 or float
 // targets `Water.able` is false and the page keeps the simple drops.
 "use strict";
@@ -205,8 +205,8 @@ void main() {
         c = mix(c, liquid(p, nn, behind(uv + shift(nn, n, 6.0, z)), 2.5, 0.12 * h), flow * smoothstep(0.3, 0.6, h) * 0.85);
         wetHere = true;
       }
-      // Streams down the bed into the tray.
-      if (!wetHere && chute > 0.005 && abs(p.x) < fall.z && p.y > -331.0 && p.y < 330.0 && abs(p.z - fall.x - p.y * fall.y) < 3.0) {
+      // Streams down the bed to the conveyor.
+      if (!wetHere && chute > 0.005 && abs(p.x) < fall.z && p.y > -192.0 && p.y < 330.0 && abs(p.z - fall.x - p.y * fall.y) < 3.0) {
         float bend = (noise(vec2(p.y * 0.012, 3.0)) - 0.5) * 60.0 + (noise(vec2(p.y * 0.035, time * 0.4)) - 0.5) * 16.0, x = p.x + bend, run = p.y * 0.035 + time * 9.0;
         float spread = exp(-pow(p.x / 130.0, 2.0)) * smoothstep(330.0, 90.0, p.y) * chute;
         #define C(dx, dy) smoothstep(0.72 - 0.42 * spread, 0.95 - 0.3 * spread, fbm(vec2((x + dx) * 0.045, (p.y + dy) * 0.004 + time * 0.25)) + 0.12 * noise(vec2((x + dx) * 0.11, run + dy * 0.035)))
@@ -374,7 +374,7 @@ void main() {
       u.view.value.copy(camera.matrixWorldInverse); u.proj.value.copy(camera.projectionMatrix); u.invProj.value.copy(camera.projectionMatrixInverse); u.invView.value.copy(camera.matrixWorld); u.invWork.value.copy(this.inv);
       u.eye.value.setFromMatrixPosition(camera.matrixWorld); u.sun.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); u.tip.value.copy(tip);
       const y0 = mill.bedAt(0, 0), y1 = mill.bedAt(0, -100);
-      u.fall.value.set(y0, (y0 - y1) / 100, 246); u.tray.value.set(194, -504, -334, mill.trayAt + 3 + 15 * this.level); u.tank.value.set(285, -885, -530, this.tankMesh ? this.tankMesh.position.z + 30 : -1e4);
+      u.fall.value.set(y0, (y0 - y1) / 100, 246); u.tray.value.set(124, -308, -190, mill.trayAt + 3 + 12 * this.level); u.tank.value.set(436, 730, 1295, this.tankMesh ? this.tankMesh.position.z + 30 : -1e4);
       u.size.value.set(W, H); u.time.value = this.time; u.flow.value = this.flow; u.chute.value = this.chute; u.reach.value = reach; u.base.value = mill.gaugeNow;
       this.pass(final, null);
       r.shadowMap.autoUpdate = shadows;

@@ -68,7 +68,7 @@ const SimShop = (() => {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), M.floor); ground.position.z = FLOOR; ground.receiveShadow = true; g.add(ground);
 
     // Lines on the floor round the machine, and a mat where the operator stands.
-    for (const [x0, y0, x1, y1] of [[-1500, -1500, 1500, -1440], [-1500, 1960, 1500, 2020], [-1500, -1440, -1440, 1960], [1440, -1440, 1500, 1960]]) lit.box(M.yellow, x0, y0, FLOOR, x1, y1, FLOOR + 1.2);
+    for (const [x0, y0, x1, y1] of [[-1500, -1500, 1500, -1440], [-1500, 1990, 1500, 2050], [-1500, -1440, -1440, 1990], [1440, -1440, 1500, 1990]]) lit.box(M.yellow, x0, y0, FLOOR, x1, y1, FLOOR + 1.2);
     lit.box(M.rubber, 150, -1330, FLOOR, 1050, -760, FLOOR + 12);
     for (let i = 0; i < 17; ++i) lit.box(M.dark, 170 + i * 52, -1320, FLOOR + 12, 190 + i * 52, -770, FLOOR + 14);
 
@@ -106,12 +106,19 @@ const SimShop = (() => {
     b.box(M.black, cab[0] - 200, cab[1] + 120, 150, cab[0] - 60, cab[1] + 390, 370); b.box(M.dark, cab[0] - 200, cab[1] - 380, -150, cab[0] - 20, cab[1] + 380, 90);
     b.pipe(M.black, 26, [[cab[0] + 100, cab[1] - 100, FLOOR + 40], [-900, 300, FLOOR + 30], [-640, 500, FLOOR + 30], [-362, 560, -560]], 30);
 
-    // Coolant: a tank under the tray, a pump, and the hose up to the bridge.
-    b.box(M.blue, -300, -900, FLOOR + 1, 300, -885, FLOOR + 120); b.box(M.blue, -300, -530, FLOOR + 1, 300, -515, FLOOR + 22);
-    for (const x of [-300, 285]) b.box(M.blue, x, -900, FLOOR + 1, x + 15, -515, FLOOR + 22 + (x < 0 ? 98 : 98));
-    const level = new THREE.Mesh(new THREE.BoxGeometry(570, 355, 60), M.fluid); level.position.set(0, -707, FLOOR + 46); g.add(level);
-    b.rod(M.steel, 46, 215, -820, FLOOR + 60, FLOOR + 210); b.rod(M.blue, 40, 215, -820, FLOOR + 210, FLOOR + 330); b.rod(M.dark, 43, 215, -820, FLOOR + 330, FLOOR + 345);
-    b.pipe(M.black, 13, [[255, -820, FLOOR + 170], [420, -800, FLOOR + 60], [430, -300, FLOOR + 25], [430, 400, FLOOR + 40], [395, 640, -300], [385, 680, 250]], 60);
+    // Coolant: the conveyor's trough drains into a tank behind the machine, which also
+    // catches what drips from the magazine. A pump, and the hose up to the bridge.
+    for (const y of [715, 1295]) b.box(M.blue, -451, y, FLOOR + 1, 451, y + 15, FLOOR + 112);
+    for (const x of [-451, 436]) b.box(M.blue, x, 715, FLOOR + 1, x + 15, 1310, FLOOR + 112);
+    // The bin for the chips, under the end of the conveyor.
+    const B = [-300, 1320, 300, 1825];
+    b.box(M.blue, B[0], B[1], FLOOR + 50, B[2], B[3], FLOOR + 58);
+    for (const y of [B[1], B[3] - 6]) b.box(M.blue, B[0], y, FLOOR + 58, B[2], y + 6, FLOOR + 560);
+    for (const x of [B[0], B[2] - 6]) b.box(M.blue, x, B[1], FLOOR + 58, x + 6, B[3], FLOOR + 560);
+    for (const x of [-255, 255]) for (const y of [B[1] + 50, B[3] - 50]) { b.rod(M.rubber, 24, x, y, FLOOR, FLOOR + 40, 24, 20); b.rod(M.steel, 30, x, y, FLOOR + 40, FLOOR + 50); }
+    const level = new THREE.Mesh(new THREE.BoxGeometry(872, 565, 60), M.fluid); level.position.set(0, 1012, FLOOR + 40); g.add(level);
+    b.rod(M.steel, 46, 370, 1225, FLOOR + 30, FLOOR + 190); b.rod(M.blue, 40, 370, 1225, FLOOR + 190, FLOOR + 310); b.rod(M.dark, 43, 370, 1225, FLOOR + 310, FLOOR + 325);
+    b.pipe(M.black, 13, [[410, 1225, FLOOR + 160], [475, 1180, FLOOR + 190], [480, 900, -400], [430, 745, -250], [395, 715, -50], [385, 680, 250]], 60);
     // Tool trolley with C3 holders, a bench with a vice, an extinguisher.
     const T = [1900, 900];
     b.box(M.blue, T[0], T[1], FLOOR + 110, T[0] + 460, T[1] + 700, 130); for (let i = 0; i < 4; ++i) { b.box(M.steel, T[0] - 8, T[1] + 40, FLOOR + 270 + i * 160, T[0], T[1] + 660, FLOOR + 285 + i * 160); b.box(M.dark, T[0] - 2, T[1] + 12, FLOOR + 296 + i * 160, T[0], T[1] + 688, FLOOR + 299 + i * 160); }
@@ -124,7 +131,7 @@ const SimShop = (() => {
     b.rod(M.red, 80, -2800, 1200, FLOOR + 250, FLOOR + 700); b.rod(M.dark, 26, -2800, 1200, FLOOR + 700, FLOOR + 770);
 
     // Signal tower on the machine: red alarm, yellow held, green running, white mist of work.
-    const tower = new THREE.Group(); tower.position.set(-325, 660, 360); g.add(tower);
+    const tower = new THREE.Group(); tower.position.set(-325, 660, 334); g.add(tower);
     const tb = new Batch(); tb.rod(M.steel, 9, 0, 0, 0, 260); tb.rod(M.dark, 30, 0, 0, 255, 275); tb.rod(M.dark, 30, 0, 0, 455, 470); tb.build(tower);
     const lamps = [0x1fae5b, 0xe9b01e, 0xe03021].map((color, i) => {
       const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0, roughness: 0.25, transparent: true, opacity: 0.85 });
@@ -136,12 +143,12 @@ const SimShop = (() => {
       group: g, tank: level,
       /** Lamps and tank, from miniOS's state. */
       update(s, now, running) {
-        const names = ["x", "y", "y2", "z", "a", "c", "s", "disc", "slide"];
+        const names = ["x", "y", "y2", "z", "a", "c", "s", "chain", "arm"];
         names.forEach((a, i) => { const c = s["cia_" + a]; leds[i].material.color.setHex(!s.mains ? 0x333333 : c === 7 ? 0xff3322 : c === 4 ? 0x33ff77 : now % 1000 < 500 ? 0xffbb33 : 0x553c10); });
         const bad = !!s.estop || s.program_state === 7, wait = !bad && (!!s.hold || !running);
         lamps[2].emissiveIntensity = s.mains && bad ? (now % 800 < 400 ? 1.4 : 0.2) : 0;
         lamps[1].emissiveIntensity = s.mains && wait ? 1.1 : 0; lamps[0].emissiveIntensity = s.mains && running && !bad && !s.hold ? 1.2 : 0;
-        level.position.z = FLOOR + 46 - (s.coolant & 1 ? 9 : 0) + (s.coolant & 1 ? Math.sin(now / 160) : 0);
+        level.position.z = FLOOR + 40 - (s.coolant & 1 ? 9 : 0) + (s.coolant & 1 ? Math.sin(now / 160) : 0);
       },
     };
   }

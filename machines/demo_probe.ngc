@@ -1,0 +1,61 @@
+(miniOS probing demo: an 80 x 80 x 50 mm block that somebody put down crooked)
+(G54 is where it should be. The probe finds where it is, for G55: X, Y, Z and C)
+G90 G21 G17 G54 G94 G40 G49 G80
+G28 (up and back, table level)
+T20 M6 (RMP400 radio probe)
+G43 H20
+G65 P9832 (on)
+(its length, on the table: 50 mm below where the top of the block should be)
+G0 X76 Y0
+G65 P9810 Z-42 F3000
+G65 P9801 Z-50 T20
+G43 H20
+G65 P9810 Z20
+(how far it is turned: two touches on the left side)
+G0 X-54 Y0 C0
+G65 P9810 Z-10 F3000 (protected: stops if it touches)
+G65 P9843 X-40 D40 S2 W1
+G65 P9810 Z20
+(turn the table so that it stands straight, then find its middle and its top)
+G55 G0 C0
+G54 G0 X0 Y0
+G65 P9812 X80 Z-10 R8 S2 W1
+G65 P9812 Y80 Z-10 R8 S2 W1
+G65 P9811 Z0 S2 W1
+G65 P9833 (off)
+G0 Z100
+(mill a square and a round pocket, in the middle of the block)
+T1 M6 (10 mm end mill)
+M37 (measure it: the pocket will be checked)
+G55 G43 H1
+S6000 M3 M8 M31
+G0 X-52 Y-52 Z20
+G1 Z-6 F2000
+G1 X-41 F1500
+G1 Y41
+G1 X41
+G1 Y-41
+G1 X-52
+G0 Z20
+G0 X0 Y0
+G1 Z-8 F600
+G3 X6 I3 J0 F1200
+G3 I-6 J0
+G3 X0 I-3 J0
+(into the last round on an arc, so that nothing is left at its start)
+G3 X10 I5 J0
+G3 I-10 J0
+G3 X0 I-5 J0
+G0 Z100
+M5 M9
+(check both: 72 mm square, 30 mm round, within 0.03 mm)
+T20 M6
+G43 H20
+G65 P9832
+G0 X0 Y0 Z20
+G65 P9812 X72 Z-4 R3 H0.03 M0.05 W1
+G65 P9812 Y72 Z-4 R3 H0.03 M0.05 W1
+G65 P9814 D30 Z-6 R-5 H0.03 M0.05 W1
+G65 P9833
+G0 Z100
+M30

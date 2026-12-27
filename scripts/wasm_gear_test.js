@@ -150,8 +150,7 @@ function panel(os) {
     if (line.startsWith("button") && w.id) at.set(w.id, [+w.x + w.w / 2, +w.y + w.h / 2]);
   }
   const tap = (x, y) => { os.touch(Math.round(x), Math.round(y), true); os.step(120); os.touch(Math.round(x), Math.round(y), false); os.step(250); };
-  tap(840, 1846);                                            // OFFSETS, then the tab GEAR, which is one tab more there
-  tap(950, 110); tap(950, 110);
+  tap(840, 1846); tap(540, 1660); tap(...at.get("ttab_gear"));   // OFFSETS, the pages with the tabs, GEAR
   return (...ids) => { for (const id of ids) { if (!at.has(id)) throw new Error(`no button ${id}`); tap(...at.get(id)); } };
 }
 

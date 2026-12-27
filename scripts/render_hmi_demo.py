@@ -158,7 +158,7 @@ SUBTITLES: List[SubtitleCue] = [
                 "Touch, Index & Hardstop strategies plus live DHCP & ping diag"),
     SubtitleCue(13, 46.0, 50.0, "08  2-TIER CALIBRATION",
                 "Pitch Error, Squareness & 21-Error Volumetric Comp",
-                "Two-tier TSV comp_tabs with live sphere-fit computation"),
+                "Two-tier TSV comp_tabs; the ball on the table finds 11 errors"),
     SubtitleCue(14, 50.0, 54.0, "08  PROBING & BATCH",
                 "Renishaw Probing, 17 TSV Macros & Lights-Out Batch",
                 "Guided metrology cycles and 4-pallet unattended job scheduler"),
@@ -655,17 +655,6 @@ def capture_all_live_frames(qemu_bin: str, elf: Path, sdcard: Path, cap_dir: Pat
         sess.cmd("ui_page geometry")
         snap("cal_geometry", settle=0.25)
 
-        sess.cmd("sphere_clear")
-        sess.cmd("sphere_config 20 3000")
-        sess.cmd("sphere_add 100000 0 0 100018 4 -2")
-        sess.cmd("sphere_add -100000 0 0 -99984 -3 2")
-        sess.cmd("sphere_add 0 100000 0 6 100014 -3")
-        sess.cmd("sphere_add 0 -100000 0 -5 -99988 2")
-        sess.cmd("sphere_add 0 0 100000 -2 3 100011")
-        sess.cmd("sphere_add 70710 70710 70710 70724 70719 70717")
-        sess.cmd("sphere_add -70710 70710 70710 -70698 70721 70716")
-        sess.cmd("sphere_compute")
-        sess.cmd("sphere_enable 1")
         sess.cmd("ui_page sphere")
         snap("cal_sphere", settle=0.25)
 

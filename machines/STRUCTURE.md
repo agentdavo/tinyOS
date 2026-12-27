@@ -11,11 +11,17 @@ that page has every plate with its flat pattern, the parts list and the weights.
   cradle, stress relieved before the seats of guides and bearings are milled.
 - **Tabs, slots and notches** on every plate of the five weldments, so that they hold
   themselves in place before welding: see below.
-- **Hollow sections** for the rack that carries the tool magazine.
-- **Folded sheet**, 2 and 3 mm, for chip tray, drip pan, covers, motor hood and shutter. It
-  carries no load. Flat lengths take the neutral line at 0.42 of the thickness.
+- **Hollow sections** for the rack behind the machine that carries the tool chain, and a welded box
+  for the arm that swaps the tools.
+- **Folded sheet**, 2 and 3 mm, for chip tray, drip pan, covers, motor hood, shutter and the
+  trough of the chip conveyor, which runs under the table and out at the back. It carries no load. Flat lengths take the neutral line at 0.42 of the thickness.
 - **Polymer concrete** in the two side walls of the base, poured through holes in the bottom.
 - A **tuned damper**, 7.5 kg of lead on rubber, inside the ram around the tail of the spindle.
+
+- **Guides**: THK SPS20LR, caged balls, rails 30 mm wide, blocks 28 mm high and 150.5 mm long, on
+  X, Y and Z. They carry the same load in all four directions, which the flatter SPR does not. The
+  sizes are from THK's catalogue and pages, not from its CAD files, and the shape of the ball
+  grooves is only drawn after its pictures.
 
 ## Putting it together
 
@@ -41,21 +47,23 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 
 | | X | Y | Z |
 | --- | --- | --- | --- |
-| Stiffness, N/µm | 13.8 | 15.4 | 35.6 |
-| The same with the spindle turning on its bearings | 11.9 | 13.1 | 31.2 |
-| Weakest against a swinging force, N/µm | 1.6 | 1.0 | 3.0 |
-| The same with the 7.5 kg damper | 2.5 | 3.2 | not worked out |
+| Stiffness, N/µm | 12.0 | 14.1 | 37.2 |
+| The same with the spindle turning on its bearings | 10.6 | 12.2 | 32.5 |
+| Weakest against a swinging force, N/µm | 1.2 | 0.9 | 3.2 |
+| The same with the 7.5 kg damper | 2.0 | 2.8 | not worked out |
 
-- Natural frequencies: 80, 91, 110 and 145 Hz.
-- **X stays below the aim.** A quarter of what gives way in X is the X guides and screw, then
-  the ram (17 %), the carriage (11 %) and the cradle (11 %). Thicker plate alone does not get
+- Natural frequencies: 75, 85, 109 and 137 Hz.
+- **X and Y stay below the aim.** A quarter of what gives way in X is the X guides and screw, then
+  the ram (19 %), the Z guides and screw (15 %) and the cradle (10 %). The size 20 guides made the
+  machine a little softer in X and Y than the larger ones before them, and stiffer in Z. Thicker plate alone does not get
   to 20: 5 mm more on the front of the bridge, the feet and the cheeks was worth 1 % in X.
-- **Filling the base does little for stiffness.** Side walls hollow, side walls filled (186 kg)
-  and the whole base filled (625 kg) gave 13.4, 13.7 and 13.8 N/µm in X. The filling is there
+- **Filling the base does little for stiffness.** On the frame before this one, side walls hollow,
+  side walls filled (186 kg) and the whole base filled (625 kg) gave 13.4, 13.7 and 13.8 N/µm in X.
+  Now the walls hold 179 kg. The filling is there
   for damping, which the model only estimates.
-- Stress is small: 2 MPa from the weight, 4.5 MPa from 1,000 N at the tool.
+- Stress is small: 2 MPa from the weight, 6 MPa from 1,000 N at the tool.
 - Heat: if bridge, carriage, ram and spindle get 1 °C warmer than the base, the tool moves
-  3.2 µm in Y and 2.8 µm in Z.
+  3.0 µm in Y and 2.4 µm in Z.
 - With the table on its side the A motor has to hold 30 Nm. Its peak is 52.7 Nm; for longer
   than a moment, the brake has to hold it.
 

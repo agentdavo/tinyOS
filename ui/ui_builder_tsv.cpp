@@ -16,6 +16,8 @@
 #include "ui/operator_api.hpp"
 #include "ui/mcode_editor.hpp"
 #include "ui/gear_page.hpp"
+#include "ui/measure_page.hpp"
+#include "ui/axes_page.hpp"
 #include "ui/tool_pages.hpp"
 #include "machine/toolchanger.hpp"
 #include "ui/ui.hpp"
@@ -739,6 +741,10 @@ enum class BindKind : uint16_t {
     ToolPageFirst, ToolPageLast = ToolPageFirst + kernel::ui::tool_pages::kBinds - 1,
     // GEAR; ui/gear_page.cpp.
     GearFirst, GearLast = GearFirst + kernel::ui::gear_page::kBinds - 1,
+    // PROBE under OFFSETS; ui/measure_page.cpp.
+    MeasureFirst, MeasureLast = MeasureFirst + kernel::ui::measure_page::kBinds - 1,
+    // 5-AXIS under COMPENSATION; ui/axes_page.cpp.
+    Axes5First, Axes5Last = Axes5First + kernel::ui::axes_page::kBinds - 1,
     // Compensation operator surface (cal_*, cal_geometry, sphere_*) backed by
     // ui::operator_api::calibration_snapshot(). PEC table rows are
     // axis-major: the snapshot already filters to the operator-selected
@@ -750,10 +756,6 @@ enum class BindKind : uint16_t {
     CalPec4Pos, CalPec4Err, CalPec5Pos, CalPec5Err,
     CalPec6Pos, CalPec6Err, CalPec7Pos, CalPec7Err,
     CalGeomXy, CalGeomXz, CalGeomYz, CalGeomEnabled,
-    CalSphereEnabled, CalSphereDiameter, CalSphereProbeUm,
-    CalSpherePoints, CalSphereComputed,
-    CalSphereErrPosX, CalSphereErrPosY, CalSphereErrPosZ,
-    CalSphereErrSqXy, CalSphereErrSqXz, CalSphereErrSqYz,
     // Network setup page — projection of hmi::Service state via
     // operator_api::network_snapshot. IP / gateway / pending fields are
     // formatted dotted-quad in format_bind_value; mac is colon-hex.
@@ -809,7 +811,25 @@ int gear_bind(BindKind bind) {
     return at >= 0 && at < kernel::ui::gear_page::kBinds ? at : -1;
 }
 
+int measure_bind(BindKind bind) {
+    const int at = static_cast<int>(bind) - static_cast<int>(BindKind::MeasureFirst);
+    return at >= 0 && at < kernel::ui::measure_page::kBinds ? at : -1;
+}
+
+int axes5_bind(BindKind bind) {
+    const int at = static_cast<int>(bind) - static_cast<int>(BindKind::Axes5First);
+    return at >= 0 && at < kernel::ui::axes_page::kBinds ? at : -1;
+}
+
 BindKind parse_bind(const char* s) {
+    if (strncmp(s, "axes5:", 6) == 0) {
+        const int at = kernel::ui::axes_page::bind_index(s + 6);
+        return at < 0 ? BindKind::None : static_cast<BindKind>(static_cast<int>(BindKind::Axes5First) + at);
+    }
+    if (strncmp(s, "measure:", 8) == 0) {
+        const int at = kernel::ui::measure_page::bind_index(s + 8);
+        return at < 0 ? BindKind::None : static_cast<BindKind>(static_cast<int>(BindKind::MeasureFirst) + at);
+    }
     if (strncmp(s, "gear:", 5) == 0) {
         const int at = kernel::ui::gear_page::bind_index(s + 5);
         return at < 0 ? BindKind::None : static_cast<BindKind>(static_cast<int>(BindKind::GearFirst) + at);
@@ -1073,17 +1093,6 @@ BindKind parse_bind(const char* s) {
     if (strcmp(s, "cal:geom:xz")        == 0) return BindKind::CalGeomXz;
     if (strcmp(s, "cal:geom:yz")        == 0) return BindKind::CalGeomYz;
     if (strcmp(s, "cal:geom:enabled")   == 0) return BindKind::CalGeomEnabled;
-    if (strcmp(s, "cal:sphere:enabled")  == 0) return BindKind::CalSphereEnabled;
-    if (strcmp(s, "cal:sphere:diameter") == 0) return BindKind::CalSphereDiameter;
-    if (strcmp(s, "cal:sphere:probe_um") == 0) return BindKind::CalSphereProbeUm;
-    if (strcmp(s, "cal:sphere:points")   == 0) return BindKind::CalSpherePoints;
-    if (strcmp(s, "cal:sphere:computed") == 0) return BindKind::CalSphereComputed;
-    if (strcmp(s, "cal:sphere:err_pos_x") == 0) return BindKind::CalSphereErrPosX;
-    if (strcmp(s, "cal:sphere:err_pos_y") == 0) return BindKind::CalSphereErrPosY;
-    if (strcmp(s, "cal:sphere:err_pos_z") == 0) return BindKind::CalSphereErrPosZ;
-    if (strcmp(s, "cal:sphere:err_sq_xy") == 0) return BindKind::CalSphereErrSqXy;
-    if (strcmp(s, "cal:sphere:err_sq_xz") == 0) return BindKind::CalSphereErrSqXz;
-    if (strcmp(s, "cal:sphere:err_sq_yz") == 0) return BindKind::CalSphereErrSqYz;
     if (strcmp(s, "net:ip")             == 0) return BindKind::NetIp;
     if (strcmp(s, "net:gateway")        == 0) return BindKind::NetGateway;
     if (strcmp(s, "net:mac")            == 0) return BindKind::NetMac;
@@ -1187,6 +1196,8 @@ int32_t bound_numeric_value(BindKind bind) {
     if (const int at = mcode_bind(bind); at >= 0) return kernel::ui::mcode_editor::value(at);
     if (const int at = tool_page_bind(bind); at >= 0) return kernel::ui::tool_pages::value(at);
     if (const int at = gear_bind(bind); at >= 0) return kernel::ui::gear_page::value(at);
+    if (const int at = measure_bind(bind); at >= 0) return kernel::ui::measure_page::value(at);
+    if (const int at = axes5_bind(bind); at >= 0) return kernel::ui::axes_page::value(at);
     switch (bind) {
         case BindKind::CycleProgress: {
             const auto snap = cached_machine_snapshot();
@@ -1620,31 +1631,6 @@ int32_t bound_numeric_value(BindKind bind) {
             return cached_calibration_snapshot().geom_yz_urad;
         case BindKind::CalGeomEnabled:
             return cached_calibration_snapshot().geom_enabled ? 1 : 0;
-        case BindKind::CalSphereEnabled:
-            return cached_calibration_snapshot().sphere_enabled ? 1 : 0;
-        case BindKind::CalSphereDiameter:
-            // 1000-scaled mm so format_bind_value's /1000.0f path renders it.
-            return static_cast<int32_t>(
-                cached_calibration_snapshot().sphere_diameter_mm * 1000.0f);
-        case BindKind::CalSphereProbeUm:
-            return cached_calibration_snapshot().sphere_probe_radius_um;
-        case BindKind::CalSpherePoints:
-            return static_cast<int32_t>(
-                cached_calibration_snapshot().sphere_point_count);
-        case BindKind::CalSphereComputed:
-            return cached_calibration_snapshot().sphere_errors_computed ? 1 : 0;
-        case BindKind::CalSphereErrPosX:
-            return cached_calibration_snapshot().sphere_err_pos_x_urad;
-        case BindKind::CalSphereErrPosY:
-            return cached_calibration_snapshot().sphere_err_pos_y_urad;
-        case BindKind::CalSphereErrPosZ:
-            return cached_calibration_snapshot().sphere_err_pos_z_urad;
-        case BindKind::CalSphereErrSqXy:
-            return cached_calibration_snapshot().sphere_err_sq_xy_urad;
-        case BindKind::CalSphereErrSqXz:
-            return cached_calibration_snapshot().sphere_err_sq_xz_urad;
-        case BindKind::CalSphereErrSqYz:
-            return cached_calibration_snapshot().sphere_err_sq_yz_urad;
         case BindKind::NetIp:
             return static_cast<int32_t>(cached_network_snapshot().local_ip);
         case BindKind::NetGateway:
@@ -1761,6 +1747,8 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
     if (const int at = mcode_bind(bind); at >= 0) { kernel::ui::mcode_editor::text(at, buf, buf_size); return; }
     if (const int at = tool_page_bind(bind); at >= 0) { kernel::ui::tool_pages::text(at, buf, buf_size); return; }
     if (const int at = gear_bind(bind); at >= 0) { kernel::ui::gear_page::text(at, buf, buf_size); return; }
+    if (const int at = measure_bind(bind); at >= 0) { kernel::ui::measure_page::text(at, buf, buf_size); return; }
+    if (const int at = axes5_bind(bind); at >= 0) { kernel::ui::axes_page::text(at, buf, buf_size); return; }
     const auto offsets = cached_offsets_snapshot();
     switch (bind) {
         case BindKind::ProgramName:
@@ -2282,31 +2270,12 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
             return;
         }
         case BindKind::CalPecEnabled:
-        case BindKind::CalGeomEnabled:
-        case BindKind::CalSphereEnabled: {
+        case BindKind::CalGeomEnabled: {
             const char* text = bound_numeric_value(bind) ? "ON" : "OFF";
             copy_field(buf, buf_size, text, strlen(text));
             return;
         }
-        case BindKind::CalSphereComputed: {
-            const char* text = bound_numeric_value(bind) ? "READY" : "PENDING";
-            copy_field(buf, buf_size, text, strlen(text));
-            return;
-        }
-        case BindKind::CalSphereDiameter: {
-            const float mm = static_cast<float>(bound_numeric_value(bind)) / 1000.0f;
-            kernel::util::k_snprintf(buf, buf_size, "%s%.2f mm", prefix ? prefix : "",
-                                     static_cast<double>(mm));
-            return;
-        }
-        case BindKind::CalSphereProbeUm: {
-            kernel::util::k_snprintf(buf, buf_size, "%s%ld um", prefix ? prefix : "",
-                                     static_cast<long>(bound_numeric_value(bind)));
-            return;
-        }
-        case BindKind::CalGeomXy: case BindKind::CalGeomXz: case BindKind::CalGeomYz:
-        case BindKind::CalSphereErrPosX: case BindKind::CalSphereErrPosY: case BindKind::CalSphereErrPosZ:
-        case BindKind::CalSphereErrSqXy: case BindKind::CalSphereErrSqXz: case BindKind::CalSphereErrSqYz: {
+        case BindKind::CalGeomXy: case BindKind::CalGeomXz: case BindKind::CalGeomYz: {
             kernel::util::k_snprintf(buf, buf_size, "%s%+ld urad", prefix ? prefix : "",
                                      static_cast<long>(bound_numeric_value(bind)));
             return;
@@ -2341,11 +2310,6 @@ void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* pr
                     return;
                 }
             }
-            kernel::util::k_snprintf(buf, buf_size, "%s%ld", prefix ? prefix : "",
-                                     static_cast<long>(bound_numeric_value(bind)));
-            return;
-        }
-        case BindKind::CalSpherePoints: {
             kernel::util::k_snprintf(buf, buf_size, "%s%ld", prefix ? prefix : "",
                                      static_cast<long>(bound_numeric_value(bind)));
             return;
@@ -3210,6 +3174,14 @@ void run_action_target(const char* target) {
         else if (strcmp(command, "reject") == 0) probe_wizard_reject();
         return;
     }
+    if (strncmp(target, "axes5:", 6) == 0) {
+        kernel::ui::axes_page::action(target + 6);
+        return;
+    }
+    if (strncmp(target, "measure:", 8) == 0) {
+        kernel::ui::measure_page::action(target + 8);
+        return;
+    }
     if (strncmp(target, "gear:", 5) == 0) {
         kernel::ui::gear_page::action(target + 5);
         return;
@@ -3350,12 +3322,6 @@ void run_action_target(const char* target) {
             cal_pec_set_enabled(!calibration_snapshot().pec_enabled);
         } else if (strcmp(command, "geom:enable:toggle") == 0) {
             cal_geom_set_enabled(!calibration_snapshot().geom_enabled);
-        } else if (strcmp(command, "sphere:enable:toggle") == 0) {
-            cal_sphere_set_enabled(!calibration_snapshot().sphere_enabled);
-        } else if (strcmp(command, "sphere:compute") == 0) {
-            cal_sphere_compute();
-        } else if (strcmp(command, "sphere:clear") == 0) {
-            cal_sphere_clear();
         }
     }
     else if (strcmp(target, "mdi:submit") == 0) {
@@ -3741,8 +3707,7 @@ public:
             else if (strcmp(text, "DONE") == 0 || strcmp(text, "INSPECT") == 0) tone = Tone::Ok;
             else if (strcmp(text, "IDLE") == 0) tone = Tone::Muted;
             else tone = Tone::Info;
-        } else if (bind_ == BindKind::CalPecEnabled || bind_ == BindKind::CalGeomEnabled ||
-                   bind_ == BindKind::CalSphereEnabled) {
+        } else if (bind_ == BindKind::CalPecEnabled || bind_ == BindKind::CalGeomEnabled) {
             tone = (strcmp(text, "ON") == 0) ? Tone::Ok : Tone::Muted;
         } else if (bind_ == BindKind::NetDhcpState) {
             if (strcmp(text, "BOUND") == 0 || strcmp(text, "STATIC") == 0) tone = Tone::Ok;
@@ -3900,7 +3865,7 @@ static bool is_nav_or_tab_active(const char* widget_id, const char* target) {
         return strcmp(cur, "ethercat") == 0 || strcmp(cur, "homing") == 0 ||
                strcmp(cur, "alarms") == 0 || strcmp(cur, "network") == 0 ||
                strcmp(cur, "pec") == 0 || strcmp(cur, "geometry") == 0 ||
-               strcmp(cur, "sphere") == 0 || strcmp(cur, "lights_out") == 0 ||
+               strcmp(cur, "sphere") == 0 || strcmp(cur, "straight") == 0 || strcmp(cur, "lights_out") == 0 ||
                strcmp(cur, "probe") == 0 || strcmp(cur, "macros") == 0 ||
                strcmp(cur, "mcodes") == 0;
     }
@@ -3909,12 +3874,14 @@ static bool is_nav_or_tab_active(const char* widget_id, const char* target) {
     }
     if (id_has_substr(widget_id, "nav_offsets") && strcmp(dst, "offsets") == 0) {
         return strcmp(cur, "tool_change") == 0 || strcmp(cur, "tools") == 0 ||
-               strcmp(cur, "changer") == 0 || strcmp(cur, "millturn") == 0;
+               strcmp(cur, "changer") == 0 || strcmp(cur, "arm") == 0 || strcmp(cur, "millturn") == 0 ||
+               strcmp(cur, "gear") == 0 || strcmp(cur, "measure") == 0;
     }
     // Setup-tabs COMP group highlights across all three compensation pages.
     if (id_has_substr(widget_id, "stab_comp") && strcmp(dst, "pec") == 0) {
-        return strcmp(cur, "geometry") == 0 || strcmp(cur, "sphere") == 0;
+        return strcmp(cur, "geometry") == 0 || strcmp(cur, "sphere") == 0 || strcmp(cur, "straight") == 0;
     }
+    if (id_has_substr(widget_id, "ctab_sphere") && strcmp(dst, "sphere") == 0) return strcmp(cur, "straight") == 0;
     return false;
 }
 
@@ -4493,6 +4460,27 @@ private:
     BindKind bind_;
     int32_t  last_values_[4] = {-2147483647 - 1, -2147483647 - 1,
                                 -2147483647 - 1, -2147483647 - 1};
+};
+
+// A chart of the calibration with a ball: bind=axes5:curve:<n> or axes5:space.
+class BuilderAxesChart final : public Widget {
+public:
+    explicit BuilderAxesChart(const WidgetSpec& spec)
+        : Widget(spec.x, spec.y, spec.w > 0 ? static_cast<uint32_t>(spec.w) : 480U, spec.h > 0 ? static_cast<uint32_t>(spec.h) : 220U),
+          chart_(kernel::ui::axes_page::chart(axes5_bind(parse_bind(spec.bind)))) {}
+    static bool wants(const WidgetSpec& spec) {
+        const int at = axes5_bind(parse_bind(spec.bind));
+        return at >= 0 && kernel::ui::axes_page::chart(at) >= 0;
+    }
+    void render(Framebuffer& fb) override {
+        drawn_ = kernel::ui::axes_page::changes();
+        kernel::ui::axes_page::draw(fb, chart_, x_, y_, width_, height_);
+    }
+    void poll_bind_dirty() override { if (kernel::ui::axes_page::changes() != drawn_) mark_dirty(); }
+
+private:
+    int chart_;
+    uint32_t drawn_ = 0;
 };
 
 class BuilderSlider final : public Widget {
@@ -6029,7 +6017,7 @@ template <typename... Ts> constexpr size_t max_sizeof() {
 }
 constexpr size_t kWidgetSlotBytes =
     (max_sizeof<BuilderLabel, BuilderButton, BuilderContainer, BuilderPanel, BuilderSlider,
-                BuilderInput, BuilderProgress, BuilderImage, BuilderGraph>() + 15u) & ~size_t{15};
+                BuilderInput, BuilderProgress, BuilderImage, BuilderGraph, BuilderAxesChart>() + 15u) & ~size_t{15};
 constexpr size_t kUiArenaBytes = kWidgetSlotBytes * MAX_WIDGETS;
 alignas(64) static unsigned char g_ui_arena[kUiArenaBytes];
 static size_t g_ui_arena_used = 0;
@@ -6060,7 +6048,7 @@ Widget* create_widget(const WidgetSpec& spec, int page) {
         case WidgetType::Input: widget = arena_new<BuilderInput>(spec); break;
         case WidgetType::Progress: widget = arena_new<BuilderProgress>(spec); break;
         case WidgetType::Image: widget = arena_new<BuilderImage>(spec); break;
-        case WidgetType::Graph: widget = arena_new<BuilderGraph>(spec); break;
+        case WidgetType::Graph: widget = BuilderAxesChart::wants(spec) ? arena_new<BuilderAxesChart>(spec) : arena_new<BuilderGraph>(spec); break;
         default: break;
     }
     if (widget && (spec.type == WidgetType::Button || spec.type == WidgetType::Slider || spec.type == WidgetType::Input)) {

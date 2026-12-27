@@ -16,7 +16,7 @@ constexpr size_t kAngles = 16;         // buttons for the positions of the spind
 void action(const char* verb) noexcept;            // the part behind "tools:"
 
 // What a "tools:<name>" bind stands for, -1 if there is none.
-constexpr int kBinds = 29 + static_cast<int>(kRows + kAngles) * 2;
+constexpr int kBinds = 34 + static_cast<int>(kRows + kAngles) * 2;
 int     bind_index(const char* name) noexcept;
 void    text(int bind, char* out, size_t size) noexcept;
 int32_t value(int bind) noexcept;                  // for active_if

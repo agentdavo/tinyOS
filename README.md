@@ -90,8 +90,10 @@ Until then, miniOS refuses to move them.
 **[Open the simulator](https://agentdavo.github.io/tinyOS/machines/sim.html)**, press
 RESET, then START. The same kernel, compiled to WebAssembly, runs a simulated
 five-axis mill-turn machine: nine emulated servo drives, turning ballscrews, brakes on Z
-and A, a carousel of 30 tools that it measures in a laser beam, and a working
-touchscreen. It mills, turns and cuts gears by power skiving. To build it yourself:
+and A, a chain of 30 tools that it changes with an arm and measures in a laser beam, a radio
+probe for the workpiece, and a working touchscreen. It mills, turns, cuts gears by power
+skiving, and finds the errors of its own axes with a ball on the table. It fits a phone too.
+To build it yourself:
 
 ```bash
 sudo apt install clang lld

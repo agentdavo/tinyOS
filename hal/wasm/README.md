@@ -20,7 +20,8 @@ Then open http://localhost:8765/sim.html. Press RESET, then START.
 | Motion kernel, path planner, G-code, ladder | Time: one call is one 250 µs cycle |
 | EtherCAT master, CiA-402 state machines, PDOs | Nine drives and an EL5042 encoder terminal (`ethercat/fake_slave.cpp`) that answer its frames |
 | The operator panel and its touch handling | The 19 inch screen: the page shows the framebuffer and sends touches back |
-| Tool change, tool setter, gear skiving, the table as a lathe spindle | Tool magazine, drawbar and the laser of the tool setter, which know nothing of the control's plans: every tool is a little off its list size, and an edge breaks the beam only while it points across |
+| Tool change, tool setter, gear skiving, the table as a lathe spindle | Tool chain, arm, drawbar and the laser of the tool setter, which know nothing of the control's plans: every tool is a little off its list size, and an edge breaks the beam only while it points across |
+| Workpiece probing (`machine/workprobe.cpp`) and the calibration with a ball (`machine/kincal.cpp`) | The radio probe, which feels the work as the page has cut it, 10 ms late, with its ball a little off centre. The axes, which can run beside where they were drawn, out of square and along bent rails |
 | Machine view on the panel | Gravity, the brakes on Z and A, a slipping coupling on Y |
 | | The cut: material removed, force, heat, chips and coolant (in the page) |
 
@@ -41,11 +42,23 @@ No ClearPath can run one: it needs an EtherCAT servo drive made for torque motor
 | A (tilt) | 3 | −110..30° | 1, direct, with a brake |
 | C (table) | 4 | ±3600°, or turning at up to 1,200 rpm | 1, direct |
 | Spindle | 16 | up to 15,000 rpm, held every 22.5° | 1 |
-| Carousel, slide | 6, 7 | 30 pockets, 550 mm | 2 |
+| Tool chain, arm | 6, 7 | 30 pockets, any angle | 2 |
 
 The spindle takes Capto C3 (PSC 32) holders. `machines/sim_tools.js` lists the tools;
 `node scripts/wasm_tools.js` writes the pockets and the tool library from it. Sizes marked
-`est` there are estimates, not a maker's.
+`est` there are estimates, not a maker's. The arm turns above the chain and swaps the tool of the
+spindle with the one in the waiting pocket; its angles are taught on the panel's page Arm.
+`longest` on the `changer` line of `toolpods.tsv` is the longest tool that passes everything
+(185 mm); the library refuses to load a longer one.
+
+T20 is a Renishaw RMP400 radio probe on a short C3 adaptor of our own (35 mm, not a maker's part:
+check the depth of the probe's spigot before making one). `G65 P9832` switches it on, the cycles
+P9801 to P9843 calibrate it and measure faces, bores, bosses, webs, pockets, corners and angles.
+
+A 20 mm ball on a block near the edge of the table finds what is wrong with the axes: `G65 P9881`,
+then `P9880 K1` at many angles of A and C, `K2` where it is only to be checked, and `P9882`. From
+20 positions on it also finds how straight X, Y and Z run where the ball has been. The panel's page 5-AXIS
+writes the program and puts the result to use, CHARTS shows it before and after.
 
 Table and spindle each carry a ring encoder (Renishaw RESA30, BiSS-C, 26 bits) on one
 EL5042. M86 locks the table to the spindle for gear skiving and compares the two rings;
@@ -82,7 +95,10 @@ on a real machine. The drive keeps its torque until the brake has closed (object
 | `../../machines/sim_tools.js` | Holders, cutters and the tool library |
 | `../../machines/sim_stock.js` | The workpieces and how a tool cuts them |
 | `../../machines/sim_gear.js` | Shape of gears and skiving cutters |
-| `../../machines/sim_physics.js` | Cutting force, heat, chips and coolant |
+| `sim_work.hpp` | The workpiece as the probe feels it |
+| `../../machines/sim_physics.js` | Force of each tooth, bending, chatter, heat, chips and coolant |
+| `../../machines/sim_heat.js` | Heat flowing through the work: shaders on the graphics card, or the same on the processor |
+| `../../machines/sim_map.js` | The accuracy map in the 3D view |
 | `../../machines/sim_water.js` | Shaders that draw the coolant as a liquid (WebGL2) |
 | `../../machines/sim_shop.js` | The workshop and the light |
 | `../../machines/minios.js` | Loader; also works in Node |
@@ -102,12 +118,14 @@ make wasm && node scripts/wasm_test.js     # the control
 node scripts/wasm_motion_test.js           # positions, feeds, look-ahead, large programs
 node scripts/wasm_tools_test.js            # tool change, tool setter and its cycles, turning
 node scripts/wasm_gear_test.js             # skives gears and measures them; the panel's page GEAR
+node scripts/wasm_probe_test.js            # workpiece probing, the calibration with a ball, straightness
 node scripts/wasm_restart_test.js          # M0, M1, G28 and starting again at every line of a program
 node scripts/wasm_cut.js                   # runs each demo and measures what it cut
 node scripts/wasm_mill_clearance.js        # the model: nothing touches over the travel
+node scripts/sim_physics_test.js           # the physics of the cut, against what can be worked out by hand
 ```
 
-All but the first and the last take names of single parts, so they can run side by side.
+All but the first and the last two take names of single parts, so they can run side by side.
 The first runs the machine without a browser: straight-line paths, the demo program,
 HOLD, E-STOP, the brake, both Y motors, a drive fault, a lost bus and a touch.
 

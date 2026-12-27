@@ -78,6 +78,7 @@ void Service::reset() noexcept {
     changer_ = Changer{};
     setter_ = Setter{};
     ring_ = Lock{};
+    probe_ = Probe{};
 }
 
 size_t Service::pod_count() const noexcept {
@@ -130,7 +131,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
     reset();
     const char* p = buf;
     const char* end = buf + len;
-    char line[384];
+    char line[512];
     while (p < end) {
         p = next_line(p, end, line, sizeof(line));
         if (line[0] == '\0' || line[0] == '#') continue;
@@ -225,6 +226,18 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             st.laser = kind && kernel::util::kstrcmp(kind, "laser") == 0;
             if (st.used && (st.laser || st.radius > 0.0f) && st.signal[0]) setter_ = st;
         }
+        if (kernel::util::kstrcmp(line, "probe") == 0) {
+            Probe p{};
+            p.used = true;
+            struct { const char* key; char* to; } names[] = {{"output", p.output}, {"signal", p.signal}, {"error", p.error}, {"battery", p.battery}};
+            for (auto& n : names) {
+                const char* v = field_value(rest, n.key, d, sizeof(d));
+                kernel::util::k_snprintf(n.to, sizeof(p.output), "%s", v ? v : "");
+                if (!n.to[0] && n.to != p.battery) p.used = false;
+            }
+            if (!p.used) early_uart_puts("[toolpods] the probe line needs output, signal and error\n");
+            else probe_ = p;
+        }
         if (kernel::util::kstrcmp(line, "lock") == 0) {
             Lock l{};
             l.teeth = static_cast<int32_t>(parse_long(field_value(rest, "teeth", b, sizeof(b)), 0));
@@ -246,25 +259,33 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             for (size_t i = 0; pod_id && i < count_; ++i) {
                 if (kernel::util::kstrcmp(pods_[i].id, pod_id) == 0) { ch.pod = i; ch.used = true; }
             }
-            const long slide = parse_long(field_value(rest, "slide_axis", b, sizeof(b)), -1);
+            const long arm = parse_long(field_value(rest, "arm_axis", b, sizeof(b)), -1);
             struct { const char* key; float* to; } numbers[] = {
-                {"slide_home", &ch.slide_home}, {"slide_out", &ch.slide_out}, {"x", &ch.x}, {"y", &ch.y},
-                {"z", &ch.z}, {"lift", &ch.lift}, {"z_safe", &ch.z_safe}};
+                {"park", &ch.park}, {"grip", &ch.grip}, {"swap", &ch.swap}, {"x", &ch.x}, {"y", &ch.y},
+                {"z", &ch.z}, {"z_safe", &ch.z_safe}, {"longest", &ch.longest}};
             for (auto& n : numbers) {
                 const char* v = field_value(rest, n.key, c, sizeof(c));
                 if (v) *n.to = parse_float(v); else ch.used = false;   // a guess would crash the machine
             }
             struct { const char* key; char* to; } names[] = {
                 {"unclamp", ch.unclamp}, {"clamped", ch.clamped}, {"unclamped", ch.unclamped},
+                {"lower", ch.lower}, {"arm_up", ch.arm_up}, {"arm_down", ch.arm_down},
+                {"pot", ch.pot}, {"pot_up", ch.pot_up}, {"pot_down", ch.pot_down},
                 {"door", ch.door}, {"door_opened", ch.door_opened}, {"door_shut", ch.door_shut}};
             for (auto& n : names) {
                 const char* v = field_value(rest, n.key, d, sizeof(d));
                 kernel::util::k_snprintf(n.to, sizeof(ch.unclamp), "%s", v ? v : "");
             }
             ch.angle_mdeg = static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f);
-            if (slide < 0 || slide >= static_cast<long>(motion::MAX_AXES) || !ch.used || ch.lift <= 0.0f ||
-                pods_[ch.pod].motion_axis < 0 || !ch.unclamp[0] || !ch.clamped[0] || !ch.unclamped[0]) continue;
-            ch.slide_axis = static_cast<uint8_t>(slide);
+            // Whatever is missing, the arm would move without knowing.
+            for (const char* n : {ch.unclamp, ch.clamped, ch.unclamped, ch.lower, ch.arm_up, ch.arm_down, ch.pot, ch.pot_up, ch.pot_down}) {
+                if (!n[0]) ch.used = false;
+            }
+            if (ch.door[0] && (!ch.door_opened[0] || !ch.door_shut[0])) ch.used = false;
+            if (arm < 0 || arm >= static_cast<long>(motion::MAX_AXES) || ch.grip <= ch.park || ch.swap <= ch.grip ||
+                pods_[ch.pod].motion_axis < 0) ch.used = false;
+            if (!ch.used) { early_uart_puts("[toolpods] the changer line is not complete: tools are changed by hand\n"); continue; }
+            ch.arm_axis = static_cast<uint8_t>(arm);
             changer_ = ch;
         }
     }
@@ -301,6 +322,15 @@ bool Service::assign_virtual_tool(size_t pod_idx, size_t station_idx, uint16_t v
     auto& pod = pods_[pod_idx];
     if (station_idx >= pod.station_count) return false;
     pod.stations[station_idx].virtual_tool = virtual_tool;
+    return true;
+}
+
+bool Service::trade_pockets(uint16_t a, uint16_t b) noexcept {
+    size_t pod_a = 0, at_a = 0, pod_b = 0, at_b = 0;
+    if (!lookup_virtual_tool(a, pod_a, at_a) || !lookup_virtual_tool(b, pod_b, at_b)) return false;
+    kernel::core::ScopedLock lock(lock_);
+    pods_[pod_a].stations[at_a].virtual_tool = b;
+    pods_[pod_b].stations[at_b].virtual_tool = a;
     return true;
 }
 

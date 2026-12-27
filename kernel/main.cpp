@@ -22,8 +22,11 @@
 #include "automation/ladder_runtime.hpp"
 #include "automation/probe_runtime.hpp"
 #include "machine/toollibrary.hpp"
+#include "machine/toolchanger.hpp"
 #include "machine/toolpods.hpp"
 #include "machine/toolsetter.hpp"
+#include "machine/kincal.hpp"
+#include "machine/workprobe.hpp"
 #include "machine/spindlelock.hpp"
 #include "machine/pallet.hpp"
 #include "cnc/jobs.hpp"
@@ -243,6 +246,7 @@ void load_runtime_tsvs() {
         const char* tp_data = nullptr; size_t tp_len = 0;
         if (kernel::vfs::lookup("system/machine/embedded_toolpods.tsv", tp_data, tp_len) && tp_len > 0) {
             (void)machine::toolpods::g_service.load_tsv(tp_data, tp_len);
+            machine::toolchanger::g_service.load();
         }
     }
     {
@@ -263,6 +267,7 @@ void load_runtime_tsvs() {
         (void)machine::g_registry.load_signal_tsv(reinterpret_cast<const char*>(signals_start), signals_end - signals_start);
     }
     machine::toolsetter::g_service.bind_signal();
+    machine::workprobe::g_service.bind_signal();
     // They name macros and signals, so after both.
     machine::mcodes::g_service.load(_binary_embedded_mcodes_tsv_start,
                                     static_cast<size_t>(_binary_embedded_mcodes_tsv_end - _binary_embedded_mcodes_tsv_start));
@@ -272,6 +277,8 @@ void load_runtime_tsvs() {
         (void)machine::topology::g_service.load_tsv(reinterpret_cast<const char*>(topology_start), topology_end - topology_start);
     }
     machine::spindlelock::g_service.start_up();
+    // For the calibration with a ball. G43.4 is not given the drawing, only what was measured.
+    (void)machine::kincal::g_service.load(false);
     const uintptr_t placement_start = reinterpret_cast<uintptr_t>(&_binary_embedded_placement_tsv_start);
     const uintptr_t placement_end = reinterpret_cast<uintptr_t>(&_binary_embedded_placement_tsv_end);
     if (placement_end > placement_start) {
