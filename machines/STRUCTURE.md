@@ -89,7 +89,7 @@ left and right, are two weldments of their own that are bolted on.
 
 ## The enclosure
 
-`enclosure()` in `scripts/mill_plates.py`, sizes in `CABIN`. Sheet of 2 mm, 105 kg with the apron. It
+`enclosure()` in `scripts/mill_plates.py`, sizes in `CABIN`. Sheet of 2 mm, 108 kg with the apron. It
 stands on rubber on the base, touches nothing that moves, and its stiffness and weight are not in
 the model.
 
@@ -98,6 +98,17 @@ the model.
   the motor of X on the right and the caps of the walls on the left.
 - **The door lifts** by 590 mm behind the front panel, so it needs no room beside the machine. The
   opening is 660 x 558 mm. A constant-force spring at the top of each guide carries half its weight.
+- **The door is sealed by double folds**, and every one of them empties to the inside, on the apron.
+  Below, a lip stands in front of a sloping tray, and a hook on the door comes down over it; the tray's slots
+  open behind the lip's lower half. On top the door has a channel, with slots under a hood, and a rubber
+  flap on the panel hangs into it: that catches what runs down behind the panel. At the sides the door runs
+  in U-shaped guides with a rubber wiper on each face.
+- **How tight that is**: `node scripts/sim_door_test.js` aims jets of 5, 20 and 60 m/s at the edges and
+  lets each drop bounce between the sheets as they are drawn. At most 0.1 % gets out; without the folds it
+  was 2 to 16 %. How a drop bounces is a guess, so this compares designs and proves nothing about a real door.
+  With the rubber gone (`--worn`) 2 % passes at the sides and 30 % of what runs down behind the panel,
+  so flap and wipers have to be replaced when they harden. The slots are 5 and 8 mm wide and need rinsing.
+  Mist gets through any of this; the round opening in the roof is for an extractor.
 - **Windows** are 12 mm polycarbonate, held by 28 mm all round, with glass on the wet side of the
   door's. The German accident insurers' [sheet on vision panels](https://www.dguv.de/medien/fb-holzundmetall/publikationen-dokumente/infoblaetter/infobl_englisch/040_protectivevisonpanels.pdf)
   gives 25 mm of overlap at that thickness, for lathes. Nobody has calculated or tested what these panes stop.

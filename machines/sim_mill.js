@@ -34,7 +34,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     clear: mat(0xcfe0e4, 0.08, 0, { transparent: true, opacity: 0.18, depthWrite: false }),
     brakeOpen: mat(0x3f8f5c, 0.5, 0), brakeShut: mat(0xd8402c, 0.5, 0),
     apron: finish(mat(0xc2c6c7, 0.36, 0.9), "brushed"),
-    panel: finish(mat(0xe3e6e2, 0.5, 0, { side: THREE.DoubleSide }), "paint"), door: finish(mat(0x2f424b, 0.46, 0, { side: THREE.DoubleSide }), "paint"),      // last: seen before what lies right behind them
+    panel: finish(mat(0xe3e6e2, 0.5, 0, { side: THREE.DoubleSide }), "paint"), door: finish(mat(0x2f424b, 0.46, 0, { side: THREE.DoubleSide }), "paint"), seal: finish(mat(0x24303a, 0.55, 0), "rubber"),      // last: seen before what lies right behind them
   };
 
   function add(parent, geo, material, x = 0, y = 0, z = 0) {
@@ -529,6 +529,7 @@ void main() {
         const g = cabin[n] = n === "door" ? shut : group(base), m = cast(g, "cabin " + n, 0, n === "door" ? M.door : M.panel);
         m.userData.os = false; m.castShadow = false;           // it would only be dark inside
       }
+      { const m = cast(cabin.front, "cabin seals", 0, M.seal); m.userData.os = false; m.castShadow = false; }
       const pane = (g, x0, y0, z0, x1, y1, z1) => { const w = box(g, M.clear, x0, y0, z0, x1, y1, z1); w.userData.os = false; w.castShadow = false; };
       const [y, half, d0, d1] = ROOM.door, [w0, w1, z0, z1] = ROOM.window;
       pane(shut, -half + 34, y - 6, d0 + 42, half - 34, y + 6, d1 - 34);
@@ -881,7 +882,7 @@ void main() {
     box(panel, M.castingDark, -w / 2 - 22, 0, -h / 2 - 102, w / 2 + 22, back, h / 2 + 22);
     box(panel, M.black, -w / 2 - 9, -4, -h / 2 - 9, w / 2 + 9, 2, h / 2 + 9);
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false }));
+      new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60 }));      // from afar its black frame, drawn forward by layers(), would hide it
     glass.rotation.x = Math.PI / 2;                            // faces the operator, -Y
     glass.position.y = -4.6;
     panel.add(glass);
@@ -912,7 +913,7 @@ void main() {
 
     layers(Object.values(M).filter((m) => m.isMaterial));
     // The more a face is seen edge-on, the more that pulls it forward: thin sheet behind a panel would show through.
-    for (const m of [M.apron, M.panel, M.door]) m.polygonOffsetFactor = 0;
+    for (const m of [M.apron, M.panel, M.door, M.seal]) m.polygonOffsetFactor = 0;
     const castings = [M.casting, M.castingDark, M.seats];
     const inv = new THREE.Matrix4(), vec = new THREE.Vector3();
     let pads = 0, tip = null, felt = "";
@@ -1038,7 +1039,8 @@ void main() {
         const X = p[o], Y = p[o + 1], Z = p[o + 2], ax = Math.abs(X), side = X < 0 ? -1 : 1;
         const was = Math.abs(x), far = X < 0 ? -ROOM.left : ROOM.right, under = Y > 92 ? LEDGE : 118 + (92 - Y) * 114 / 242;      // the walls lean out over the ledges
         const stop = (k, at, s) => { p[o + k] = at; v[o + k] = -s * Math.min(80, Math.abs(v[o + k]) * 0.12); return true; };
-        // The enclosure. Through the open door it may leave.
+        // The enclosure. Through the open door it may leave. Shut, the door is a wall:
+        // scripts/sim_door_test.js lets drops at the gaps between the sheets as they are drawn.
         if (y < ROOM.front) return false;
         const [doorY, half, d0, d1] = ROOM.door;
         if (Y < doorY + 8 && y >= doorY + 8 && ax < half && Z > d0 + doorUp && Z < d1 + doorUp) return stop(1, doorY + 9, -1);

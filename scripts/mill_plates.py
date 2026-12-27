@@ -197,6 +197,10 @@ class Shop:
         solid = poly(edge, axis, a, b - a)
         self.pieces.append(Piece(part, name, "sheet", t, solid, [(0, 0), (b - a, 0), (b - a, flat), (0, flat)], folds=folds, note=note or f"inner radius {r:g}"))
 
+    def rubber(self, name, axis, points, a, b, stock, note=""):
+        """A seal of the enclosure, bought by the metre; its cross section along an axis."""
+        self.pieces.append(Piece("cabin seals", name, "bought", 0, poly(points, axis, a, b - a), [(0, 0), (1, 0), (1, 1), (0, 1)], stock=f"EPDM, {stock}, {b - a:g} long", note=note))
+
     def section(self, part, name, axis, a, b, u0, v0, u1, v1, wall):
         """A square or rectangular hollow section along an axis."""
         rect = lambda e: [(u0 + e, v0 + e), (u1 - e, v0 + e), (u1 - e, v1 - e), (u0 + e, v1 - e)]
@@ -573,7 +577,7 @@ def cabinet(shop):
 # and how far it lifts. `apron`: height of the sheet in front, where it meets the slides over the
 # ledges, so that both run into one valley, and at the panel.
 CABIN = {"front": -470.0, "left": -414.0, "right": 476.0, "back": 766.0, "top": 1262.0, "shoulder": -152.0, "side": 388.0, "sill": -88.0, "open": (330.0, 470.0), "chamfer": (1088.0, -312.0),
-         "door": (-448.0, 354.0, -106.0, 486.0), "lift": 590.0, "pane": 12.0, "apron": (-316.4, -265.1, -466.0, -180.0), "gutter": (170.0, 0.05),
+         "door": (-444.0, 354.0, -106.0, 486.0), "lift": 590.0, "pane": 12.0, "apron": (-316.4, -265.1, -466.5, -180.0), "gutter": (170.0, 0.05),
          "window": (-430.0, -196.0, 60.0, 440.0)}
 
 
@@ -588,7 +592,7 @@ def enclosure(shop):
     lean = lambda y: 232 - (y + 150) * 114 / 242       # under the front of a wall
     gutter = lambda y: C["gutter"][0] + (y + 150) * C["gutter"][1]
     # The floor in front of the base: it falls to the base and to the middle.
-    shop.fold("cabin floor", "Apron", 3, "x", [(b, zb + 26), (b, zb - 1.7), (-311, za - (-311 - a) * (zb - za) / (a - b) - 1.7), (-311, za - 34)], -side_, side_, note="stainless; in front it stands up behind the panel, at the base it hangs into the trough")
+    shop.fold("cabin floor", "Apron", 3, "x", [(b, -128), (b, zb - 1.7), (-311, za - (-311 - a) * (zb - za) / (a - b) - 1.7), (-311, za - 34)], -side_, side_, note="stainless; in front it stands up on the back of the panel to the tray, at the base it hangs into the trough")
     lift = (o - side_) * SLIDE_IN
     for s in (-1, 1):
         shop.facet("cabin floor", "Side of the apron", 3, [(s * side_, a, za), (s * o, a, za + lift), (s * o, b, zb + lift), (s * side_, b, zb)], "stainless; welded to the apron, sealed to the side")
@@ -604,8 +608,28 @@ def enclosure(shop):
     # In front: one panel with the opening for the door, and the slope to the roof.
     shop.plate("cabin front", "Front panel", t, "y", y0, [(-S, -340), (S, -340), (S, zc), (-S, zc)], note="its edges folded back by 15 mm", windows=[[(-wide, C["sill"]), (wide, C["sill"]), (wide, high), (-wide, high)]])
     shop.slant("cabin front", "Slope of the front", t, "x", (y0, zc), (yc, top), -S, S, "carries the lamp")
+    # The door's guides end over the sides of the apron.
+    y, half, d0, d1 = C["door"]
+    low_ = zb + lift + 3.5
     for s in (-1, 1):
-        shop.fold("cabin front", "Guide of the door", 2, "z", [(s * 340, y0 + 3), (s * 340, y0 + 8), (s * 383, y0 + 8), (s * 383, y0 + 38), (s * 340, y0 + 38)], C["sill"] - 12, zc - 4, note="stainless, lined with plastic; a constant-force spring of 65 N at the top of each carries the door, the lock sits on the right one")
+        shop.fold("cabin front", "Guide of the door", 2, "z", [(s * 340, y0 + 2), (s * 340, y - 12), (s * 383, y - 12), (s * 383, y + 12), (s * 340, y + 12)], low_, zc - 4, note="stainless, lined with plastic; a constant-force spring at the top of each carries half the door, the lock sits on the right one")
+        for y2, name in ((y - 11, "Wiper of the door, outside"), (y + 8, "Wiper of the door, inside")):
+            shop.rubber(name, "z", [(s * 340, y2), (s * 346, y2), (s * 346, y2 + 3), (s * 340, y2 + 3)], low_ + 2, 490, "strip 6 x 3", "in the guide, on the face of the door")
+        shop.plate("cabin front", "Rim over the side of the apron", t, "y", y0 + t, [(s * side_, zb), (s * o, zb + lift), (s * o, low_), (s * 336, low_), (s * 336, -128), (s * side_, -128)], note="stainless; on the back of the panel, in a bead of sealant")
+        shop.rect("cabin front", "End of the tray", 3, "x", 336 if s > 0 else -339, y0 + 2, -128, y0 + 12, d0 - 3, note="stainless; welded to tray, lip and guide")
+    # Below, a double fold: a lip stands in front of a tray, and a hook on the door comes down over
+    # it. The tray empties through its floor behind the lip's lower half, which hangs over the apron.
+    shop.plate("cabin front", "Lip under the door", t, "y", y0 + 10, [(-250, -166), (250, -166), (336, -124), (336, -99), (-336, -99), (-336, -124)], note="stainless; what is behind it runs out below, on the apron")
+    shop.fold("cabin front", "Tray behind the lip", t, "x", [(y0 + 3, -128), (y0 + 3, -112), (y0 + 10.4, -124)], -336, 336, note="stainless; tight on the panel, welded to the lip between its slots, too steep for anything to stay on it")
+    tray = shop.pieces[-1]
+    flat = max(v for u, v in tray.flat)
+    for x in range(-325, 326, 50):
+        x0, x1 = max(x - 21, -333), min(x + 21, 333)
+        tray.solid -= box(x0, y0 + 5.5, -135, x1, y0 + 12, -105)
+        tray.slots.append([(x0 + 336, flat - 8.5), (x1 + 336, flat - 8.5), (x1 + 336, flat), (x0 + 336, flat)])
+    # Above: a flap hangs from the panel into the channel on top of the door, over its low front edge.
+    shop.rubber("Flap over the door", "x", [(y0 + 2, 530), (y0 + 2, 511), (y0 + 22.5, 492), (y0 + 23.9, 493.5), (y0 + 4, 511.9), (y0 + 4, 530)], -338, 338, "sheet 2 mm, 48 wide", "the door bends it up as it opens; it falls back into the channel when it is shut")
+    shop.rect("cabin front", "Strip of the flap", 3, "y", y0 + 4, -338, 513, 338, 529, [(x, 521, 2.5) for x in range(-300, 301, 100)], "stainless; clamps the flap")
     # The sides. In front they stand inside the rim of the base and close round the hoods.
     ledge = lambda y: JOINT + (y + 62) * math.tan(SLOPE) + 3 + (o - side_) * SLIDE_IN
     w0, w1, z0, z1 = C["window"]
@@ -620,15 +644,17 @@ def enclosure(shop):
     shop.plate("cabin top", "Roof", t, "z", top - t, [(-S, yc), (S, yc), (S, sh - t), (C["right"], sh - t), (C["right"], y1), (C["left"], y1), (C["left"], sh - t), (-S, sh - t)], [(120, 560, 62)], "falls 5 mm to the back; round opening for the mist extractor")
     shop.plate("cabin back", "Back panel", t, "y", y1 - t, [(C["left"], 142), (C["right"], 142), (C["right"], top - t), (C["left"], top - t)], windows=[[(-70, 152), (70, 152), (70, 417), (296, 417), (296, 897), (-296, 897), (-296, 417), (-70, 417)]], note="closes round the magazine; a brush seals it to the roof of the cabinet")
     shop.fold("cabin back", "Pocket behind the pot", t, "z", [(-71, y1), (-71, 944), (71, 944), (71, y1)], 152, 418, note="room for the longest tool to swing down with its pot; open below, over the roof of the cabinet")
-    # The door: a frame round its pane, drip edge below.
-    y, half, d0, d1 = C["door"]
-    ring = [(-half, d0), (half, d0), (half, d1), (-half, d1)]
+    # The door: a frame round its pane. Its sheets stand up over its top and make a channel there.
     pane = [(-half + 62, d0 + 70), (half - 62, d0 + 70), (half - 62, d1 - 62), (-half + 62, d1 - 62)]
-    for at, name in ((y - 8, "Door, outside"), (y + 6, "Door, inside")):
-        shop.plate("cabin door", name, t, "y", at, ring, windows=[pane], note="the pane between the two sheets, glass 5 mm on its wet side")
+    floor, low, tall = d1 - 8, d1 + 6, d1 + 26
+    weeps = [[(x - 42, floor), (x + 42, floor), (x + 42, floor + 8), (x - 42, floor + 8)] for x in range(-300, 301, 100)]
+    for at, name, up, open_ in ((y - 8, "Door, outside", low, [pane]), (y + 6, "Door, inside", tall, [pane, *weeps])):
+        shop.plate("cabin door", name, t, "y", at, [(-half, d0), (half, d0), (half, up), (-half, up)], windows=open_, note="the pane between the two sheets, glass 5 mm on its wet side" + ("; the slots empty the channel to the inside" if up == tall else ""))
     for s in (-1, 1):
-        shop.rect("cabin door", "Edge of the door", t, "x", s * (half - 1) - 1, y - 6, d0, y + 6, d1)
-    shop.rect("cabin door", "Top of the door", t, "z", d1 - t, -half + 2, y - 6, half - 2, y + 6)
+        shop.rect("cabin door", "Edge of the door", t, "x", s * (half - 1) - 1, y - 6, d0, y + 6, low)
+    shop.slant("cabin door", "Floor of the channel", t, "x", (y - 6, floor + 8), (y + 7, floor - 0.67), -half + 2, half - 2, "stainless; falls to the slots")
+    shop.fold("cabin door", "Hood over the slots", t, "x", [(y + 9, floor + 22), (y + 9, floor + 13), (y + 16, floor + 9), (y + 16, floor - 28)], -336, 336, note="stainless; welded to the door over the slots of the channel, open below")
+    shop.fold("cabin door", "Hook over the lip", t, "x", [(y - 9, d0), (y - 9, d0 + 13), (y - 20, d0 + 13), (y - 20, d0 - 1)], -338, 338, note="stainless; welded to the door, it comes down over the lip on the sill")
     shop.fold("cabin door", "Drip edge of the door", t, "x", [(y - 6, d0 + 1), (y + 7, d0 + 1), (y + 7, d0 - 12)], -half + 2, half - 2, note="stainless; lets the water drop on the apron")
 
 
@@ -749,7 +775,7 @@ def bought(d):
     return shop.pieces
 
 
-ENCLOSURE = ("cabin floor", "cabin front", "cabin left", "cabin right", "cabin top", "cabin back", "cabin door")
+ENCLOSURE = ("cabin floor", "cabin front", "cabin left", "cabin right", "cabin top", "cabin back", "cabin door", "cabin seals")
 PARTS = ("base", "walls", "bridge", "carriage", "ram", "cradle", "rack", "arm", "conveyor", "covers", "bridge covers", "shutter", "shutter lower", "magazine cover", "cabinet", "door left", "door right") + ENCLOSURE
 
 

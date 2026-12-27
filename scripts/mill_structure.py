@@ -579,9 +579,9 @@ def write_mesh(d, name):
 
 GROUPS = {"base": "Base", "walls": "Side walls", "bridge": "Bridge", "carriage": "X carriage", "ram": "Z ram", "cradle": "Tilting cradle", "rack": "Tool changer", "arm": "Swap arm",
           "conveyor": "Chip conveyor", "covers": "Chutes and covers", "bridge covers": "Bridge covers", "shutter": "Shutter, upper leaf", "shutter lower": "Shutter, lower leaf", "magazine cover": "Cover of the magazine", "cabinet": "Electric cabinet", "door left": "Cabinet door, left", "door right": "Cabinet door, right", "cabin floor": "Enclosure: floor and gutters", "cabin front": "Enclosure: front",
-          "cabin left": "Enclosure: left side", "cabin right": "Enclosure: right side", "cabin top": "Enclosure: roof", "cabin back": "Enclosure: back", "cabin door": "Enclosure: door", "spindle": "Spindle", "bought": "Guides and drives"}
+          "cabin left": "Enclosure: left side", "cabin right": "Enclosure: right side", "cabin top": "Enclosure: roof", "cabin back": "Enclosure: back", "cabin door": "Enclosure: door", "cabin seals": "Enclosure: seals", "spindle": "Spindle", "bought": "Guides and drives"}
 
-CODES = dict(zip(GROUPS, ("A", "W", "B", "C", "D", "E", "F", "L", "K", "G", "H", "J", "M", "N", "Q", "U", "V", "PA", "PF", "PL", "PR", "PT", "PB", "PD", "S", "X")))
+CODES = dict(zip(GROUPS, ("A", "W", "B", "C", "D", "E", "F", "L", "K", "G", "H", "J", "M", "N", "Q", "U", "V", "PA", "PF", "PL", "PR", "PT", "PB", "PD", "PS", "S", "X")))
 
 
 def write_page(d, r, name):

@@ -35,12 +35,15 @@
   if (water) water.tankMesh = shop.tank;
 
   // How many pixels to a point. A Retina phone has 3: all of them while the view stands
-  // still, 2 while it turns, and fewer for good where the machine cannot keep up.
+  // still, 2 while it turns, and fewer where the computer cannot keep up. While nothing moves
+  // at all there is time for every pixel, and for two to a point on a screen that has fewer:
+  // from far away small parts are only a pixel wide and would look jagged.
   const phone = matchMedia("(max-width:820px), (max-height:480px)");
-  let most = 3, still = true, share = 1;                       // `share`: of these pixels, when the computer is slow
+  let most = 3, still = true, idle = false, share = 1;                       // `share`: of these pixels, when the computer is slow
   const density = () => {
     const { clientWidth: w, clientHeight: h } = canvas.parentElement;
     const all = devicePixelRatio > 2 && w * h * devicePixelRatio ** 2 > 4.5e6 ? 2 : devicePixelRatio;
+    if (idle && still && most > 1) return Math.min(Math.max(all, w * h * 4 > 6e6 ? all : 2), 3);
     return Math.min(all, most, still ? 3 : 2) * share;
   };
   /** "full", or "fast" for a computer that cannot keep up. */
@@ -135,7 +138,7 @@
 
   // ----- miniOS
   const get = async (url) => {
-    const r = await fetch(url);
+    const r = await fetch(url, { cache: "no-cache" });       // asks whether it is still the latest
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
     return r;
   };
@@ -404,7 +407,7 @@
   let quick = 0, grown = -1e9, patience = 12000;
   const shadowAt = {};
   const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, pot_low: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
-  let busy = 0, slow = 0, pictures = 0, lastTurn = 0, byHand = false;                              // frames in a row that took too long
+  let busy = 0, slow = 0, pictures = 0, lastTurn = 0, lastMove = 0, heavy = 0, byHand = false;                              // frames in a row that took too long
   function runMachine(ms) {
     owed += ms;
     while (owed >= SLICE && os && !dead) {
@@ -484,17 +487,21 @@
     const turned = orbit.update() || !!fly;
     cutAway();
     if (turned) lastTurn = now;
-    if (still !== now - lastTurn > 250) {
-      still = !still;
+    const gone = last && Object.entries(MOVING).some(([a, much]) => Math.abs((last[a] || 0) - (shadowAt[a] || 0)) >= much);
+    if (gone || (last && (last.coolant || running(last) || Math.abs(last.spindle_rpm) > 1 || Math.abs(last.table_rpm) > 1))) lastMove = now;
+    const rests = heavy < 3000 && now - Math.max(lastMove, lastTurn) > 1200;
+    if (still !== now - lastTurn > 250 || idle !== rests) {
+      still = now - lastTurn > 250; idle = rests;
       if (density() !== renderer.getPixelRatio()) resize();
     }
     if (!inSight) { pictures = 2; slow = 0; return; }
     // Too slow: a tenth fewer pixels at a time, which is hard to see, then simple coolant and
     // coarser shadows. Fast again for a while: they come back. Each time that turns out to
     // be too early it waits twice as long. Before drawing, as a new size clears the picture.
-    if (late < 1000 && !document.hidden && !byHand && $("picture").value === "full") {
+    if (idle) { if (late < 1000 && !document.hidden) heavy = late > 90 ? heavy + late : Math.max(0, heavy - late); }      // too much even at rest: then never again
+    else if (late < 1000 && !document.hidden && !byHand && $("picture").value === "full") {
       slow = late > 50 ? slow + late : Math.max(0, slow - 2 * late);
-      quick = late < 24 ? quick + late : 0;
+      quick = late < 36 ? quick + late : 0;                      // a tenth more each way is a quarter more pixels: that stays below 50
       const least = Math.min(1, 0.8 / Math.min(devicePixelRatio, 3));
       if (slow > 3000) {
         slow = 0;
@@ -505,7 +512,6 @@
     // Shadows go with the parts that throw them: at once when the machine moves, else now and then for the chips.
     renderer.shadowMap.autoUpdate = false;
     // A millimetre and a half is a dot of the shadow; the rotary axes count in steps of half a degree.
-    const gone = last && Object.entries(MOVING).some(([a, much]) => Math.abs((last[a] || 0) - (shadowAt[a] || 0)) >= much);
     if (gone || ++pictures % 6 === 0) { if (last) for (const a in MOVING) shadowAt[a] = last[a]; renderer.shadowMap.needsUpdate = true; }
     draw(dt / 1000);
     if (card) { const mark = card.fenceSync(card.SYNC_GPU_COMMANDS_COMPLETE, 0); if (mark) { sent.push([mark, now]); card.flush(); } }

@@ -228,10 +228,15 @@ jobs:
               Built from the <code>main</code> branch by
               <code>.github/workflows/pages.yml</code>. Source:
               <a href="https://github.com/agentdavo/tinyOS/tree/main/tools/ui_editor">tools/ui_editor/</a>.
+              <span id="version" data-version="">Unknown version.</span>
             </footer>
           </body>
           </html>
           HTML
+
+          # Commit and date on the pages, and version.txt, by which an old page
+          # in a browser's cache finds out that there is a newer one.
+          node scripts/stamp_pages.js _site "$GITHUB_SHA" "$(git -c safe.directory='*' show -s --format=%cI HEAD)"
 
           # GitHub Pages sometimes runs the artifact through Jekyll, which
           # eats files starting with `_` and rewrites paths. Disable it so

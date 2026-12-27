@@ -156,6 +156,7 @@ Paste one into the page, or use **Open a file…** for anything over 256 KB, up 
 - A restart does not know what the program did to the workpiece, or what an M37 measured in a run
   before the control was switched off.
 - Limit switches are not wired to the 3D scene.
+- The page on github.io shows its commit and date under the title. An old copy from the browser's cache loads the newer one by itself; a page left open offers it as a link.
 - The enclosure is only drawn with "Show the enclosure" ticked; its walls stop coolant and chips either way.
 - The door sets `door_closed`, and its lock (`Door` in `sim.cpp`) stands for a safety relay: it is no proof of
   one. With the door open miniOS starts nothing by itself, but it can still be jogged.

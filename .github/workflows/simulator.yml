@@ -58,6 +58,7 @@ jobs:
           node scripts/wasm_tools.js --check
           node scripts/sim_physics_test.js
           node scripts/sim_flow_test.js
+          node scripts/sim_door_test.js
           node scripts/wasm_mill_clearance.js
 
       - uses: actions/upload-artifact@v4
