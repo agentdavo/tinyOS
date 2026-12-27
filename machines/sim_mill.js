@@ -804,7 +804,7 @@ void main() {
     const castings = [M.casting, M.castingDark];
     const inv = new THREE.Matrix4(), vec = new THREE.Vector3();
     let pads = 0, tip = null, felt = "";
-    const truth = new Array(23).fill(0);                      // what is wrong with its axes, as MiniOS.truth() takes it
+    const truth = new Array(33).fill(0);                      // what is wrong with its axes, as MiniOS.truth() takes it
     // How far curve n (Y and Z along X, X and Z along Y, X and Y along Z) is off at a place of
     // its axis. hal/wasm/sim.cpp has the same in bend().
     const MIDDLE = [0, 0, 78], REACH = [80, 105, 68];
@@ -928,10 +928,15 @@ void main() {
         bridge.position.y = (left + right) / 2;
         bridge.rotation.z = Math.atan2(right - left, 2 * SCREW);
         const X = mm("x"), Y = bridge.position.y, Z = mm("z");
-        carriage.position.x = X - bend(2, Y) - bend(4, Z);
-        carriage.position.y = -truth[8] * X - bend(0, X) - bend(5, Z);
-        ram.position.z = Z - truth[9] * X - truth[10] * Y - bend(1, X) - bend(3, Y);
-        about(cradle, homeA, lineOf.set(0, truth[0], PIVOT + truth[1]), [1, truth[3], -truth[2]], -turns("a"));
+        // X and Y also turn a little as they run, and the cradle gives way: only what that does
+        // to the tip is shown. hal/wasm/sim.cpp has the same in feel().
+        const m = truth.slice(23), end = (v) => Math.max(-1.4, Math.min(1.4, v)), u = end(X / REACH[0]), v = end(Y / REACH[1]);
+        const high = Z - (held ? tools[held].gauge + tools[held].slack : 0), tilt = TAU * turns("a");
+        carriage.position.x = X - bend(2, Y) - bend(4, Z) - (m[0] * u + m[3] * v) * high;
+        carriage.position.y = -truth[8] * X - bend(0, X) - bend(5, Z) - m[5] * Y - m[4] * v * X + (m[1] * u + m[2] * v) * high;
+        ram.position.z = Z - truth[9] * X - truth[10] * Y - bend(1, X) - bend(3, Y) - m[6] * high + m[3] * v * X;
+        about(cradle, homeA, lineOf.set(0, truth[0], PIVOT + truth[1]), [1, truth[3], -truth[2]], -turns("a") - (m[7] * Math.sin(tilt) + m[8] * (Math.cos(tilt) - 1)) / TAU);
+        cradle.position.y += m[9] * Math.sin(2 * tilt); cradle.position.z += m[9] * (Math.cos(2 * tilt) - 1);
         about(table, homeC, lineOf.set(truth[4], truth[5], -PIVOT), [truth[7], -truth[6], 1], -turns("c"));
         // A nut that goes +d along a right-hand screw needs it turned by -d.
         x.turn.rotation.z = -TAU * turns("x");

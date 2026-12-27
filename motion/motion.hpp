@@ -1745,6 +1745,21 @@ public:
     bool set_straightness(const int32_t from[3], const int32_t to[3], const int32_t table[STRAIGHT_TABLES][STRAIGHT_POINTS]);
     void clear_straightness();
     bool straightness_set() const { return straight_set_.load(std::memory_order_acquire); }
+    // How X and Y pitch, roll and yaw as they run, which counts for more the further the tool
+    // tip is from their guides, and how much longer Y and Z are than X. In force with
+    // straightness, over the same part of the axes.
+    enum Lean : uint8_t { PitchX = 0, RollX, PitchY, RollY, YawY, StretchY, StretchZ, LEANS };
+    // The first five: the turn at the end of the travel against the middle, nanoradians. The
+    // others: nanometres per metre. False, and nothing changed, if one is beyond 2,000,000.
+    bool set_leans(const int32_t lean[LEANS]);
+    // A tilting table gives way under its own weight: tables like those of set_straightness(),
+    // along rotary axis `axis`: added to itself, to X, Y or Z number a and to number b.
+    bool set_tilt_sag(size_t axis, size_t a, size_t b, int32_t from, int32_t to, const int32_t table[3][STRAIGHT_POINTS]);
+    void clear_leans();
+    // From the place of Z down to the tool tip, counts: the length of the tool in the spindle.
+    void set_tool_reach(int32_t counts) { reach_.store(counts, std::memory_order_relaxed); }
+    // What the tilting table is moved by to undo its own twist, where it stands now.
+    int32_t tilt_shift() const;
 
     // Task 9.9 — simulated continuous-rotation leader. When non-zero, each
     // cycle adds `velocity_cps * 250 µs / 1e6` counts to the axis's
@@ -1871,6 +1886,12 @@ private:
     int32_t                               straight_from_[3]{}, straight_to_[3]{};
     int32_t                               straight_[STRAIGHT_TABLES][STRAIGHT_POINTS]{};
     std::atomic<bool>                     straight_set_{false};
+    int32_t                               lean_[LEANS]{};
+    std::atomic<bool>                     lean_set_{false};
+    int32_t                               sag_[3][STRAIGHT_POINTS]{}, sag_from_ = 0, sag_to_ = 0;
+    size_t                                sag_axis_ = 0, sag_moves_[2]{};
+    std::atomic<bool>                     sag_set_{false};
+    std::atomic<int32_t>                  reach_{0};
     SphereCalibration                     sphere_cal_{};
     MotionStats                          stats_;
     DriveStateMachine                    fsa_;

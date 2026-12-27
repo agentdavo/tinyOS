@@ -38,7 +38,7 @@ SKIP_PAGES = frozenset({"bottom_nav", "setup_tabs", "comp_tabs"})
 PAGE_ORDER = (
     "dashboard", "jog", "mdi", "machine_view", "program", "offsets",
     "service", "ethercat", "homing", "alarms", "macros", "mcodes", "tools", "changer", "arm", "millturn", "gear", "measure", "probe",
-    "pec", "geometry", "sphere", "straight", "network", "axis_status", "tool_change",
+    "pec", "geometry", "sphere", "straight", "lean", "network", "axis_status", "tool_change",
 )
 
 # Match both regular pages and A4 dialog records — `ui_page <id>` in the

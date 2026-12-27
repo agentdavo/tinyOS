@@ -3865,7 +3865,7 @@ static bool is_nav_or_tab_active(const char* widget_id, const char* target) {
         return strcmp(cur, "ethercat") == 0 || strcmp(cur, "homing") == 0 ||
                strcmp(cur, "alarms") == 0 || strcmp(cur, "network") == 0 ||
                strcmp(cur, "pec") == 0 || strcmp(cur, "geometry") == 0 ||
-               strcmp(cur, "sphere") == 0 || strcmp(cur, "straight") == 0 || strcmp(cur, "lights_out") == 0 ||
+               strcmp(cur, "sphere") == 0 || strcmp(cur, "straight") == 0 || strcmp(cur, "lean") == 0 || strcmp(cur, "lights_out") == 0 ||
                strcmp(cur, "probe") == 0 || strcmp(cur, "macros") == 0 ||
                strcmp(cur, "mcodes") == 0;
     }
@@ -3879,9 +3879,9 @@ static bool is_nav_or_tab_active(const char* widget_id, const char* target) {
     }
     // Setup-tabs COMP group highlights across all three compensation pages.
     if (id_has_substr(widget_id, "stab_comp") && strcmp(dst, "pec") == 0) {
-        return strcmp(cur, "geometry") == 0 || strcmp(cur, "sphere") == 0 || strcmp(cur, "straight") == 0;
+        return strcmp(cur, "geometry") == 0 || strcmp(cur, "sphere") == 0 || strcmp(cur, "straight") == 0 || strcmp(cur, "lean") == 0;
     }
-    if (id_has_substr(widget_id, "ctab_sphere") && strcmp(dst, "sphere") == 0) return strcmp(cur, "straight") == 0;
+    if (id_has_substr(widget_id, "ctab_sphere") && strcmp(dst, "sphere") == 0) return strcmp(cur, "straight") == 0 || strcmp(cur, "lean") == 0;
     return false;
 }
 

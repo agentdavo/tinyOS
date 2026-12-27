@@ -3,8 +3,11 @@
 #include "kincal.hpp"
 
 #include "cnc/interpreter.hpp"
+#include "cnc/offsets.hpp"
 #include "fs/vfs.hpp"
 #include "motion/motion.hpp"
+#include "toolchanger.hpp"
+#include "toolpods.hpp"
 #include "util.hpp"
 #include "util_math.hpp"
 
@@ -19,6 +22,7 @@ using kernel::util::math::sqrt_d;
 using render::kinematic::AxisType;
 
 constexpr double kRad = 0.017453292519943295;
+constexpr double kReading = 0.0005;                  // how sure one reading of the ball is, mm
 constexpr double kMoved = 0.02;                      // a fit worse than this is no geometry, mm
 
 double absd(double v) noexcept { return v < 0.0 ? -v : v; }
@@ -49,11 +53,14 @@ double along(double from, double to, double at) noexcept {
 double units(size_t axis) noexcept { return motion::g_motion.counts_per_unit(static_cast<uint8_t>(axis)); }
 int32_t rounded(double v) noexcept { return static_cast<int32_t>(v < 0.0 ? v - 0.5 : v + 0.5); }
 double length_of(const double v[3]) noexcept { return sqrt_d(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
-// What X, Y and Z are moved by at these places of the axes.
-void shift_of(const Errors& e, const double at[3], double by[3]) noexcept {
-    by[0] = 0.0; by[1] = e.v[SquareXY] * at[0]; by[2] = e.v[SquareXZ] * at[0] + e.v[SquareYZ] * at[1];
-    for (size_t n = 0; n < CURVES; ++n) by[motion::Kernel::straight_target(n)] += e.curve(n, at[n / 2]);
+// How much further than its encoder says the tilting table has turned, radians.
+double twist(const Errors& e, double tilt) noexcept {
+    if (e.more[TwistSin] == 0.0 && e.more[TwistCos] == 0.0) return 0.0;
+    double sn = 0.0, cs = 1.0;
+    sincos_d(tilt * kRad, sn, cs);
+    return e.more[TwistSin] * sn + e.more[TwistCos] * (cs - 1.0);
 }
+static_assert(static_cast<size_t>(motion::Kernel::LEANS) == LEANS && static_cast<size_t>(motion::Kernel::StretchZ) == StretchZ);
 
 } // namespace
 
@@ -62,6 +69,26 @@ double Errors::curve(size_t n, double at) const noexcept {
     if (!straight(a)) return 0.0;
     const double t = along(from[a], to[a], at);
     return bow[n][0] * shape(0, t) + bow[n][1] * shape(1, t);
+}
+
+// What X, Y and Z are moved by at these places of the axes. motion::Kernel::geometry_shift
+// has the same in whole counts.
+void Service::shift_of(const Errors& e, const double at[3], double tilt, double by[3]) const noexcept {
+    by[0] = 0.0; by[1] = e.v[SquareXY] * at[0]; by[2] = e.v[SquareXZ] * at[0] + e.v[SquareYZ] * at[1];
+    for (size_t n = 0; n < CURVES; ++n) by[motion::Kernel::straight_target(n)] += e.curve(n, at[n / 2]);
+    const double* m = e.more;
+    if (e.straight(0) && e.straight(1)) {
+        const double tip = at[2] - length_[2], u = along(e.from[0], e.to[0], at[0]), v = along(e.from[1], e.to[1], at[1]);
+        by[0] += (m[PitchX] * u + m[RollY] * v) * tip;
+        by[1] += m[StretchY] * at[1] + m[YawY] * v * at[0] - (m[RollX] * u + m[PitchY] * v) * tip;
+        by[2] += m[StretchZ] * tip - m[RollY] * v * at[0];
+    }
+    if (m[Droop] != 0.0) {
+        double sn = 0.0, cs = 1.0;
+        sincos_d(2.0 * tilt * kRad, sn, cs);
+        by[line_[0].e[0]] += m[Droop] * sn;
+        by[line_[0].e[1]] += m[Droop] * (cs - 1.0);
+    }
 }
 
 bool Service::load(bool use) noexcept {
@@ -159,16 +186,17 @@ void Service::carry(const double x[], const double t[2], double q[3], bool back)
 // How far the ball was from where these errors would put it. `as_set`: from where the
 // control expects it now, with all that is corrected.
 void Service::miss(const double x[], const Pose& p, bool as_set, double r[3]) const noexcept {
-    double q[3] = {x[BALL], x[BALL + 1], x[BALL + 2]};
-    carry(x, p.turn, q, false);
-    for (size_t i = 0; i < 3; ++i) r[i] = (as_set ? p.at[i] : p.put[i]) - q[i];
-    if (as_set) return;
-    r[1] -= x[SquareXY] * p.put[0];
-    r[2] -= x[SquareXZ] * p.put[0] + x[SquareYZ] * p.put[1];
-    for (size_t n = 0; n < CURVES; ++n) {
-        const double t = along(from_[n / 2], to_[n / 2], p.axis[n / 2]);
-        for (size_t k = 0; k < SHAPES; ++k) r[motion::Kernel::straight_target(n)] -= x[BOW + n * SHAPES + k] * shape(k, t);
+    double q[3] = {x[BALL], x[BALL + 1], x[BALL + 2]}, by[3];
+    if (as_set) {
+        carry(x, p.turn, q, false);
+        for (size_t i = 0; i < 3; ++i) r[i] = p.at[i] - q[i];
+        return;
     }
+    const Errors e = errors_of(x, from_, to_);
+    const double t[2] = {p.held + twist(e, p.turn[0]) / kRad, p.turn[1]};
+    carry(x, t, q, false);
+    shift_of(e, p.axis, p.turn[0], by);
+    for (size_t i = 0; i < 3; ++i) r[i] = p.put[i] - q[i] - by[i];
 }
 
 // Least squares over the unknowns in `free`, the others stay. False if the positions do
@@ -186,9 +214,9 @@ bool Service::fit(double x[], const uint8_t free[], size_t n, bool as_set, doubl
             miss(x, p, as_set, r);
             for (size_t i = 0; i < n; ++i) {
                 const size_t f = free[i];
-                if (f >= SquareXY && f < BALL) {             // these are in there as they are
-                    if (f == SquareXY) g[i][1] = -p.put[0];
-                    else if (f < BOW) g[i][2] = -p.put[f - SquareXZ];
+                if (f >= SquareXY && f < EXTRA) {            // these are in there as they are
+                    if (f == SquareXY) g[i][1] = -p.axis[0];
+                    else if (f < BOW) g[i][2] = -p.axis[f - SquareXZ];
                     else {
                         const size_t c = (f - BOW) / SHAPES;
                         g[i][motion::Kernel::straight_target(c)] = -shape((f - BOW) % SHAPES, along(from_[c / 2], to_[c / 2], p.axis[c / 2]));
@@ -207,6 +235,17 @@ bool Service::fit(double x[], const uint8_t free[], size_t n, bool as_set, doubl
                 ++rows;
                 sum += r[c] * r[c];
                 for (size_t i = 0; i < n; ++i) { b[i] -= g[i][c] * r[c]; for (size_t j = 0; j < n; ++j) a[i][j] += g[i][c] * g[j][c]; }
+            }
+        }
+        // What the designer says about the sag counts like one more reading, as sure as he is.
+        if (const auto& known = toolpods::g_service.sag(); known.used) {
+            const double said[3] = {known.twist * 1e-9, known.twist_level * 1e-9, known.droop * 1e-6};
+            for (size_t i = 0; i < n; ++i) {
+                if (free[i] < EXTRA + TwistSin || free[i] >= BALL) continue;
+                const size_t k = free[i] - (EXTRA + TwistSin);
+                const double w = kReading / (k < 2 ? known.twist_sure * 1e-9 : known.droop_sure * 1e-6), r = (x[free[i]] - said[k]) * w;
+                ++rows;
+                sum += r * r; b[i] -= w * r; a[i][i] += w * w;
             }
         }
         if (rows <= n) return false;
@@ -274,6 +313,7 @@ const char* Service::add(const double at[3], const double length[3], bool check)
     Pose& p = pose_[count_++];
     turns(p.turn);
     p.check = check;
+    p.held = p.turn[0] + motion::g_motion.tilt_shift() / motion::g_motion.counts_per_unit(static_cast<uint8_t>(line_[0].axis));
     int32_t c[3], by[3];
     for (size_t i = 0; i < 3; ++i) {
         p.at[i] = ball_[i] = at[i];
@@ -294,8 +334,26 @@ Errors Service::in_force() const noexcept {
     Errors e = applied_;
     const Square now = square();
     e.v[SquareXY] = now.xy * 1e-6; e.v[SquareXZ] = now.xz * 1e-6; e.v[SquareYZ] = now.yz * 1e-6;
-    if (!now.on || !motion::g_motion.straightness_set()) for (size_t a = 0; a < 3; ++a) e.from[a] = e.to[a] = 0.0;
+    if (!now.on || !motion::g_motion.straightness_set()) {
+        for (size_t a = 0; a < 3; ++a) e.from[a] = e.to[a] = 0.0;
+        for (double& m : e.more) m = 0.0;
+    }
     return e;
+}
+
+// One more fit, from x on, with the curves and the first `more` of the other errors free too.
+bool Service::attempt(double x[], double sure[], size_t curves, size_t more) noexcept {
+    static double y[ALL], s[ALL];
+    static uint8_t free[ALL];
+    size_t n = 0;
+    for (size_t i = 0; i < ALL; ++i) {
+        y[i] = x[i]; s[i] = 0.0;
+        if (i >= BOW && i < BOW + curves) y[i] = 0.0;
+        if (i < BOW + curves || i >= BALL || (i >= EXTRA && i < EXTRA + more)) free[n++] = static_cast<uint8_t>(i);
+    }
+    if (!fit(y, free, n, false, s)) return false;
+    for (size_t i = 0; i < ALL; ++i) { x[i] = y[i]; sure[i] = s[i]; }
+    return true;
 }
 
 const char* Service::solve() noexcept {
@@ -331,18 +389,14 @@ const char* Service::solve() noexcept {
     for (size_t i = 0; i < 3; ++i) x[BALL + i] = ball_[i];
     if (!fit(x, free + BALL, 3, true, nullptr)) return "the positions make no sense";
     (void)judge(x, true, false, out.before_rms, out.before_worst);
-    // Then the 11 errors. The curves stay as they are in use, if they are.
-    size_t n = 0;
-    for (size_t i = 0; i < ALL; ++i) if (i < BOW || i >= BALL) free[n++] = static_cast<uint8_t>(i);
+    // Then the 11 errors. The others stay as they are in use, if they are.
     for (size_t i = SquareXY; i < PARAMS; ++i) x[i] = out.used.v[i];
     for (size_t a = 0; a < 3; ++a) { from_[a] = out.used.from[a]; to_[a] = out.used.to[a]; }
     for (size_t c = 0; c < CURVES; ++c) for (size_t k = 0; k < SHAPES; ++k) x[BOW + c * SHAPES + k] = out.used.straight(c / 2) ? out.used.bow[c][k] : 0.0;
-    if (!fit(x, free, n, false, sure)) return "these positions do not show all errors: use two tilts, and turn the table all round at each";
+    for (size_t i = 0; i < MORE; ++i) x[EXTRA + i] = out.used.more[i];
+    if (!attempt(x, sure, 0, 0)) return "these positions do not show all errors: use two tilts, and turn the table all round at each";
     if (used >= CURVE_POSES) {
-        static double y[ALL], more[ALL];
         double f[3], t[3];
-        for (size_t i = 0; i < ALL; ++i) { y[i] = x[i]; more[i] = 0.0; free[i] = static_cast<uint8_t>(i); }
-        for (size_t c = 0; c < CURVES * SHAPES; ++c) y[BOW + c] = 0.0;
         bool wide = true;
         for (size_t a = 0; a < 3; ++a) {
             f[a] = from_[a]; t[a] = to_[a];
@@ -353,10 +407,14 @@ const char* Service::solve() noexcept {
             }
             wide = wide && to_[a] - from_[a] >= 20.0;
         }
-        if (wide && fit(y, free, ALL, false, more)) {
-            for (size_t i = 0; i < ALL; ++i) { x[i] = y[i]; sure[i] = more[i]; }
-            for (size_t i = BOW; i < BALL; ++i) if (sure[i] > out.curve_sure) out.curve_sure = sure[i];
+        constexpr size_t kCurves = CURVES * SHAPES;
+        if (wide && attempt(x, sure, kCurves, 0)) {
             out.curves = true;
+            if (used >= LEAN_POSES) {
+                out.leans = attempt(x, sure, kCurves, LEANS);
+                out.sag = out.leans && attempt(x, sure, kCurves, MORE);
+            }
+            for (size_t i = BOW; i < EXTRA; ++i) if (sure[i] > out.curve_sure) out.curve_sure = sure[i];
         } else for (size_t a = 0; a < 3; ++a) { from_[a] = f[a]; to_[a] = t[a]; }
     }
     out.poses = judge(x, false, false, out.after_rms, out.after_worst);
@@ -376,6 +434,7 @@ Errors Service::errors_of(const double x[], const double from[3], const double t
     Errors e{};
     for (size_t i = 0; i < PARAMS; ++i) e.v[i] = x[i];
     for (size_t n = 0; n < CURVES; ++n) for (size_t k = 0; k < SHAPES; ++k) e.bow[n][k] = x[BOW + n * SHAPES + k];
+    for (size_t i = 0; i < MORE; ++i) e.more[i] = x[EXTRA + i];
     for (size_t a = 0; a < 3; ++a) { e.from[a] = from[a]; e.to[a] = to[a]; }
     return e;
 }
@@ -384,14 +443,21 @@ void Service::off(const Errors& real, const Errors& used, const double w[3], con
     double q[3] = {w[0], w[1], w[2]}, axis[3], put[3], is[3];
     carry(used.v, t, q, false);
     for (size_t i = 0; i < 3; ++i) axis[i] = q[i] + length_[i];
-    shift_of(used, axis, put);
-    shift_of(real, axis, is);
+    shift_of(used, axis, t[0], put);
+    shift_of(real, axis, t[0], is);
     for (size_t i = 0; i < 3; ++i) q[i] += put[i] - is[i];
-    carry(real.v, t, q, true);
+    const double turned[2] = {t[0] + (twist(real, t[0]) - twist(used, t[0])) / kRad, t[1]};
+    carry(real.v, turned, q, true);
     for (size_t i = 0; i < 3; ++i) e[i] = q[i] - w[i];
 }
 
-void Service::shift(const Errors& e, const double axis[3], double by[3]) const noexcept { shift_of(e, axis, by); }
+void Service::shift(const Errors& e, const double axis[3], double by[3]) const noexcept { shift_of(e, axis, 0.0, by); }
+
+void Service::tick() const noexcept {
+    const size_t row = toolchanger::g_service.present() ? toolchanger::g_service.row() : cnc::interp::g_runtime.channel_state(0).active_tool;
+    const auto& tools = cnc::offsets::g_service.tool_offsets();
+    motion::g_motion.set_tool_reach(row < tools.size() ? rounded(static_cast<double>(tools[row].length) * units(2)) : 0);
+}
 
 // Where the ball stood, half as far out and over the middle, at five tilts and twelve
 // places round, once the work zero is set at the ball with both axes at 0.
@@ -445,14 +511,30 @@ bool Service::straighten() noexcept {
     using motion::Kernel;
     static int32_t table[Kernel::STRAIGHT_TABLES][Kernel::STRAIGHT_POINTS];
     const Errors& e = applied_;
-    if (!e.straight(0) || !e.straight(1) || !e.straight(2)) { motion::g_motion.clear_straightness(); return true; }
+    if (!e.straight(0) || !e.straight(1) || !e.straight(2)) { motion::g_motion.clear_straightness(); motion::g_motion.clear_leans(); return true; }
     int32_t from[3], to[3];
     for (size_t a = 0; a < 3; ++a) { from[a] = rounded(e.from[a] * units(a)); to[a] = rounded(e.to[a] * units(a)); }
     for (size_t n = 0; n < CURVES; ++n) for (size_t i = 0; i < Kernel::STRAIGHT_POINTS; ++i) {
         const double at = e.from[n / 2] + (e.to[n / 2] - e.from[n / 2]) * static_cast<double>(i) / static_cast<double>(Kernel::STRAIGHT_POINTS - 1);
         table[n][i] = rounded(e.curve(n, at) * units(Kernel::straight_target(n)));
     }
-    return motion::g_motion.set_straightness(from, to, table);
+    int32_t lean[Kernel::LEANS];
+    for (size_t i = 0; i < Kernel::LEANS; ++i) { if (absd(e.more[i]) > 0.002) return false; lean[i] = rounded(e.more[i] * 1e9); }
+    if (!motion::g_motion.set_straightness(from, to, table) || !motion::g_motion.set_leans(lean)) return false;
+    if (!present_) return true;
+    // Half a turn each way, more than any table tilts.
+    static int32_t sag[3][Kernel::STRAIGHT_POINTS];
+    const Line& l = line_[0];
+    constexpr double kEnd = 120.0;
+    for (size_t i = 0; i < Kernel::STRAIGHT_POINTS; ++i) {
+        const double a = -kEnd + 2.0 * kEnd * static_cast<double>(i) / static_cast<double>(Kernel::STRAIGHT_POINTS - 1);
+        double sn = 0.0, cs = 1.0;
+        sincos_d(2.0 * a * kRad, sn, cs);
+        sag[0][i] = rounded(-twist(e, a) / kRad * units(l.axis));
+        sag[1][i] = rounded(e.more[Droop] * sn * units(l.e[0]));
+        sag[2][i] = rounded(e.more[Droop] * (cs - 1.0) * units(l.e[1]));
+    }
+    return motion::g_motion.set_tilt_sag(l.axis, l.e[0], l.e[1], rounded(-kEnd * units(l.axis)), rounded(kEnd * units(l.axis)), sag);
 }
 
 const char* Service::refuse() const noexcept {
@@ -514,6 +596,14 @@ void Service::name(size_t param, char* out, size_t size) const noexcept {
     if (param >= SquareXY) { kernel::util::k_snprintf(out, size, "%s, FROM SQUARE", param < PARAMS ? kSquare[param - SquareXY] : "?"); return; }
     const Line& l = line_[param / 4];
     kernel::util::k_snprintf(out, size, "%c: LINE %s %c", l.letter, param % 4 < 2 ? "OFF IN" : "TILTED ABOUT", "XYZ"[l.e[param % 2]]);
+}
+
+void Service::name_more(size_t which, char* out, size_t size) const noexcept {
+    static constexpr const char* kName[MORE] = {"X: PITCH (ABOUT Y)", "X: ROLL (ABOUT X)", "Y: PITCH (ABOUT X)", "Y: ROLL (ABOUT Y)", "Y: YAW (ABOUT Z)",
+                                                "Y LONGER THAN X", "Z LONGER THAN X", "TWIST ON ITS SIDE", "TWIST UPSIDE DOWN", "DROOP"};
+    if (which >= MORE) { kernel::util::k_snprintf(out, size, "?"); return; }
+    if (which < TwistSin) kernel::util::k_snprintf(out, size, "%s", kName[which]);
+    else kernel::util::k_snprintf(out, size, "%c: %s", line_[0].letter, kName[which]);
 }
 
 } // namespace machine::kincal

@@ -8,13 +8,19 @@
 //   how far X, Y and Z are from square to each other (3)
 // and where the ball stands (3), which nobody has to know. With 20 positions or more it
 // also finds how straight X, Y and Z run where the ball has been: a bow and an S for each
-// of the six curves. Positions that are only there to check take no part in the fit.
+// of the six curves. With 24 at three tilts or more also what each axis turns by as it runs
+// (pitch, roll and yaw, growing evenly along it), how much longer Y and Z are than X, and
+// how the tilting table gives way under its own weight, for which the `sag` line of the
+// toolpods TSV can give what the design says: the ball alone is only sure of that to
+// about 10 microradians, which is more than there is. One ball is enough, since the tilt
+// takes it to many heights. Positions that are only there to check take no part in the fit.
 //
 // Once applied, tool tip control (G43.4) turns about the real lines, and the motion
-// kernel moves X, Y and Z a little so that the three are square and straight. Straight only
-// where the ball has been: beyond that the last value stays. The size of the errors along
-// an axis, such as the pitch of a screw, is not in here: a ball does not show them apart
-// from its own place.
+// kernel moves X, Y, Z and the tilt a little so that they are square, straight and level.
+// Only where the ball has been: beyond that the last value stays. Not in here, since one
+// ball does not show it: a size that X, Y and Z all have wrong alike, the pitch error of a
+// screw from turn to turn, X's yaw, and what Z turns by, which shifts the tip only with
+// a tool longer or shorter than the probe.
 #pragma once
 
 #include "render/kinematic_model.hpp"
@@ -29,11 +35,17 @@ namespace machine::kincal {
 enum Param : uint8_t { FirstOff0 = 0, FirstOff1, FirstTilt0, FirstTilt1, SecondOff0, SecondOff1, SecondTilt0, SecondTilt1, SquareXY, SquareXZ, SquareYZ, PARAMS };
 inline constexpr size_t LINES = SquareXY;           // the part that is about the rotary axes
 inline constexpr size_t CURVES = 6, SHAPES = 2;     // straightness: X in Y, X in Z, Y in X, Y in Z, Z in X, Z in Y
+// The turns that motion::Kernel::Lean names, radians at the end of the travel; Y and Z longer than
+// X, parts of 1; and the sag of the tilting table: it turns further by [0] sin a + [1] (cos a - 1),
+// radians, and its middle goes [2] sin 2a one way and [2] (cos 2a - 1) the other, mm.
+enum More : uint8_t { PitchX = 0, RollX, PitchY, RollY, YawY, StretchY, StretchZ, TwistSin, TwistCos, Droop, MORE };
+inline constexpr size_t LEANS = TwistSin;
 
 struct Errors {
     double v[PARAMS]{};
     double bow[CURVES][SHAPES]{};                   // mm: t^2 - 1/3 and t^3 - 0.6 t, with t from -1 to 1
     double from[3]{}, to[3]{};                      // where X, Y and Z were measured, mm; from = to: not at all
+    double more[MORE]{};
     // What has to be added to the other axis at `at` of the curve's own.
     double curve(size_t n, double at) const noexcept;
     bool   straight(size_t axis) const noexcept { return to[axis] > from[axis]; }
@@ -48,6 +60,7 @@ struct Result {
     size_t poses = 0, checks = 0;
     bool   curves = false;                          // straightness was found too
     double curve_sure = 0.0;                        // the least certain of its numbers, mm
+    bool   leans = false, sag = false;              // and so were the turns of the axes, and the sag of the table
     // What was corrected while the ball was measured. `with`: anything at all.
     Errors used{};
     bool   with = false;
@@ -58,7 +71,7 @@ struct Result {
 
 class Service {
 public:
-    static constexpr size_t MAX_POSES = 60, MIN_POSES = 7, CURVE_POSES = 20;
+    static constexpr size_t MAX_POSES = 60, MIN_POSES = 7, CURVE_POSES = 20, LEAN_POSES = 24;
 
     // The machine as it was drawn. `use` hands it to tool tip control at once; without,
     // that happens when a calibration is applied. False: not two rotary axes under the table.
@@ -90,7 +103,7 @@ public:
     // How far the tip is from where a program wants it over the table, mm: a machine that
     // is `real` and corrects `used`, at the place w of the table and these angles.
     void   off(const Errors& real, const Errors& used, const double w[3], const double turn[2], double e[3]) const noexcept;
-    // What X, Y and Z are moved by where the axes stand there; the tip of an axis left alone
+    // What X, Y and Z are moved by where the axes stand there, table level; the tip of an axis left alone
     // is off by minus that.
     void   shift(const Errors& e, const double axis[3], double by[3]) const noexcept;
     // The part of X, Y and Z that the ball has reached, places of the axes; false without a result.
@@ -104,20 +117,27 @@ public:
     // From a saved setup: all but square, which the motion kernel keeps.
     void   restore(const Errors& e) noexcept;
 
+    // Every millisecond: the motion kernel has to know how far down the tool in the spindle reaches.
+    void   tick() const noexcept;
+
     // "A LINE IN Y", "XY SQUARE".
     void   name(size_t param, char* out, size_t size) const noexcept;
+    // "X: PITCH (ABOUT Y)", for Errors::more.
+    void   name_more(size_t which, char* out, size_t size) const noexcept;
 
 private:
     struct Line { size_t link = 0, axis = 0; char letter = '?'; uint8_t e[2]{}; double at[3]{}, dir[3]{}; };
     // `at`: the ball as the control sees it, `put`: with all that is corrected, `axis`: where
-    // X, Y and Z stood.
-    struct Pose { double turn[2]; double at[3], put[3], axis[3]; bool check; };
+    // X, Y and Z stood, `held`: the tilt with what undoes its twist.
+    struct Pose { double turn[2]; double at[3], put[3], axis[3], held; bool check; };
     struct Square { int32_t xy = 0, xz = 0, yz = 0; bool on = false; };
-    static constexpr size_t BOW = PARAMS, BALL = BOW + CURVES * SHAPES, ALL = BALL + 3;    // the unknowns
+    static constexpr size_t BOW = PARAMS, EXTRA = BOW + CURVES * SHAPES, BALL = EXTRA + MORE, ALL = BALL + 3;    // the unknowns
 
     static Square square() noexcept;
     static Errors errors_of(const double x[], const double from[3], const double to[3]) noexcept;
     bool straighten() noexcept;
+    void shift_of(const Errors& e, const double axis[3], double tilt, double by[3]) const noexcept;
+    bool attempt(double x[], double sure[], size_t curves, size_t more) noexcept;
     void volume(Result& r) const noexcept;
     void turns(double out[2]) const noexcept;
     void carry(const double x[], const double turn[2], double q[3], bool back) const noexcept;

@@ -189,7 +189,8 @@ void write_geometry(Writer& w) noexcept {
 }
 
 // Where the rotary axes really are, in nanometres and nanoradians. From 20 on how X, Y and
-// Z bend, in nanometres, and from 40 on between where, in micrometres.
+// Z bend, in nanometres, from 40 on between where, in micrometres, and from 50 on the turns of
+// the axes and the sag of the table, in nanoradians, parts of 1e9 and nanometres.
 void write_axes(Writer& w) noexcept {
     w.puts("[axes]\n");
     for (size_t i = 0; i < machine::kincal::LINES; ++i) {
@@ -200,6 +201,7 @@ void write_axes(Writer& w) noexcept {
     const auto put = [&w](size_t key, double v) { w.printf("%u=%ld\n", static_cast<unsigned>(key), static_cast<long>(v < 0.0 ? v - 0.5 : v + 0.5)); };
     for (size_t n = 0; n < machine::kincal::CURVES * machine::kincal::SHAPES; ++n) put(20 + n, e.bow[n / machine::kincal::SHAPES][n % machine::kincal::SHAPES] * 1e6);
     for (size_t a = 0; a < 3; ++a) { put(40 + 2 * a, e.from[a] * 1e3); put(41 + 2 * a, e.to[a] * 1e3); }
+    for (size_t i = 0; i < machine::kincal::MORE; ++i) put(50 + i, e.more[i] * (i == machine::kincal::Droop ? 1e6 : 1e9));
     w.puts("\n");
 }
 
@@ -555,6 +557,7 @@ void apply_axes(const char* key, const char* val, LoadCtx& ctx) noexcept {
     if (ok && i < LINES && n <= 5'000'000 && n >= -5'000'000) e.v[i] = static_cast<double>(n) * ((i & 2u) != 0 ? 1e-9 : 1e-6);
     else if (ok && i >= 20 && i < 20 + CURVES * SHAPES && n <= 100'000 && n >= -100'000) e.bow[(i - 20) / SHAPES][(i - 20) % SHAPES] = static_cast<double>(n) * 1e-6;
     else if (ok && i >= 40 && i < 46 && n <= 100'000'000 && n >= -100'000'000) (i % 2 == 0 ? e.from : e.to)[(i - 40) / 2] = static_cast<double>(n) * 1e-3;
+    else if (ok && i >= 50 && i < 50 + MORE && n <= (i == 50 + Droop ? 100'000 : 2'000'000) && n >= -(i == 50 + Droop ? 100'000 : 2'000'000)) e.more[i - 50] = static_cast<double>(n) * (i == 50 + Droop ? 1e-6 : 1e-9);
     else { ++ctx.unknown_keys; return; }
     machine::kincal::g_service.restore(e);
     ++ctx.applied;

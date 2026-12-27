@@ -57,8 +57,10 @@ P9801 to P9843 calibrate it and measure faces, bores, bosses, webs, pockets, cor
 
 A 20 mm ball on a block near the edge of the table finds what is wrong with the axes: `G65 P9881`,
 then `P9880 K1` at many angles of A and C, `K2` where it is only to be checked, and `P9882`. From
-20 positions on it also finds how straight X, Y and Z run where the ball has been. The panel's page 5-AXIS
-writes the program and puts the result to use, CHARTS shows it before and after.
+20 positions on it also finds how straight X, Y and Z run where the ball has been, and from 24 on
+(three tilts or more) what X and Y turn by as they run, how much longer Y and Z are than X, and how the
+cradle gives way under its own weight (`scripts/mill_sag.py` works that out). The panel's page 5-AXIS
+writes the program and puts the result to use, CHARTS shows it before and after, TILTS lists the rest.
 
 Table and spindle each carry a ring encoder (Renishaw RESA30, BiSS-C, 26 bits) on one
 EL5042. M86 locks the table to the spindle for gear skiving and compares the two rings;
@@ -118,7 +120,7 @@ make wasm && node scripts/wasm_test.js     # the control
 node scripts/wasm_motion_test.js           # positions, feeds, look-ahead, large programs
 node scripts/wasm_tools_test.js            # tool change, tool setter and its cycles, turning
 node scripts/wasm_gear_test.js             # skives gears and measures them; the panel's page GEAR
-node scripts/wasm_probe_test.js            # workpiece probing, the calibration with a ball, straightness
+node scripts/wasm_probe_test.js            # workpiece probing, the calibration with a ball, straightness, tilts
 node scripts/wasm_restart_test.js          # M0, M1, G28 and starting again at every line of a program
 node scripts/wasm_cut.js                   # runs each demo and measures what it cut
 node scripts/wasm_mill_clearance.js        # the model: nothing touches over the travel

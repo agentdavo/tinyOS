@@ -2270,12 +2270,81 @@ label	id=str_r_2	parent=str_root	x=546	y=1506	w=241	h=52	text=---	color=#F8FAFC	
 label	id=str_t_3	parent=str_root	x=799	y=1480	w=241	h=24	text=STRAIGHTNESS	color=#94A3B8	bg=#080D18	align=center	scale=1
 label	id=str_r_3	parent=str_root	x=799	y=1506	w=241	h=52	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=axes5:straight	align=center	scale=2
 label	id=str_note	parent=str_root	x=40	y=1568	w=1000	h=36	text=	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=axes5:note	scale=1
-button	id=str_apply	parent=str_root	x=40	y=1616	w=326	h=96	text=USE THE RESULT	bg=#15803D	color=#F8FAFC	scale=2	hold=1000	focus=1950
-button	id=str_clear	parent=str_root	x=377	y=1616	w=326	h=96	text=BACK TO DRAWING	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1952
-button	id=str_back	parent=str_root	x=714	y=1616	w=326	h=96	text=5-AXIS	bg=#334155	color=#F8FAFC	action=goto:sphere	scale=2	focus=1954
+button	id=str_apply	parent=str_root	x=40	y=1616	w=241	h=96	text=USE THE RESULT	bg=#15803D	color=#F8FAFC	scale=2	hold=1000	focus=1950
+button	id=str_clear	parent=str_root	x=293	y=1616	w=241	h=96	text=TO THE DRAWING	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1952
+button	id=str_lean	parent=str_root	x=546	y=1616	w=241	h=96	text=TILTS	bg=#0F766E	color=#F8FAFC	action=goto:lean	scale=2	focus=1953
+button	id=str_back	parent=str_root	x=799	y=1616	w=241	h=96	text=5-AXIS	bg=#334155	color=#F8FAFC	action=goto:sphere	scale=2	focus=1954
 
 action	widget=str_apply	event=click	target=axes5:apply
 action	widget=str_clear	event=click	target=axes5:clear
+include	page=bottom_nav
+
+# ============================================================
+# lean -- AXIS TILTS: what X and Y turn by as they run, how much longer Y and Z are than
+# X, and how the table gives way under its own weight (ui/axes_page.cpp).
+# ============================================================
+page	id=lean	title=Axis tilts
+panel	id=lean_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=lean_title	parent=lean_root	x=40	y=20	w=1000	h=40	text=PITCH, ROLL, YAW AND SAG	color=#F8FAFC	bg=#080D18	align=center	scale=2
+include	page=setup_tabs
+include	page=comp_tabs
+
+panel	id=lean_p_0	parent=lean_root	x=20	y=236	w=1040	h=390	bg=#111827	border=#2D3B50
+label	id=lean_t_0	parent=lean_root	x=40	y=246	w=1000	h=34	text=AT THE END OF THE TRAVEL, FROM THE MIDDLE	color=#94A3B8	bg=#111827	scale=2
+label	id=lean_h_0_0	parent=lean_root	x=40	y=286	w=400	h=34	text=ERROR	color=#94A3B8	bg=#111827	scale=2
+label	id=lean_h_0_1	parent=lean_root	x=450	y=286	w=350	h=34	text=FOUND	color=#94A3B8	bg=#111827	align=right	scale=2
+label	id=lean_h_0_2	parent=lean_root	x=810	y=286	w=230	h=34	text=IN USE	color=#94A3B8	bg=#111827	align=right	scale=2
+label	id=lean_n_0	parent=lean_root	x=40	y=326	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:0	scale=2
+label	id=lean_f_0	parent=lean_root	x=450	y=326	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:0	align=right	scale=2
+label	id=lean_a_0	parent=lean_root	x=810	y=326	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:0	align=right	scale=2
+label	id=lean_n_1	parent=lean_root	x=40	y=384	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:1	scale=2
+label	id=lean_f_1	parent=lean_root	x=450	y=384	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:1	align=right	scale=2
+label	id=lean_a_1	parent=lean_root	x=810	y=384	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:1	align=right	scale=2
+label	id=lean_n_2	parent=lean_root	x=40	y=442	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:2	scale=2
+label	id=lean_f_2	parent=lean_root	x=450	y=442	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:2	align=right	scale=2
+label	id=lean_a_2	parent=lean_root	x=810	y=442	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:2	align=right	scale=2
+label	id=lean_n_3	parent=lean_root	x=40	y=500	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:3	scale=2
+label	id=lean_f_3	parent=lean_root	x=450	y=500	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:3	align=right	scale=2
+label	id=lean_a_3	parent=lean_root	x=810	y=500	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:3	align=right	scale=2
+label	id=lean_n_4	parent=lean_root	x=40	y=558	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:4	scale=2
+label	id=lean_f_4	parent=lean_root	x=450	y=558	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:4	align=right	scale=2
+label	id=lean_a_4	parent=lean_root	x=810	y=558	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:4	align=right	scale=2
+panel	id=lean_p_5	parent=lean_root	x=20	y=642	w=1040	h=216	bg=#111827	border=#2D3B50
+label	id=lean_t_5	parent=lean_root	x=40	y=652	w=1000	h=34	text=LENGTH	color=#94A3B8	bg=#111827	scale=2
+label	id=lean_h_5_0	parent=lean_root	x=40	y=692	w=400	h=34	text=ERROR	color=#94A3B8	bg=#111827	scale=2
+label	id=lean_h_5_1	parent=lean_root	x=450	y=692	w=350	h=34	text=FOUND	color=#94A3B8	bg=#111827	align=right	scale=2
+label	id=lean_h_5_2	parent=lean_root	x=810	y=692	w=230	h=34	text=IN USE	color=#94A3B8	bg=#111827	align=right	scale=2
+label	id=lean_n_5	parent=lean_root	x=40	y=732	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:5	scale=2
+label	id=lean_f_5	parent=lean_root	x=450	y=732	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:5	align=right	scale=2
+label	id=lean_a_5	parent=lean_root	x=810	y=732	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:5	align=right	scale=2
+label	id=lean_n_6	parent=lean_root	x=40	y=790	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:6	scale=2
+label	id=lean_f_6	parent=lean_root	x=450	y=790	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:6	align=right	scale=2
+label	id=lean_a_6	parent=lean_root	x=810	y=790	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:6	align=right	scale=2
+panel	id=lean_p_7	parent=lean_root	x=20	y=874	w=1040	h=274	bg=#111827	border=#2D3B50
+label	id=lean_t_7	parent=lean_root	x=40	y=884	w=1000	h=34	text=THE TABLE UNDER ITS OWN WEIGHT	color=#94A3B8	bg=#111827	scale=2
+label	id=lean_h_7_0	parent=lean_root	x=40	y=924	w=400	h=34	text=ERROR	color=#94A3B8	bg=#111827	scale=2
+label	id=lean_h_7_1	parent=lean_root	x=450	y=924	w=350	h=34	text=FOUND	color=#94A3B8	bg=#111827	align=right	scale=2
+label	id=lean_h_7_2	parent=lean_root	x=810	y=924	w=230	h=34	text=IN USE	color=#94A3B8	bg=#111827	align=right	scale=2
+label	id=lean_n_7	parent=lean_root	x=40	y=964	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:7	scale=2
+label	id=lean_f_7	parent=lean_root	x=450	y=964	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:7	align=right	scale=2
+label	id=lean_a_7	parent=lean_root	x=810	y=964	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:7	align=right	scale=2
+label	id=lean_n_8	parent=lean_root	x=40	y=1022	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:8	scale=2
+label	id=lean_f_8	parent=lean_root	x=450	y=1022	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:8	align=right	scale=2
+label	id=lean_a_8	parent=lean_root	x=810	y=1022	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:8	align=right	scale=2
+label	id=lean_n_9	parent=lean_root	x=40	y=1080	w=400	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#1E293B	bind=axes5:lean:name:9	scale=2
+label	id=lean_f_9	parent=lean_root	x=450	y=1080	w=350	h=50	text=---	color=#FBBF24	bg=#0A101D	border=#1E293B	bind=axes5:lean:found:9	align=right	scale=2
+label	id=lean_a_9	parent=lean_root	x=810	y=1080	w=230	h=50	text=---	color=#86EFAC	bg=#0A101D	border=#1E293B	bind=axes5:lean:active:9	align=right	scale=2
+label	id=lean_note	parent=lean_root	x=40	y=1170	w=1000	h=40	text=	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=axes5:lean	scale=1
+label	id=lean_m_0	parent=lean_root	x=40	y=1222	w=1000	h=40	text=50 urad move the tip by 5 um for every 100 mm of height. The length of the tool counts.	color=#94A3B8	bg=#0A101D	border=#2D3B50	scale=1
+label	id=lean_m_1	parent=lean_root	x=40	y=1270	w=1000	h=40	text=It needs 24 positions at three tilts or more, with one ball. 5-AXIS writes 4 x 6.	color=#94A3B8	bg=#0A101D	border=#2D3B50	scale=1
+label	id=lean_m_2	parent=lean_root	x=40	y=1318	w=1000	h=40	text=Not shown by one ball: a length that X, Y and Z have wrong alike, X's yaw, and what Z turns by.	color=#94A3B8	bg=#0A101D	border=#2D3B50	scale=1
+button	id=lean_apply	parent=lean_root	x=40	y=1616	w=241	h=96	text=USE THE RESULT	bg=#15803D	color=#F8FAFC	scale=2	hold=1000	focus=1960
+button	id=lean_clear	parent=lean_root	x=293	y=1616	w=241	h=96	text=TO THE DRAWING	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1962
+button	id=lean_charts	parent=lean_root	x=546	y=1616	w=241	h=96	text=CHARTS	bg=#0F766E	color=#F8FAFC	scale=2	action=goto:straight	focus=1964
+button	id=lean_back	parent=lean_root	x=799	y=1616	w=241	h=96	text=5-AXIS	bg=#334155	color=#F8FAFC	scale=2	action=goto:sphere	focus=1966
+
+action	widget=lean_apply	event=click	target=axes5:apply
+action	widget=lean_clear	event=click	target=axes5:clear
 include	page=bottom_nav
 
 # ============================================================

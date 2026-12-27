@@ -93,7 +93,8 @@ Grouped exactly as in the inspector:
 - **Compensation (5-axis)** axes5:{selected,value,count,before,after,
   applied,message}, axes5:field:0..7, axes5:{name,found,active}:0..10 for
   the 11 errors that the ball on the table finds, and for the page of the
-  charts axes5:{check,drawn,used,straight,note}. A `graph` with
+  charts axes5:{check,drawn,used,straight,note}, for that of the tilts
+  axes5:lean and axes5:lean:{name,found,active}:0..9. A `graph` with
   axes5:curve:0..5 draws how straight X, Y and Z run, with axes5:space the
   space that the ball went through.
 - **MDI** mdi:{input,last,status,message,depth}

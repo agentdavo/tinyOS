@@ -119,6 +119,7 @@ jobs:
           wasm_probe_test.js ball
           wasm_probe_test.js page5
           wasm_probe_test.js straight
+          wasm_probe_test.js lean
           wasm_probe_test.js square
           wasm_cut.js after1
           wasm_cut.js after2

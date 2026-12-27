@@ -78,6 +78,7 @@ void Service::reset() noexcept {
     changer_ = Changer{};
     setter_ = Setter{};
     ring_ = Lock{};
+    sag_ = Sag{};
     probe_ = Probe{};
 }
 
@@ -251,6 +252,15 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             // A lock that is there but cannot be watched must not go unnoticed.
             if (!l.used) early_uart_puts("[toolpods] the lock line needs output, locked, unlocked and teeth\n");
             else ring_ = l;
+        }
+        if (kernel::util::kstrcmp(line, "sag") == 0) {
+            const auto number = [&](const char* key) { return static_cast<int32_t>(parse_long(field_value(rest, key, b, sizeof(b)), 0)); };
+            Sag g{};
+            g.twist = number("twist"); g.twist_level = number("twist_level"); g.droop = number("droop");
+            g.twist_sure = number("twist_sure"); g.droop_sure = number("droop_sure");
+            g.used = g.twist_sure > 0 && g.droop_sure > 0;
+            if (!g.used) early_uart_puts("[toolpods] the sag line needs twist_sure and droop_sure\n");
+            else sag_ = g;
         }
         if (kernel::util::kstrcmp(line, "changer") == 0) {
             Changer ch{};

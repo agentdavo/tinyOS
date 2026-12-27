@@ -3,7 +3,7 @@
 // Tests the workpiece probe of the simulated machine: a ball that is not quite on the
 // spindle axis, on a radio that answers 10 ms late, finds a workpiece that stands
 // where only this test knows. Everything has to come out within a few micrometres.
-// Usage: node scripts/wasm_probe_test.js [radio|calibrate|faces|round|corners|angles|tools|safety|cut|restart|panel|written|ball|page5|straight|square ...]
+// Usage: node scripts/wasm_probe_test.js [radio|calibrate|faces|round|corners|angles|tools|safety|cut|restart|panel|written|ball|page5|straight|lean|square ...]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -71,8 +71,9 @@ const poses = (as, n, d = 20) => `G65 P9881 D${d} X60 Y0 Z70\n` + as.flatMap((a,
   `G91 G28 Z0\nG90 G53 G0 A${a} C${((k & 1 ? n - 1 - i : i) * 360) / n}\nG65 P9880 K1`)).join("\n") + "\nG91 G28 Z0\nG90 G53 G0 A0 C0\nG65 P9882";
 
 const ERR = 190;                                                  // the first of ErrX, ErrY, ErrZ
-/** Where the real tip is in the frame of the real table, from the encoders. */
-function tip(os, s, length) {
+/** Where the real tip is in the frame of the real table, from the encoders. `bent`: the
+ *  curves, um; `more`: what the axes turn by, how much longer Y and Z are, and the sag. */
+function tip(os, s, length, bent = null, more = new Array(10).fill(0)) {
   const [ay, az, aty, atz, cx, cy, ctx, cty, xy, xz, yz] = WRONG.map((v, i) => v * (isAngle(i) ? 1e-6 : 1e-3));
   const turns = (a) => s["enc_" + a] / s["cpr_" + a], x = turns("x") * 5, y = turns("y") * 5, z = turns("z") * 5 - length;
   const turn = (q, p, u, deg) => {
@@ -80,7 +81,12 @@ function tip(os, s, length) {
     const cr = [k[1] * d[2] - k[2] * d[1], k[2] * d[0] - k[0] * d[2], k[0] * d[1] - k[1] * d[0]], dot = d.reduce((t, v, i) => t + v * k[i], 0);
     return d.map((v, i) => p[i] + v * Math.cos(a) + cr[i] * Math.sin(a) + k[i] * dot * (1 - Math.cos(a)));
   };
-  const q = turn([x, y - xy * x, z - xz * x - yz * y], [0, ay, 25 + az], [1, atz, -aty], turns("a") * 360);
+  const u = x / 80, v = y / 105, w = (z + length - 78) / 68, m = more.map((e, i) => e * (i === 9 ? 1e-3 : 1e-6)), a = turns("a") * 2 * Math.PI;
+  const b = (n, t) => (bent ? (bent[n][0] * (t * t - 1 / 3) + bent[n][1] * t * (t * t - 0.6)) / 1000 : 0);
+  const at = [x - b(2, v) - b(4, w) - (m[0] * u + m[3] * v) * z,
+    y - xy * x - b(0, u) - b(5, w) - m[5] * y - m[4] * v * x + (m[1] * u + m[2] * v) * z - m[9] * Math.sin(2 * a),
+    z - xz * x - yz * y - b(1, u) - b(3, v) - m[6] * z + m[3] * v * x - m[9] * (Math.cos(2 * a) - 1)];
+  const q = turn(at, [0, ay, 25 + az], [1, atz, -aty], turns("a") * 360 + (m[7] * Math.sin(a) + m[8] * (Math.cos(a) - 1)) * 180 / Math.PI);
   return turn(q, [cx, cy, 0], [cty, -ctx, 1], turns("c") * 360);
 }
 /** The middle of every button of the panel, and how long it has to be held. */
@@ -186,6 +192,53 @@ const parts = {
     let refused = null;
     s = run(os, "G53 G0 X-60 Y-80\nG4 P100", () => { if (refused === null) refused = os.x.sim_test_setup(0) === 0; });
     check("not loaded while a program runs", refused === true && s.program_state === DONE, said(os));
+  },
+  // Axes that pitch, roll and yaw as they run, that are not equally long, and a table that
+  // gives way under its weight: one ball at 24 positions shows it all.
+  async lean() {
+    const os = await ready(), um = (i) => os.x.sim_axis_result(i) / 100;
+    const BENT = [[5, -2], [-4, 1.5], [6, 2], [-5, 2], [4, -1.5], [-3, 2]], MORE = [45, -35, 40, -30, 50, 60, -45, -9, 2, 0.35];
+    spoil(os, WRONG);
+    BENT.forEach((c, n) => c.forEach((v, k) => os.x.sim_bend(n, k, v * 1000)));
+    MORE.forEach((v, i) => os.x.sim_more(i, v * 1000));
+    put(os, ball(10, 100, 5, 17, 58), 78, 0);
+    const pose = (a, c, k = 1) => `G91 G28 Z0\nG90 G53 G0 A${a} C${c}\nG65 P9880 K${k}`, begin = "G65 P9881 D20 X78 Y0 Z100", end = "G91 G28 Z0\nG90 G53 G0 A0 C0\nG65 P9882";
+    const set = (go) => run(os, `${GET}${[begin, ...go, end].join("\n")}`, null, 1800), all = [];
+    for (let i = 0; i < 4; ++i) {
+      for (let j = 0; j < 6; ++j) all.push(pose(-60 + 30 * i, 60 * (i & 1 ? 5.5 - j : j)));
+      if (i < 3) all.push(pose(-45 + 30 * i, i & 1 ? 15 : 195, 2));
+    }
+    let s = set(all);
+    check("24 positions show what the axes turn by, and the sag", s.program_state === DONE && os.x.sim_axis_result(30) === 1 && os.x.sim_axis_result(31) === 1, said(os));
+    check("the fit is within 2 um, 3 um where it only checks", um(0) > 40 && um(1) < 2 && um(2) < 3, `${um(0)} um before, ${um(1)}, ${um(2)}`);
+    // One of them alone is certain to about 10 urad only; together they put the tip right, which is below.
+    // The ball ran a little less far than the errors were written for.
+    const half = [0, 1, 2].map((a) => (os.x.sim_axis_result(61 + 2 * a) - os.x.sim_axis_result(60 + 2 * a)) / 2000), by = [80, 80, 105, 105, 105, 1, 1, 1, 1, 1];
+    const off = MORE.map((v, i) => +(os.x.sim_axis_result(40 + i) / 1000 * (i < 5 ? by[i] / half[i < 2 ? 0 : 1] : 1) - v).toFixed(1));
+    check("each turn within 30 urad, the twist of the table within 5, its droop within 0.3 um", off.every((d, i) => Math.abs(d) <= (i === 9 ? 0.3 : i > 6 ? 5 : 30)), `off by ${off.join(" ")}`);
+    // Where the real tip is over the real table, for the probe and for a tool of another length.
+    const GO = [[-50, 100, 50], [25, 200, 90], [-55, 330, 70], [0, 45, 110], [-20, 250, 60]], apart = (n) => Math.abs(row(os, n).length - row(os, PROBE).length);
+    const OTHER = [...Array(30).keys()].map((i) => i + 1).filter((n) => row(os, n).length !== 0 && row(os, n).reach === 0).sort((a, b) => apart(a) - apart(b)).pop();
+    const tcp = (tool) => GO.map(([a, c, z]) => {
+      again(os);
+      const q = run(os, `T${tool} M6\nG53 G0 Z350\nG0 A${a} C${c}\nG43.4 H${tool}\nG0 X-70 Y0 Z${z - 50}\nG4 P300`);
+      const t = tip(os, q, row(os, tool).length, BENT, MORE);
+      return q.program_state === DONE ? 1000 * Math.hypot(t[0] + 70, t[1], t[2] - z) : 1e6;
+    });
+    const worst = (l) => Math.max(...l), before = tcp(PROBE), no = os.x.sim_axis_apply(1);
+    check("put to use", no === 0, no ? os.cstr(no) : "");
+    const after = tcp(PROBE), other = tcp(OTHER);
+    check("G43.4 holds the tip over the table within 3 um", worst(before) > 30 && worst(after) < 3, `${before.map((v) => v.toFixed(1))} um before, ${after.map((v) => v.toFixed(1))} after`);
+    check("and a tool of another length too", apart(OTHER) > 9 && worst(other) < 3, `T${OTHER}, ${row(os, OTHER).length} mm instead of ${row(os, PROBE).length}: ${other.map((v) => v.toFixed(1))} um`);
+    const shift = () => { const q = run(os, "G53 G0 A-50\nG53 G0 X60 Y80\nG53 G0 Z200\nG4 P100"); return [...["x", "y", "z"].map((a) => (q["enc_" + a] / q["cpr_" + a]) * 5), (q.enc_a / q.cpr_a) * 360]; };
+    const with_ = shift(), saved = os.x.sim_test_setup(1);
+    os.x.sim_axis_apply(0); os.step(300);
+    const without = shift(), loaded = os.x.sim_test_setup(0);
+    os.step(300);
+    const again_ = shift(), far = (a, b) => 1000 * Math.hypot(...a.map((v, i) => v - b[i]));
+    check("saved and loaded, with the tilt", saved && loaded && far(with_, without) > 5 && Math.abs(with_[3] - without[3]) > 2e-4 && far(with_, again_) < 0.5, `${far(with_, without).toFixed(1)} um without, ${far(with_, again_).toFixed(2)} after loading`);
+    s = set([[-55, 20], [-55, 200], [-20, 290], [-20, 110], [10, 40], [10, 160], [25, 250]].map((p) => pose(...p)));
+    check("measured again: the ball stays where it is within 3.5 um", s.program_state === DONE && um(0) < 3.5, `${um(0)} um`);
   },
   async square() {
     const os = await machine();

@@ -62,6 +62,12 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
   Now the walls hold 179 kg. The filling is there
   for damping, which the model only estimates.
 - Stress is small: 2 MPa from the weight, 6 MPa from 1,000 N at the tool.
+- What its own weight does as the axes move (`python scripts/mill_sag.py`, elements of 80 mm):
+  the tool hangs 22 µm lower than without weight, which changes by up to 1 µm when Y moves 100 mm
+  either way and by 0.1 µm when X moves 78 mm. When Z goes up by 140 mm it shifts 5 µm in Y. The cradle twists by
+  7 µrad times the sine of the tilt and droops by up to 0.5 µm. A workpiece of 20 kg with its middle
+  60 mm over the table twists it by another 17 µrad: 1.7 µm at 100 mm, on its side. The ball
+  calibration finds all of this but the workpiece, which is not on the table then.
 - Heat: if bridge, carriage, ram and spindle get 1 °C warmer than the base, the tool moves
   3.0 µm in Y and 2.4 µm in Z.
 - With the table on its side the A motor has to hold 30 Nm. Its peak is 52.7 Nm; for longer

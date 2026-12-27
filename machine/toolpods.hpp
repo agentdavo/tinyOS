@@ -56,6 +56,13 @@ struct Setter {
 
 // The lock of the spindle for turning, a toothed ring that oil presses down and springs
 // lift. machine/spindlelock.cpp works it.
+// How the tilting table gives way under its own weight, as its designer worked it out: the
+// `sag` line. machine/kincal starts from it and lets the ball correct it as far as `..._sure`
+// allows. Nanoradians and nanometres; the terms are those of kincal::More.
+struct Sag {
+    bool    used = false;
+    int32_t twist = 0, twist_level = 0, droop = 0, twist_sure = 0, droop_sure = 0;
+};
 struct Lock {
     bool    used = false;
     int32_t teeth = 0;
@@ -129,6 +136,7 @@ public:
     const Setter& setter() const noexcept { return setter_; }
     const Probe& probe() const noexcept { return probe_; }
     const Lock& lock() const noexcept { return ring_; }
+    const Sag& sag() const noexcept { return sag_; }
     void set_setter_place(float x, float y, float z) noexcept { setter_.x = x; setter_.y = y; setter_.z = z; }
     void set_setter_radius(float r) noexcept { setter_.radius = r; }
     const Station* active_station(size_t pod_idx) const noexcept;
@@ -169,6 +177,7 @@ private:
     Changer changer_{};
     Setter  setter_{};
     Lock    ring_{};
+    Sag     sag_{};
     Probe probe_{};
     mutable kernel::core::Spinlock lock_;
     ChangeStatus change_status_{};

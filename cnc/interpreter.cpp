@@ -14,6 +14,7 @@
 #include "../ui/operator_api.hpp"
 #include "../miniOS.hpp"
 #include "../klog.hpp"
+#include "../machine/kincal.hpp"
 #include "../machine/mcodes.hpp"
 #include "../machine/toolchanger.hpp"
 #include "../machine/toolpods.hpp"
@@ -3744,6 +3745,7 @@ void Runtime::tick() noexcept {
     machine::toolchanger::g_service.tick();
     machine::toolsetter::g_service.tick();
     machine::workprobe::g_service.tick();
+    machine::kincal::g_service.tick();
     // A program that was stopped leaves the table locked; it comes off at rest.
     if (motion::g_motion.sync_link().on.load(std::memory_order_acquire)) {
         bool wanted = false;

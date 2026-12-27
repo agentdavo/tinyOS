@@ -34,10 +34,11 @@ enum Bind : int { Selected = 0, Value, Count, Before, After, Applied, Message, F
                   Found0 = Name0 + static_cast<int>(kErrors),
                   Active0 = Found0 + static_cast<int>(kErrors),
                   Chart0 = Active0 + static_cast<int>(kErrors),
-                  Check = Chart0 + static_cast<int>(kCharts), Drawn, Used, Straight, Note };
+                  Check = Chart0 + static_cast<int>(kCharts), Drawn, Used, Straight, Note, LeanNote,
+                  MoreName0, MoreFound0 = MoreName0 + static_cast<int>(kMore), MoreActive0 = MoreFound0 + static_cast<int>(kMore) };
 constexpr const char* kNames[] = {"selected", "value", "count", "before", "after", "applied", "message"};
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == Field0);
-static_assert(Note + 1 == kBinds);
+static_assert(MoreActive0 + static_cast<int>(kMore) == kBinds && kMore == machine::kincal::MORE);
 
 enum Id : size_t { Ball, X, Y, Z, From, To, Tilts, Turns };
 struct FieldInfo { const char* name; double least, most; int digits; };
@@ -140,6 +141,14 @@ void show_error(size_t i, double v, double sure, char* out, size_t size) noexcep
     const double by = angle ? 1e6 : 1e3;
     if (sure > 0.0) k_snprintf(out, size, angle ? "%+.0f urad  +-%.0f" : "%+.1f um  +-%.1f", v * by, sure * by);
     else k_snprintf(out, size, angle ? "%+.0f urad" : "%+.1f um", v * by);
+}
+
+void show_more(size_t i, double v, double sure, char* out, size_t size) noexcept {
+    using namespace machine::kincal;
+    const char* unit = i == StretchY || i == StretchZ ? "um/m" : i == Droop ? "um" : "urad";
+    const double by = i == Droop ? 1e3 : 1e6;
+    if (sure > 0.0) k_snprintf(out, size, i == Droop ? "%+.1f %s  +-%.1f" : "%+.0f %s  +-%.0f", v * by, unit, sure * by);
+    else k_snprintf(out, size, i == Droop ? "%+.1f %s" : "%+.0f %s", v * by, unit);
 }
 
 // ---- the charts ----
@@ -346,8 +355,8 @@ void action(const char* verb) noexcept {
 
 int bind_index(const char* name) noexcept {
     for (int i = 0; i < Field0; ++i) if (strcmp(name, kNames[i]) == 0) return i;
-    static constexpr const char* kMore[] = {"check", "drawn", "used", "straight", "note"};
-    for (int i = Check; i < kBinds; ++i) if (strcmp(name, kMore[i - Check]) == 0) return i;
+    static constexpr const char* kLast[] = {"check", "drawn", "used", "straight", "note", "lean"};
+    for (int i = Check; i < MoreName0; ++i) if (strcmp(name, kLast[i - Check]) == 0) return i;
     if (strcmp(name, "space") == 0) return Check - 1;
     int n = numbered(name, "field:", Field0, kFields);
     if (n < 0) n = numbered(name, "curve:", Chart0, kCharts - 1);
@@ -355,6 +364,9 @@ int bind_index(const char* name) noexcept {
     if (n < 0) n = numbered(name, "name:", Name0, kErrors);
     if (n < 0) n = numbered(name, "found:", Found0, kErrors);
     if (n < 0) n = numbered(name, "active:", Active0, kErrors);
+    if (n < 0) n = numbered(name, "lean:name:", MoreName0, kMore);
+    if (n < 0) n = numbered(name, "lean:found:", MoreFound0, kMore);
+    if (n < 0) n = numbered(name, "lean:active:", MoreActive0, kMore);
     return n;
 }
 
@@ -368,6 +380,14 @@ void text(int bind, char* out, size_t size) noexcept {
         k_snprintf(out, size, d == 0 ? "%.0f" : d == 1 ? "%.1f" : "%.4f", g_state.value[i]);
     };
     const auto um = [&](bool there, double v) { if (there) k_snprintf(out, size, "%.1f um", v * 1e3); else k_snprintf(out, size, "---"); };
+    if (bind >= MoreActive0) { show_more(static_cast<size_t>(bind - MoreActive0), c.in_force().more[bind - MoreActive0], 0.0, out, size); return; }
+    if (bind >= MoreFound0) {
+        const size_t i = static_cast<size_t>(bind - MoreFound0);
+        const bool there = r.done && (i < machine::kincal::LEANS ? r.leans : r.sag);
+        if (there) show_more(i, r.found.more[i], r.sure.more[i], out, size); else k_snprintf(out, size, "---");
+        return;
+    }
+    if (bind >= MoreName0) { if (c.present()) c.name_more(static_cast<size_t>(bind - MoreName0), out, size); else k_snprintf(out, size, "---"); return; }
     if (bind >= Chart0) {
         switch (bind) {
             case Check: um(r.done && r.checks != 0, r.check_worst); return;
@@ -379,6 +399,12 @@ void text(int bind, char* out, size_t size) noexcept {
                 else if (!r.curves) k_snprintf(out, size, "%u positions show the 11 errors; 20 or more also show how straight the axes run.", static_cast<unsigned>(r.poses));
                 else if (!measured_after(r)) k_snprintf(out, size, "BEFORE is measured. For AFTER: USE THE RESULT, then run the ball again.");
                 else k_snprintf(out, size, "BEFORE and AFTER by %u positions, bow and S good to about %.1f um.", static_cast<unsigned>(r.poses), r.curve_sure * 1e3);
+                return;
+            case LeanNote:
+                if (!r.done) k_snprintf(out, size, "Nothing measured yet: WRITE the program on the page 5-AXIS and run it.");
+                else if (!r.leans) k_snprintf(out, size, "%u positions do not show these: use 4 tilts and 6 places round, or more.", static_cast<unsigned>(r.poses));
+                else if (!r.sag) k_snprintf(out, size, "From %u positions. The sag of the table does not show: use more tilts.", static_cast<unsigned>(r.poses));
+                else k_snprintf(out, size, "From %u positions of one ball, which are explained within %.1f um.", static_cast<unsigned>(r.poses), r.after_worst * 1e3);
                 return;
             default: return;
         }

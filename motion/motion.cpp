@@ -4043,6 +4043,21 @@ void Kernel::dump_sphere_cal(kernel::hal::UARTDriverOps* uart) const {
     }
 }
 
+// Tables of STRAIGHT_POINTS from `from` to `to`, read at one place; beyond the ends the last value.
+struct TableSpot {
+    size_t i = 0;
+    int64_t part = 0, all = 1;
+    TableSpot(int32_t at, int32_t from, int32_t to) {
+        all = static_cast<int64_t>(to) - from;
+        int64_t u = static_cast<int64_t>(at) - from;
+        u = (u < 0 ? 0 : u > all ? all : u) * static_cast<int64_t>(Kernel::STRAIGHT_POINTS - 1);
+        i = static_cast<size_t>(u / all);
+        if (i > Kernel::STRAIGHT_POINTS - 2) i = Kernel::STRAIGHT_POINTS - 2;
+        part = u - static_cast<int64_t>(i) * all;
+    }
+    int32_t of(const int32_t t[]) const { return t[i] + static_cast<int32_t>((t[i + 1] - t[i]) * part / all); }
+};
+
 void Kernel::apply_compensation(int32_t& x, int32_t& y, int32_t& z) const {
     // The tables hold how far an axis is off (actual - commanded), so it goes the other way.
     if (linear_cal_[0].enabled) x -= get_linear_correction(0, x);
@@ -4058,18 +4073,57 @@ void Kernel::geometry_shift(int32_t x, int32_t y, int32_t z, int32_t by[3]) cons
     if (!geometry_.enabled) return;
     by[1] = static_cast<int32_t>(static_cast<int64_t>(x) * geometry_.xy_error_urad / 1'000'000);
     by[2] = static_cast<int32_t>((static_cast<int64_t>(x) * geometry_.xz_error_urad + static_cast<int64_t>(y) * geometry_.yz_error_urad) / 1'000'000);
+    if (sag_set_.load(std::memory_order_acquire)) {
+        const TableSpot s(axes_[sag_axis_].commanded_position, sag_from_, sag_to_);
+        for (size_t i = 0; i < 2; ++i) by[sag_moves_[i]] += s.of(sag_[1 + i]);
+    }
     if (!straightness_set()) return;
     const int32_t at[3] = {x, y, z};
     for (size_t a = 0; a < 3; ++a) {
-        const int64_t long_ = static_cast<int64_t>(straight_to_[a]) - straight_from_[a];
-        if (long_ <= 0) continue;
-        int64_t u = static_cast<int64_t>(at[a]) - straight_from_[a];
-        u = (u < 0 ? 0 : u > long_ ? long_ : u) * static_cast<int64_t>(STRAIGHT_POINTS - 1);
-        const size_t i = static_cast<size_t>(u / long_ < static_cast<int64_t>(STRAIGHT_POINTS - 1) ? u / long_ : static_cast<int64_t>(STRAIGHT_POINTS - 2));
-        const int64_t part = u - static_cast<int64_t>(i) * long_;
-        for (size_t n = 2 * a; n < 2 * a + 2; ++n)
-            by[straight_target(n)] += straight_[n][i] + static_cast<int32_t>((straight_[n][i + 1] - straight_[n][i]) * part / long_);
+        if (straight_to_[a] <= straight_from_[a]) continue;
+        const TableSpot s(at[a], straight_from_[a], straight_to_[a]);
+        for (size_t n = 2 * a; n < 2 * a + 2; ++n) by[straight_target(n)] += s.of(straight_[n]);
     }
+    if (!lean_set_.load(std::memory_order_acquire)) return;
+    // How far each of the two has turned here: it grows evenly from the middle of the travel.
+    const auto turned = [&](size_t lean, size_t a) {
+        const int64_t all = static_cast<int64_t>(straight_to_[a]) - straight_from_[a];
+        const int64_t u = 2 * static_cast<int64_t>(at[a]) - straight_from_[a] - straight_to_[a];
+        return all <= 0 ? int64_t{0} : lean_[lean] * (u < -all ? -all : u > all ? all : u) / all;
+    };
+    const int64_t tip = static_cast<int64_t>(z) - reach_.load(std::memory_order_relaxed), roll_y = turned(RollY, 1);
+    by[0] += static_cast<int32_t>((turned(PitchX, 0) + roll_y) * tip / 1'000'000'000);
+    by[1] += static_cast<int32_t>(((lean_[StretchY] * static_cast<int64_t>(y)) + turned(YawY, 1) * x - (turned(RollX, 0) + turned(PitchY, 1)) * tip) / 1'000'000'000);
+    by[2] += static_cast<int32_t>((lean_[StretchZ] * tip - roll_y * x) / 1'000'000'000);
+}
+
+int32_t Kernel::tilt_shift() const {
+    if (!geometry_.enabled || !sag_set_.load(std::memory_order_acquire)) return 0;
+    return TableSpot(axes_[sag_axis_].commanded_position, sag_from_, sag_to_).of(sag_[0]);
+}
+
+bool Kernel::set_leans(const int32_t lean[LEANS]) {
+    for (size_t i = 0; i < LEANS; ++i) if (lean[i] > 2'000'000 || lean[i] < -2'000'000) return false;
+    lean_set_.store(false, std::memory_order_release);
+    for (size_t i = 0; i < LEANS; ++i) lean_[i] = lean[i];
+    lean_set_.store(true, std::memory_order_release);
+    return true;
+}
+
+bool Kernel::set_tilt_sag(size_t axis, size_t a, size_t b, int32_t from, int32_t to, const int32_t table[3][STRAIGHT_POINTS]) {
+    if (axis < 3 || axis >= MAX_AXES || a > 2 || b > 2 || a == b || to <= from) return false;
+    for (size_t n = 0; n < 3; ++n) for (size_t i = 0; i < STRAIGHT_POINTS; ++i) if (table[n][i] > um(200) || table[n][i] < -um(200)) return false;
+    sag_set_.store(false, std::memory_order_release);
+    if (sag_axis_ >= 3 && sag_axis_ != axis) axes_[sag_axis_].comp = 0;
+    sag_axis_ = axis; sag_moves_[0] = a; sag_moves_[1] = b; sag_from_ = from; sag_to_ = to;
+    for (size_t n = 0; n < 3; ++n) for (size_t i = 0; i < STRAIGHT_POINTS; ++i) sag_[n][i] = table[n][i];
+    sag_set_.store(true, std::memory_order_release);
+    return true;
+}
+
+void Kernel::clear_leans() {
+    lean_set_.store(false, std::memory_order_release);
+    sag_set_.store(false, std::memory_order_release);
 }
 
 bool Kernel::set_straightness(const int32_t from[3], const int32_t to[3], const int32_t table[STRAIGHT_TABLES][STRAIGHT_POINTS]) {
@@ -4093,11 +4147,14 @@ void Kernel::cycle_compensation() noexcept {
     int32_t p[3], q[3];
     for (size_t i = 0; i < 3; ++i) p[i] = q[i] = axes_[i].commanded_position;
     apply_compensation(q[0], q[1], q[2]);
-    for (size_t i = 0; i < 3; ++i) {
+    // The tilting table keeps the last of the four, even with nothing to undo: its share has to go again.
+    for (size_t k = 0; k < 4; ++k) {
+        if (k == 3 && sag_axis_ < 3) break;
+        const size_t i = k < 3 ? k : sag_axis_;
         Axis& a = axes_[i];
         // The drive that homes itself is about to give its position another meaning.
         if (!a.drive || a.mode == Mode::Homing || a.counts_turns()) continue;
-        int32_t goal = q[i] - p[i];
+        int32_t goal = k < 3 ? q[i] - p[i] : tilt_shift();
         goal = goal > kMost ? kMost : goal < -kMost ? -kMost : goal;
         const int32_t by = goal - a.comp;
         a.comp += by > kStep ? kStep : by < -kStep ? -kStep : by;

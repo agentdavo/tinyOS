@@ -193,14 +193,18 @@
   const askew = () => { const r = () => (Math.random() * 2 - 1) * 1.5; return $("crooked").checked ? { x: r(), y: r(), turn: r() } : {}; };
   // A machine as it comes from assembly: lines up to 0.03 mm beside their place, axes up
   // to 0.1 mm in a metre out of square, rails bent by a few micrometres.
-  let truth = new Array(23).fill(0);
+  let truth = new Array(33).fill(0);
   const LINE = (i) => i < 8 && !(i & 2);
+  // They turn by up to 50 urad as they run, and differ in length by as much as 6 K would do.
+  // SAG is that of the frame, from scripts/mill_sag.py.
+  const SAG = [-7.2e-6, 0, 0.00024];
+  const size = (i) => (LINE(i) ? 0.03 : i < 11 ? 1e-4 : i < 23 ? (i & 1 ? 0.007 : 0.003) : i < 28 ? 5e-5 : 7e-5);
   function spoil() {
-    truth = truth.map((_, i) => ($("errors").checked ? (Math.random() * 2 - 1) * (LINE(i) ? 0.03 : i < 11 ? 1e-4 : i & 1 ? 0.007 : 0.003) : 0));
+    truth = truth.map((_, i) => (!$("errors").checked ? 0 : i < 30 ? (Math.random() * 2 - 1) * size(i) : SAG[i - 30]));
     mill.spoil(truth);
     call((o) => o.truth(truth));
     const um = (i) => { const v = Math.round(truth[i] * (LINE(i) ? 1e3 : 1e6)); return (v < 0 ? "" : "+") + v; };
-    $("truth").textContent = $("errors").checked ? `Really: line of A in Y ${um(0)}, Z ${um(1)} µm, tilted about Y ${um(2)}, Z ${um(3)} µrad; line of C in X ${um(4)}, Y ${um(5)} µm, tilted about X ${um(6)}, Y ${um(7)} µrad; from square X to Y ${um(8)}, X to Z ${um(9)}, Y to Z ${um(10)} µrad; the rails of X, Y and Z are bent by ${[0, 1, 2].map((a) => (1000 * Math.max(...[0, 2].map((k) => Math.abs(truth[11 + 4 * a + k])))).toFixed(1)).join(", ")} µm. miniOS does not know this.` : "";
+    $("truth").textContent = $("errors").checked ? `Really: line of A in Y ${um(0)}, Z ${um(1)} µm, tilted about Y ${um(2)}, Z ${um(3)} µrad; line of C in X ${um(4)}, Y ${um(5)} µm, tilted about X ${um(6)}, Y ${um(7)} µrad; from square X to Y ${um(8)}, X to Z ${um(9)}, Y to Z ${um(10)} µrad; the rails of X, Y and Z are bent by ${[0, 1, 2].map((a) => (1000 * Math.max(...[0, 2].map((k) => Math.abs(truth[11 + 4 * a + k])))).toFixed(1)).join(", ")} µm; at the end of its travel X has pitched by ${um(23)} and rolled by ${um(24)} µrad, Y pitched by ${um(25)}, rolled by ${um(26)} and yawed by ${um(27)}; Y is ${um(28)} and Z ${um(29)} µm in a metre longer than X; the table gives way as its own weight makes it. miniOS does not know this.` : "";
   }
   $("errors").addEventListener("change", spoil);
   const renew = () => { mill.stock($("stock").value, askew()); mill.forget(); };

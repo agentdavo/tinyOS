@@ -106,11 +106,13 @@
       new Float32Array(this.x.memory.buffer, this.x.sim_work_edges(), w.edge.length).set(w.edge);
     }
     /** How the axes of this machine really are: 11 errors in mm and radians, in the order of
-     *  machine/kincal.hpp, then how X, Y and Z bend: bow and S of six curves, mm. miniOS
+     *  machine/kincal.hpp, then how X, Y and Z bend: bow and S of six curves, mm, and its
+     *  Errors::more: what X and Y turn by as they run, stretch and sag, rad and mm. miniOS
      *  does not know them; its calibration with a ball finds them. */
     truth(e) {
       for (let i = 0; i < 11; ++i) this.x.sim_truth(i, Math.round((e[i] || 0) * (i >= 8 || i & 2 ? 1e9 : 1e6)));
       for (let i = 0; i < 12; ++i) this.x.sim_bend(i >> 1, i & 1, Math.round((e[11 + i] || 0) * 1e6));
+      for (let i = 0; i < 10; ++i) this.x.sim_more(i, Math.round((e[23 + i] || 0) * (i === 9 ? 1e6 : 1e9)));
     }
     /** What the calibration says about X, Y and Z over the space where the ball was, or null:
      *  `from` and `to` of the tool tip, mm; `before` and `after`: how far it is off at

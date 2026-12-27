@@ -37,3 +37,4 @@ changer	pod=magazine	arm_axis=7	park=0	grip=90	swap=270	x=0	y=235	z=280	z_safe=3
 setter	kind=laser	x=0	y=200	z=115	radius=0	z_safe=350	signal=tool_setter
 probe	output=probe_on	signal=probe_touch	error=probe_error	battery=probe_battery
 lock	output=spindle_lock	locked=spindle_locked	unlocked=spindle_unlocked	teeth=48
+sag	twist=-7200	twist_level=0	droop=240	twist_sure=4000	droop_sure=150

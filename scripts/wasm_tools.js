@@ -33,6 +33,8 @@ text += row("changer", { pod: "magazine", arm_axis: 7, park: C.park, grip: C.gri
 text += row("setter", { kind: "laser", x: S.x, y: S.y, z: S.z, radius: 0, z_safe: C.safe, signal: "tool_setter" });
 text += row("probe", { output: "probe_on", signal: "probe_touch", error: "probe_error", battery: "probe_battery" });
 text += row("lock", { output: "spindle_lock", locked: "spindle_locked", unlocked: "spindle_unlocked", teeth: 48 });
+// The cradle under its own weight, by scripts/mill_sag.py: nanoradians and nanometres.
+text += row("sag", { twist: -7200, twist_level: 0, droop: 240, twist_sure: 4000, droop_sure: 150 });
 // Each insert must have the area that ISO 1832 gives its shape and inscribed circle, and
 // end where the holder's reach and length say.
 const cot = (deg) => 1 / Math.tan(deg * Math.PI / 180), AREA = { C: 1 / Math.sin(80 * Math.PI / 180), D: 1 / Math.sin(55 * Math.PI / 180), V: 1 / Math.sin(35 * Math.PI / 180),

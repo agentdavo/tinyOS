@@ -259,6 +259,10 @@ double bend(size_t n, double at) noexcept {
     return g_bend[n][0] * (t * t - 1.0 / 3.0) + g_bend[n][1] * t * (t * t - 0.6) + 0.0003 * sn;
 }
 
+// What X and Y turn by as they run, how much longer Y and Z are than X, and how the cradle
+// gives way under its weight: machine::kincal::Errors::more, over the same part of the axes.
+double g_more[machine::kincal::MORE]{};
+
 // The tool magazine, the drawbar, the tool setter and the probe, from what the motors really
 // did. It knows nothing of the control's plans, so a wrong step shows as a crash.
 class ToolGear {
@@ -416,9 +420,19 @@ public:
             // From the machine to the table: back round A, 25 mm above it, and round C.
             double q[3] = {wx - bend(2, at(Y1)) - bend(4, at(Z)), wy - g_truth[8] * at(X) - bend(0, at(X)) - bend(5, at(Z)),
                            wz - g_truth[9] * at(X) - g_truth[10] * at(Y1) - bend(1, at(X)) - bend(3, at(Y1))};
+            const double* m = g_more;
+            const auto part_of = [](double v) { return v < -1.4 ? -1.4 : v > 1.4 ? 1.4 : v; };
+            const double tip = at(Z) - t->length, u = part_of(at(X) / 80.0), v = part_of(at(Y1) / 105.0), tilt = at(A) * (3.141592653589793 / 180.0);
+            double sa = 0.0, ca = 1.0, s2 = 0.0, c2 = 1.0;
+            kernel::util::math::sincos_d(tilt, sa, ca);
+            kernel::util::math::sincos_d(2.0 * tilt, s2, c2);
+            using namespace machine::kincal;
+            q[0] -= (m[PitchX] * u + m[RollY] * v) * tip;
+            q[1] -= m[StretchY] * at(Y1) + m[YawY] * v * at(X) - (m[RollX] * u + m[PitchY] * v) * tip + m[Droop] * s2;
+            q[2] -= m[StretchZ] * tip - m[RollY] * v * at(X) + m[Droop] * (c2 - 1.0);
             const double pa[3] = {0.0, g_truth[0], 25.0 + g_truth[1]}, ua[3] = {1.0, g_truth[3], -g_truth[2]};
             const double pc[3] = {g_truth[4], g_truth[5], 0.0}, uc[3] = {g_truth[7], -g_truth[6], 1.0};
-            back(q, pa, ua, at(A));
+            back(q, pa, ua, at(A) + (m[TwistSin] * sa + m[TwistCos] * (ca - 1.0)) * (180.0 / 3.141592653589793));
             back(q, pc, uc, at(C));
             now = g_work.touches(q[0], q[1], q[2], r);
             // The stylus gives way for a few millimetres.
@@ -1035,6 +1049,8 @@ SIM_EXPORT(sim_work) float* sim_work(int32_t kind, int32_t a, int32_t b, int32_t
 SIM_EXPORT(sim_truth) void sim_truth(int32_t i, int32_t v) { if (i >= 0 && i < 11) g_truth[i] = v * (i >= 8 || (i & 2) != 0 ? 1e-9 : 1e-6); }
 // The curves: bow (k = 0) and S (1) of curve n, nm.
 SIM_EXPORT(sim_bend) void sim_bend(int32_t n, int32_t k, int32_t v) { if (n >= 0 && n < 6 && k >= 0 && k < 2) g_bend[n][k] = v * 1e-6; }
+// Entry i of machine::kincal::Errors::more: nanoradians, parts of 1e9, nanometres.
+SIM_EXPORT(sim_more) void sim_more(int32_t i, int32_t v) { if (i >= 0 && static_cast<size_t>(i) < machine::kincal::MORE) g_more[i] = v * (i == machine::kincal::Droop ? 1e-6 : 1e-9); }
 // What the last calibration with the ball says about X, Y and Z over the space where the
 // ball was, as floats: 1 if there is one, 1 if with curves, 1 if it was measured with a
 // correction in use; from and to in X, Y, Z of the tool tip, mm; then for 5 x 5 x 5 places,
@@ -1059,13 +1075,18 @@ SIM_EXPORT(sim_axis_map) const float* sim_axis_map() {
 }
 // Test hook: what the last calibration found: 0-1 worst off before and after the fit, 2 at
 // the positions that only check, 3-4 the tip over the table without and with the correction,
-// 0.01 um; 5 positions, 6 checks, 7 curves; from 10 on bow and S of the curves, nm.
+// 0.01 um; 5 positions, 6 checks, 7 curves; from 10 on bow and S of the curves, nm; 30 turns of
+// the axes found, 31 sag; from 40 on Errors::more; from 60 on from and to of X, Y, Z, um.
 SIM_EXPORT(sim_axis_result) int32_t sim_axis_result(int32_t i) {
     const auto& r = machine::kincal::g_service.result();
     const double v[] = {r.before_worst, r.after_worst, r.check_worst, r.drawn_worst, r.used_worst};
     if (!r.done || i < 0) return -1;
     if (i < 5) return static_cast<int32_t>(v[i] * 1e5 + 0.5);
     if (i < 8) return static_cast<int32_t>(i == 5 ? r.poses : i == 6 ? r.checks : r.curves ? 1u : 0u);
+    using namespace machine::kincal;
+    if (i == 30 || i == 31) return (i == 30 ? r.leans : r.sag) ? 1 : 0;
+    if (i >= 40 && i < 40 + static_cast<int32_t>(MORE)) return static_cast<int32_t>(r.found.more[i - 40] * (i == 40 + Droop ? 1e6 : 1e9));
+    if (i >= 60 && i < 66) return static_cast<int32_t>((i % 2 == 0 ? r.found.from : r.found.to)[(i - 60) / 2] * 1e3);
     return i >= 10 && i < 22 ? static_cast<int32_t>(r.found.bow[(i - 10) / 2][(i - 10) % 2] * 1e6) : -1;
 }
 // Test hook: what the calibration with the ball found, or has put to use, in the same units.
