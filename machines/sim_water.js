@@ -99,7 +99,7 @@ in vec2 uv; uniform sampler2D depthMap; uniform vec4 lens; uniform vec2 size; un
 vec3 viewAt(vec2 u) { float z = lens.w / (1.0 - 2.0 * texture(depthMap, u).r - lens.z); return vec3((u * 2.0 - 1.0) * lens.xy * -z, z); }
 void main() {
   float d = texture(depthMap, uv).r;
-  if (d >= 1.0) { o = vec4(1.0, 1e5, 0.0, 1.0); return; }
+  if (d >= 1.0) { o = vec4(1.0, 6e4, 0.0, 1.0); return; }      // half floats end at 65504: more is infinite, and black blocks on some cards
   vec2 e = 1.0 / size; vec3 p = viewAt(uv);
   vec3 r = viewAt(uv + vec2(e.x, 0.0)) - p, l = p - viewAt(uv - vec2(e.x, 0.0)), t = viewAt(uv + vec2(0.0, e.y)) - p, b = p - viewAt(uv - vec2(0.0, e.y));
   vec3 n = normalize(cross(dot(r, r) < dot(l, l) ? r : l, dot(t, t) < dot(b, b) ? t : b));

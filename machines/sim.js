@@ -24,8 +24,8 @@
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   lcdTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xb9c1bf);                 // goes to the screen as it is, and so does the fog
-  scene.fog = new THREE.Fog(0xb9c1bf, 2600, 7500);
+  scene.background = new THREE.Color(0xa9b2b1);                 // only seen if a wall is missing
+  scene.fog = new THREE.Fog(0xa9b2b1, 4000, 16000);             // a little air, for the floor far away
   const sun = SimShop.light(renderer, scene);
   const mill = Mill.build(scene, lcdTexture);
   const shop = SimShop.build(scene, mill.cabinet);
@@ -59,7 +59,7 @@
   }
   picture("full");
 
-  const camera = new THREE.PerspectiveCamera(38, 1, 5, 9000);
+  const camera = new THREE.PerspectiveCamera(38, 1, 5, 14000);
   camera.up.set(0, 0, 1);
   const orbit = new THREE.OrbitControls(camera, canvas);
   orbit.enableDamping = true;
@@ -485,6 +485,7 @@
       if (fly.t === 1) fly = null;
     }
     const turned = orbit.update() || !!fly;
+    SimShop.inside(orbit.target); SimShop.inside(camera.position); camera.lookAt(orbit.target);
     cutAway();
     if (turned) lastTurn = now;
     const gone = last && Object.entries(MOVING).some(([a, much]) => Math.abs((last[a] || 0) - (shadowAt[a] || 0)) >= much);
@@ -498,8 +499,9 @@
     // Too slow: a tenth fewer pixels at a time, which is hard to see, then simple coolant and
     // coarser shadows. Fast again for a while: they come back. Each time that turns out to
     // be too early it waits twice as long. Before drawing, as a new size clears the picture.
-    if (idle) { if (late < 1000 && !document.hidden) heavy = late > 90 ? heavy + late : Math.max(0, heavy - late); }      // too much even at rest: then never again
-    else if (late < 1000 && !document.hidden && !byHand && $("picture").value === "full") {
+    // A browser that thinks nobody is looking gives one picture a second: that is not a slow computer.
+    if (idle) { if (late < 400 && !document.hidden) heavy = late > 90 ? heavy + late : Math.max(0, heavy - late); }      // too much even at rest: then never again
+    else if (late < 400 && !document.hidden && !byHand && $("picture").value === "full") {
       slow = late > 50 ? slow + late : Math.max(0, slow - 2 * late);
       quick = late < 36 ? quick + late : 0;                      // a tenth more each way is a quarter more pixels: that stays below 50
       const least = Math.min(1, 0.8 / Math.min(devicePixelRatio, 3));

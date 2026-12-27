@@ -6,7 +6,21 @@
 "use strict";
 
 const SimShop = (({ tint, finish, layers }) => {
-  const TAU = Math.PI * 2, FLOOR = -700;
+  const TAU = Math.PI * 2, FLOOR = -700, ROOM = { half: 4600, high: 5200 };      // the room: half its width and depth, its height
+
+  /** A wall or the ceiling, painted once: few and large shapes, so that nothing flickers from afar. */
+  function painted(w, h, paint) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    paint(c.getContext("2d"), w, h);
+    const map = new THREE.CanvasTexture(c); map.encoding = THREE.sRGBEncoding; map.anisotropy = 4;
+    return new THREE.MeshBasicMaterial({ map, fog: false });
+  }
+  function shadeEdges(d, w, h, sides, below, above) {
+    for (const [x0, y0, x1, y1, k] of [[0, 0, w * 0.16, 0, sides], [w, 0, w * 0.84, 0, sides], [0, h, 0, h * 0.8, below], [0, 0, 0, h * 0.25, above]]) {
+      const g = d.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, `rgba(40,50,54,${k})`); g.addColorStop(1, "rgba(40,50,54,0)");
+      d.fillStyle = g; d.fillRect(0, 0, w, h);
+    }
+  }
 
   /** Puts many static meshes together, one for each material. */
   class Batch {
@@ -40,15 +54,35 @@ const SimShop = (({ tint, finish, layers }) => {
   function build(scene, cabinet) {
     const mat = (color, rough = 0.6, metal = 0, more = {}) => new THREE.MeshStandardMaterial({ color: tint(color), roughness: rough, metalness: metal, ...more });
     const M = {
-      floor: finish(mat(0xd3d7d5, 0.62, 0), "concrete"), steel: finish(mat(0xbfc4c6, 0.38, 0.9), "brushed"), dark: finish(mat(0x333c42, 0.6, 0), "cast"), zinc: finish(mat(0xc9ced0, 0.42, 0.75), "brushed"),
+      floor: finish(mat(0xb4bab8, 0.62, 0), "concrete"), steel: finish(mat(0xbfc4c6, 0.38, 0.9), "brushed"), dark: finish(mat(0x333c42, 0.6, 0), "cast"), zinc: finish(mat(0xc9ced0, 0.42, 0.75), "brushed"),
       cabinet: finish(mat(0xcdd1ce, 0.5, 0), "paint"), blue: finish(mat(0x3a6276, 0.5, 0), "paint"), yellow: mat(0xe5bf1d, 0.6), black: finish(mat(0x25292c, 0.65), "rubber"), red: mat(0xb92c20, 0.45),
       rubber: finish(mat(0x2b2f31, 0.9), "rubber"), green: mat(0x2e8b57, 0.5), fluid: mat(0xdcebe4, 0.08, 0, { transparent: true, opacity: 0.88 }),
     };
     layers(Object.values(M).filter((m) => !m.transparent));
     const g = new THREE.Group(); scene.add(g);
     const b = new Batch();
-    // Only a floor: the fog takes it into the background, so there is no edge to see.
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(12000, 64), M.floor); ground.position.z = FLOOR; ground.receiveShadow = true; g.add(ground);
+    // A plain room, closed all round: behind every pixel there is something. Its walls are seen
+    // from inside only, and they are painted, not lit: they cost next to nothing.
+    const { half: S, high: H } = ROOM;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * S, 2 * S), M.floor); ground.position.z = FLOOR; ground.receiveShadow = true; g.add(ground);
+    if (typeof document !== "undefined") {
+      const wall = painted(1024, 512, (d, w, h) => {
+        const y = (z) => h * (1 - z / H);
+        d.fillStyle = "#c8cfcd"; d.fillRect(0, 0, w, h);
+        d.fillStyle = "#a9b5b7"; d.fillRect(0, y(1250), w, h);
+        d.fillStyle = "#e6eae8"; d.fillRect(0, y(1290), w, 5);
+        d.fillStyle = "#707d82"; d.fillRect(0, y(130), w, h);
+        d.fillStyle = "rgba(60,72,76,0.16)"; for (let i = 1; i < 6; ++i) d.fillRect(w * i / 6 - 1, 0, 2, y(1290));      // joints of the panels
+        shadeEdges(d, w, h, 0.2, 0.16, 0.14);
+      });
+      const ceiling = painted(512, 512, (d, w, h) => {
+        d.fillStyle = "#bcc4c2"; d.fillRect(0, 0, w, h); shadeEdges(d, w, h, 0.18, 0.18, 0.18);
+        d.fillStyle = "#ffffff"; for (const x of [-1500, 0, 1500]) d.fillRect((x + S - 160) / (2 * S) * w, h * 0.22, 320 / (2 * S) * w, h * 0.56);      // where the metal mirrors them
+      });
+      const side = new THREE.PlaneGeometry(2 * S, H).rotateX(TAU / 4);      // it faces -Y
+      for (let k = 0; k < 4; ++k) { const m = new THREE.Mesh(side, wall); m.rotation.z = k * TAU / 4; m.position.set(-Math.sin(k * TAU / 4) * S, Math.cos(k * TAU / 4) * S, FLOOR + H / 2); m.userData.os = false; g.add(m); }
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(2 * S, 2 * S).rotateX(TAU / 2), ceiling); top.position.z = FLOOR + H; top.userData.os = false; g.add(top);
+    }
 
     // In the electric cabinet (scripts/mill_plates.py): two rows of drives behind the left
     // door, one behind the right, below it the 24 V supply and the EtherCAT terminals.
@@ -136,6 +170,12 @@ const SimShop = (({ tint, finish, layers }) => {
     scene.environment = pm.fromCubemap(cube.texture).texture;
     pm.dispose(); cube.dispose();
   }
-  return { build, light, reflect, Batch };
+  /** Keeps the eye inside the room, and above its floor. */
+  function inside(p) {
+    const s = ROOM.half - 150;
+    p.set(Math.max(-s, Math.min(s, p.x)), Math.max(-s, Math.min(s, p.y)), Math.max(FLOOR + 60, Math.min(FLOOR + ROOM.high - 150, p.z)));
+    return p;
+  }
+  return { build, light, reflect, inside, Batch };
 })(typeof SimSurface !== "undefined" ? SimSurface : require("./sim_surface.js"));
 if (typeof module !== "undefined") module.exports = SimShop;
