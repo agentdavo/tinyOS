@@ -33,7 +33,7 @@ station	pod=magazine	index=26	position=3120000	physical_tool=27	virtual_tool=27	
 station	pod=magazine	index=27	position=3240000	physical_tool=28	virtual_tool=28	library=77	ext=60	angle=180	name=TURN R
 station	pod=magazine	index=28	position=3360000	physical_tool=29	virtual_tool=29	library=70	ext=0	angle=180	name=BORING C80
 station	pod=magazine	index=29	position=3480000	physical_tool=30	virtual_tool=30	library=112	ext=0	angle=0	name=CAL PIN 6
-changer	pod=magazine	arm_axis=7	park=0	grip=90	swap=270	x=0	y=235	z=280	z_safe=326	longest=185	angle=45	lower=arm_lower	arm_up=arm_is_up	arm_down=arm_is_down	pot=pot_lower	pot_lift=pot_lift	pot_up=pot_is_up	pot_down=pot_is_down	in_line=pocket_in_line	unclamp=tool_unclamp	clamped=tool_clamped	unclamped=tool_unclamped	door=magazine_door	door_opened=magazine_open	door_shut=magazine_shut
+changer	pod=magazine	arm_axis=7	park=0	grip=90	swap=270	x=0	y=235	z=280	z_safe=326	longest=185	angle=45	lower=arm_lower	arm_up=arm_is_up	arm_down=arm_is_down	pot=pot_lower	pot_lift=pot_lift	pot_up=pot_is_up	pot_down=pot_is_down	in_line=pocket_in_line	unclamp=tool_unclamp	clamped=tool_clamped	unclamped=tool_unclamped	empty=tool_missing	door=magazine_door	door_opened=magazine_open	door_shut=magazine_shut
 setter	kind=laser	x=0	y=208	z=94	radius=0	z_safe=326	signal=tool_setter
 probe	output=probe_on	signal=probe_touch	error=probe_error	battery=probe_battery
 lock	output=spindle_lock	locked=spindle_locked	unlocked=spindle_unlocked	teeth=48

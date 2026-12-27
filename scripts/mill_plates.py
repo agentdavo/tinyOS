@@ -70,7 +70,7 @@ Z_ENDS, Z_LOW, RAM_TOP = (166.0, 856.0), 569.0, 860.0
 Z_IN = 16.0                                            # the middle of a Z rail from the side of the ram
 STEEL = 7.85e-6                                        # kg/mm3
 SLOPE = math.radians(35)
-CARTRIDGE = 46.0                                       # radius of the spindle
+CARTRIDGE = 53.0                                       # radius of the spindle
 # The chip conveyor lies in a tunnel through the base: half its width and its ceiling.
 # LIP: where the floor ends and lets the chips fall on it, behind the front plate.
 TUNNEL, CEILING, LIP = 134.0, -424.0, -190.0
@@ -510,18 +510,19 @@ def ram(shop, d):
     at_back = len(shop.pieces)
     shop.rect(P, "Back, for the rails", back, "y", 62 - back, -W, 166, W, RAM_TOP, note="milled after welding, with a groove for the spindle and a shallow one behind for the brake of Z")
     shop.pieces[-1].solid -= box(-16, 60, 700, 16, 63, RAM_TOP + 1)
-    shop.rect(P, "Front", t, "y", -66, -W, 166, W, RAM_TOP)
+    shop.rect(P, "Front", t, "y", -66, -W, 166, W, RAM_TOP, note="with a pocket of 30 x 300 inside, 2.5 deep, that the spindle's housing passes without touching")
+    shop.pieces[-1].solid -= box(-15, -53.5, 165, 15, -50, 465)
     for x in (-W, W - t):
         shop.rect(P, "Side", t, "x", x, -66 + t, 166, 62 - back, RAM_TOP)
     a, b = -W + t, W - t
-    shop.rect(P, "Nose", 40, "z", 166, a, -66 + t, b, 62 - back, [(0, 0, 36)], "bored to 92 for the spindle after welding")
+    shop.rect(P, "Nose", 40, "z", 166, a, -66 + t, b, 62 - back, [(0, 0, 36)], "bored to 106 for the spindle after welding, together with the walls")
     shop.rect(P, "Head", t, "z", RAM_TOP - t, a, -66 + t, b, 62 - back, [(0, 0, 30)])
     for z in (236, 400):
-        shop.rect(P, "Motor seat", 25, "z", z, a, -66 + t, b, 62 - back, [(0, 0, 36)], "bored to 92 after welding")
+        shop.rect(P, "Motor seat", 25, "z", z, a, -66 + t, b, 62 - back, [(0, 0, 36)], "bored to 106 after welding")
     for q in shop.pieces[at_back:]:                    # one bore through nose and seats, and into the back
         if q.name in ("Nose", "Motor seat"):
             q.bores.append((0, 0, CARTRIDGE))
-        if q.name != "Head" and shop.cut:
+        if q.name not in ("Head", "Front") and shop.cut:
             q.solid -= rod("z", (0, 0), CARTRIDGE, 165, 465)
 
 
@@ -971,11 +972,11 @@ def bought(d):
     add("Belt drive of the arm", box(-44, ARM - 40, 262, 140, ARM + 40, 290), "toothed belt, 2:1", "", chain)
     add("Bearing of the arm", rod("z", (0, ARM), 45, 292, 350), "splined nut in two angular contact bearings", "", chain)
     add("Cylinder of the arm", rod("z", (0, ARM), 34, 100, 238), "bore 50, stroke 35", "with a switch at each end; a valve that stays where it is without power", chain)
-    if d["damper"]:                                    # lead in a sheet steel box, around the tail of the spindle
+    if d["damper"]:                                    # lead in a sheet steel box, above the spindle
         side = d["ramw"] - d["ram"] - 5
-        h = d["damper"] / (1.05e-5 * (2 * side * 82 - math.pi * 32 ** 2))
-        add("Tuned damper", box(-side, -46, 437, side, 36, 437 + h) - rod("z", (0, 0), 32, 430, 460 + h), f"{d['damper']:g} kg of lead on rubber",
-            "around the tail of the spindle; tuned by its rubber on the finished machine")
+        h = d["damper"] / (1.05e-5 * (2 * side * 82 - math.pi * 20 ** 2))
+        add("Tuned damper", box(-side, -46, 500, side, 36, 500 + h) - rod("z", (0, 0), 20, 490, 510 + h), f"{d['damper']:g} kg of lead on rubber",
+            "above the spindle, its hoses pass through; tuned by its rubber on the finished machine")
     return shop.pieces
 
 

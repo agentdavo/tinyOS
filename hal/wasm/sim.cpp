@@ -185,13 +185,15 @@ BrakedLoad g_head{Z, 10'000, 33'000}, g_tilt{A, 25'000, 40'000};
 // weight of the head and the table. Typical figures for a machine of this size,
 // not a particular motor's, and cutting forces are not in them: an estimate. X and Y have
 // Teknic's CPM-ECHP-3436J at 75 V: 4.27 Nm at its peak up to 3200 rpm, a rotor of 2.085e-4. Z has the
-// CPM-ECHP-2346F: 4.38 Nm, still 2.86 at 3000 rpm, 0.99 for good, a rotor of 3.5e-5.
+// CPM-ECHP-2346F: 4.38 Nm, still 2.86 at 3000 rpm, 0.99 for good, a rotor of 3.5e-5. The spindle has a
+// Siemens 1FE1042-6WN: 11 Nm for good, 14 for 40 % of the time, 22 at the 48 A that it may get for a
+// moment; what turns is from scripts/mill_spindle.py, with 0.3e-3 for a tool.
 struct MotorLoad { double inertia, friction, peak; };        // kg m2, Nm, Nm, at the shaft
 constexpr MotorLoad LOADS[NUM_DRIVES] = {
     // X and Y turn screws of 32 mm, 6.7e-4 kg m2 for each metre: half of what they have to speed up.
     {6.8e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {1.8e-4, 0.10, 4.38},
     {TABLE_INERTIA, 3.00, 118.8},                           // A: two motors on one drive, 59.4 Nm each
-    {0.34, 1.50, 58.0}, {3.0e-3, 0.40, 28.0},
+    {0.34, 1.50, 58.0}, {2.6e-3, 0.40, 22.0},
     // 32 kg of chain, carriers, pots and tools on a radius of 72.8 mm, 24 motor turns for one of
     // the wheel: 0.18 kg m2 there. Friction is a tenth of the weight.
     {3.5e-4, 0.11, 3.0}, {9.0e-4, 0.15, 3.0}};
@@ -372,7 +374,7 @@ public:
         if (clamp_ > 0.0f && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) hit(7);
         arm_ = arm; chain_ = chain;
         const auto put = [](const char* name, bool v) { (void)machine::g_registry.set_bool(name, v); };
-        put("tool_clamped", clamp_ <= 0.0f); put("tool_unclamped", clamp_ >= 1.0f);
+        put("tool_clamped", clamp_ <= 0.0f && held_ != 0); put("tool_missing", clamp_ <= 0.0f && held_ == 0); put("tool_unclamped", clamp_ >= 1.0f);
         put("magazine_shut", door_ <= 0.0f); put("magazine_open", door_ >= 1.0f);
         put("arm_is_up", low_ <= 0.0f); put("arm_is_down", low_ >= 1.0f);
         put("pot_is_up", pot_ <= SEEN && pot_fault_ != PotFault::NoUp);
@@ -487,6 +489,7 @@ public:
     float pot() const noexcept { return pot_; }
     enum class PotFault : uint8_t { None = 0, NoAir, Leak, NoUp, NoDown, Belt, Count };
     void spoil_pot(PotFault f) noexcept { pot_fault_ = f; }
+    void lose_tool(size_t from) noexcept { if (from == 0) held_ = 0; else pocket_[from - 1] = 0; }
     int jaw(size_t end) const noexcept { return jaw_[end]; }
     const uint8_t* pockets() const noexcept { return pocket_; }
 private:
@@ -1251,6 +1254,8 @@ SIM_EXPORT(sim_carry_on) int32_t sim_carry_on() { return machine::toolchanger::g
 SIM_EXPORT(sim_test_pot) void sim_test_pot(int32_t how) {
     if (how >= 0 && how < static_cast<int32_t>(ToolGear::PotFault::Count)) g_gear.spoil_pot(static_cast<ToolGear::PotFault>(how));
 }
+// A tool comes out of the spindle (0) or was never in this pocket (1 on).
+SIM_EXPORT(sim_test_lose) void sim_test_lose(int32_t from) { if (from >= 0 && from <= static_cast<int32_t>(ToolGear::POCKETS)) g_gear.lose_tool(static_cast<size_t>(from)); }
 // The life of a tool: seconds used, hours it may, wear expected by then on the side and the length, um.
 // The tool setter is y and z um from where the drawing has it.
 SIM_EXPORT(sim_setter) void sim_setter(int32_t y, int32_t z) { g_gear.move_setter(y * 1e-3, z * 1e-3); }

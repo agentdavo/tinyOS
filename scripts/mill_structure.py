@@ -56,7 +56,7 @@ DESIGN = {
     "ram": 15.0,
     "back": 20.0,             # plate with the Z rails
     "ramw": 74.0,             # half its width
-    "damper": 7.5,            # tuned damper inside it, kg; 0 = none
+    "damper": 10.0,           # tuned damper inside it, kg; 0 = none
     # Cradle: height of the box, its U-shaped sides, its skins
     "cradle": 46.0,           # thickness of the arms
     "floor": 66.0,            # height of its floor: a thinner one lets the table swing at 210 Hz
@@ -144,11 +144,14 @@ def build(d, bare=False):
         made["ram"] += box(s * zr - 15, 62, Z_ENDS[0], s * zr + 15, 62 + up, Z_ENDS[1])
     at = plates.Z_THREAD[1] + plates.MOTOR["z"]
     zmotor = box(-29.5, 71.5, at, 29.5, 130.5, at + 148)          # with the brake: 2.3 kg
-    spindle = rod("z", (0, 0), plates.CARTRIDGE, 166, 420) + rod("z", (0, 0), 40, 150, 166) + rod("z", (0, 0), 23, 120, 150)
+    # The spindle's housing is a tube; the shaft in it is only weight here. How its bearings give comes on top (NOSE_K in sim_physics.js).
+    spindle = (rod("z", (0, 0), plates.CARTRIDGE, 166, 430) - rod("z", (0, 0), 42.5, 180, 431) + box(-74, -66, 156, 74, 62, 166)
+               + rod("z", (0, 0), 50, 144, 157) + rod("z", (0, 0), 23, 120, 144))
+    heavy = (sum(q.kg() for q in mill_spindle.pieces()) + 0.9) / spindle.mass * 1e-3       # with a tool, t/mm3
     housing = rod("z", (0, 0), plates.C_R, -d["depth"] + d["floor"] + PIVOT, -32)
     made["cradle"] += housing + rod("x", (0, PIVOT), plates.A_SEAT[0], -STUB + 2, -plates.ARM_OUT) + rod("x", (0, PIVOT), plates.A_SEAT[0], plates.ARM_OUT, STUB - 2)
     parts = {n: ([q], WELDED) for n, q in made.items()}
-    parts.update({"spindle": ([spindle], STEEL), "zmotor": ([zmotor], (70e3, 0.3, 2.3 / 1000 / (59 * 59 * 148), 20e-6, 0.01)),
+    parts.update({"spindle": ([spindle], (STEEL[0], STEEL[1], heavy) + tuple(STEEL[3:])), "zmotor": ([zmotor], (70e3, 0.3, 2.3 / 1000 / (59 * 59 * 148), 20e-6, 0.01)),
                   "table": ([rod("z", (0, 0), plates.TABLE, -30, 0)], STEEL)})
     if fill:
         parts["filling"] = (fill, MINERAL)
@@ -323,7 +326,7 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False):
     order = np.argsort(w)
     out["modes"], lively = [], []
     # Where a damper could sit: how far that place moves, in each mode.
-    places = {"tower, at its top": ("carriage", ng.IfPos(ng.z - 930, 1, 0)), "ram, behind the spindle": ("ram", ng.IfPos(ng.z - 437, ng.IfPos(564 - ng.z, 1, 0), 0)),
+    places = {"tower, at its top": ("carriage", ng.IfPos(ng.z - 930, 1, 0)), "ram, behind the spindle": ("ram", ng.IfPos(ng.z - 500, ng.IfPos(625 - ng.z, 1, 0), 0)),
               "ram, above the spindle": ("ram", ng.IfPos(ng.z - 660, ng.IfPos(790 - ng.z, 1, 0), 0))}
     touch = {}
     for n, (part, on) in places.items() if d["damper"] else ():

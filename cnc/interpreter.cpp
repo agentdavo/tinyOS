@@ -527,6 +527,7 @@ bool Runtime::halt_if_stopped(size_t channel) noexcept {
     // Fault, not Complete: the job scheduler counts Complete as a finished part.
     const char* lost = ch.gear.on ? motion::g_motion.sync_link().lost.load(std::memory_order_acquire) : nullptr;
     if (!lost) lost = machine::spindlelock::g_service.tripped();
+    if (!lost) lost = machine::toolchanger::g_service.tripped();
     if (!lost) lost = machine::workprobe::g_service.tripped();
     set_fault(ch, estop ? "E-STOP" : lost ? lost : "stopped by operator");
     ch.halted = !lost;

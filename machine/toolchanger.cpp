@@ -175,7 +175,8 @@ uint16_t Service::pocket_tool() const noexcept {
     return n == 0 ? 0 : toolpods::g_service.pod(it().pod)->stations[n - 1].virtual_tool;
 }
 float Service::arm() const noexcept { return present() ? at(it().arm_axis) : 0.0f; }
-bool Service::clamp_open() const noexcept { return present() && (on(it().unclamped) || !on(it().clamped)); }
+bool Service::clamp_open() const noexcept { return present() && !closed(); }
+bool Service::closed() const noexcept { return !on(it().unclamped) && (on(it().clamped) || (it().empty[0] != '\0' && on(it().empty))); }
 bool Service::door_open() const noexcept { return present() && (it().door[0] == '\0' || on(it().door_opened)); }
 bool Service::arm_up() const noexcept { return on(it().arm_up) && !on(it().arm_down); }
 bool Service::arm_out() const noexcept {
@@ -196,6 +197,23 @@ bool Service::tip(bool down) noexcept {
 
 // The cylinder holds the pot by its air alone. The chain turns only while the pot is up, whoever
 // turns it, and the arm works at a pot only while that is down.
+// A drawbar that pulls a tool stops short of its end. If it reaches the end although a tool should be
+// there, that has come out: everything stops, and an operator has to say what is in the spindle.
+void Service::watch_clamp() noexcept {
+    if (state() == State::Working || !known() || tool() == 0 || it().empty[0] == '\0' || !on(it().empty)) { gone_ms_ = 0; return; }
+    if (++gone_ms_ < kLostMs) return;
+    gone_ms_ = 0;
+    motion::g_motion.stop_all();
+    kernel::util::k_snprintf(problem_, sizeof(problem_), "T%u is gone: the clamp is empty", static_cast<unsigned>(tool()));
+    known_.store(false, std::memory_order_release);
+    changed_.store(true, std::memory_order_release);
+    trip_epoch_.store(motion::g_motion.stop_epoch(), std::memory_order_release);
+}
+const char* Service::tripped() const noexcept {
+    const uint32_t at = trip_epoch_.load(std::memory_order_acquire);
+    return at != 0 && at == motion::g_motion.stop_epoch() ? problem_ : nullptr;
+}
+
 void Service::watch_pot() noexcept {
     const auto& ch = it();
     const size_t s = step();
@@ -392,7 +410,8 @@ bool Service::done() noexcept {
         case Unclamp:      return on(ch.unclamped) && !on(ch.clamped);
         case ArmLower:     return on(ch.arm_down) && !on(ch.arm_up);
         case ArmRaise:     return arm_up();
-        case Clamp:        return on(ch.clamped) && !on(ch.unclamped);
+        // Where the switch for it exists, closed on nothing is right only if no tool was to come.
+        case Clamp:        return closed() && (ch.empty[0] == '\0' || on(ch.empty) == (target_ == 0));
         case Close:        return pot_up() && shut();
         default:           return false;
     }
@@ -432,6 +451,7 @@ void Service::fetch() noexcept {
 void Service::tick() noexcept {
     if (!present()) return;
     watch_pot();
+    watch_clamp();
     if (state() == State::Idle) { fetch(); return; }
     if (state() != State::Working) return;
     auto& m = motion::g_motion;
@@ -461,7 +481,8 @@ void Service::tick() noexcept {
                         : s == Unclamp ? ch.unclamped : s == Clamp ? ch.clamped : s == ArmLower ? ch.arm_down : s == ArmRaise ? ch.arm_up : nullptr;
     if (!missing) return;
     char why[48];
-    kernel::util::k_snprintf(why, sizeof(why), "no %s", missing);
+    if (s == Clamp && closed()) kernel::util::k_snprintf(why, sizeof(why), target_ != 0 ? "clamped, but there is no tool" : "clamped a tool that should not be there");
+    else kernel::util::k_snprintf(why, sizeof(why), "no %s", missing);
     stop(why);
 }
 

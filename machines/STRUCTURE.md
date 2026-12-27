@@ -16,7 +16,7 @@ that page has every plate with its flat pattern, the parts list and the weights.
 - **Folded sheet**, 2 and 3 mm, for slides, covers, hoods, shutter, the electric cabinet and the
   trough of the chip conveyor, which runs under the table and out at the back. It carries no load. Flat lengths take the neutral line at 0.42 of the thickness.
 - **Polymer concrete** in the two side walls and in the base below them, poured after stress relief.
-- A **tuned damper**, 7.5 kg of lead on rubber, inside the ram around the tail of the spindle.
+- A **tuned damper**, 10 kg of lead on rubber, inside the ram above the spindle.
 
 - **Guides**: THK SPS with caged balls. X and Y have SPS25LR: rails 35 mm wide
   and 720 and 840 mm long, blocks 31 mm high and 180.1 mm long. Z has SPS20LR:
@@ -278,11 +278,11 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 | | X | Y | Z |
 | --- | --- | --- | --- |
 | Stiffness, N/µm | 16.9 | 17.7 | 39.9 |
-| The same with the spindle turning on its bearings | 14.1 | 14.7 | 34.5 |
-| Weakest against a swinging force, N/µm | 1.2 | 1.4 | 3.3 |
-| The same with the 7.5 kg damper | 2.5 | 3.4 | not worked out |
+| The same with the spindle turning on its bearings | 14.1 | 14.6 | 34.5 |
+| Weakest against a swinging force, N/µm | 1.0 | 1.3 | 2.9 |
+| The same with the 10 kg damper | 2.0 | 4.3 | not worked out |
 
-- Natural frequencies: 77, 86, 117 and 152 Hz.
+- Natural frequencies: 76, 85, 111 and 143 Hz.
 - **Screws of 32 mm on X and Y and SPS25LR on X did most for it**: before, it was 13.9 in X, 15.5 in Y and
   39.0 in Z. One at a time, on the frame before and with a simpler guess for the bearings:
 
@@ -293,7 +293,9 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
   | Screws of 32 mm on X and Y | 15.8 | 16.4 | 39.0 |
   | Screws of 32 mm and SPS25LR on X | 16.3 | 17.4 | 40.1 |
 
-- Against a swinging force X lost a little without the damper, 1.2 instead of 1.4: its worst swing is now at 152 Hz.
+- **The finished spindle is 8 kg heavier** than the one assumed before, 22 kg with a tool, at the end of the ram. That costs no
+  stiffness, but against a swinging force X went from 1.2 to 1.0 without the damper and from 2.5 to 2.0 with it, although the damper grew from
+  7.5 to 10 kg. Y gained, from 3.4 to 4.3. The worst swing in X is at 143 Hz.
 - **Shorter legs under the bridge helped** too: with 24 mm more it was 12.8 in X where it was 13.9 then.
 - **X and Y stay below the aim.** What gives way in X is now the ram (23 %), the Z guides and screw (20 %),
   the X guides and screw (15 %) and the carriage (10 %); in Y the ram (19 %), the Z guides and screw (18 %),
@@ -319,17 +321,33 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 
 ## The spindle
 
-`python scripts/mill_spindle.py` prints the calculation.
+[`spindle.html`](https://agentdavo.github.io/tinyOS/machines/spindle.html) shows it cut open, with every part named and what
+moves in it. `python scripts/mill_spindle.py` prints the calculation.
 
-- 15,000 rpm on four SKF 71912 ACE/HCP4A in front and two 71909 ACE/HCP4A behind. With grease
-  such a set of four reaches 14,720 rpm, so it needs **oil-air lubrication** (23,040 rpm).
-- About 87 N/µm sideways at the nose, at rest. First bending at 557 Hz; it turns at 250 Hz.
-- **Held for turning** by a ring with 48 face teeth that grips the shaft and the housing at once.
-  Cutting forces then pass by the bearings and the motor. 120 bar of oil give 23.8 kN, 1.5
-  times what 2,000 N at the edge needs. 48 teeth fit the control's steps of 22.5°. M19 presses it
-  down and M18 lifts it; two inputs say where it is (`machine/spindlelock.cpp`).
-- **Tool clamp** for Capto C3: segments that spread into the groove inside the holder, pulled
-  with 12 kN by disc springs, so a tool stays in when power or pressure goes. Oil lets it go.
+- **Bearings**: four SKF 71912 ACE/HCP4A in front, two 71908 ACE/HCP4A behind. With grease such a set of
+  four reaches 14,720 rpm, so 15,000 rpm need **oil-air lubrication** (23,040 rpm).
+- **Motor**: Siemens 1FE1042-6WN, 95 mm across with its water jacket: 11 Nm for good, 14 Nm for 40 % of the
+  time, 14.4 kW from 12,500 rpm on. Its rotor is shrunk on the shaft without a sleeve. Everything goes on the
+  shaft from behind, the front bearings first.
+- **Stiffness**: 85 N/µm sideways at the face and 255 along the axis, at rest. First bending at 827 Hz; it turns at 250 Hz. The
+  shaft is 332 mm long, because the springs of the clamp are inside it, under the rotor.
+- **Housing**: 106 mm across. Its flange closes the ram and is held by 12 screws in all four walls. The bore cuts 11 mm into the
+  ram's back, and the front has a pocket of 2.5 mm; that costs the machine less than 1 % of its stiffness.
+- **Tool clamp** for Capto C3: 28 groups of three disc springs pull with 5.2 kN on a cone of 10 degrees. It spreads six segments
+  into the groove inside the holder, which makes about 15 kN of it. **Friction decides how much**: 12 to 19 kN with a
+  coefficient from 0.14 to 0.06. Below 12 kN the springs should be changed. A tool stays in when power or pressure
+  goes; 10.2 kN of oil let it go. The release cylinder hooks into claws on the shaft, so the bearings do not feel it.
+- **Held for turning** by a ring with 48 face teeth that grips the shaft and the housing at once. Cutting forces then pass by the
+  bearings and the motor. 120 bar of oil give 34.4 kN, 2.9 times what 2,000 N at the edge needs. 48 teeth fit the
+  control's steps of 22.5°. M19 presses it down by 2.2 mm and M18 lifts it; two inputs say where it is (`machine/spindlelock.cpp`).
+- **Encoder**: Renishaw RESOLUTE on a RESA30 ring of 75 mm with its taper mount, BiSS-C with 26 bits. A ring of 115 mm would
+  not fit, and is made for 15,000 rpm at most; this one for 25,000. It is good to +/-9.5 arc seconds.
+- **Sensors**: where the drawbar is (released, on a tool, on nothing), the two of the lock, Pt1000 at both sets of bearings and in
+  the winding, vibration at the front bearings. miniOS uses those of the drawbar and the lock; temperatures and vibration are only drawn.
+
+Data: [Siemens 1FE1 manual](https://cache.industry.siemens.com/dl/files/294/109771294/att_1001473/v1/1FE1_config_man_0919_en-US.pdf),
+[Siemens NC 61](https://files.kempstoncontrols.com/files/fd00f3defce8060190beab7d02c4b5a4/1FT6082-8AF71-1AA1.pdf) (dimensions),
+[Renishaw RESA30](https://www.renishaw.com/media/pdf/en/f0e212988e9b4d139cbe812ac9f98029.pdf).
 
 ## What it does not know
 
@@ -339,8 +357,10 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
   as if it were solid; how much two milled faces give is not in it. Other bolted joints are missing.
 - One pose: all axes in the middle, table level. Neither the servo drives nor the magazine's
   rack are in it. The stiffness of the A bearings is estimated, as is the torque of the table's motor.
-- The 12 kN of the tool clamp are scaled from a larger Capto size, not from ISO 26623. The
-  lock, the segments, the shaft's fatigue and the heat of the motor have not been analysed.
+- The 15 kN of the tool clamp come from a guide value for C3 that is quoted from Coromant, 13 to 20 kN, not from ISO 26623
+  itself. The force of a real gripper has to be measured, new and worn. The segments, the disc springs' life, the
+  shaft's fatigue, the heat of the motor and the bearings at full speed have not been analysed. The stator's inner diameter is worked out
+  from the rotor's inertia.
 - The slots count as welded shut.
 - No drawing has tolerances, weld sizes or bolt holes. An engineer has to check the design
   before anyone cuts steel.

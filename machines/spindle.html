@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>miniOS mill: the spindle</title>
+<style>
+  :root {
+    --ink:#1d2326; --muted:#5d676b; --paper:#eceeeb; --card:#f8f9f7; --rule:#c9cfcb; --focus:#0b63b0;
+    --shaft:#8da0ab; --housing:#d3d8d4; --bearing:#2f74b5; --motor:#b87333; --water:#8ec9de; --bar:#c2483a;
+    --spring:#3f9458; --oil:#8259ad; --sensor:#e2a100; --tool:#5f6b71; --press:#f08a24;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif; }
+  main { max-width:1240px; margin:0 auto; padding:18px 16px 48px; display:flex; flex-direction:column; gap:20px; }
+  h1 { font-size:20px; margin:0; font-weight:650; }
+  h2 { font-size:15px; margin:0 0 8px; font-weight:650; }
+  p { margin:0; max-width:75ch; }
+  p + p { margin-top:8px; }
+  a { color:var(--focus); }
+  .note { color:var(--muted); font-size:13px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  button { font:inherit; color:inherit; background:var(--card); border:1px solid #8d9793; border-radius:4px; padding:7px 12px; cursor:pointer; }
+  button:hover { background:#fff; }
+  button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:#fff; }
+  :focus-visible { outline:3px solid var(--focus); outline-offset:1px; }
+  #stage { background:#fff; border:1px solid var(--rule); border-radius:4px; overflow-x:auto; }
+  #stage svg { display:block; width:100%; min-width:860px; }
+  #stage .part { cursor:pointer; }
+  #stage .part path { stroke:#1d2326; stroke-width:.28; stroke-linejoin:round; }
+  #stage .part.on path { stroke:var(--focus); stroke-width:1.1; }
+  #stage .moves { transition:transform .7s ease-in-out; }
+  #stage .lead { stroke:#5d676b; stroke-width:.25; fill:none; }
+  #stage .lead.on { stroke:var(--focus); stroke-width:.7; }
+  #stage .no { font-size:5.2px; text-anchor:middle; dominant-baseline:central; fill:#1d2326; pointer-events:none; }
+  #stage .ball { fill:#f8f9f7; stroke:#5d676b; stroke-width:.3; cursor:pointer; }
+  #stage .ball.on { fill:#fff; stroke:var(--focus); stroke-width:1; }
+  #stage .press { fill:var(--press); opacity:0; transition:opacity .3s; }
+  #stage .press.on { opacity:1; }
+  #say { min-height:66px; background:var(--card); border:1px solid var(--rule); border-radius:4px; padding:10px 12px; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr)); gap:24px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td,th { padding:5px 10px 5px 0; border-bottom:1px solid var(--rule); vertical-align:top; text-align:left; }
+  th { color:var(--muted); font-weight:600; }
+  td.no { width:34px; font-variant-numeric:tabular-nums; }
+  #parts tr { cursor:pointer; }
+  #parts tr:hover, #parts tr.on { background:#fff; }
+  .sw { display:inline-block; width:11px; height:11px; margin-right:6px; border:1px solid #1d232655; }
+  .lamp { display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:50%; border:1px solid #8d9793; background:#fff; }
+  .lamp.on { background:#2f9e4f; border-color:#1f6d36; }
+  @media (prefers-reduced-motion:reduce) { #stage .moves, #stage .press { transition:none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>The spindle, cut open</h1>
+    <p class="note">15,000 rpm, Capto C3, and it can be locked for turning. From the <a href="sim.html">simulator's</a> machine; the 3D parts are on the
+      <a href="frame.html?show=spindle">frame and parts page</a>. A design study: nobody has built it.</p>
+    <p class="note" id="version" data-version="">A local copy.</p>
+  </header>
+  <section>
+    <div class="row" id="states" role="group" aria-label="What the spindle is doing"></div>
+  </section>
+  <div id="stage"></div>
+  <section id="say" aria-live="polite"></section>
+  <div class="cols">
+    <section><h2>What the control sees</h2><table id="sees"></table></section>
+    <section><h2>What the calculation says</h2><table id="facts"></table></section>
+  </div>
+  <section><h2>Parts</h2><table id="parts"></table></section>
+  <section>
+    <h2>Not proven yet</h2>
+    <p>The clamping force depends on the friction in the gripper, so it has to be measured on a finished spindle, and again as it wears. The target of 15 kN for C3
+      comes from a quoted guide value, not from the standard itself.</p>
+    <p>Not calculated: heat and how the shaft grows, the wear of the disc springs, the strength of the segments, and how the bearings behave at full speed.
+      The inner diameter of the motor's stator is worked out, not from its drawing.</p>
+  </section>
+</main>
+<script src="sim_spindle.js"></script>
+<script src="spindle.js"></script>
+<script src="version.js"></script>
+</body>
+</html>

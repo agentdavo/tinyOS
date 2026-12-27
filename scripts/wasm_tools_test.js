@@ -312,6 +312,23 @@ const parts = {
     b.estop(); b.step(3000);
     check("E-STOP leaves the pot down with the arm at it", b.state().pot_low === 1000 && !b.state().changer_crash, `${b.state().pot_low}`);
   },
+  // The third switch of the drawbar: closed on nothing.
+  async clamp() {
+    const os = await machine();
+    let s = run(os, "T5 M6");
+    check("a change with a tool in the pocket", s.program_state === 6 && s.tool_held === 5 && s.tool_known === 1 && !s.clamp_open, os.faultText());
+    os.x.sim_test_lose(9);
+    s = run(os, "T9 M6");
+    check("an empty pocket: the change stops at the clamp", s.program_state === 7 && /there is no tool/.test(os.faultText()) && !s.changer_crash, os.faultText() || `state ${s.program_state}`);
+    const b = await machine();
+    s = run(b, "M3 S2000\nG91 G1 X60 F600", (q, ms) => { if (ms === 1500) b.x.sim_test_lose(0); }, 25);
+    const x = s.enc_x; b.step(3000); const after = b.state();
+    check("a tool that comes out stops spindle and axes", s.program_state === 7 && /T1 is gone/.test(b.faultText()) && after.spindle_rpm === 0 && Math.abs(after.enc_x - x) < 2e6, b.faultText() || `state ${s.program_state}`);
+    check("and nobody pretends to know what is in it", after.tool_known === 0);
+    b.reset(); b.step(500);
+    s = run(b, "T5 M6");
+    check("so M6 waits until somebody says so", s.program_state === 7 && !s.changer_crash, b.faultText());
+  },
   // Hours, the limit, and the wear that comes off the size between cuts.
   async life() {
     const near = (a, b, by = 0.0001) => Math.abs(a - b) < by;

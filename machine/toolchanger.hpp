@@ -71,6 +71,8 @@ public:
     float    arm() const noexcept;               // degrees
     // The tool is not held, or nothing says that it is: the spindle must not turn.
     bool clamp_open() const noexcept;
+    /** Why everything stands still: the tool in the spindle is gone. Until the next stop or RESET. */
+    const char* tripped() const noexcept;
     bool door_open() const noexcept;
     bool arm_up() const noexcept;
     bool pot_up() const noexcept;                // each end of its cylinder has a switch, and
@@ -102,11 +104,14 @@ private:
     bool in_reach(float by = 0.05f) const noexcept;
     bool tip(bool down) noexcept;
     void watch_pot() noexcept;
+    void watch_clamp() noexcept;
+    bool closed() const noexcept;                          // the clamp, on a tool or on nothing
 
     std::atomic<State>    state_{State::Idle};
     std::atomic<uint16_t> tool_{0};
     std::atomic<uint16_t> next_{0};
     std::atomic<bool>     known_{false};
+    std::atomic<uint32_t> trip_epoch_{0};
     std::atomic<bool>     changed_{false};
     std::atomic<size_t>   step_{0};
     uint16_t target_ = 0, old_ = 0, last_ = 0;
@@ -114,6 +119,7 @@ private:
     bool     other_ = false;                 // the arm starts with its other end
     bool     entered_ = false;
     bool     aligned_ = false;
+    uint8_t  gone_ms_ = 0;                   // for so long the clamp has been empty although it should hold a tool
     uint8_t  lost_ms_ = 0;                   // for so long the pot has not been where it has to be
     uint32_t epoch_ = 0;
     uint64_t until_us_ = 0;

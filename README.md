@@ -106,7 +106,8 @@ Then open http://localhost:8765/sim.html.
 
 The machine's frame is a design of its own, welded from laser-cut plate. Its
 **[parts page](https://agentdavo.github.io/tinyOS/machines/frame.html)** pulls it apart on screen
-and has the parts list and the flat patterns.
+and has the parts list and the flat patterns. The
+**[spindle](https://agentdavo.github.io/tinyOS/machines/spindle.html)** is shown cut open.
 [What the stress model says](machines/STRUCTURE.md).
 
 ## Design your own machine and screens

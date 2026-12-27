@@ -33,6 +33,7 @@ struct Changer {
     int32_t angle_mdeg = 0;                    // of the spindle
     char   unclamp[32]{};                      // output: open the clamp
     char   clamped[32]{}, unclamped[32]{};     // inputs
+    char   empty[32]{};                        // input, may be missing: the clamp has closed on nothing
     char   lower[32]{};                        // output: the arm down, with the tools
     char   arm_up[32]{}, arm_down[32]{};       // inputs
     char   pot[32]{};                          // output: tip the pot down

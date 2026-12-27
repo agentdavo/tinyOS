@@ -212,9 +212,10 @@
     }
     fact("Spindle nose on its bearings", `${Math.round(spindle.k_face)} N/µm sideways, ${Math.round(spindle.k_axial)} N/µm along the axis`);
     fact("First bending of the spindle", `${Math.round(spindle.hz[0])} Hz; it turns at ${Math.round(spindle.rpm / 60)} Hz`);
+    fact("Spindle motor", `Siemens 1FE1042-6WN: ${whole(spindle.motor)} Nm for good, ${whole(spindle.motor_burst)} Nm for 40 % of the time, ${f1(spindle.power)} kW`);
     fact("Speed its bearings allow", `${whole(spindle.oil[0])} rpm with oil-air, ${whole(spindle.grease[0])} rpm with grease`);
     fact("Lock for turning", `${f1(spindle.lock / 1000)} kN on 48 face teeth, ${spindle.lock_safety.toFixed(1)} times what 2,000 N of cutting force needs`);
-    fact("Tool clamp, Capto C3", `12 kN from disc springs, let go with ${f1(spindle.release / 1000)} kN of oil pressure`);
+    fact("Tool clamp, Capto C3", `${whole(spindle.pull[1] / 1000)} kN: ${f1(spindle.spring_force / 1000)} kN of disc springs, made larger by the gripper (${whole(spindle.pull[2] / 1000)} to ${whole(spindle.pull[0] / 1000)} kN, by its friction). Let go with ${f1(spindle.release / 1000)} kN of oil pressure`);
     $("facts").append(body);
   }
 

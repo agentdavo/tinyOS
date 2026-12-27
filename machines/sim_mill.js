@@ -657,15 +657,16 @@ void main() {
     }
     const znut = ballnut(ram); znut.position.set(0, 101, N + 464);
     box(ram, M.casting, -26, 60, N + 442, 26, 84, N + 480);
-    rod(ram, M.castingDark, 40, N + 30, N + 46);              // slim, to pass over the shanks in the magazine
+    rod(ram, M.ground, 50, N + 24, N + 36); rod(ram, M.ground, 57.5, N + 30, N + 36);      // the nose, with the lock in it
+    // The flange of the spindle closes the ram; twelve screws hold it in the four walls.
+    box(ram, M.ground, -74, -66, N + 36, 74, 62, N + 46);
+    many(ram, screwHead(8), M.steel, [-1, 1].flatMap((q) => [-45, -15, 15, 41].map((y) => [q * 66.5, y, N + 36]).concat([-58.5, 57].map((y) => [q * 28, y, N + 36]))), VZ.clone().negate());
     // Spindle, motor, tool clamp and damper are all inside (scripts/mill_spindle.py).
     rod(ram, M.black, 30, N + 690, N + 722); rod(ram, M.steel, 15, N + 722, N + 740);      // oil, air and coolant
     // Eight coolant nozzles in the face of the nose, aimed at the tip, and their pipe.
     for (let i = 0; i < 8; ++i) {
-      const a = (i + 0.5) / 8 * TAU, q = group(ram, 33 * Math.cos(a), 33 * Math.sin(a), N + 30);
-      q.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(33 * Math.cos(a), 33 * Math.sin(a), N).normalize());
-      add(q, new THREE.SphereGeometry(3.6, 20, 12), M.brass, 0, 0, 0.5).userData.os = false;
-      rod(q, M.brass, 1.4, -5, 0, 2.6, 20);
+      const a = (i + 0.5) / 8 * TAU, q = group(ram, 46.5 * Math.cos(a), 46.5 * Math.sin(a), 0);
+      rod(q, M.brass, 2.8, N + 23.85, N + 27); rod(q, M.black, 1.1, N + 23.8, N + 24);
     }
     hose(ram, M.copper, 4, [[-45, -60, N + 60], [-60, -72, N + 90], [-60, -73, N + 380], [-60, -72, N + 660], [-52, -56, N + 716], [-24, -14, N + 712]]);
     many(ram, screwHead(4), M.steel, [-1, 1].flatMap((q) => [0, 1, 2, 3, 4, 5].map((i) => [q * 50, -66, N + 70 + i * 116])), VY.clone().negate());

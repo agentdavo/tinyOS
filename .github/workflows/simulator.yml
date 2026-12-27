@@ -101,6 +101,7 @@ jobs:
               wasm_tools_test.js measure3
               wasm_tools_test.js stops2
               wasm_tools_test.js life
+              wasm_tools_test.js clamp
           - shard: 2
             jobs: |
               wasm_cut.js after3

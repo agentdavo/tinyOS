@@ -25,6 +25,8 @@ signal	name=tool_unclamp	source=ec.do	master=0	slave=20	bit=8	writable=1
 signal	name=magazine_door	source=ec.do	master=0	slave=20	bit=9	writable=1
 signal	name=tool_clamped	source=ec.do	master=0	slave=20	bit=10	writable=1
 signal	name=tool_unclamped	source=ec.do	master=0	slave=20	bit=11	writable=1
+# The third switch of the drawbar: it went to its end, so there is no tool. A second block of inputs.
+signal	name=tool_missing	source=ec.do	master=0	slave=21	bit=16	writable=1
 signal	name=magazine_open	source=ec.do	master=0	slave=20	bit=12	writable=1
 signal	name=magazine_shut	source=ec.do	master=0	slave=20	bit=13	writable=1
 signal	name=tool_setter	source=ec.do	master=0	slave=20	bit=14	writable=1

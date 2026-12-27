@@ -71,6 +71,10 @@ Table and spindle each carry a ring encoder (Renishaw RESA30, BiSS-C, 26 bits) o
 EL5042. M86 locks the table to the spindle for gear skiving and compares the two rings;
 beyond the limit it stops both.
 
+The drawbar of the spindle has three switches: released, closed on a tool, closed on nothing (`tool_missing`).
+M6 stops if the pocket was empty, and everything stops if a clamped tool comes out. [`machines/spindle.html`](../../machines/spindle.html)
+shows the spindle cut open.
+
 The laser is calibrated with T30, a pin of 6.0000 mm with a certified length: `M37 P3` finds the beam's
 height, its place across and the width at which it breaks, `M37 P7` only the height, for when the
 spindle has grown warm. `M38 P3` and `M38 P7` compare and change nothing (`Q`: how far off it may

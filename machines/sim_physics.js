@@ -28,9 +28,9 @@ const SimPhysics = ((Stock, Heat) => {
   const TEETH = { mill: 4, ball: 2, drill: 2, shell: 6 }, HELIX = Math.tan(35 / 360 * TAU), POINT = Math.sin(59 / 360 * TAU);
   // What gives way under the tool, N/um: the frame between spindle and table, the least it
   // takes to swing it (both as in sim_parts.js), and the spindle on its bearings.
-  const FRAME = { x: 16.89, y: 17.71, z: 39.95 }, SWING = 1.23, NOSE_K = { side: 87, along: 255 };
+  const FRAME = { x: 16.87, y: 17.69, z: 39.85 }, SWING = 1.00, NOSE_K = { side: 85, along: 255 };
   const CARBIDE = { E: 6e5, rho: 14.5e-6 }, STEEL = { E: 2.1e5, rho: 7.85e-6 }, DAMP = 0.03;      // N/mm2, kg/mm3
-  const DROPS = 5000, CHIPS = 1400, NOZZLES = 8, NOSE = { r: 33, z: 26 };       // on the face of the ram, above the spindle face
+  const DROPS = 5000, CHIPS = 1400, NOZZLES = 8, NOSE = { r: 46.5, z: 23 };       // in the rim of the nose, above the spindle face
 
   /** The tool as a beam: how far N at its tip push it, mm/N, how fast it would swing, Hz,
    *  and how much it takes to swing it, N/mm. `long`: from the tip to the face. */

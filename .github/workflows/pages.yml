@@ -187,7 +187,8 @@ jobs:
                 own touchscreen. Compiled and tested on each change to <code>main</code>.
                 A program that runs here is not proven safe on a real machine.</p>
               <p><a class="button" href="./machines/sim.html">Open the simulator</a>
-                <a class="button" href="./machines/frame.html">Frame and parts list</a></p>
+                <a class="button" href="./machines/frame.html">Frame and parts list</a>
+                <a class="button" href="./machines/spindle.html">The spindle, cut open</a></p>
             </div>
 
             <div class="card">
