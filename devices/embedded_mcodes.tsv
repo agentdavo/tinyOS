@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# M-codes of this machine, beside those miniOS has itself. A code that neither
+# miniOS, a macro nor this table defines stops the program with an alarm.
+# The panel (SERVICE > M-CODES) writes its changes to mcodes.tsv on the SD card,
+# which then takes the place of this table.
+#
+# mcode  number=12..999   not M96 to M99, and not one miniOS or a macro has
+#        does=on|off      switch the output `target` (an ec.do or ec.rx_bit signal
+#                         of embedded_signals.tsv)
+#        does=macro       run the macro `target`
+#        does=nothing     accept the code and go on
+#        wait=<input>     then wait until this signal is wait_value (1 or 0);
+#                         after timeout_ms (up to 60000) the program stops
+#        when=before|after  the motion on the same line
+#
+# mcode	number=70	does=on	target=air_blast_cmd	when=before
+# mcode	number=71	does=off	target=air_blast_cmd	when=after
+# mcode	number=68	does=on	target=chuck_clamp	wait=tool_clamp_ok	wait_value=1	timeout_ms=3000

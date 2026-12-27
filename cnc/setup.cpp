@@ -5,6 +5,8 @@
 #include "../core.hpp"
 #include "../fs/vfs.hpp"
 #include "../hal.hpp"
+#include "../machine/toollibrary.hpp"
+#include "../machine/toolpods.hpp"
 #include "../miniOS.hpp"
 #include "../motion/motion.hpp"
 #include "../util.hpp"
@@ -112,11 +114,27 @@ void write_tools(Writer& w) noexcept {
     w.puts("[tool]\n");
     for (size_t i = 0; i < tool.size(); ++i) {
         const unsigned id = static_cast<unsigned>(tool[i].tool);
+        // First, as it fills in the rest.
+        const auto* item = tool[i].library < 0 ? nullptr : machine::toollibrary::g_service.item(static_cast<size_t>(tool[i].library));
+        if (item) w.printf("T%u.library=%u,%s,%s\n", id, static_cast<unsigned>(tool[i].ext), item->code, item->name);
         w.printf("T%u.length=%ld\n",   id, static_cast<long>(to_micro(tool[i].length)));
         w.printf("T%u.length_x=%ld\n", id, static_cast<long>(to_micro(tool[i].length_x)));
         w.printf("T%u.length_y=%ld\n", id, static_cast<long>(to_micro(tool[i].length_y)));
         w.printf("T%u.radius=%ld\n",   id, static_cast<long>(to_micro(tool[i].radius)));
         w.printf("T%u.wear=%ld\n",     id, static_cast<long>(to_micro(tool[i].wear)));
+        if (tool[i].corner != 0.0f) w.printf("T%u.corner=%ld\n", id, static_cast<long>(to_micro(tool[i].corner)));
+        if (tool[i].width != 0.0f) w.printf("T%u.width=%ld\n", id, static_cast<long>(to_micro(tool[i].width)));
+        w.printf("T%u.kind=%ld\n",     id, static_cast<long>(tool[i].kind));
+        if (tool[i].teeth != 0) {
+            w.printf("T%u.teeth=%ld\nT%u.helix=%ld\nT%u.module=%ld\n", id, static_cast<long>(tool[i].teeth),
+                     id, static_cast<long>(to_micro(tool[i].helix)), id, static_cast<long>(to_micro(tool[i].module)));
+        }
+        w.printf("T%u.angle=%ld\n",    id, static_cast<long>(tool[i].angle_mdeg));
+        w.printf("T%u.measured=%ld\n", id, static_cast<long>(tool[i].measured));
+    }
+    if (const auto& s = machine::toolpods::g_service.setter(); s.used) {
+        w.printf("\n[setter]\nx=%ld\ny=%ld\nz=%ld\nradius=%ld\n", static_cast<long>(to_micro(s.x)), static_cast<long>(to_micro(s.y)), static_cast<long>(to_micro(s.z)),
+                 static_cast<long>(to_micro(s.radius)));
     }
     w.puts("\n");
 }
@@ -333,15 +351,58 @@ bool decode_tool_key(const char* key, size_t& idx_out, int& field_out) noexcept 
     else if (eq(tail, "wear"))     { field_out = 2; }
     else if (eq(tail, "length_x")) { field_out = 3; }
     else if (eq(tail, "length_y")) { field_out = 4; }
+    else if (eq(tail, "kind"))     { field_out = 5; }
+    else if (eq(tail, "angle"))    { field_out = 6; }
+    else if (eq(tail, "measured")) { field_out = 7; }
+    else if (eq(tail, "library"))  { field_out = 8; }
+    else if (eq(tail, "teeth"))    { field_out = 9; }
+    else if (eq(tail, "helix"))    { field_out = 10; }
+    else if (eq(tail, "module"))   { field_out = 11; }
+    else if (eq(tail, "corner"))   { field_out = 12; }
+    else if (eq(tail, "width"))    { field_out = 13; }
     else return false;
     if (v <= 0) return false;
     idx_out = static_cast<size_t>(v - 1);
     return idx_out < cnc::offsets::TOOL_OFFSET_COUNT;
 }
 
+// T5.library=60,C3-PCLNR-22040-12,TURN C80
+bool apply_tool_library(size_t row, const char* val) noexcept {
+    char text[80];
+    kernel::util::safe_strcpy(text, val, sizeof(text));
+    char* code = text;
+    unsigned ext = 0;
+    while (kernel::util::isdigit(*code)) ext = ext * 10 + static_cast<unsigned>(*code++ - '0');
+    if (*code++ != ',') return false;
+    char* name = code;
+    while (*name && *name != ',') ++name;
+    if (*name != ',') return false;
+    *name++ = '\0';
+    size_t item = 0;
+    return machine::toollibrary::g_service.find(code, name, item) &&
+           machine::toollibrary::g_service.fill(row, item, static_cast<uint8_t>(ext));
+}
+
+void apply_setter(const char* key, const char* val, LoadCtx& ctx) noexcept {
+    long u = 0;
+    auto& pods = machine::toolpods::g_service;
+    if (!pods.setter().used || !parse_long(val, u)) { ++ctx.unknown_keys; return; }
+    if (eq(key, "radius")) { pods.set_setter_radius(from_micro(static_cast<int32_t>(u))); ++ctx.applied; return; }
+    float at[3] = {pods.setter().x, pods.setter().y, pods.setter().z};
+    const size_t i = eq(key, "x") ? 0 : eq(key, "y") ? 1 : eq(key, "z") ? 2 : 3;
+    if (i > 2) { ++ctx.unknown_keys; return; }
+    at[i] = from_micro(static_cast<int32_t>(u));
+    pods.set_setter_place(at[0], at[1], at[2]);
+    ++ctx.applied;
+}
+
 void apply_tool(const char* key, const char* val, LoadCtx& ctx) noexcept {
     size_t idx = 0; int field = 0;
     long u = 0;
+    if (decode_tool_key(key, idx, field) && field == 8) {
+        if (apply_tool_library(idx, val)) ++ctx.applied; else ++ctx.unknown_keys;
+        return;
+    }
     if (!decode_tool_key(key, idx, field) || !parse_long(val, u)) {
         ++ctx.unknown_keys;
         return;
@@ -352,6 +413,18 @@ void apply_tool(const char* key, const char* val, LoadCtx& ctx) noexcept {
     float length_y = tools[idx].length_y;
     float radius   = tools[idx].radius;
     float wear     = tools[idx].wear;
+    if (field >= 5) {
+        auto& svc = cnc::offsets::g_service;
+        const auto& t = tools[idx];
+        const float v = from_micro(static_cast<int32_t>(u));
+        if (field >= 12) (void)svc.set_tool_shape(idx, field == 12 ? v : t.corner, field == 13 ? v : t.width);
+        else if (field >= 9) (void)svc.set_tool_teeth(idx, field == 9 ? static_cast<uint16_t>(u) : t.teeth, field == 10 ? v : t.helix, field == 11 ? v : t.module);
+        else if (field == 7) (void)svc.set_tool_measured(idx, u != 0);
+        else (void)svc.set_tool_kind(idx, field == 5 && u >= 0 && u <= 4 ? static_cast<cnc::offsets::ToolKind>(u) : tools[idx].kind,
+                                     field == 6 ? static_cast<int32_t>(u) : tools[idx].angle_mdeg);
+        ++ctx.applied;
+        return;
+    }
     const float v = from_micro(static_cast<int32_t>(u));
     switch (field) {
         case 0: length   = v; break;
@@ -434,6 +507,7 @@ void load_dispatch(const char* section, const char* key, const char* value, void
     if (eq(section, "active"))   { apply_active(key, value, *ctx); return; }
     if (eq(section, "wcs"))      { apply_wcs(key, value, *ctx); return; }
     if (eq(section, "tool"))     { apply_tool(key, value, *ctx); return; }
+    if (eq(section, "setter"))   { apply_setter(key, value, *ctx); return; }
     if (eq(section, "geometry")) { apply_geometry(key, value, *ctx); return; }
     if (eq(section, "sphere"))   { apply_sphere(key, value, *ctx); return; }
     const uint8_t pec_axis = section_pec_axis(section);

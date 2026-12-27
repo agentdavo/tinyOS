@@ -49,6 +49,7 @@ struct MachineSnapshot {
     PageId page = PageId::Position;
     Mode mode = Mode::Ready;
     bool hold = false;
+    char program_alarm[64]{};                  // why a program stopped by itself; RESET clears it
     uint32_t selected_axis = 0;
     int32_t jog_increment = 100;               // counts applied per JOG± click (default 0.1 mm)
     int32_t jog_feed_cps = 1'000'000;          // counts/s (100 mm/s) used by continuous (hold-to-move) jog

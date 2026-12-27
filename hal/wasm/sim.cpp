@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// The browser machine: a 5-axis mill with a trunnion table and seven emulated
-// ClearPath-EC servos on one EtherCAT segment, two of them on Y. Boots miniOS, runs its services from a simulated clock
-// and is the interface to the page (machines/sim.js).
+// The browser machine: a 5-axis mill with a trunnion table that can turn like a
+// lathe, a 30-tool carousel, a tool setter, nine emulated EtherCAT drives, two of them
+// on Y, and a Beckhoff EL5042 with the angle encoder of the table. Boots miniOS, runs its services from a
+// simulated clock and is the interface to the page (machines/sim.js).
 
 #include "hal_wasm.hpp"
 
@@ -19,7 +20,13 @@
 #include "ethercat/master.hpp"
 #include "fs/vfs.hpp"
 #include "kernel/main.hpp"
+#include "machine/machine_registry.hpp"
+#include "machine/mcodes.hpp"
 #include "machine/motion_wiring.hpp"
+#include "machine/toolchanger.hpp"
+#include "machine/toollibrary.hpp"
+#include "machine/toolpods.hpp"
+#include "machine/toolsetter.hpp"
 #include "miniOS.hpp"
 #include "motion/motion.hpp"
 #include "render/kinematic_model.hpp"
@@ -40,45 +47,71 @@ namespace op = kernel::ui::operator_api;
 // ----- the machine -----------------------------------------------------------
 
 // In bus order, as in hal/wasm/topology.tsv.
-enum Drive : size_t { X, Y1, Y2, Z, A, C, SPINDLE, NUM_DRIVES };
-constexpr size_t   AXIS_OF[NUM_DRIVES] = {0, 1, 5, 2, 3, 4, 16};
+enum Drive : size_t { X, Y1, Y2, Z, A, C, SPINDLE, DISC, SLIDE, NUM_DRIVES };
+constexpr size_t   AXIS_OF[NUM_DRIVES] = {0, 1, 5, 2, 3, 4, 16, 6, 7};
 constexpr uint32_t ENCODER_CPR = 51200;                     // ClearPath-EC -E
+// The spindle and the direct drives of A and C: 23 bits a turn, or the steps of the
+// encoder would show on a gear. A power of two, so a turn is still a turn after the
+// 32 bits of 0x6064 have rolled over.
+constexpr uint32_t FINE_CPR = 1u << 23;
+constexpr uint32_t CPR[NUM_DRIVES] = {ENCODER_CPR, ENCODER_CPR, ENCODER_CPR, ENCODER_CPR, FINE_CPR,
+                                      FINE_CPR, FINE_CPR, ENCODER_CPR, ENCODER_CPR};
 constexpr uint16_t PDO_BYTES = 18;                          // 0x1601 / 0x1A01
 constexpr int32_t  UNITS_PER_MM = motion::COUNTS_PER_UNIT;  // per degree too
 
-// Per axis: motion units one motor turn makes (5 mm pitch screws, 90:1 worms),
+// Per axis: motion units one motor turn makes (5 mm pitch screws, a
+// direct drives on A and C, 30:1 on the carousel, a 20 mm pitch screw on its slide),
 // travel, speed and acceleration in mm or degrees, and where it stands when the
 // power comes on. Absolute encoders, so nothing has to be homed. Zero is the
 // tool tip on the centre of the table face, with the table level.
 struct AxisData { int32_t per_rev, lo, hi, vmax, accel, start; };
 constexpr AxisData AXES[NUM_DRIVES] = {
-    {5 * UNITS_PER_MM, -200, 200, 250, 2000, -120},
+    {5 * UNITS_PER_MM, -165, 165, 250, 2000, -120},
     {5 * UNITS_PER_MM, -200, 200, 250, 2000, 120},
     {5 * UNITS_PER_MM, -200, 200, 250, 2000, 120},
     {5 * UNITS_PER_MM, -20, 350, 250, 2000, 300},
-    {4 * UNITS_PER_MM, -110, 30, 200, 1000, 0},
-    {4 * UNITS_PER_MM, -3600, 3600, 200, 1000, 0},
+    {360 * UNITS_PER_MM, -110, 30, 200, 1000, 0},
+    {360 * UNITS_PER_MM, -3600, 3600, 200, 1000, 0},
     {60, 0, 0, 0, 0, 0},
+    {12 * UNITS_PER_MM, -36000, 36000, 180, 360, 0},
+    {20 * UNITS_PER_MM, -2, 552, 800, 3000, 0},
 };
 constexpr int32_t SPINDLE_MAX_RPM   = 6'000;
 constexpr int32_t SPINDLE_ACCEL_RPM = 6'000;                // per second
 constexpr float   PART_TOP_MM = 50.0f;                      // G54 is the centre of its top
 
-ethercat::FakeSlave g_drive_y1{1}, g_drive_y2{1}, g_drive_z{1}, g_drive_a{1}, g_drive_c{1}, g_drive_s{1};
+ethercat::FakeSlave g_drive_y1{1}, g_drive_y2{1}, g_drive_z{1}, g_drive_a{1}, g_drive_c{1}, g_drive_s{1}, g_drive_disc{1}, g_drive_slide{1};
 ethercat::FakeSlave* const g_drives[NUM_DRIVES] = {
-    &ethercat::g_fake_slave, &g_drive_y1, &g_drive_y2, &g_drive_z, &g_drive_a, &g_drive_c, &g_drive_s};
+    &ethercat::g_fake_slave, &g_drive_y1, &g_drive_y2, &g_drive_z, &g_drive_a, &g_drive_c, &g_drive_s,
+    &g_drive_disc, &g_drive_slide};
+// The ring on the table, a Renishaw RESOLUTE RESA30 with BiSS-C, 26 bits: read by an
+// EL5042 at the end of the bus. It was not mounted with its zero at that of the axis.
+ethercat::FakeSlave g_terminal{1};
+bool g_ring_dead = false;
+bool read_ring(size_t input, uint8_t bits, uint64_t& at) noexcept {
+    if (input > 1 || bits != 26 || (input == 0 && g_ring_dead)) return false;
+    const auto& on = input == 0 ? g_drive_c : g_drive_s;
+    at = ((static_cast<uint64_t>(static_cast<uint32_t>(on.cia_actual_pos())) << 3) + (input == 0 ? 12'345'678u : 54'321'987u)) & ((1u << 26) - 1u);
+    return true;
+}
 render::kinematic::KinematicChain g_chain;                  // for G43.4
 
 bool g_booted = false;
 bool g_bus_on = false;
 bool g_mains_on = true;
 
-// The head hangs on the Z screw, and a 5 mm pitch ballscrew turns under a load.
-// A spring closes the brake; current opens it. The coil is wired to the drive's
+constexpr double TABLE_NM = 3.53;                           // 12 kg, 30 mm off the A axis
+constexpr double TABLE_INERTIA = 0.35;                      // kg m2 about it, cradle and table
+constexpr double CUT_ARM = 0.045;                           // m, from the A axis to a cut on the work
+
+// The head hangs on the Z screw, and a 5 mm pitch ballscrew turns under a load. The
+// table hangs from the A axis like a pendulum, and a direct drive has no gear that
+// would hold it. A spring closes the brake of each; current opens it. The coil is wired to the drive's
 // enabled output, not to miniOS, so it closes whatever stops working. The
 // figures are typical for a small mill, not those of a particular part.
-class HeadLoad {
+class BrakedLoad {
 public:
+    explicit constexpr BrakedLoad(size_t drive) noexcept : drive_(drive) {}
     static constexpr uint32_t CLOSE_US = 25'000;
     static constexpr uint32_t OPEN_US  = 40'000;
     static constexpr uint16_t DELAY_DISABLE_MS = 50;        // torque until it has closed
@@ -102,6 +135,15 @@ public:
         if (since_us_ >= (coil_ ? OPEN_US : CLOSE_US)) closed_ = !coil_;
 
         if (torque_ || holds()) { speed_ = 0.0; part_ = 0.0; return; }
+        if (drive_ == A) {                                  // rad/s, back to level
+            const double at = drive.cia_actual_pos() / static_cast<double>(FINE_CPR) * 6.283185307179586;
+            speed_ += (-TABLE_NM / TABLE_INERTIA * kernel::util::math::sin_approx(static_cast<float>(at)) - speed_ * 3.0) * DT;
+            part_ += speed_ * DT * (FINE_CPR / 6.283185307179586);
+            const int32_t whole = static_cast<int32_t>(part_);
+            part_ -= whole;
+            drive.set_shaft_position(drive.cia_actual_pos() + whole);
+            return;
+        }
         // Falling against the shorted motor windings (0x605A = -1), which slow
         // it to about 100 mm/s but cannot hold it.
         speed_ += (3000.0 - speed_ * 30.0) * DT;            // mm/s
@@ -118,6 +160,7 @@ public:
     bool fitted() const noexcept { return fitted_; }
     void fit(bool on) noexcept { fitted_ = on; }
 private:
+    size_t drive_;
     bool fitted_ = true;
     bool closed_ = true;
     bool coil_ = false;
@@ -127,7 +170,7 @@ private:
     double speed_ = 0.0;
     double part_ = 0.0;
 };
-HeadLoad g_head;
+BrakedLoad g_head{Z}, g_tilt{A};
 
 // What each motor has to give: its own and the load's inertia, friction, and the
 // weight of the head and the table. Typical figures for a machine of this size,
@@ -135,16 +178,23 @@ HeadLoad g_head;
 struct MotorLoad { double inertia, friction, peak; };        // kg m2, Nm, Nm, at the shaft
 constexpr MotorLoad LOADS[NUM_DRIVES] = {
     {1.4e-4, 0.12, 3.0}, {1.25e-4, 0.12, 3.0}, {1.25e-4, 0.12, 3.0}, {1.5e-4, 0.10, 3.0},
-    {1.3e-4, 0.15, 3.0}, {0.9e-4, 0.12, 3.0}, {1.5e-3, 0.25, 4.0}};
+    {TABLE_INERTIA, 1.50, 52.7}, {3.0e-2, 1.50, 52.7}, {1.5e-3, 0.25, 4.0},
+    {1.5e-3, 0.15, 3.0}, {4.0e-4, 0.15, 3.0}};
 constexpr double HEAD_NM  = 0.39;                           // 45 kg on a 5 mm pitch screw
-constexpr double TABLE_NM = 0.08;                           // 12 kg, 30 mm off the axis, 90:1
+// What the cut asks of the motors, from the page's model of the material: Nm at the
+// spindle and at the table, N on the tool along X, Y and Z. Not renewed, it ends.
+struct CutLoad { double spindle, table, x, y, z; uint32_t cycles; };
+CutLoad g_cut{};
+
 void tick_torque() noexcept {
+    if (g_cut.cycles != 0 && --g_cut.cycles == 0) g_cut = {};
+    constexpr double SCREW = 0.005 / 6.283185307179586 / 0.9;  // Nm per N, 5 mm pitch
     constexpr double DT = 250e-6, TWO_PI = 6.283185307179586;
     static struct { int32_t pos; double speed, accel; bool known; } m[NUM_DRIVES]{};
     for (size_t i = 0; i < NUM_DRIVES; ++i) {
         auto& d = *g_drives[i];
         const int32_t pos = d.cia_actual_pos();
-        const double raw = m[i].known ? static_cast<double>(pos - m[i].pos) / ENCODER_CPR * TWO_PI / DT : 0.0;
+        const double raw = m[i].known ? static_cast<double>(static_cast<int32_t>(static_cast<uint32_t>(pos) - static_cast<uint32_t>(m[i].pos))) / CPR[i] * TWO_PI / DT : 0.0;
         m[i].pos = pos;
         m[i].known = true;
         // Smoothed over 2 ms and 5 ms: one encoder count per cycle is a lot of accel.
@@ -152,12 +202,15 @@ void tick_torque() noexcept {
         m[i].speed += (raw - before) * 0.125;
         m[i].accel += ((m[i].speed - before) / DT - m[i].accel) * 0.05;
         double nm = 0.0;
-        if (g_mains_on && d.cia_state() == cia402::State::OperationEnabled && !(i == Z && g_head.holds())) {
+        if (g_mains_on && d.cia_state() == cia402::State::OperationEnabled && !(i == Z && g_head.holds()) && !(i == A && g_tilt.holds())) {
             const double slow = m[i].speed / 2.0;            // rad/s
             const double part = slow > 1.0 ? 1.0 : slow < -1.0 ? -1.0 : slow;
             nm = LOADS[i].inertia * m[i].accel + LOADS[i].friction * part;
-            if (i == Z) nm += HEAD_NM;
-            if (i == A) nm += TABLE_NM * kernel::util::math::sin_approx(static_cast<float>(pos / static_cast<double>(ENCODER_CPR) * 4.0 / 360.0 * TWO_PI));
+            if (i == Z) nm += HEAD_NM - g_cut.z * SCREW;
+            if (i == X) nm -= g_cut.x * SCREW;
+            if (i == Y1 || i == Y2) nm -= g_cut.y * SCREW * 0.5;
+            if (i == SPINDLE || i == C) nm += (i == C ? g_cut.table : g_cut.spindle) * (m[i].speed > 1.0 ? 1.0 : m[i].speed < -1.0 ? -1.0 : 0.0);
+            if (i == A) nm += TABLE_NM * kernel::util::math::sin_approx(static_cast<float>(pos / static_cast<double>(FINE_CPR) * TWO_PI)) + g_cut.y * CUT_ARM;
         }
         const double permille = nm / LOADS[i].peak * 1000.0;
         d.cia_set_torque(static_cast<int16_t>(permille > 1000.0 ? 1000.0 : permille < -1000.0 ? -1000.0 : permille));
@@ -182,16 +235,181 @@ void tick_slip() noexcept {
     d.cia_set_sag(behind);
 }
 
+// The tool magazine, the drawbar and the tool setter, from what the motors really
+// did. It knows nothing of the control's plans, so a wrong step shows as a crash.
+class ToolGear {
+public:
+    static constexpr int POCKETS = 30;
+    static constexpr int EDGES = 3;
+    static constexpr float DRAWBAR_MS = 150.0f, SHUTTER_MS = 400.0f;   // typical, not published
+    // What a tool really measures. A new one is never quite as the list says; the
+    // tool setter finds out. T1 is the one that machine zero was set with.
+    struct Real { double length, side; cnc::offsets::ToolKind kind; bool known; int16_t library; uint8_t ext; double corner, width; char insert; };
+
+    void fill() noexcept {
+        const auto& ch = machine::toolpods::g_service.changer();
+        const auto* pod = machine::toolpods::g_service.pod(ch.pod);
+        if (!ch.used || !pod) return;
+        for (size_t i = 0; i < pod->station_count && i < POCKETS; ++i) pocket_[i] = static_cast<uint8_t>(i + 1);
+        pocket_[0] = 0;
+        held_ = 1;
+        put_in();
+    }
+    // Whoever loads a tool of the library on the panel also puts it in the pocket.
+    void put_in() noexcept {
+        for (size_t i = 0; i < POCKETS; ++i) {
+            const auto& t = cnc::offsets::g_service.tool_offsets()[i];
+            auto& r = real_[i];
+            if (r.known && r.library == t.library && r.ext == t.ext) continue;
+            const auto* item = t.library < 0 ? nullptr : machine::toollibrary::g_service.item(static_cast<size_t>(t.library));
+            if (!item) continue;
+            const int off = i == 0 ? 0 : static_cast<int>((i * 7919u + static_cast<size_t>(t.library) * 31u) % 301u) - 150;  // up to 0.15 mm
+            const double side = item->kind == cnc::offsets::ToolKind::Turn ? item->reach : item->radius;
+            r = {item->length + t.ext - machine::toolpods::g_service.changer().gauge_zero + off * 1e-3,
+                 side > 0.0 ? side + off * 2e-4 : 0.0, item->kind, true, t.library, t.ext,
+                 item->kind == cnc::offsets::ToolKind::Turn ? item->radius + off * 1e-4 : item->corner > 0.0f ? item->corner + off * 1e-4 : 0.0,
+                 item->width > 0.0f ? item->width + off * 2e-4 : 0.0, item->insert};
+        }
+    }
+    const Real* real(int tool) const noexcept { return tool >= 1 && tool <= POCKETS && real_[tool - 1].known ? &real_[tool - 1] : nullptr; }
+
+    void tick() noexcept {                                  // every ms
+        const auto& ch = machine::toolpods::g_service.changer();
+        if (!ch.used) return;
+        put_in();
+        bool want = false;
+        (void)machine::g_registry.get_bool("tool_unclamp", want);
+        const float before = clamp_;
+        clamp_ = step(clamp_, want ? 1.0f : 0.0f, 1.0f / DRAWBAR_MS);
+        (void)machine::g_registry.get_bool("magazine_door", want);
+        door_ = step(door_, want ? 1.0f : 0.0f, 1.0f / SHUTTER_MS);
+        const double x = at(X), y = at(Y1), z = at(Z), slide = at(SLIDE), disc = at(DISC);
+        const double turn = disc / 12.0 - static_cast<int>(disc / 12.0 / POCKETS) * POCKETS;
+        const int near = static_cast<int>(turn < 0 ? turn - 0.5 : turn + 0.5);
+        const int front = (near % POCKETS + POCKETS) % POCKETS;
+        const bool lined = close(turn, near, 0.01) && close(slide, ch.slide_out, 0.1) && close(x, ch.x, 0.1) && close(y, ch.y, 0.1);
+        const bool on_tool = lined && close(z, ch.z, 0.1);
+        if (before < 1.0f && clamp_ >= 1.0f && held_ != 0) {
+            if (on_tool && pocket_[front] == 0) pocket_[front] = held_; else crash_ = 1;
+            held_ = 0;
+        }
+        if (before > 0.0f && clamp_ <= 0.0f && on_tool) { held_ = pocket_[front]; pocket_[front] = 0; }
+        // Anything that would hit something.
+        const bool under = slide > ch.slide_out - 60.0, moves = !close(slide, slide_, 1e-4), turns = !close(disc, disc_, 1e-4);
+        if (slide > 5.0 && door_ < 1.0f) crash_ = 2;
+        if (slide > 250.0 && z < ch.z - 0.5) crash_ = 3;
+        if (under && moves && z < ch.z + ch.lift - 0.5 && !(held_ != 0 && pocket_[front] == 0 && close(z, ch.z, 0.1))) crash_ = 4;
+        if (under && turns && z < ch.z + ch.lift - 0.5) crash_ = 5;
+        if (slide > 250.0 && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) crash_ = 6;
+        if (clamp_ > 0.0f && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) crash_ = 7;
+        slide_ = slide; disc_ = disc;
+        const auto put = [](const char* name, bool v) { (void)machine::g_registry.set_bool(name, v); };
+        put("tool_clamped", clamp_ <= 0.0f); put("tool_unclamped", clamp_ >= 1.0f);
+        put("magazine_shut", door_ <= 0.0f); put("magazine_open", door_ >= 1.0f);
+        put("tool_setter", touching_);
+        bool a = false, b = false;
+        (void)machine::g_registry.get_bool("coolant_flood", a);
+        (void)machine::g_registry.get_bool("coolant_mist", b);
+        wet_ = a || b;
+        ++ms_;
+    }
+    // The stylus: a disc on an arm that gives way in any direction. Or a beam along X,
+    // which a cutter breaks only while one of its edges points across. Every cycle.
+    void touch() noexcept {
+        const auto& st = machine::toolpods::g_service.setter();
+        touching_ = false;
+        if (const Real* t = real(held_); st.used && t) {
+            double x = at(X), y = at(Y1), r = t->side;
+            if (t->kind == cnc::offsets::ToolKind::Drill) r = 0.0;
+            if (t->kind == cnc::offsets::ToolKind::Turn) {
+                double sn = 0.0, cs = 1.0;
+                const double part = g_drives[SPINDLE]->cia_actual_pos() % static_cast<int32_t>(CPR[SPINDLE]) / static_cast<double>(CPR[SPINDLE]);
+                kernel::util::math::sincos_d(part * 6.283185307179586, sn, cs);
+                x += t->side * cs; y -= t->side * sn; r = 0.0;
+            }
+            if (st.laser) {
+                const double tip_z = at(Z) - t->length, centre = at(Y1);
+                double from = centre, to = y;
+                if (t->kind != cnc::offsets::ToolKind::Turn) {
+                    const double part = g_drives[SPINDLE]->cia_actual_pos() % static_cast<int32_t>(CPR[SPINDLE]) / static_cast<double>(CPR[SPINDLE]);
+                    double most = 0.0, least = 0.0;
+                    for (int i = 0; i < EDGES; ++i) {
+                        double sn = 0.0, cs = 1.0;
+                        kernel::util::math::sincos_d((part + static_cast<double>(i) / EDGES) * 6.283185307179586, sn, cs);
+                        if (sn > most) most = sn;
+                        if (sn < least) least = sn;
+                    }
+                    r = wide(*t, st.z - tip_z);
+                    from = centre + r * least; to = centre + r * most;
+                }
+                if (from > to) { const double q = from; from = to; to = q; }
+                const bool there = t->kind == cnc::offsets::ToolKind::Turn ? inside(*t, y == centre ? 0.0 : (st.y - centre) * t->side / (y - centre), st.z - tip_z)
+                                                                          : tip_z <= st.z && from <= st.y && st.y <= to;
+                touching_ = there || (wet_ && ms_ % 40u < 12u);
+                motion::g_motion.touch_level(touching_);
+                return;
+            }
+            const double dx = x - st.x, dy = y - st.y, reach = r + st.radius, tip = at(Z) - t->length;
+            touching_ = tip <= st.z && dx * dx + dy * dy <= reach * reach;
+        }
+        motion::g_motion.touch_level(touching_);
+    }
+    void wear(int tool, double by) noexcept { if (real(tool)) real_[tool - 1].length -= by; }
+    int held() const noexcept { return held_; }
+    int crash() const noexcept { return crash_; }
+    bool touching() const noexcept { return touching_; }
+    float clamp() const noexcept { return clamp_; }
+    float door() const noexcept { return door_; }
+private:
+    static float step(float v, float to, float by) noexcept { return v < to ? (v + by < to ? v + by : to) : (v - by > to ? v - by : to); }
+    // How far a cutter reaches from its axis, `h` above its tip.
+    static double wide(const Real& t, double h) noexcept {
+        if (h < 0.0) return 0.0;
+        if (t.kind == cnc::offsets::ToolKind::Drill) { const double r = h * 1.664; return r < t.side ? r : t.side; }  // 118 degrees
+        const double c = t.corner - h;
+        return c <= 0.0 ? t.side : t.side - t.corner + kernel::util::math::sqrt_d(t.corner * t.corner - c * c);
+    }
+    // Is there any of a turning insert `d` from the spindle axis and `h` above its lowest point?
+    static bool inside(const Real& t, double d, double h) noexcept {
+        const double back = t.side - d;
+        if (h < 0.0) return false;
+        if (t.side == 0.0) { const double c = t.corner - h; return d * d <= (c <= 0.0 ? t.corner * t.corner : t.corner * t.corner - c * c); }
+        if (d < 0.0 || back < 0.0) return false;
+        if (t.insert == 'G') return h <= t.width || back >= 12.0;
+        if (t.insert == 'E') return h >= t.width - back / 1.7313 && (back >= 1.5 || h <= t.width + back / 1.7313);
+        const double c = t.corner - h;                       // the nose, tangent to the reach
+        return t.insert == 'S' || c <= 0.0 || back >= t.corner || back >= t.corner - kernel::util::math::sqrt_d(t.corner * t.corner - c * c);
+    }
+    static bool close(double a, double b, double by) noexcept { return a - b <= by && b - a <= by; }
+    static double at(size_t i) noexcept {
+        return static_cast<double>(g_drives[i]->cia_actual_pos()) * AXES[i].per_rev / ENCODER_CPR / UNITS_PER_MM;
+    }
+    Real real_[POCKETS]{};
+    uint8_t pocket_[POCKETS]{};
+    uint8_t held_ = 0;
+    int crash_ = 0;
+    float clamp_ = 0.0f, door_ = 0.0f;
+    double slide_ = 0.0, disc_ = 0.0;
+    bool touching_ = false, wet_ = false;
+    uint32_t ms_ = 0;
+};
+ToolGear g_gear;
+
 // ----- state for the page ----------------------------------------------------
 
 #define SIM_FIELDS(X) \
     X(time_ms) X(bus_state) X(slaves) X(lrw_wkc) X(lrw_expected) X(bus_fault) \
     X(estop) X(hold) X(stopping) X(queued) X(feed_override) X(program_state) X(program_line) X(program_fault_line) \
     X(feed) X(spindle_rpm) X(tool) X(mode) X(units_per_mm) \
-    X(cmd_x) X(cmd_y) X(cmd_y2) X(cmd_z) X(cmd_a) X(cmd_c) X(cmd_s) X(pos_x) X(pos_y) X(pos_y2) X(pos_z) X(pos_a) X(pos_c) X(pos_s) X(fault_x) X(fault_y) X(fault_y2) X(fault_z) X(fault_a) X(fault_c) X(fault_s) X(enc_x) X(enc_y) X(enc_y2) X(enc_z) X(enc_a) X(enc_c) X(enc_s) X(cpr_x) X(cpr_y) X(cpr_y2) X(cpr_z) X(cpr_a) X(cpr_c) X(cpr_s) X(per_rev_x) X(per_rev_y) X(per_rev_y2) X(per_rev_z) X(per_rev_a) X(per_rev_c) X(per_rev_s) \
-    X(cia_x) X(cia_y) X(cia_y2) X(cia_z) X(cia_a) X(cia_c) X(cia_s) X(sw_x) X(sw_y) X(sw_y2) X(sw_z) X(sw_a) X(sw_c) X(sw_s) X(cw_x) X(cw_y) X(cw_y2) X(cw_z) X(cw_a) X(cw_c) X(cw_s) X(err_x) X(err_y) X(err_y2) X(err_z) X(err_a) X(err_c) X(err_s) X(al_x) X(al_y) X(al_y2) X(al_z) X(al_a) X(al_c) X(al_s) \
-    X(min_x) X(min_y) X(min_y2) X(min_z) X(min_a) X(min_c) X(min_s) X(max_x) X(max_y) X(max_y2) X(max_z) X(max_a) X(max_c) X(max_s) X(trq_x) X(trq_y) X(trq_y2) X(trq_z) X(trq_a) X(trq_c) X(trq_s) X(skew) X(max_skew) X(squaring) X(tcp) \
-    X(brake_fitted) X(brake_closed) X(torque_z) X(mains)
+    X(cmd_x) X(cmd_y) X(cmd_y2) X(cmd_z) X(cmd_a) X(cmd_c) X(cmd_s) X(cmd_disc) X(cmd_slide) X(pos_x) X(pos_y) X(pos_y2) X(pos_z) X(pos_a) X(pos_c) X(pos_s) X(pos_disc) X(pos_slide) X(fault_x) X(fault_y) X(fault_y2) X(fault_z) X(fault_a) X(fault_c) X(fault_s) X(fault_disc) X(fault_slide) X(enc_x) X(enc_y) X(enc_y2) X(enc_z) X(enc_a) X(enc_c) X(enc_s) X(enc_disc) X(enc_slide) X(cpr_x) X(cpr_y) X(cpr_y2) X(cpr_z) X(cpr_a) X(cpr_c) X(cpr_s) X(cpr_disc) X(cpr_slide) X(per_rev_x) X(per_rev_y) X(per_rev_y2) X(per_rev_z) X(per_rev_a) X(per_rev_c) X(per_rev_s) X(per_rev_disc) X(per_rev_slide) \
+    X(cia_x) X(cia_y) X(cia_y2) X(cia_z) X(cia_a) X(cia_c) X(cia_s) X(cia_disc) X(cia_slide) X(sw_x) X(sw_y) X(sw_y2) X(sw_z) X(sw_a) X(sw_c) X(sw_s) X(sw_disc) X(sw_slide) X(cw_x) X(cw_y) X(cw_y2) X(cw_z) X(cw_a) X(cw_c) X(cw_s) X(cw_disc) X(cw_slide) X(err_x) X(err_y) X(err_y2) X(err_z) X(err_a) X(err_c) X(err_s) X(err_disc) X(err_slide) X(al_x) X(al_y) X(al_y2) X(al_z) X(al_a) X(al_c) X(al_s) X(al_disc) X(al_slide) \
+    X(min_x) X(min_y) X(min_y2) X(min_z) X(min_a) X(min_c) X(min_s) X(min_disc) X(min_slide) X(max_x) X(max_y) X(max_y2) X(max_z) X(max_a) X(max_c) X(max_s) X(max_disc) X(max_slide) X(trq_x) X(trq_y) X(trq_y2) X(trq_z) X(trq_a) X(trq_c) X(trq_s) X(trq_disc) X(trq_slide) X(skew) X(max_skew) X(squaring) X(tcp) \
+    X(brake_fitted) X(brake_closed) X(brake_a_closed) X(torque_z) X(torque_a) X(mains) \
+    X(tool_held) X(tool_known) X(clamp_open) X(shutter) X(changer_state) X(changer_step) X(changer_crash) \
+    X(setter_on) X(setter_state) X(lock_mdeg) X(table_turning) X(table_rpm) X(css) X(per_rev) \
+    X(sync_on) X(sync_error) X(sync_peak) X(sync_limit) \
+    X(gear_teeth) X(gear_module) X(gear_helix) X(gear_pressure) X(gear_side) X(gear_top) X(gear_bottom) X(gear_phase) X(gear_step) \
+    X(coolant)
 
 struct SimState {
 #define X(f) int32_t f;
@@ -251,10 +469,10 @@ void refresh_state() {
         const auto& a = motion::g_motion.axis(AXIS_OF[i]);
         const auto& d = *g_drives[i];
         cmd[i]   = a.commanded_position;
-        pos[i]   = a.actual_pos.load(std::memory_order_relaxed);
+        pos[i]   = motion::g_motion.shown_position(AXIS_OF[i]);
         fault[i] = a.fault_latched;
         enc[i]   = d.cia_actual_pos();
-        cpr[i]   = ENCODER_CPR;
+        cpr[i]   = static_cast<int32_t>(CPR[i]);
         cia[i]   = static_cast<int32_t>(d.cia_state());
         sw[i]    = d.cia_statusword();
         cw[i]    = d.cia_controlword();
@@ -274,29 +492,73 @@ void refresh_state() {
     s.brake_fitted = g_head.fitted();
     s.brake_closed = g_head.holds();
     s.torque_z     = g_head.torque();
+    s.brake_a_closed = g_tilt.holds();
+    s.torque_a     = g_tilt.torque();
     s.mains        = g_mains_on;
+    s.tool_held     = g_gear.held();
+    s.tool_known    = machine::toolchanger::g_service.known();
+    s.clamp_open    = static_cast<int32_t>(g_gear.clamp() * 1000.0f);
+    s.shutter       = static_cast<int32_t>(g_gear.door() * 1000.0f);
+    s.changer_state = static_cast<int32_t>(machine::toolchanger::g_service.state());
+    s.changer_step  = static_cast<int32_t>(machine::toolchanger::g_service.step());
+    s.changer_crash = g_gear.crash();
+    s.setter_on     = g_gear.touching();
+    s.setter_state  = static_cast<int32_t>(machine::toolsetter::g_service.state());
+    s.lock_mdeg     = -1;
+    (void)motion::g_motion.oriented(AXIS_OF[SPINDLE], &s.lock_mdeg);
+    s.table_turning = motion::g_motion.turning(AXIS_OF[C]);
+    s.table_rpm     = s.table_turning ? motion::g_motion.axis(AXIS_OF[C]).target_velocity : 0;
+    s.css           = snap.css;
+    s.per_rev       = snap.per_rev;
+    const auto& link = motion::g_motion.sync_link();
+    s.sync_on       = link.on.load(std::memory_order_acquire);
+    s.sync_error    = link.error.load(std::memory_order_relaxed);
+    s.sync_peak     = link.peak.load(std::memory_order_relaxed);
+    s.coolant = 0;
+    static constexpr const char* kFluids[] = {"coolant_flood", "coolant_mist", "air_blast_cmd"};
+    for (int i = 0; i < 3; ++i) {
+        bool on = false;
+        (void)machine::g_registry.get_bool(kFluids[i], on);
+        if (on) s.coolant |= 1 << i;
+    }
+    // Lengths in um, angles in 0.001 degrees.
+    const auto& g   = cnc::interp::g_runtime.gear(0);
+    const auto whole = [](double v) { return static_cast<int32_t>(v < 0.0 ? v - 0.5 : v + 0.5); };
+    s.gear_teeth    = g.on ? g.gear.teeth : 0;
+    s.gear_module   = whole(g.gear.module * 1000.0);
+    s.gear_helix    = whole(g.gear.helix * 57295.779513);
+    s.gear_pressure = whole(g.gear.pressure * 57295.779513);
+    s.gear_side     = g.setup.side;
+    s.gear_top      = whole(g.top * 1000.0);
+    s.gear_bottom   = whole(g.bottom * 1000.0);
+    s.gear_phase    = whole((g.phase - g.setup.start / 6.283185307179586) * 360000.0);
+    s.gear_step     = g.cutting ? g.step : 0;
+    s.sync_limit    = link.limit.load(std::memory_order_relaxed);
 }
 
 void place_drives() {
     for (size_t i = 0; i < NUM_DRIVES; ++i) {
-        g_drives[i]->place_on_bus(static_cast<uint16_t>(i), PDO_BYTES, ENCODER_CPR);
+        g_drives[i]->place_on_bus(static_cast<uint16_t>(i), PDO_BYTES, CPR[i]);
     }
-    for (size_t i = 0; i < SPINDLE; ++i) {
+    g_terminal.place_terminal(NUM_DRIVES, NUM_DRIVES * PDO_BYTES, &read_ring);
+    for (size_t i = 0; i < NUM_DRIVES; ++i) {
+        if (i == SPINDLE) continue;
         g_drives[i]->set_shaft_position(static_cast<int32_t>(
-            static_cast<int64_t>(AXES[i].start) * UNITS_PER_MM * ENCODER_CPR / AXES[i].per_rev));
+            static_cast<int64_t>(AXES[i].start) * UNITS_PER_MM * CPR[i] / AXES[i].per_rev));
     }
-    g_drives[Z]->set_brake_delay_ms(HeadLoad::DELAY_DISABLE_MS);
+    for (const size_t i : {Z, A}) g_drives[i]->set_brake_delay_ms(BrakedLoad::DELAY_DISABLE_MS);
 }
 
 void set_axis_limits() {
-    for (size_t i = 0; i < SPINDLE; ++i) {
+    for (size_t i = 0; i < NUM_DRIVES; ++i) {
+        if (i == SPINDLE) continue;
         motion::g_motion.axis(AXIS_OF[i]).apply_drive_limits(AXES[i].vmax * UNITS_PER_MM,
                                                              AXES[i].accel * UNITS_PER_MM);
         (void)motion::g_motion.arm_post_homing_limits(
             AXIS_OF[i], AXES[i].lo * UNITS_PER_MM, AXES[i].hi * UNITS_PER_MM);
     }
     // No move before the brake is open.
-    motion::g_motion.axis(AXIS_OF[Z]).brake.release_delay_us = HeadLoad::OPEN_US + 10'000;
+    for (const size_t i : {Z, A}) motion::g_motion.axis(AXIS_OF[i]).brake.release_delay_us = BrakedLoad::OPEN_US + 10'000;
     motion::g_motion.axis(AXIS_OF[SPINDLE]).apply_drive_limits(SPINDLE_MAX_RPM, SPINDLE_ACCEL_RPM);
 }
 
@@ -309,7 +571,7 @@ bool pass_through_drives(uint8_t* frame, size_t len) noexcept {
     for (auto* d : g_drives) {
         if (!d->process_frame_in_place(frame, len)) return false;   // lost on the way
     }
-    return true;
+    return g_terminal.process_frame_in_place(frame, len);
 }
 
 // The periods are those of the threads in kernel::boot::create_runtime_services.
@@ -318,9 +580,12 @@ void run_services(uint64_t tick) noexcept {
     if (g_bus_on) ethercat::g_master_a.sim_cycle();
     for (auto* d : g_drives) d->service_pending();
     g_head.tick(*g_drives[Z]);
+    g_tilt.tick(*g_drives[A]);
+    g_gear.touch();
     tick_slip();
     tick_torque();
     if (tick % 4 == 0) {                                    // 1 ms
+        g_gear.tick();
         cnc::interp::g_runtime.tick();
         macros::g_runtime.tick();
         ladder::g_runtime.tick();
@@ -368,7 +633,8 @@ SIM_EXPORT(sim_boot) int sim_boot() {
     }
     // The axes are zero with the tip of this tool on the table, so its length is
     // in the machine zero already.
-    (void)cnc::offsets::g_service.set_tool_value(0, 0.0f, 5.0f, 0.0f);
+    g_gear.fill();
+    (void)machine::toolchanger::g_service.declare(1);
     (void)cnc::offsets::g_service.set_work_axis(0, 2, PART_TOP_MM);
     // Channel 1 only turns the spindle; it has no program of its own.
     (void)cnc::programs::g_store.clear_selection(1);
@@ -502,6 +768,10 @@ SIM_EXPORT(sim_screen) const uint8_t* sim_screen() {
 SIM_EXPORT(sim_damage) const uint32_t* sim_damage() { return &g_damage.x; }
 
 // The head without its brake, to see what the brake is for.
+// Torque in 0.001 Nm, force in 0.1 N. Holds for 50 ms.
+SIM_EXPORT(sim_cut_load) void sim_cut_load(int32_t spindle, int32_t table, int32_t x, int32_t y, int32_t z) {
+    g_cut = {spindle * 1e-3, table * 1e-3, x * 0.1, y * 0.1, z * 0.1, 200};
+}
 SIM_EXPORT(sim_fit_brake) void sim_fit_brake(int32_t on) { g_head.fit(on != 0); }
 // The mains go, and with them the drives; miniOS stays up on its own supply. The
 // drives do not come back: boot again for that.
@@ -522,6 +792,49 @@ SIM_EXPORT(sim_test_restart) int sim_test_restart(uint32_t line) {
 SIM_EXPORT(sim_test_drive_fault) void sim_test_drive_fault(uint32_t drive) {
     if (drive < NUM_DRIVES) g_drives[drive]->cia_inject_fault(200);
 }
+// Test hooks: M-codes for this machine from the text buffer (how many it has
+// then), and a named signal to read (set < 0) or write.
+SIM_EXPORT(sim_test_mcodes) uint32_t sim_test_mcodes() {
+    (void)machine::mcodes::g_service.load_tsv(g_text, std::strlen(g_text));
+    return static_cast<uint32_t>(machine::mcodes::g_service.count());
+}
+SIM_EXPORT(sim_test_signal) int32_t sim_test_signal(int32_t set) {
+    bool value = false;
+    if (set >= 0) return machine::g_registry.set_bool(g_text, set != 0) ? 1 : -1;
+    return machine::g_registry.get_bool(g_text, value) ? (value ? 1 : 0) : -1;
+}
+// What a tool really measures: length against T1, radius or reach, in 0.1 um; then its
+// number in the library and its extension.
+SIM_EXPORT(sim_tool) const int32_t* sim_tool(int32_t number) {
+    static int32_t out[6];
+    const auto* t = g_gear.real(number);
+    if (!t) return nullptr;
+    out[0] = static_cast<int32_t>(t->length * 1e4 + (t->length < 0 ? -0.5 : 0.5));
+    out[1] = static_cast<int32_t>(t->side * 1e4 + 0.5);
+    out[2] = t->library; out[3] = t->ext;
+    out[4] = static_cast<int32_t>(t->corner * 1e4 + 0.5); out[5] = static_cast<int32_t>(t->width * 1e4 + 0.5);
+    return out;
+}
+// Test hooks: a line of the tool table, 0.1 um, and going on with a tool change.
+SIM_EXPORT(sim_test_offset) const int32_t* sim_test_offset(int32_t number) {
+    static int32_t out[7];
+    if (number < 1 || number > static_cast<int32_t>(cnc::offsets::TOOL_OFFSET_COUNT)) return nullptr;
+    const auto& t = cnc::offsets::g_service.tool_offsets()[number - 1];
+    const auto whole = [](float v) { return static_cast<int32_t>(static_cast<double>(v) * 1e4 + (v < 0 ? -0.5 : 0.5)); };
+    out[0] = whole(t.length); out[1] = whole(t.radius); out[2] = whole(t.length_x); out[3] = t.measured;
+    out[4] = whole(t.corner); out[5] = whole(t.width); out[6] = whole(t.wear);
+    return out;
+}
+// The tool gets shorter, 0.1 um.
+SIM_EXPORT(sim_test_wear) void sim_test_wear(int32_t number, int32_t by) { g_gear.wear(number, by * 1e-4); }
+SIM_EXPORT(sim_test_load) int32_t sim_test_load(int32_t number, int32_t item, int32_t ext) {
+    return machine::toollibrary::g_service.load(static_cast<size_t>(number - 1), static_cast<size_t>(item), static_cast<uint8_t>(ext)) == nullptr;
+}
+SIM_EXPORT(sim_carry_on) int32_t sim_carry_on() { return machine::toolchanger::g_service.carry_on() == nullptr; }
+// Test hooks: the table hangs behind its target by some counts, as under a heavy cut;
+// its angle encoder goes silent.
+SIM_EXPORT(sim_test_table_lag) void sim_test_table_lag(int32_t counts) { g_drives[C]->cia_set_sag(counts); }
+SIM_EXPORT(sim_test_ring) void sim_test_ring(int32_t alive) { g_ring_dead = alive == 0; }
 SIM_EXPORT(sim_test_slip) void sim_test_slip() { g_slip = true; }
 SIM_EXPORT(sim_test_drop_frames) void sim_test_drop_frames(uint32_t n) {
     ethercat::g_fake_slave.set_drop_next_frames(static_cast<uint16_t>(n));

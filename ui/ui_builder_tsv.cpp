@@ -14,6 +14,10 @@
 #include "cnc/jobs.hpp"
 #include "motion/motion.hpp"
 #include "ui/operator_api.hpp"
+#include "ui/mcode_editor.hpp"
+#include "ui/gear_page.hpp"
+#include "ui/tool_pages.hpp"
+#include "machine/toolchanger.hpp"
 #include "ui/ui.hpp"
 #include "ui/splash.hpp"
 #include "miniOS.hpp"
@@ -723,6 +727,12 @@ enum class BindKind : uint16_t {
     ProbeWizardState, ProbeWizardCycle, ProbeWizardStep, ProbeWizardTotal,
     ProbeWizardMessage, ProbeWizardResultX, ProbeWizardResultY, ProbeWizardResultZ,
     ProbeWizardResultValid,
+    // The M-CODES page; ui/mcode_editor.cpp says what each one stands for.
+    McodeFirst, McodeLast = McodeFirst + kernel::ui::mcode_editor::kBinds - 1,
+    // TOOLS, CHANGER and MILL-TURN; ui/tool_pages.cpp.
+    ToolPageFirst, ToolPageLast = ToolPageFirst + kernel::ui::tool_pages::kBinds - 1,
+    // GEAR; ui/gear_page.cpp.
+    GearFirst, GearLast = GearFirst + kernel::ui::gear_page::kBinds - 1,
     // Compensation operator surface (cal_*, cal_geometry, sphere_*) backed by
     // ui::operator_api::calibration_snapshot(). PEC table rows are
     // axis-major: the snapshot already filters to the operator-selected
@@ -778,7 +788,34 @@ enum class BindKind : uint16_t {
     SchedulerJobCount,            // number of jobs in the queue
 };
 
+int mcode_bind(BindKind bind) {
+    const int at = static_cast<int>(bind) - static_cast<int>(BindKind::McodeFirst);
+    return at >= 0 && at < kernel::ui::mcode_editor::kBinds ? at : -1;
+}
+
+int tool_page_bind(BindKind bind) {
+    const int at = static_cast<int>(bind) - static_cast<int>(BindKind::ToolPageFirst);
+    return at >= 0 && at < kernel::ui::tool_pages::kBinds ? at : -1;
+}
+
+int gear_bind(BindKind bind) {
+    const int at = static_cast<int>(bind) - static_cast<int>(BindKind::GearFirst);
+    return at >= 0 && at < kernel::ui::gear_page::kBinds ? at : -1;
+}
+
 BindKind parse_bind(const char* s) {
+    if (strncmp(s, "gear:", 5) == 0) {
+        const int at = kernel::ui::gear_page::bind_index(s + 5);
+        return at < 0 ? BindKind::None : static_cast<BindKind>(static_cast<int>(BindKind::GearFirst) + at);
+    }
+    if (strncmp(s, "tools:", 6) == 0) {
+        const int at = kernel::ui::tool_pages::bind_index(s + 6);
+        return at < 0 ? BindKind::None : static_cast<BindKind>(static_cast<int>(BindKind::ToolPageFirst) + at);
+    }
+    if (strncmp(s, "mcode:", 6) == 0) {
+        const int at = kernel::ui::mcode_editor::bind_index(s + 6);
+        return at < 0 ? BindKind::None : static_cast<BindKind>(static_cast<int>(BindKind::McodeFirst) + at);
+    }
     if (!s || *s == '\0') return BindKind::None;
     if (strcmp(s, "mode") == 0) return BindKind::Mode;
     if (strcmp(s, "alarm") == 0) return BindKind::Alarm;
@@ -1135,6 +1172,9 @@ int32_t motor_torque(BindKind bind) {
 }
 
 int32_t bound_numeric_value(BindKind bind) {
+    if (const int at = mcode_bind(bind); at >= 0) return kernel::ui::mcode_editor::value(at);
+    if (const int at = tool_page_bind(bind); at >= 0) return kernel::ui::tool_pages::value(at);
+    if (const int at = gear_bind(bind); at >= 0) return kernel::ui::gear_page::value(at);
     switch (bind) {
         case BindKind::CycleProgress: {
             const auto snap = cached_machine_snapshot();
@@ -1704,6 +1744,9 @@ int32_t bound_numeric_value(BindKind bind) {
 
 void format_bind_value(BindKind bind, char* buf, size_t buf_size, const char* prefix) {
     if (!buf || buf_size == 0) return;
+    if (const int at = mcode_bind(bind); at >= 0) { kernel::ui::mcode_editor::text(at, buf, buf_size); return; }
+    if (const int at = tool_page_bind(bind); at >= 0) { kernel::ui::tool_pages::text(at, buf, buf_size); return; }
+    if (const int at = gear_bind(bind); at >= 0) { kernel::ui::gear_page::text(at, buf, buf_size); return; }
     const auto offsets = cached_offsets_snapshot();
     switch (bind) {
         case BindKind::ProgramName:
@@ -3039,7 +3082,9 @@ void run_action_target(const char* target) {
     if (!target || *target == '\0') return;
     trace_click_delivery("[ui-click] action target=%s\n", target);
     if (strncmp(target, "goto:", 5) == 0) {
-        set_active_page(find_page_index_by_id(target + 5));
+        // A machine with a tool changer has no use for the page that swaps by hand.
+        const bool changer = strcmp(target + 5, "tool_change") == 0 && ::machine::toolchanger::g_service.present();
+        set_active_page(find_page_index_by_id(changer ? "changer" : target + 5));
         return;
     }
     // A4: dialog Z-layer action targets.
@@ -3115,6 +3160,18 @@ void run_action_target(const char* target) {
         else if (strcmp(command, "abort")  == 0) probe_wizard_abort();
         else if (strcmp(command, "accept") == 0) probe_wizard_accept();
         else if (strcmp(command, "reject") == 0) probe_wizard_reject();
+        return;
+    }
+    if (strncmp(target, "gear:", 5) == 0) {
+        kernel::ui::gear_page::action(target + 5);
+        return;
+    }
+    if (strncmp(target, "tools:", 6) == 0) {
+        kernel::ui::tool_pages::action(target + 6);
+        return;
+    }
+    if (strncmp(target, "mcode:", 6) == 0) {
+        kernel::ui::mcode_editor::action(target + 6);
         return;
     }
     if (strncmp(target, "macro:", 6) == 0) {
@@ -3566,8 +3623,12 @@ public:
         switch (bind_) {
             case BindKind::Mode: return mode_text(snap.mode);
             case BindKind::Alarm:
-                return snap.mode == kernel::ui::operator_api::Mode::Alarm ? "ALARM ACTIVE" : "ALARMS CLEAR";
+                return snap.mode == kernel::ui::operator_api::Mode::Alarm || snap.program_alarm[0] ? "ALARM ACTIVE" : "ALARMS CLEAR";
             case BindKind::Prompt:
+                if (snap.program_alarm[0]) {
+                    copy_field(out, out_size, snap.program_alarm, strlen(snap.program_alarm));
+                    return out;
+                }
                 return snap.mode == kernel::ui::operator_api::Mode::Running ? "CYCLE RUN IN PROGRESS" : "READY FOR COMMAND";
             case BindKind::PageName:        return active_page_title();
             case BindKind::ProgramName:     return kernel::ui::operator_api::selected_program_name();
@@ -3787,13 +3848,15 @@ static bool is_nav_or_tab_active(const char* widget_id, const char* target) {
                strcmp(cur, "alarms") == 0 || strcmp(cur, "network") == 0 ||
                strcmp(cur, "pec") == 0 || strcmp(cur, "geometry") == 0 ||
                strcmp(cur, "sphere") == 0 || strcmp(cur, "lights_out") == 0 ||
-               strcmp(cur, "probe") == 0 || strcmp(cur, "macros") == 0;
+               strcmp(cur, "probe") == 0 || strcmp(cur, "macros") == 0 ||
+               strcmp(cur, "mcodes") == 0;
     }
     if (id_has_substr(widget_id, "nav_jog") && strcmp(dst, "jog") == 0) {
         return strcmp(cur, "axis_status") == 0;
     }
     if (id_has_substr(widget_id, "nav_offsets") && strcmp(dst, "offsets") == 0) {
-        return strcmp(cur, "tool_change") == 0;
+        return strcmp(cur, "tool_change") == 0 || strcmp(cur, "tools") == 0 ||
+               strcmp(cur, "changer") == 0 || strcmp(cur, "millturn") == 0;
     }
     // Setup-tabs COMP group highlights across all three compensation pages.
     if (id_has_substr(widget_id, "stab_comp") && strcmp(dst, "pec") == 0) {
@@ -5251,8 +5314,7 @@ private:
                 continue;
             }
             const int32_t raw_pos =
-                motion::g_motion.axis(static_cast<size_t>(axis_cfg.motion_axis))
-                    .actual_pos.load(std::memory_order_relaxed);
+                motion::g_motion.shown_position(static_cast<size_t>(axis_cfg.motion_axis));
             axis_cfg.position = motion_to_scene_units(axis_cfg, raw_pos);
         }
         for (size_t o = 0; o < sim.override_count; ++o) {

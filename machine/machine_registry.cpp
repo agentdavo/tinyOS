@@ -870,7 +870,7 @@ void Registry::update_motion_locked() noexcept {
     for (size_t i = 0; i < 4; ++i) {
         size_t idx = 0;
         if (find_locked(kAxisNames[i], idx)) {
-            entries_[idx].value = int_value(motion::g_motion.axis(i).actual_pos.load(std::memory_order_relaxed));
+            entries_[idx].value = int_value(motion::g_motion.shown_position(i));
         }
     }
 }
@@ -993,6 +993,10 @@ void Registry::sync_from_runtime() noexcept {
     update_derived_locked();
     refresh_safety_mask_locked();
     update_signal_outputs_locked();
+}
+
+bool read_input_bit(uint8_t master, uint8_t slave, uint8_t bit) noexcept {
+    return read_slot_di_bit(master, slave, bit);
 }
 
 } // namespace machine

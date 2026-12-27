@@ -1,0 +1,21 @@
+(miniOS power skiving demo in steel: helical, crowned teeth outside and inside)
+(outside 40 teeth, module 2, 20 degrees right. Inside 61 teeth, module 1, 8 degrees right)
+(the blank is turned already: 89.1 outside, 59.9 bore, 12 thick, zero on its top)
+G90 G21 G17 G54 G94
+(--- outside ---)
+T6 M6 (skiving cutter, module 2, 17 straight teeth)
+M37 (measure length and tip radius)
+M86 I40 K2 J20 (lock the table to the spindle: teeth, module, helix)
+M8
+M87 Z-12 R0 S1200 F0.3 P7 I0.1 Q8 (7 passes, the last 0.1 mm, crowned by 8 um)
+M88 (let go)
+M9 (coolant would block the laser of the tool setter)
+(--- inside, same clamping ---)
+T7 M6 (skiving cutter, module 1, 17 teeth at 20 degrees)
+M37
+M86 I-61 K1 J8 (a minus sign: internal teeth)
+M8
+M87 Z-12 R0 S3000 F0.3 P6 I0.1 Q5
+M9
+M88
+M30

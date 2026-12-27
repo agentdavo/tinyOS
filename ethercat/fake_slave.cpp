@@ -114,8 +114,20 @@ bool FakeSlave::build_sdo_upload_response(uint16_t index, uint8_t sub,
     uint32_t value = 0;
     uint8_t  bytes = 0;
 
+    if (read_ && index == 0x1018 && (sub == 1 || sub == 2)) {
+        value = sub == 1 ? 0x00000002u : 0x13B23052u;
+        bytes = 4;
+    } else if (read_ && index == 0x1018 && sub == 3) {
+        value = 0x00120000u;
+        bytes = 4;
+    } else if (read_ && (index == 0x8008 || index == 0x8018) && sub < 0x20) {
+        value = settings_[index == 0x8018][sub];
+        bytes = 1;
+    } else if (read_ && index != 0x1018 && index != 0x1C33 && index != 0x1C13) {
+        return false;
+    }
     // 0x1018 Identity object: 1=VID, 2=PID, 3=revision, 4=serial.
-    if (index == 0x1018) {
+    else if (index == 0x1018) {
         switch (sub) {
             case 0x01: value = VENDOR_ID;    bytes = 4; break;
             case 0x02: value = PRODUCT_CODE; bytes = 4; break;
@@ -399,6 +411,7 @@ uint32_t FakeSlave::cia_itp_period_us() const noexcept {
 void FakeSlave::apply_sdo_download(uint16_t index, uint8_t sub,
                                    const uint8_t* data, uint8_t bytes) noexcept {
     if (!data || bytes == 0) return;
+    if (read_ && (index == 0x8008 || index == 0x8018) && sub < 0x20) settings_[index == 0x8018][sub] = data[0];
     const uint8_t  u8  = data[0];
     const uint16_t u16 = (bytes >= 2) ? get_u16_le(data) : static_cast<uint16_t>(u8);
     const uint32_t u32 = (bytes >= 4) ? get_u32_le(data) : static_cast<uint32_t>(u16);
@@ -798,7 +811,7 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
                 const int64_t diff = static_cast<int64_t>(dc_sys_time_diff_ns_.load(std::memory_order_relaxed))
                                    + dc_drift_inject_ns_.load(std::memory_order_relaxed);
                 put_u32_le(dg.data, encode_dc_sys_time_diff(diff));
-            } else if (off == 0x1400 && dg.data_len >= SDO_MAILBOX_LEN) {
+            } else if (off == (read_ ? 0x1080 : 0x1400) && dg.data_len >= SDO_MAILBOX_LEN) {
                 if (sdo_response_ready_) {
                     std::memcpy(dg.data, sdo_response_buf_, SDO_MAILBOX_LEN);
                     sdo_response_ready_ = false;
@@ -908,6 +921,19 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
                 if (slot_off_ + slot_bytes_ > dg.data_len) break;
                 dg.data    += slot_off_;
                 dg.data_len = slot_bytes_;
+            }
+            if (read_) {                                 // only sends
+                ++tx_count_;
+                for (size_t i = 0; i < 2; ++i) {
+                    uint64_t at = 0;
+                    const uint8_t bits = settings_[i][0x16];
+                    const bool ok = bits != 0 && settings_[i][0x15] == 0 && read_(i, bits, at);
+                    put_u16_le(&dg.data[i * 10], static_cast<uint16_t>((tx_count_ & 3u) << 14 | (ok ? 0x0004u : 0x0002u)));
+                    put_u64_le(&dg.data[i * 10 + 2], ok ? at : 0);
+                }
+                MutableFrameParser::inc_wkc(dg.wkc_ptr, 1);
+                any_serviced = true;
+                break;
             }
             // Dynamic CiA-402 process-data exchange matching the PDO pair the
             // master assigned via 0x1C12/0x1C13 (ClearPath CSP 0x1601/0x1A01,

@@ -16,7 +16,10 @@
 #include "../machine/machine_topology.hpp"
 #include "../motion/motion.hpp"
 #include "../render/kinematic_model.hpp"
+#include "../machine/toolchanger.hpp"
+#include "../machine/toollibrary.hpp"
 #include "../machine/toolpods.hpp"
+#include "../machine/toolsetter.hpp"
 #include "../hmi/hmi_service.hpp"
 #include "../fs/vfs.hpp"
 #include "../util.hpp"
@@ -260,7 +263,9 @@ bool motion_locked_out() {
 bool manual_move_blocked_locked() {
     return g_machine.mode == Mode::Alarm || interpreter_running_locked() ||
            g_homing_run.load(std::memory_order_relaxed) ||
-           motion::g_motion.hold_active();
+           motion::g_motion.hold_active() ||
+           // The magazine may be under the spindle, or the tool on the setter.
+           machine::toolchanger::g_service.busy() || machine::toolsetter::g_service.busy();
 }
 
 Mode current_mode_locked() {
@@ -270,7 +275,8 @@ Mode current_mode_locked() {
     if (motion_locked_out() || axis_faulted_locked()) return Mode::Alarm;
     if (g_homing_run.load(std::memory_order_relaxed) || axis_homing_active_locked()) return Mode::Homing;
     if (motion::g_motion.hold_active()) return Mode::Hold;
-    if (interpreter_running_locked() || motion_busy_locked()) return Mode::Running;
+    if (interpreter_running_locked() || motion_busy_locked() || machine::toolsetter::g_service.busy() ||
+        machine::toolchanger::g_service.state() == machine::toolchanger::State::Working) return Mode::Running;
     return Mode::Ready;
 }
 
@@ -299,12 +305,24 @@ void stop_preview_cycle_locked(bool completed = false) {
     g_machine.cycle_progress = completed ? 100u : 0u;
 }
 
+bool program_alarm_text(size_t channel, char* out, size_t size) {
+    const auto snap = cnc::interp::g_runtime.snapshot(channel);
+    if (snap.state != cnc::interp::State::Fault || snap.halted || !snap.fault_reason || !snap.fault_reason[0]) return false;
+    if (kernel::util::kstrcmp(snap.program_name, cnc::mdi::kProgramName) == 0) {
+        kernel::util::k_snprintf(out, size, "MDI: %s", snap.fault_reason);
+    } else {
+        kernel::util::k_snprintf(out, size, "LINE %lu: %s", static_cast<unsigned long>(snap.fault_line), snap.fault_reason);
+    }
+    return true;
+}
+
 void refresh_machine_snapshot_locked() {
     const uint32_t selected_axis = clamp_display_axis(g_machine.selected_axis);
     for (size_t i = 0; i < kNumDisplayAxes; ++i) {
         const auto& ax = motion::g_motion.axis(i);
-        const int32_t act = ax.actual_pos.load(std::memory_order_relaxed);
-        const int32_t tgt = ax.target_pos.load(std::memory_order_relaxed);
+        // A turning table shows its angle, not the units of a spindle.
+        const int32_t act = motion::g_motion.shown_position(i);
+        const int32_t tgt = motion::g_motion.turning(i) ? act : ax.target_pos.load(std::memory_order_relaxed);
         g_machine.axis_pos[i] = act;
         g_machine.cmd_pos[i] = tgt;
         g_machine.dtg[i] = tgt - act;
@@ -326,6 +344,10 @@ void refresh_machine_snapshot_locked() {
         g_machine.axis_near_limit[i] = near;
     }
     g_machine.mode = current_mode_locked();
+    g_machine.program_alarm[0] = '\0';
+    for (size_t ch = 0; ch < cnc::programs::MAX_CHANNELS; ++ch) {
+        if (program_alarm_text(ch, g_machine.program_alarm, sizeof(g_machine.program_alarm))) break;
+    }
     g_machine.hold = (g_machine.mode == Mode::Hold);
     g_machine.feed = static_cast<int32_t>(current_feed_locked());
     g_machine.spindle_override = current_spindle_override_locked();
@@ -732,6 +754,10 @@ void spindle_start() {
     if (motion_locked_out() || homing_active()) return;
     // Not with the door open, nor behind a hold that keeps it from turning.
     if (!motion::Kernel::cycle_permitted() || motion::g_motion.interlock_held()) return;
+    // Nor with a loose tool, a turning tool, or while the machine handles the tools.
+    if (machine::toolchanger::g_service.clamp_open() || machine::toolchanger::g_service.busy() || machine::toolsetter::g_service.busy()) return;
+    const auto& table = cnc::offsets::g_service;
+    if (table.tool_offsets()[table.active_tool()].kind == cnc::offsets::ToolKind::Turn) return;
     core::ScopedLock lock(g_lock);
     if (g_spindle.requested_rpm == 0) return;
     // Refused while the spindle is still stopping; don't show it as running.
@@ -1345,6 +1371,15 @@ static void refresh_alarm_journal_locked() {
             deassert_alarm_locked(id);
         }
     }
+    // A program that stopped by itself. RESET clears it.
+    for (uint32_t ch = 0; ch < cnc::programs::MAX_CHANNELS; ++ch) {
+        char msg[64];
+        if (program_alarm_text(ch, msg, sizeof(msg))) {
+            raise_alarm_locked(300u + ch, msg, "PRG", AlarmsSnapshot::Severity::Error, now_ns);
+        } else {
+            deassert_alarm_locked(300u + ch);
+        }
+    }
     bool macro_fault = false;
     int32_t macro_fault_code = 0;
     if (machine::g_registry.get_bool("macro_fault", macro_fault) && macro_fault &&
@@ -1468,7 +1503,7 @@ SetupSnapshot setup_snapshot() {
         const auto& axis = motion::g_motion.axis(i);
         snap.axes[i].name = kAxisNames[i];
         snap.axes[i].type = kAxisTypes[i];
-        snap.axes[i].position = axis.actual_pos.load(std::memory_order_relaxed);
+        snap.axes[i].position = motion::g_motion.shown_position(i);
         snap.axes[i].neg_limit = -motion::um(1'000'000);
         snap.axes[i].pos_limit = motion::um(1'000'000);
         snap.axes[i].home_pos = 0;
@@ -2231,7 +2266,8 @@ AxisStatusSnapshot axis_status_snapshot() {
     snap.selected_axis = sel;
     const auto& ax = motion::g_motion.axis(sel);
     snap.cmd_pos = ax.target_pos.load(std::memory_order_relaxed);
-    snap.actual_pos = ax.actual_pos.load(std::memory_order_relaxed);
+    snap.actual_pos = motion::g_motion.shown_position(sel);
+    if (motion::g_motion.turning(sel)) snap.cmd_pos = snap.actual_pos;
     snap.following_error = snap.cmd_pos - snap.actual_pos;
     snap.max_following_error = ax.max_following_error;
     snap.vmax_cps = ax.vmax_cps;

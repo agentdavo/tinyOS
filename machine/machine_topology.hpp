@@ -41,6 +41,17 @@ struct Binding {
     // may get in motion units (0 = the motion kernel's default).
     uint8_t gantry_axis = 0xFF;
     uint32_t max_skew = 0;
+    // A rotary axis that can also turn like a spindle: its top speed and how fast
+    // it gets there, rpm and rpm per second. 0 = it is only positioned.
+    uint32_t turn_rpm = 0;
+    uint32_t turn_accel = 0;
+    // A spindle that can be locked at this many positions per turn (M19).
+    uint32_t orient_steps = 0;
+    // role=encoder: an angle encoder on the axis itself, at input 1 or 2 of an EL5042.
+    // It sends `encoder_bits` per turn, single turn, and may count the other way.
+    uint8_t encoder_input = 0;
+    uint8_t encoder_bits = 0;
+    bool encoder_reversed = false;
     char name[24]{};
     char axis_name[8]{};
 };

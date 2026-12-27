@@ -10,6 +10,7 @@
 #ifndef ETHERCAT_ESM_HPP
 #define ETHERCAT_ESM_HPP
 
+#include "encoder_input.hpp"
 #include "cia402.hpp"
 #include "pdo.hpp"
 
@@ -58,6 +59,9 @@ struct SlaveInfo {
     // and copies the returned `statusword`/`actual_position` back, then calls
     // drive.step() to recompute `state` + next `controlword`.
     cia402::Drive drive{};
+    // The channels of an EL5042 with its standard TxPDOs, 0x1A00 and 0x1A01.
+    EncoderInput encoder[2]{};
+    bool     is_encoder = false;
 
     // Task 1.8 — byte offsets of each mapped PDO entry within the per-slave
     // LRW slot. Populated by the master from the TSV device entry once

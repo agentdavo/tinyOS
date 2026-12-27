@@ -31,3 +31,15 @@ _binary_embedded_pallets_tsv_end:
 _binary_embedded_jobs_tsv_start:
 	.incbin "devices/embedded_jobs.tsv"
 _binary_embedded_jobs_tsv_end:
+
+	.global _binary_embedded_tool_library_tsv_start
+	.global _binary_embedded_tool_library_tsv_end
+_binary_embedded_tool_library_tsv_start:
+	.incbin "devices/embedded_tool_library.tsv"
+_binary_embedded_tool_library_tsv_end:
+
+	.global _binary_embedded_mcodes_tsv_start
+	.global _binary_embedded_mcodes_tsv_end
+_binary_embedded_mcodes_tsv_start:
+	.incbin "devices/embedded_mcodes.tsv"
+_binary_embedded_mcodes_tsv_end:

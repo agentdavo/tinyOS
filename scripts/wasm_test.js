@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Boots build/wasm/miniOS.wasm in Node and runs the browser machine without a
-// browser: seven drives, a 5-axis program, HOLD, E-STOP, the brake on Z, the two
+// browser: nine drives, a 5-axis program, HOLD, E-STOP, the brake on Z, the two
 // motors of Y, a drive fault, a lost bus and the touchscreen. Usage: node scripts/wasm_test.js [-v]
 "use strict";
 const fs = require("fs");
@@ -19,7 +19,7 @@ function check(name, ok, detail) {
 }
 const log = [];
 const boot = () => MiniOS.load(wasm, (l) => { log.push(l); if (verbose) console.log("  |", l); });
-const AXES = ["x", "y", "y2", "z", "a", "c", "s"];
+const AXES = ["x", "y", "y2", "z", "a", "c", "s", "disc", "slide"];
 const Y2 = 2, Z = 3;
 const RUNNING = 2, COMPLETE = 6, FAULT = 7;
 const U = 10000;                  // motion counts per mm and degree
@@ -27,7 +27,7 @@ const mm = (s) => [s.pos_x / U, s.pos_y / U, s.pos_z / U];
 // 5 mm of travel is one turn of the screw, 51200 counts of its drive. `slack` is
 // how far an axis goes while its position is on the wire.
 const encoderAgrees = (s, slack = 0) => AXES.every(
-  (a) => a === "s" || Math.abs(s["enc_" + a] - s["pos_" + a] * 51200 / s["per_rev_" + a]) <= 129 + slack);
+  (a) => a === "s" || Math.abs(s["enc_" + a] - s["pos_" + a] * s["cpr_" + a] / s["per_rev_" + a]) <= (129 + slack) * s["cpr_" + a] / 51200);
 // Tool tip in the frame of the block, worked out here from the axis positions
 // alone. A tilts about a line 25 mm above the table; the block is 50 mm high.
 function tip(s) {
@@ -38,12 +38,12 @@ function tip(s) {
 }
 // Runs a long straight cut and stops in the middle of it, at X 50 or beyond.
 function cutting(os, spindle = "") {
-  os.loadProgram(`G90\n${spindle}G0 X0 Y0 Z50\nG1 X180 Y90 F6000\nM30\n`);
+  os.loadProgram(`G90\n${spindle}G0 X0 Y0 Z50\nG1 X160 Y80 F6000\nM30\n`);
   os.start();
   until(os, 20000, (q) => Math.abs(q.cmd_x) < 5 * U && Math.abs(q.cmd_y) < 5 * U);
   if (until(os, 20000, (q) => q.cmd_x > 50 * U && q.cmd_z === 100 * U) < 0) throw new Error("the cut did not start");
 }
-const inTheCut = (p) => p[0] >= 50 && p[0] < 170 && Math.abs(p[1] - p[0] / 2) <= 0.03;
+const inTheCut = (p) => p[0] >= 50 && p[0] < 150 && Math.abs(p[1] - p[0] / 2) <= 0.03;
 function until(os, ms, done) {
   for (let t = 0; t < ms; t += 5) { os.step(5); if (done(os.state())) return t + 5; }
   return -1;
@@ -58,7 +58,7 @@ async function ready() {
 (async () => {
   let os = await boot();
   let s = os.state();
-  check("seven drives reach OP", os.ok && s.slaves === 7 && s.bus_state === 8);
+  check("nine drives and the encoder terminal reach OP", os.ok && s.slaves === 10 && s.bus_state === 8);
   check("no drive is on before RESET", AXES.every((a) => s["cia_" + a] === 1));
   check("no garbled numbers in the log", !log.some((l) => /\d{12}/.test(l)));
 
@@ -112,7 +112,7 @@ async function ready() {
   check("HOLD stops the machine on its line", h1.join() === h2.join() && inTheCut(h1), h1.join(" "));
   os.start();
   until(os, 20000, (q) => q.program_state === COMPLETE);
-  check("START goes on to the end", mm(os.state()).join() === "180,90,100", mm(os.state()).join(" "));
+  check("START goes on to the end", mm(os.state()).join() === "160,80,100", mm(os.state()).join(" "));
 
   // E-STOP.
   cutting(os, "S2000 M3\n");
@@ -231,6 +231,22 @@ async function ready() {
   d = await drop((o) => o.estop(), false);
   check("without a brake E-STOP lets the head fall", d.mm > 80, `fell ${d.mm.toFixed(0)} mm`);
 
+  // The table hangs from A, which has a direct drive and a brake of its own.
+  async function swing(stop) {
+    os = await ready();
+    os.loadProgram("G90\nG0 X0 Y0 Z50\nG0 A-60\nG4 P5000\nM30\n"); os.start();
+    until(os, 20000, (q) => q.cmd_a === -60 * U); os.step(300);
+    const at = (q) => q.enc_a / q.cpr_a * 360, from = at(os.state());
+    let blind = false, far = 0;
+    stop(os);
+    for (let t = 0; t < 2000; ++t) { os.step(1); const q = os.state(); blind = blind || (!q.torque_a && !q.brake_a_closed); far = Math.max(far, Math.abs(at(q) - from)); }
+    return { deg: far, blind, s: os.state() };
+  }
+  d = await swing((o) => o.estop());
+  check("E-STOP: A's brake closes before the torque goes", !d.blind && d.deg < 0.001 && d.s.brake_a_closed === 1 && !d.s.torque_a, `${d.deg.toFixed(4)} degrees`);
+  d = await swing((o) => o.cutMains());
+  check("power cut: the brake catches the tilted table", d.s.brake_a_closed === 1 && d.deg > 0 && d.deg < 0.5, `swung ${d.deg.toFixed(3)} degrees`);
+
   // Torque, from each drive's own process data. The head hangs on Z all the time.
   os = await ready();
   const trq = () => { const t = os.state(); return ["x", "y", "y2", "z", "a", "c", "s"].map((a) => t["trq_" + a]); };
@@ -245,7 +261,7 @@ async function ready() {
   os.loadProgram("G90\nM3 S3000\nG4 P3000\nM30\n"); os.start(); os.step(1500);
   let enc = os.state().enc_s, least = 1e9, most = -1e9;
   for (let i = 0; i < 400; ++i) { os.step(0.25); const e = os.state().enc_s; least = Math.min(least, (e - enc) | 0); most = Math.max(most, (e - enc) | 0); enc = e; }
-  check("the spindle turns evenly at 3000 rpm", least >= 639 && most <= 641, `${least}..${most} counts a cycle, torque ${os.state().trq_s / 10} %`);
+  check("the spindle turns evenly at 3000 rpm", least >= 104857 && most <= 104858, `${least}..${most} counts a cycle, torque ${os.state().trq_s / 10} %`);
   os.estop(); os.step(500); t = trq();
   check("no torque after E-STOP", t.every((v) => v === 0), t.join(" "));
 

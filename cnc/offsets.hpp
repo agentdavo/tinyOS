@@ -9,7 +9,7 @@
 namespace cnc::offsets {
 
 constexpr size_t WORK_OFFSET_COUNT = 6;
-constexpr size_t TOOL_OFFSET_COUNT = 16;
+constexpr size_t TOOL_OFFSET_COUNT = 32;
 constexpr size_t AXIS_COUNT = 4;
 
 struct OffsetVector {
@@ -21,8 +21,26 @@ struct WorkOffset {
     OffsetVector value{};
 };
 
+enum class ToolKind : uint8_t { Mill = 0, Drill, Turn, Probe, Skive };
+
 struct ToolOffset {
     uint32_t tool = 0;
+    ToolKind kind = ToolKind::Mill;
+    bool measured = false;      // by the tool setter, not typed in
+    // Turning tool: `length_x` is the reach, from the spindle axis to the cutting
+    // edge, and this is the spindle angle at which it cuts. G43 turns the reach
+    // with the spindle. At 0 the edge points to +X, at 90 degrees to -Y.
+    int32_t angle_mdeg = 0;
+    char insert = 0;            // its insert's letter in ISO 1832
+    // What was put in the pocket: machine::toollibrary, -1 = entered by hand, and
+    // the extension under it, mm.
+    int16_t library = -1;
+    uint8_t ext = 0;
+    // Skiving cutter: teeth, helix in degrees (right-handed is positive), normal module.
+    uint16_t teeth = 0;
+    float helix = 0.0f;
+    float module = 0.0f;
+    char name[24]{};
     // Tool-length vector in user units. `length` (= length_z) remains the
     // common case — a straight tool sticking out in +Z. length_x / length_y
     // exist so 5-axis head/tail kinematics or angled spindles can express
@@ -32,7 +50,13 @@ struct ToolOffset {
     float length_x = 0.0f;
     float length_y = 0.0f;
     float radius = 0.0f;
+    // How much shorter it has become since it was set, as M37 P5 found out. `length`
+    // is always what the tool measures now, so nothing else has to add this.
     float wear = 0.0f;
+    float corner = 0.0f;        // end radius of a cutter: 0 = sharp, `radius` = a ball
+    // Grooving insert (G): its width. Threading insert (E): how high its point is
+    // above its lowest one.
+    float width = 0.0f;
 };
 
 class Service {
@@ -54,6 +78,11 @@ public:
     // are unaffected.
     bool set_tool_length_vec(size_t idx, float length_x, float length_y,
                              float length_z) noexcept;
+    bool set_tool_kind(size_t idx, ToolKind kind, int32_t angle_mdeg, const char* name = nullptr) noexcept;
+    bool set_tool_teeth(size_t idx, uint16_t teeth, float helix, float module) noexcept;
+    bool set_tool_library(size_t idx, int16_t item, uint8_t ext, char insert) noexcept;
+    bool set_tool_shape(size_t idx, float corner, float width) noexcept;
+    bool set_tool_measured(size_t idx, bool measured) noexcept;
 
 private:
     std::array<WorkOffset, WORK_OFFSET_COUNT> work_offsets_{};

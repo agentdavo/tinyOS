@@ -18,9 +18,11 @@ Then open http://localhost:8765/sim.html. Press RESET, then START.
 | Real miniOS code | Emulated in the page |
 |---|---|
 | Motion kernel, path planner, G-code, ladder | Time: one call is one 250 µs cycle |
-| EtherCAT master, CiA-402 state machines, PDOs | Seven ClearPath-EC drives (`ethercat/fake_slave.cpp`) that answer its frames |
+| EtherCAT master, CiA-402 state machines, PDOs | Nine drives and an EL5042 encoder terminal (`ethercat/fake_slave.cpp`) that answer its frames |
 | The operator panel and its touch handling | The 19 inch screen: the page shows the framebuffer and sends touches back |
-| Machine view on the panel | Gravity, the brake on Z, a slipping coupling on Y |
+| Tool change, tool setter, gear skiving, the table as a lathe spindle | Tool magazine, drawbar and the laser of the tool setter, which know nothing of the control's plans: every tool is a little off its list size, and an edge breaks the beam only while it points across |
+| Machine view on the panel | Gravity, the brakes on Z and A, a slipping coupling on Y |
+| | The cut: material removed, force, heat, chips and coolant (in the page) |
 
 The page draws every screw, nut and table from the **positions the drives report**,
 not from what the program asked for.
@@ -28,20 +30,30 @@ not from what the program asked for.
 ## The machine
 
 X, Y and Z run on 20 mm ballscrews with 5 mm pitch; a drive counts 51,200 per
-turn, so 1 mm is 10,240 encoder counts. A and C have 90:1 worm gears.
+turn, so 1 mm is 10,240 encoder counts. A and C have the same torque motor, without a gear.
+No ClearPath can run one: it needs an EtherCAT servo drive made for torque motors.
 
 | Axis | Motion axis | Travel | Drives |
 |---|---|---|---|
-| X | 0 | ±200 mm | 1 |
+| X | 0 | ±165 mm | 1 |
 | Y | 1, and 5 following it | ±200 mm | 2, one per side wall |
 | Z | 2 | −20..350 mm | 1, with a brake on the screw |
-| A (tilt) | 3 | −110..30° | 1 |
-| C (table) | 4 | ±3600° | 1 |
-| Spindle | 16 | | 1 |
+| A (tilt) | 3 | −110..30° | 1, direct, with a brake |
+| C (table) | 4 | ±3600°, or turning at up to 1,200 rpm | 1, direct |
+| Spindle | 16 | up to 6,000 rpm, held every 22.5° | 1 |
+| Carousel, slide | 6, 7 | 30 pockets, 550 mm | 2 |
 
-The brake closes when the drive's output goes off, without miniOS, as it is wired
+The spindle takes Capto C3 (PSC 32) holders. `machines/sim_tools.js` lists the tools;
+`node scripts/wasm_tools.js` writes the pockets and the tool library from it. Sizes marked
+`est` there are estimates, not a maker's.
+
+Table and spindle each carry a ring encoder (Renishaw RESA30, BiSS-C, 26 bits) on one
+EL5042. M86 locks the table to the spindle for gear skiving and compares the two rings;
+beyond the limit it stops both.
+
+Each brake closes when its drive's output goes off, without miniOS, as it is wired
 on a real machine. The drive keeps its torque until the brake has closed (object
-0x2170), so an E-stop does not let the head drop.
+0x2170), so an E-stop does not let the head drop or the table swing.
 
 ## Files
 
@@ -49,11 +61,17 @@ on a real machine. The drive keeps its torque until the brake has closed (object
 |---|---|
 | `sim.cpp` | The simulated clock, the machine's physics and the functions the page calls |
 | `hal_wasm.cpp` | The platform: timer, network, framebuffer, touch |
-| `topology.tsv`, `kinematic.tsv`, `signals.tsv`, `ui.sed` | This machine, in place of the defaults the RV64 kernel embeds |
+| `topology.tsv`, `kinematic.tsv`, `signals.tsv`, `toolpods.tsv`, `ui.sed` | This machine, in place of the defaults the RV64 kernel embeds |
 | `mesh/*.obj` | Its parts for the panel's machine view |
 | `include/` | The few C headers the C++ ones ask for |
 | `../../machines/sim.html`, `sim.js` | The page |
 | `../../machines/sim_mill.js` | The 3D model |
+| `../../machines/sim_tools.js` | Holders, cutters and the tool library |
+| `../../machines/sim_stock.js` | The workpieces and how a tool cuts them |
+| `../../machines/sim_gear.js` | Shape of gears and skiving cutters |
+| `../../machines/sim_physics.js` | Cutting force, heat, chips and coolant |
+| `../../machines/sim_water.js` | Shaders that draw the coolant as a liquid (WebGL2) |
+| `../../machines/sim_shop.js` | The workshop and the light |
 | `../../machines/minios.js` | Loader; also works in Node |
 
 The model has one source. After changing a moving part in `sim_mill.js`, run
@@ -65,13 +83,17 @@ machine. miniOS takes at most 1024 points per part; the script checks.
 ```bash
 make wasm && node scripts/wasm_test.js     # the control
 node scripts/wasm_motion_test.js           # positions, feeds, look-ahead, large programs
+node scripts/wasm_tools_test.js            # tool change, tool setter and its cycles, turning
+node scripts/wasm_gear_test.js             # skives gears and measures them; the panel's page GEAR
+node scripts/wasm_cut.js                   # runs each demo and measures what it cut
 node scripts/wasm_mill_clearance.js        # the model: nothing touches over the travel
 ```
 
+All but the first and the last take names of single parts, so they can run side by side.
 The first runs the machine without a browser: straight-line paths, the demo program,
 HOLD, E-STOP, the brake, both Y motors, a drive fault, a lost bus and a touch.
 
-GitHub runs all three (`.github/workflows/simulator.yml`) before it publishes the
+GitHub runs them all (`.github/workflows/simulator.yml`) before it publishes the
 page at https://agentdavo.github.io/tinyOS/machines/sim.html.
 
 ## Your own programs
@@ -82,11 +104,16 @@ Paste one into the page, or use **Open a file…** for anything over 256 KB, up 
 ## Known limits
 
 - The drives, the brake and the loads behind the torque readings are models. Torque
-  has no cutting forces in it. A program that runs here is not proven safe on a
-  real machine.
-- Limit switches, probe and door are not wired to the 3D scene.
+  includes the cutting force the page estimates. A program that runs here is not proven
+  safe on a real machine.
+- Force, heat, chips and coolant use textbook formulas and values (`sim_physics.js`). They
+  show cause and effect and do not move the tool: do not take cutting data from them.
+- The gear test measures the control and the lock of spindle and table. It knows no bending,
+  heat, runout or cutter error, so it does not prove the quality of a real gear.
+- Limit switches, the touch probe and the door are not wired to the 3D scene.
 - At the ends of X with the tool below about 100 mm above the table, the spindle
   meets the drive or the bearing of the tilting table. miniOS does not check for
   collisions.
-- The block is a height field: the tool can cut from any angle, but not under an
+- A gear blank can only be skived, and a skiving cutter cuts nothing else.
+- The block is a height field with cells of 0.25 mm: the tool can cut from any angle, but not under an
   overhang.

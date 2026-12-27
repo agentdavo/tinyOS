@@ -726,7 +726,7 @@ label	id=tool_ed_wear_lbl	parent=offsets_root	x=720	y=1510	w=320	h=24	text=WEAR 
 input	id=tool_length	parent=offsets_root	x=40	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=tool_length	action=commit:tool:length	focus=240
 input	id=tool_radius_in	parent=offsets_root	x=380	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#38BDF8	color=#F8FAFC	bind=tool_radius	action=commit:tool:radius	focus=242
 input	id=tool_wear_in	parent=offsets_root	x=720	y=1540	w=320	h=72	text=0.0000	bg=#0B1324	border=#F59E0B	color=#FEF3C7	bind=tool_wear	action=commit:tool:wear	focus=244
-label	id=tool_edit_tip	parent=offsets_root	x=40	y=1634	w=1000	h=48	text=Tap T1..T8 to switch active row, or CHANGE TOOL for guided turret/spindle swap.	color=#64748B	bg=#0A101D	border=#1E293B	align=center	scale=1
+button	id=offsets_tools_btn	parent=offsets_root	x=40	y=1626	w=1000	h=72	text=ALL TOOLS, LIBRARY, MEASURING, MILL-TURN	bg=#5B21B6	color=#F8FAFC	action=goto:tools	scale=2	focus=272
 
 action	widget=wcs_g54	event=click	target=offset:work:0
 action	widget=wcs_g55	event=click	target=offset:work:1
@@ -743,6 +743,441 @@ action	widget=tool_t6	event=click	target=offset:tool:5
 action	widget=tool_t7	event=click	target=offset:tool:6
 action	widget=tool_t8	event=click	target=offset:tool:7
 action	widget=offsets_change_tool_btn	event=click	target=goto:tool_change
+include	page=bottom_nav
+
+# ============================================================
+# tool_tabs -- strip of the pages about tools (y=72..148).
+# ============================================================
+page	id=tool_tabs	title=Tool Tabs
+panel	id=ttabs_root	x=20	y=72	w=1040	h=76	bg=#0C1322	border=#2D3B50
+button	id=ttab_offsets	parent=ttabs_root	x=26	y=78	w=200	h=64	text=OFFSETS	bg=#182234	color=#CBD5E1	action=goto:offsets	scale=2	focus=1080
+button	id=ttab_tools	parent=ttabs_root	x=232	y=78	w=200	h=64	text=TOOLS	bg=#182234	color=#CBD5E1	action=goto:tools	scale=2	focus=1082
+button	id=ttab_changer	parent=ttabs_root	x=438	y=78	w=200	h=64	text=CHANGER	bg=#182234	color=#CBD5E1	action=goto:changer	scale=2	focus=1084
+button	id=ttab_millturn	parent=ttabs_root	x=644	y=78	w=200	h=64	text=MILL-TURN	bg=#182234	color=#CBD5E1	action=goto:millturn	scale=2	focus=1086
+button	id=ttab_gear	parent=ttabs_root	x=850	y=78	w=200	h=64	text=GEAR	bg=#182234	color=#CBD5E1	action=goto:gear	scale=2	focus=1088
+
+# ============================================================
+# tools -- the tool table, the tool library and measuring. Every tools: bind
+# and action of this page and the next two is in ui/tool_pages.cpp.
+# ============================================================
+page	id=tools	title=Tools
+panel	id=tl_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=tl_root_title	parent=tl_root	x=40	y=20	w=1000	h=40	text=TOOLS	bg=#080D18	color=#F8FAFC	align=center	scale=2
+include	page=tool_tabs
+
+# --- table (y=164, h=722) ---
+panel	id=tl_list_panel	parent=tl_root	x=20	y=164	w=1040	h=722	bg=#111827	border=#2D3B50
+label	id=tl_spin_lbl	parent=tl_root	x=40	y=186	w=170	h=28	text=IN SPINDLE	color=#CBD5E1	bg=#111827	scale=2
+label	id=tl_spin	parent=tl_root	x=220	y=174	w=440	h=48	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:in_spindle	align=center	scale=2
+button	id=tl_prev	parent=tl_root	x=674	y=172	w=120	h=52	text=PREV	bg=#334155	color=#F8FAFC	scale=2	focus=1100
+label	id=tl_page	parent=tl_root	x=802	y=172	w=110	h=52	text=---	color=#94A3B8	bg=#0A101D	border=#2D3B50	bind=tools:page	align=center	scale=2
+button	id=tl_next	parent=tl_root	x=920	y=172	w=120	h=52	text=NEXT	bg=#334155	color=#F8FAFC	scale=2	focus=1102
+label	id=tl_columns	parent=tl_root	x=40	y=232	w=1000	h=28	text=T   NAME              LENGTH H   RADIUS  REACH X  ANGLE MEAS	color=#64748B	bg=#111827	align=left	scale=2
+button	id=tl_row_0	parent=tl_root	x=40	y=264	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:0:name	active_if=tools:row:0:selected:1	align=left	focus=1104
+button	id=tl_row_1	parent=tl_root	x=40	y=325	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:1:name	active_if=tools:row:1:selected:1	align=left	focus=1106
+button	id=tl_row_2	parent=tl_root	x=40	y=386	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:2:name	active_if=tools:row:2:selected:1	align=left	focus=1108
+button	id=tl_row_3	parent=tl_root	x=40	y=447	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:3:name	active_if=tools:row:3:selected:1	align=left	focus=1110
+button	id=tl_row_4	parent=tl_root	x=40	y=508	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:4:name	active_if=tools:row:4:selected:1	align=left	focus=1112
+button	id=tl_row_5	parent=tl_root	x=40	y=569	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:5:name	active_if=tools:row:5:selected:1	align=left	focus=1114
+button	id=tl_row_6	parent=tl_root	x=40	y=630	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:6:name	active_if=tools:row:6:selected:1	align=left	focus=1116
+button	id=tl_row_7	parent=tl_root	x=40	y=691	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:7:name	active_if=tools:row:7:selected:1	align=left	focus=1118
+button	id=tl_row_8	parent=tl_root	x=40	y=752	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:8:name	active_if=tools:row:8:selected:1	align=left	focus=1120
+button	id=tl_row_9	parent=tl_root	x=40	y=813	w=1000	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:row:9:name	active_if=tools:row:9:selected:1	align=left	focus=1122
+
+# --- the chosen tool (y=898, h=330) ---
+panel	id=tl_edit_panel	parent=tl_root	x=20	y=898	w=1040	h=330	bg=#111827	border=#2D3B50
+label	id=tl_selected	parent=tl_root	x=40	y=908	w=1000	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=tools:selected	align=center	scale=2
+label	id=tl_detail	parent=tl_root	x=40	y=958	w=1000	h=40	text=---	color=#94A3B8	bg=#0A101D	border=#2D3B50	bind=tools:detail	align=center	scale=2
+button	id=tl_field_0	parent=tl_root	x=40	y=1006	w=192	h=64	text=LENGTH H	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:field:0	focus=1124
+button	id=tl_field_1	parent=tl_root	x=242	y=1006	w=192	h=64	text=RADIUS	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:field:1	focus=1126
+button	id=tl_field_2	parent=tl_root	x=444	y=1006	w=192	h=64	text=REACH X	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:field:2	focus=1128
+button	id=tl_field_3	parent=tl_root	x=646	y=1006	w=192	h=64	text=ANGLE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:field:3	focus=1130
+button	id=tl_field_4	parent=tl_root	x=848	y=1006	w=192	h=64	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:extra	active_if=tools:field:4	focus=1131
+button	id=tl_minus_0	parent=tl_root	x=40	y=1078	w=92	h=68	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1132
+button	id=tl_minus_1	parent=tl_root	x=138	y=1078	w=92	h=68	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1134
+button	id=tl_minus_2	parent=tl_root	x=236	y=1078	w=92	h=68	text=-0.1	bg=#334155	color=#F8FAFC	scale=2	focus=1136
+button	id=tl_minus_3	parent=tl_root	x=334	y=1078	w=92	h=68	text=-0.01	bg=#334155	color=#F8FAFC	scale=2	focus=1138
+label	id=tl_value	parent=tl_root	x=434	y=1078	w=212	h=68	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:value	align=center	scale=2
+button	id=tl_plus_0	parent=tl_root	x=654	y=1078	w=92	h=68	text=+0.01	bg=#334155	color=#F8FAFC	scale=2	focus=1140
+button	id=tl_plus_1	parent=tl_root	x=752	y=1078	w=92	h=68	text=+0.1	bg=#334155	color=#F8FAFC	scale=2	focus=1142
+button	id=tl_plus_2	parent=tl_root	x=850	y=1078	w=92	h=68	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1144
+button	id=tl_plus_3	parent=tl_root	x=948	y=1078	w=92	h=68	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1146
+button	id=tl_kind_0	parent=tl_root	x=40	y=1154	w=244	h=62	text=MILL	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:kind:0	focus=1148
+button	id=tl_kind_1	parent=tl_root	x=292	y=1154	w=244	h=62	text=DRILL	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:kind:1	focus=1150
+button	id=tl_kind_2	parent=tl_root	x=544	y=1154	w=244	h=62	text=TURNING	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:kind:2	focus=1152
+button	id=tl_kind_3	parent=tl_root	x=796	y=1154	w=244	h=62	text=PROBE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:kind:3	focus=1154
+
+# --- library (y=1240, h=244) ---
+panel	id=tl_lib_panel	parent=tl_root	x=20	y=1240	w=1040	h=244	bg=#111827	border=#2D3B50
+label	id=tl_item	parent=tl_root	x=40	y=1250	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=tools:item	align=center	scale=2
+label	id=tl_item_size	parent=tl_root	x=40	y=1298	w=1000	h=40	text=---	color=#94A3B8	bg=#0A101D	border=#2D3B50	bind=tools:item_size	align=center	scale=2
+button	id=tl_item_0	parent=tl_root	x=40	y=1346	w=160	h=60	text=< KIND	bg=#334155	color=#F8FAFC	scale=2	focus=1156
+button	id=tl_item_1	parent=tl_root	x=208	y=1346	w=160	h=60	text=< MAKER	bg=#334155	color=#F8FAFC	scale=2	focus=1158
+button	id=tl_item_2	parent=tl_root	x=376	y=1346	w=160	h=60	text=<	bg=#334155	color=#F8FAFC	scale=2	focus=1160
+button	id=tl_item_3	parent=tl_root	x=544	y=1346	w=160	h=60	text=>	bg=#334155	color=#F8FAFC	scale=2	focus=1162
+button	id=tl_item_4	parent=tl_root	x=712	y=1346	w=160	h=60	text=MAKER >	bg=#334155	color=#F8FAFC	scale=2	focus=1164
+button	id=tl_item_5	parent=tl_root	x=880	y=1346	w=160	h=60	text=KIND >	bg=#334155	color=#F8FAFC	scale=2	focus=1166
+label	id=tl_ext_lbl	parent=tl_root	x=40	y=1428	w=150	h=28	text=EXTENSION	color=#CBD5E1	bg=#111827	scale=2
+button	id=tl_ext_0	parent=tl_root	x=200	y=1412	w=92	h=62	text=NONE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:ext:0	focus=1168
+button	id=tl_ext_1	parent=tl_root	x=298	y=1412	w=92	h=62	text=35	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:ext:35	focus=1170
+button	id=tl_ext_2	parent=tl_root	x=396	y=1412	w=92	h=62	text=60	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:ext:60	focus=1172
+button	id=tl_ext_3	parent=tl_root	x=494	y=1412	w=92	h=62	text=80	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:ext:80	focus=1174
+button	id=tl_load	parent=tl_root	x=600	y=1412	w=440	h=62	text=PUT IT INTO THE POCKET	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1176
+label	id=tl_message	parent=tl_root	x=40	y=1494	w=1000	h=52	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
+button	id=tl_job_0	parent=tl_root	x=40	y=1550	w=160	h=52	text=ALL	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:job:0	focus=1178
+button	id=tl_job_1	parent=tl_root	x=208	y=1550	w=160	h=52	text=LENGTH	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:job:1	focus=1180
+button	id=tl_job_2	parent=tl_root	x=376	y=1550	w=160	h=52	text=DIAMETER	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:job:2	focus=1182
+button	id=tl_job_3	parent=tl_root	x=544	y=1550	w=160	h=52	text=CORNER	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:job:4	focus=1184
+button	id=tl_job_4	parent=tl_root	x=712	y=1550	w=160	h=52	text=WIDTH	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:job:6	focus=1186
+button	id=tl_job_5	parent=tl_root	x=880	y=1550	w=160	h=52	text=WEAR	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=tools:job:5	focus=1188
+button	id=tl_do_0	parent=tl_root	x=40	y=1610	w=244	h=72	text=CHANGE TO IT	bg=#1D4ED8	color=#F8FAFC	scale=2	hold=1000	focus=1190
+button	id=tl_do_1	parent=tl_root	x=292	y=1610	w=244	h=72	text=MEASURE	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1192
+button	id=tl_do_2	parent=tl_root	x=544	y=1610	w=244	h=72	text=CHECK	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1194
+button	id=tl_do_3	parent=tl_root	x=796	y=1610	w=244	h=72	text=SAVE TABLE	bg=#15803D	color=#F8FAFC	scale=2	focus=1196
+label	id=tl_info	parent=tl_root	x=40	y=1690	w=1000	h=36	text=CHANGE, MEASURE and CHECK move the machine: hold them, in MODE MDI.	color=#94A3B8	bg=#080D18	scale=1	align=center
+
+action	widget=tl_prev	event=click	target=tools:page:prev
+action	widget=tl_next	event=click	target=tools:page:next
+action	widget=tl_row_0	event=click	target=tools:select:0
+action	widget=tl_row_1	event=click	target=tools:select:1
+action	widget=tl_row_2	event=click	target=tools:select:2
+action	widget=tl_row_3	event=click	target=tools:select:3
+action	widget=tl_row_4	event=click	target=tools:select:4
+action	widget=tl_row_5	event=click	target=tools:select:5
+action	widget=tl_row_6	event=click	target=tools:select:6
+action	widget=tl_row_7	event=click	target=tools:select:7
+action	widget=tl_row_8	event=click	target=tools:select:8
+action	widget=tl_row_9	event=click	target=tools:select:9
+action	widget=tl_field_0	event=click	target=tools:field:0
+action	widget=tl_field_1	event=click	target=tools:field:1
+action	widget=tl_field_2	event=click	target=tools:field:2
+action	widget=tl_field_3	event=click	target=tools:field:3
+action	widget=tl_field_4	event=click	target=tools:field:4
+action	widget=tl_minus_0	event=click	target=tools:value:-10
+action	widget=tl_minus_1	event=click	target=tools:value:-1
+action	widget=tl_minus_2	event=click	target=tools:value:-0.1
+action	widget=tl_minus_3	event=click	target=tools:value:-0.01
+action	widget=tl_plus_0	event=click	target=tools:value:+0.01
+action	widget=tl_plus_1	event=click	target=tools:value:+0.1
+action	widget=tl_plus_2	event=click	target=tools:value:+1
+action	widget=tl_plus_3	event=click	target=tools:value:+10
+action	widget=tl_kind_0	event=click	target=tools:kind:0
+action	widget=tl_kind_1	event=click	target=tools:kind:1
+action	widget=tl_kind_2	event=click	target=tools:kind:2
+action	widget=tl_kind_3	event=click	target=tools:kind:3
+action	widget=tl_item_0	event=click	target=tools:item:k-
+action	widget=tl_item_1	event=click	target=tools:item:m-
+action	widget=tl_item_2	event=click	target=tools:item:i-
+action	widget=tl_item_3	event=click	target=tools:item:i+
+action	widget=tl_item_4	event=click	target=tools:item:m+
+action	widget=tl_item_5	event=click	target=tools:item:k+
+action	widget=tl_ext_0	event=click	target=tools:ext:0
+action	widget=tl_ext_1	event=click	target=tools:ext:35
+action	widget=tl_ext_2	event=click	target=tools:ext:60
+action	widget=tl_ext_3	event=click	target=tools:ext:80
+action	widget=tl_load	event=click	target=tools:load
+action	widget=tl_job_0	event=click	target=tools:job:0
+action	widget=tl_job_1	event=click	target=tools:job:1
+action	widget=tl_job_2	event=click	target=tools:job:2
+action	widget=tl_job_3	event=click	target=tools:job:4
+action	widget=tl_job_4	event=click	target=tools:job:6
+action	widget=tl_job_5	event=click	target=tools:job:5
+action	widget=tl_do_0	event=click	target=tools:change
+action	widget=tl_do_1	event=click	target=tools:measure
+action	widget=tl_do_2	event=click	target=tools:check
+action	widget=tl_do_3	event=click	target=tools:save
+include	page=bottom_nav
+
+# ============================================================
+# changer -- the automatic tool changer and the tool setter.
+# ============================================================
+page	id=changer	title=Changer
+panel	id=ac_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=ac_root_title	parent=ac_root	x=40	y=20	w=1000	h=40	text=AUTOMATIC TOOL CHANGER	bg=#080D18	color=#F8FAFC	align=center	scale=2
+include	page=tool_tabs
+panel	id=ac_spin_panel	parent=ac_root	x=20	y=164	w=1040	h=136	bg=#111827	border=#2D3B50
+label	id=ac_spin_title	parent=ac_root	x=40	y=176	w=600	h=36	text=IN THE SPINDLE	color=#94A3B8	bg=#111827	scale=2
+label	id=ac_spin	parent=ac_root	x=40	y=216	w=1000	h=72	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:in_spindle	align=center	scale=3
+
+# --- target (y=312, h=276) ---
+panel	id=ac_tgt_panel	parent=ac_root	x=20	y=312	w=1040	h=276	bg=#111827	border=#2D3B50
+label	id=ac_tgt_title	parent=ac_root	x=40	y=322	w=600	h=36	text=TOOL	color=#94A3B8	bg=#111827	scale=2
+button	id=ac_minus_0	parent=ac_root	x=40	y=362	w=140	h=76	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1200
+button	id=ac_minus_1	parent=ac_root	x=188	y=362	w=140	h=76	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1202
+label	id=ac_target	parent=ac_root	x=336	y=362	w=408	h=76	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:target	align=center	scale=3
+button	id=ac_plus_0	parent=ac_root	x=752	y=362	w=140	h=76	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1204
+button	id=ac_plus_1	parent=ac_root	x=900	y=362	w=140	h=76	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1206
+label	id=ac_target_name	parent=ac_root	x=40	y=444	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=tools:target_name	align=center	scale=2
+button	id=ac_go	parent=ac_root	x=40	y=496	w=496	h=80	text=CHANGE TO THIS TOOL	bg=#1D4ED8	color=#F8FAFC	scale=2	hold=1000	focus=1208
+button	id=ac_declare	parent=ac_root	x=544	y=496	w=496	h=80	text=IT IS IN THE SPINDLE NOW	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1210
+
+# --- state (y=600, h=356) ---
+panel	id=ac_state_panel	parent=ac_root	x=20	y=600	w=1040	h=356	bg=#111827	border=#2D3B50
+label	id=ac_state	parent=ac_root	x=40	y=612	w=1000	h=72	text=---	color=#FEF3C7	bg=#0A101D	border=#2D3B50	bind=tools:changer	align=center	scale=2
+label	id=ac_step_lbl	parent=ac_root	x=40	y=704	w=150	h=28	text=STEP	color=#CBD5E1	bg=#111827	scale=2
+label	id=ac_step	parent=ac_root	x=200	y=692	w=200	h=48	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:step	align=center	scale=2
+label	id=ac_step_text	parent=ac_root	x=410	y=692	w=630	h=48	text=---	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=tools:step_text	align=center	scale=2
+label	id=ac_problem_lbl	parent=ac_root	x=40	y=760	w=150	h=28	text=PROBLEM	color=#CBD5E1	bg=#111827	scale=2
+label	id=ac_problem	parent=ac_root	x=200	y=748	w=840	h=48	text=---	color=#FCA5A5	bg=#0A101D	border=#2D3B50	bind=tools:problem	align=center	scale=2
+button	id=ac_carry_on	parent=ac_root	x=40	y=808	w=496	h=96	text=GO ON	bg=#15803D	color=#F8FAFC	scale=2	active_if=tools:changer_stopped:1	hold=1000	focus=1212
+button	id=ac_give_up	parent=ac_root	x=544	y=808	w=496	h=96	text=GIVE UP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1214
+label	id=ac_state_info	parent=ac_root	x=40	y=912	w=1000	h=34	text=GO ON repeats the interrupted step. After GIVE UP, clear the magazine by hand.	color=#94A3B8	bg=#111827	scale=1
+
+# --- by hand (y=968, h=304) ---
+panel	id=ac_hand_panel	parent=ac_root	x=20	y=968	w=1040	h=304	bg=#111827	border=#2D3B50
+label	id=ac_hand_title	parent=ac_root	x=40	y=980	w=600	h=36	text=BY HAND	color=#94A3B8	bg=#111827	scale=2
+label	id=ac_hand	parent=ac_root	x=40	y=1022	w=1000	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=tools:by_hand	align=center	scale=2
+button	id=ac_hand_0	parent=ac_root	x=40	y=1084	w=244	h=82	text=POCKET -	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1216
+button	id=ac_hand_1	parent=ac_root	x=292	y=1084	w=244	h=82	text=POCKET +	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1218
+button	id=ac_hand_2	parent=ac_root	x=544	y=1084	w=244	h=82	text=SLIDE OUT	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1220
+button	id=ac_hand_3	parent=ac_root	x=796	y=1084	w=244	h=82	text=SLIDE HOME	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1222
+button	id=ac_hand_4	parent=ac_root	x=40	y=1174	w=244	h=82	text=SHUTTER OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1224
+button	id=ac_hand_5	parent=ac_root	x=292	y=1174	w=244	h=82	text=SHUTTER SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1226
+button	id=ac_hand_6	parent=ac_root	x=544	y=1174	w=244	h=82	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1228
+button	id=ac_hand_7	parent=ac_root	x=796	y=1174	w=244	h=82	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1230
+
+# --- tool setter (y=1284, h=176) ---
+panel	id=ac_set_panel	parent=ac_root	x=20	y=1284	w=1040	h=176	bg=#111827	border=#2D3B50
+label	id=ac_set_title	parent=ac_root	x=40	y=1296	w=300	h=36	text=TOOL SETTER	color=#94A3B8	bg=#111827	scale=2
+label	id=ac_setter	parent=ac_root	x=350	y=1292	w=690	h=48	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:setter	align=center	scale=2
+button	id=ac_calibrate	parent=ac_root	x=40	y=1352	w=496	h=72	text=FIND ITS HEIGHT	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1232
+label	id=ac_set_info	parent=ac_root	x=556	y=1352	w=484	h=72	text=M37 P3, with a tool of known length	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_message	parent=ac_root	x=40	y=1472	w=1000	h=56	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
+panel	id=ac_info_panel	parent=ac_root	x=20	y=1540	w=1040	h=184	bg=#111827	border=#2D3B50
+label	id=ac_info_0	parent=ac_root	x=40	y=1550	w=1000	h=36	text=- After power-on, say once what the spindle holds, before the first change.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_info_1	parent=ac_root	x=40	y=1592	w=1000	h=36	text=- A change runs as T.. M6 in MODE MDI. E-STOP, RESET and an open door stop it where it is.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_info_2	parent=ac_root	x=40	y=1634	w=1000	h=36	text=- Until it has finished, no axis can be jogged: the magazine may be under the spindle.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_info_3	parent=ac_root	x=40	y=1676	w=1000	h=36	text=- By hand, each button first asks for what makes it safe, such as Z above the tools.	color=#94A3B8	bg=#111827	scale=1
+
+action	widget=ac_minus_0	event=click	target=tools:target:-10
+action	widget=ac_minus_1	event=click	target=tools:target:-1
+action	widget=ac_plus_0	event=click	target=tools:target:+1
+action	widget=ac_plus_1	event=click	target=tools:target:+10
+action	widget=ac_go	event=click	target=tools:go
+action	widget=ac_declare	event=click	target=tools:declare
+action	widget=ac_carry_on	event=click	target=tools:carry_on
+action	widget=ac_give_up	event=click	target=tools:give_up
+action	widget=ac_hand_0	event=click	target=tools:hand:0
+action	widget=ac_hand_1	event=click	target=tools:hand:1
+action	widget=ac_hand_2	event=click	target=tools:hand:2
+action	widget=ac_hand_3	event=click	target=tools:hand:3
+action	widget=ac_hand_4	event=click	target=tools:hand:4
+action	widget=ac_hand_5	event=click	target=tools:hand:5
+action	widget=ac_hand_6	event=click	target=tools:hand:6
+action	widget=ac_hand_7	event=click	target=tools:hand:7
+action	widget=ac_calibrate	event=click	target=tools:calibrate
+include	page=bottom_nav
+
+# ============================================================
+# millturn -- positions of the spindle and the table as a lathe.
+# ============================================================
+page	id=millturn	title=Mill-Turn
+panel	id=mt_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=mt_root_title	parent=mt_root	x=40	y=20	w=1000	h=40	text=MILL-TURN	bg=#080D18	color=#F8FAFC	align=center	scale=2
+include	page=tool_tabs
+
+# --- spindle (y=164, h=612) ---
+panel	id=mt_spin_panel	parent=mt_root	x=20	y=164	w=1040	h=612	bg=#111827	border=#2D3B50
+label	id=mt_spin_title	parent=mt_root	x=40	y=176	w=600	h=36	text=SPINDLE POSITION, DEGREES	color=#94A3B8	bg=#111827	scale=2
+label	id=mt_lock	parent=mt_root	x=40	y=218	w=1000	h=80	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:lock	align=center	scale=3
+button	id=mt_angle_0	parent=mt_root	x=40	y=310	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:0:name	active_if=tools:angle:0:on:1	hold=1000	focus=1204
+button	id=mt_angle_1	parent=mt_root	x=292	y=310	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:1:name	active_if=tools:angle:1:on:1	hold=1000	focus=1206
+button	id=mt_angle_2	parent=mt_root	x=544	y=310	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:2:name	active_if=tools:angle:2:on:1	hold=1000	focus=1208
+button	id=mt_angle_3	parent=mt_root	x=796	y=310	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:3:name	active_if=tools:angle:3:on:1	hold=1000	focus=1210
+button	id=mt_angle_4	parent=mt_root	x=40	y=398	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:4:name	active_if=tools:angle:4:on:1	hold=1000	focus=1212
+button	id=mt_angle_5	parent=mt_root	x=292	y=398	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:5:name	active_if=tools:angle:5:on:1	hold=1000	focus=1214
+button	id=mt_angle_6	parent=mt_root	x=544	y=398	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:6:name	active_if=tools:angle:6:on:1	hold=1000	focus=1216
+button	id=mt_angle_7	parent=mt_root	x=796	y=398	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:7:name	active_if=tools:angle:7:on:1	hold=1000	focus=1218
+button	id=mt_angle_8	parent=mt_root	x=40	y=486	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:8:name	active_if=tools:angle:8:on:1	hold=1000	focus=1220
+button	id=mt_angle_9	parent=mt_root	x=292	y=486	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:9:name	active_if=tools:angle:9:on:1	hold=1000	focus=1222
+button	id=mt_angle_10	parent=mt_root	x=544	y=486	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:10:name	active_if=tools:angle:10:on:1	hold=1000	focus=1224
+button	id=mt_angle_11	parent=mt_root	x=796	y=486	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:11:name	active_if=tools:angle:11:on:1	hold=1000	focus=1226
+button	id=mt_angle_12	parent=mt_root	x=40	y=574	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:12:name	active_if=tools:angle:12:on:1	hold=1000	focus=1228
+button	id=mt_angle_13	parent=mt_root	x=292	y=574	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:13:name	active_if=tools:angle:13:on:1	hold=1000	focus=1230
+button	id=mt_angle_14	parent=mt_root	x=544	y=574	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:14:name	active_if=tools:angle:14:on:1	hold=1000	focus=1232
+button	id=mt_angle_15	parent=mt_root	x=796	y=574	w=244	h=80	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:angle:15:name	active_if=tools:angle:15:on:1	hold=1000	focus=1234
+button	id=mt_lock_tool	parent=mt_root	x=40	y=670	w=496	h=90	text=LOCK AT THE TOOL'S ANGLE	bg=#1D4ED8	color=#F8FAFC	scale=2	hold=1000	focus=1236
+button	id=mt_use_angle	parent=mt_root	x=544	y=670	w=496	h=90	text=USE THIS ANGLE FOR THE TOOL	bg=#334155	color=#F8FAFC	scale=2	focus=1238
+
+# --- table (y=792, h=600) ---
+panel	id=mt_table_panel	parent=mt_root	x=20	y=792	w=1040	h=600	bg=#111827	border=#2D3B50
+label	id=mt_table_title	parent=mt_root	x=40	y=804	w=600	h=36	text=TABLE AS A LATHE SPINDLE	color=#94A3B8	bg=#111827	scale=2
+label	id=mt_table	parent=mt_root	x=40	y=846	w=1000	h=80	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=tools:table	align=center	scale=3
+label	id=mt_speed_lbl	parent=mt_root	x=40	y=966	w=140	h=28	text=RPM	color=#CBD5E1	bg=#111827	scale=2
+button	id=mt_minus_0	parent=mt_root	x=190	y=938	w=130	h=84	text=-100	bg=#334155	color=#F8FAFC	scale=2	focus=1240
+button	id=mt_minus_1	parent=mt_root	x=328	y=938	w=130	h=84	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1242
+label	id=mt_speed	parent=mt_root	x=466	y=938	w=298	h=84	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:speed	align=center	scale=3
+button	id=mt_plus_0	parent=mt_root	x=772	y=938	w=130	h=84	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1244
+button	id=mt_plus_1	parent=mt_root	x=910	y=938	w=130	h=84	text=+100	bg=#334155	color=#F8FAFC	scale=2	focus=1246
+button	id=mt_cw	parent=mt_root	x=40	y=1036	w=328	h=120	text=M3 CLOCKWISE	bg=#15803D	color=#F8FAFC	scale=2	active_if=tools:table_on:1	hold=1000	focus=1248
+button	id=mt_ccw	parent=mt_root	x=376	y=1036	w=328	h=120	text=M4 COUNTER	bg=#15803D	color=#F8FAFC	scale=2	active_if=tools:table_on:2	hold=1000	focus=1250
+button	id=mt_stop	parent=mt_root	x=712	y=1036	w=328	h=120	text=STOP	bg=#B91C1C	color=#F8FAFC	scale=2	focus=1252
+label	id=mt_l_modes	parent=mt_root	x=40	y=1184	w=150	h=28	text=SPEED	color=#CBD5E1	bg=#111827	scale=2
+label	id=mt_modes	parent=mt_root	x=200	y=1172	w=840	h=56	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:modes	align=center	scale=2
+label	id=mt_l_feed	parent=mt_root	x=40	y=1250	w=150	h=28	text=FEED	color=#CBD5E1	bg=#111827	scale=2
+label	id=mt_feed	parent=mt_root	x=200	y=1238	w=840	h=56	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:feed	align=center	scale=2
+label	id=mt_l_limit	parent=mt_root	x=40	y=1316	w=150	h=28	text=LIMIT	color=#CBD5E1	bg=#111827	scale=2
+label	id=mt_limit	parent=mt_root	x=200	y=1304	w=840	h=56	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:limit	align=center	scale=2
+label	id=mt_message	parent=mt_root	x=40	y=1406	w=1000	h=56	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
+panel	id=mt_info_panel	parent=mt_root	x=20	y=1478	w=1040	h=240	bg=#111827	border=#2D3B50
+label	id=mt_info_0	parent=mt_root	x=40	y=1490	w=1000	h=38	text=- M19 R22.5 locks the spindle; M19 alone takes the angle of the tool from the tool table.	color=#94A3B8	bg=#111827	scale=1
+label	id=mt_info_1	parent=mt_root	x=40	y=1535	w=1000	h=38	text=- M3 S300 P2 turns the table, M5 P2 makes it the C axis again. X is a radius, not a diameter.	color=#94A3B8	bg=#111827	scale=1
+label	id=mt_info_2	parent=mt_root	x=40	y=1580	w=1000	h=38	text=- G96 S180 keeps 180 m/min at the edge, G50 S600 limits the speed, G95 F0.2 feeds per turn.	color=#94A3B8	bg=#111827	scale=1
+label	id=mt_info_3	parent=mt_root	x=40	y=1625	w=1000	h=38	text=- A right-hand tool at 180 degrees cuts on the X+ side with M3, a left-hand tool with M4.	color=#94A3B8	bg=#111827	scale=1
+label	id=mt_info_4	parent=mt_root	x=40	y=1670	w=1000	h=38	text=- The buttons run as MDI lines: hold them, in MODE MDI. STOP works in every mode.	color=#94A3B8	bg=#111827	scale=1
+
+action	widget=mt_angle_0	event=click	target=tools:lock:0
+action	widget=mt_angle_1	event=click	target=tools:lock:1
+action	widget=mt_angle_2	event=click	target=tools:lock:2
+action	widget=mt_angle_3	event=click	target=tools:lock:3
+action	widget=mt_angle_4	event=click	target=tools:lock:4
+action	widget=mt_angle_5	event=click	target=tools:lock:5
+action	widget=mt_angle_6	event=click	target=tools:lock:6
+action	widget=mt_angle_7	event=click	target=tools:lock:7
+action	widget=mt_angle_8	event=click	target=tools:lock:8
+action	widget=mt_angle_9	event=click	target=tools:lock:9
+action	widget=mt_angle_10	event=click	target=tools:lock:10
+action	widget=mt_angle_11	event=click	target=tools:lock:11
+action	widget=mt_angle_12	event=click	target=tools:lock:12
+action	widget=mt_angle_13	event=click	target=tools:lock:13
+action	widget=mt_angle_14	event=click	target=tools:lock:14
+action	widget=mt_angle_15	event=click	target=tools:lock:15
+action	widget=mt_lock_tool	event=click	target=tools:lock_tool
+action	widget=mt_use_angle	event=click	target=tools:use_angle
+action	widget=mt_minus_0	event=click	target=tools:speed:-100
+action	widget=mt_minus_1	event=click	target=tools:speed:-10
+action	widget=mt_plus_0	event=click	target=tools:speed:+10
+action	widget=mt_plus_1	event=click	target=tools:speed:+100
+action	widget=mt_cw	event=click	target=tools:table:cw
+action	widget=mt_ccw	event=click	target=tools:table:ccw
+action	widget=mt_stop	event=click	target=tools:table:stop
+include	page=bottom_nav
+
+# ============================================================
+# gear -- power skiving: the gear, its program and the lock between spindle and
+# table. Every gear: bind and action is in ui/gear_page.cpp.
+# ============================================================
+page	id=gear	title=Gear
+panel	id=ge_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=ge_root_title	parent=ge_root	x=40	y=20	w=1000	h=40	text=GEAR SKIVING	bg=#080D18	color=#F8FAFC	align=center	scale=2
+include	page=tool_tabs
+
+# --- the teeth outside and inside, their cutter (y=164, h=1012) ---
+panel	id=ge_data_panel	parent=ge_root	x=20	y=164	w=1040	h=1012	bg=#111827	border=#2D3B50
+button	id=ge_set_0	parent=ge_root	x=40	y=176	w=250	h=64	text=TEETH OUTSIDE	bg=#334155	color=#F8FAFC	scale=2	active_if=gear:set0:1	focus=1300
+button	id=ge_use_0	parent=ge_root	x=298	y=176	w=234	h=64	text=---	bg=#334155	color=#F8FAFC	scale=2	bind=gear:use0	active_if=gear:use0:1	focus=1302
+button	id=ge_set_1	parent=ge_root	x=548	y=176	w=250	h=64	text=TEETH INSIDE	bg=#334155	color=#F8FAFC	scale=2	active_if=gear:set1:1	focus=1304
+button	id=ge_use_1	parent=ge_root	x=806	y=176	w=234	h=64	text=---	bg=#334155	color=#F8FAFC	scale=2	bind=gear:use1	active_if=gear:use1:1	focus=1306
+button	id=ge_f_0	parent=ge_root	x=40	y=250	w=262	h=60	text=TEETH	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:0:selected:1	focus=1308
+label	id=ge_v_0	parent=ge_root	x=310	y=250	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:0:value	align=center	scale=2
+button	id=ge_f_1	parent=ge_root	x=40	y=316	w=262	h=60	text=HAND	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:1:selected:1	focus=1310
+label	id=ge_v_1	parent=ge_root	x=310	y=316	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:1:value	align=center	scale=2
+button	id=ge_f_2	parent=ge_root	x=40	y=382	w=262	h=60	text=MODULE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:2:selected:1	focus=1312
+label	id=ge_v_2	parent=ge_root	x=310	y=382	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:2:value	align=center	scale=2
+button	id=ge_f_3	parent=ge_root	x=40	y=448	w=262	h=60	text=HELIX	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:3:selected:1	focus=1314
+label	id=ge_v_3	parent=ge_root	x=310	y=448	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:3:value	align=center	scale=2
+button	id=ge_f_4	parent=ge_root	x=40	y=514	w=262	h=60	text=PRESSURE ANGLE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:4:selected:1	focus=1316
+label	id=ge_v_4	parent=ge_root	x=310	y=514	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:4:value	align=center	scale=2
+button	id=ge_f_5	parent=ge_root	x=40	y=580	w=262	h=60	text=CUTTER T	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:5:selected:1	focus=1318
+label	id=ge_v_5	parent=ge_root	x=310	y=580	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:5:value	align=center	scale=2
+button	id=ge_f_6	parent=ge_root	x=40	y=646	w=262	h=60	text=UPPER END Z	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:6:selected:1	focus=1320
+label	id=ge_v_6	parent=ge_root	x=310	y=646	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:6:value	align=center	scale=2
+button	id=ge_f_7	parent=ge_root	x=548	y=250	w=262	h=60	text=LOWER END Z	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:7:selected:1	focus=1322
+label	id=ge_v_7	parent=ge_root	x=818	y=250	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:7:value	align=center	scale=2
+button	id=ge_f_8	parent=ge_root	x=548	y=316	w=262	h=60	text=RPM	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:8:selected:1	focus=1324
+label	id=ge_v_8	parent=ge_root	x=818	y=316	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:8:value	align=center	scale=2
+button	id=ge_f_9	parent=ge_root	x=548	y=382	w=262	h=60	text=FEED	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:9:selected:1	focus=1326
+label	id=ge_v_9	parent=ge_root	x=818	y=382	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:9:value	align=center	scale=2
+button	id=ge_f_10	parent=ge_root	x=548	y=448	w=262	h=60	text=PASSES	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:10:selected:1	focus=1328
+label	id=ge_v_10	parent=ge_root	x=818	y=448	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:10:value	align=center	scale=2
+button	id=ge_f_11	parent=ge_root	x=548	y=514	w=262	h=60	text=LAST PASS	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:11:selected:1	focus=1330
+label	id=ge_v_11	parent=ge_root	x=818	y=514	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:11:value	align=center	scale=2
+button	id=ge_f_12	parent=ge_root	x=548	y=580	w=262	h=60	text=CROWN um	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:12:selected:1	focus=1332
+label	id=ge_v_12	parent=ge_root	x=818	y=580	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:12:value	align=center	scale=2
+button	id=ge_f_13	parent=ge_root	x=548	y=646	w=262	h=60	text=LIMIT um	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:13:selected:1	focus=1334
+label	id=ge_v_13	parent=ge_root	x=818	y=646	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:13:value	align=center	scale=2
+label	id=ge_cut_title	parent=ge_root	x=40	y=716	w=130	h=32	text=CUTTER	color=#94A3B8	bg=#111827	scale=2
+label	id=ge_cutter	parent=ge_root	x=170	y=712	w=870	h=40	text=---	color=#DDD6FE	bg=#0A101D	border=#2D3B50	bind=gear:cutter	align=center	scale=2
+button	id=ge_f_14	parent=ge_root	x=40	y=758	w=262	h=60	text=CUTTER TEETH	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:14:selected:1	focus=1336
+label	id=ge_v_14	parent=ge_root	x=310	y=758	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:14:value	align=center	scale=2
+button	id=ge_f_15	parent=ge_root	x=40	y=824	w=262	h=60	text=CUTTER MODULE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:15:selected:1	focus=1338
+label	id=ge_v_15	parent=ge_root	x=310	y=824	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:15:value	align=center	scale=2
+button	id=ge_f_16	parent=ge_root	x=548	y=758	w=262	h=60	text=CUTTER HELIX	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:16:selected:1	focus=1340
+label	id=ge_v_16	parent=ge_root	x=818	y=758	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:16:value	align=center	scale=2
+button	id=ge_f_17	parent=ge_root	x=548	y=824	w=262	h=60	text=DIAMETER	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:17:selected:1	focus=1342
+label	id=ge_v_17	parent=ge_root	x=818	y=824	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:17:value	align=center	scale=2
+button	id=ge_find	parent=ge_root	x=40	y=890	w=492	h=56	text=FIND A CUTTER THAT FITS	bg=#0F766E	color=#F8FAFC	scale=2	focus=1344
+button	id=ge_make	parent=ge_root	x=548	y=890	w=492	h=56	text=MAKE T A SKIVING CUTTER	bg=#334155	color=#F8FAFC	scale=2	focus=1346
+label	id=ge_sel	parent=ge_root	x=40	y=954	w=716	h=64	text=---	color=#94A3B8	bg=#0A101D	border=#2D3B50	bind=gear:selected	align=center	scale=2
+label	id=ge_value	parent=ge_root	x=764	y=954	w=276	h=64	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:value	align=center	scale=2
+button	id=ge_s_0	parent=ge_root	x=40	y=1024	w=160	h=60	text=-100	bg=#334155	color=#F8FAFC	scale=2	focus=1348
+button	id=ge_s_1	parent=ge_root	x=208	y=1024	w=160	h=60	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1350
+button	id=ge_s_2	parent=ge_root	x=376	y=1024	w=160	h=60	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1352
+button	id=ge_s_3	parent=ge_root	x=544	y=1024	w=160	h=60	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1354
+button	id=ge_s_4	parent=ge_root	x=712	y=1024	w=160	h=60	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1356
+button	id=ge_s_5	parent=ge_root	x=880	y=1024	w=160	h=60	text=+100	bg=#334155	color=#F8FAFC	scale=2	focus=1358
+button	id=ge_write	parent=ge_root	x=40	y=1092	w=1000	h=76	text=WRITE THE PROGRAM SKIVE.NGC	bg=#15803D	color=#F8FAFC	scale=2	focus=1360
+
+# --- what comes of it, and the code (y=1184, h=206) ---
+panel	id=ge_out_panel	parent=ge_root	x=20	y=1184	w=1040	h=206	bg=#111827	border=#2D3B50
+label	id=ge_check	parent=ge_root	x=40	y=1190	w=1000	h=44	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:check	align=center	scale=2
+label	id=ge_hint	parent=ge_root	x=40	y=1238	w=1000	h=44	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:hint	align=center	scale=2
+label	id=ge_code1	parent=ge_root	x=40	y=1290	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:code1	align=center	scale=2
+label	id=ge_code2	parent=ge_root	x=40	y=1338	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:code2	align=center	scale=2
+
+# --- the lock (y=1398, h=226) ---
+panel	id=ge_lock_panel	parent=ge_root	x=20	y=1398	w=1040	h=226	bg=#111827	border=#2D3B50
+label	id=ge_lock	parent=ge_root	x=40	y=1404	w=650	h=44	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:lock	align=center	scale=2
+label	id=ge_progress	parent=ge_root	x=700	y=1404	w=340	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:progress	align=center	scale=2
+label	id=ge_l_error	parent=ge_root	x=40	y=1460	w=110	h=28	text=ERROR	color=#CBD5E1	bg=#111827	scale=2
+label	id=ge_error	parent=ge_root	x=160	y=1452	w=430	h=42	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:error	align=center	scale=2
+label	id=ge_l_peak	parent=ge_root	x=40	y=1504	w=110	h=28	text=PEAK	color=#CBD5E1	bg=#111827	scale=2
+label	id=ge_peak	parent=ge_root	x=160	y=1496	w=430	h=42	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=gear:peak	align=center	scale=2
+label	id=ge_l_limit	parent=ge_root	x=40	y=1548	w=110	h=28	text=LIMIT	color=#CBD5E1	bg=#111827	scale=2
+label	id=ge_limit	parent=ge_root	x=160	y=1540	w=430	h=42	text=---	color=#F87171	bg=#0A101D	border=#2D3B50	bind=gear:limit	align=center	scale=2
+label	id=ge_l_spindle	parent=ge_root	x=610	y=1460	w=130	h=28	text=SPINDLE	color=#CBD5E1	bg=#111827	scale=2
+label	id=ge_spindle	parent=ge_root	x=750	y=1452	w=290	h=42	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:spindle	align=center	scale=2
+label	id=ge_l_table	parent=ge_root	x=610	y=1504	w=130	h=28	text=TABLE	color=#CBD5E1	bg=#111827	scale=2
+label	id=ge_table	parent=ge_root	x=750	y=1496	w=290	h=42	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:table	align=center	scale=2
+button	id=ge_clear	parent=ge_root	x=610	y=1540	w=430	h=42	text=CLEAR PEAK	bg=#334155	color=#F8FAFC	scale=2	focus=1362
+label	id=ge_l_tol	parent=ge_root	x=40	y=1590	w=170	h=28	text=GRADE 5 um	color=#CBD5E1	bg=#111827	scale=2
+label	id=ge_tol	parent=ge_root	x=220	y=1584	w=820	h=38	text=---	color=#94A3B8	bg=#0A101D	border=#2D3B50	bind=gear:tolerance	align=center	scale=2
+label	id=ge_message	parent=ge_root	x=40	y=1632	w=1000	h=44	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=gear:message	align=center	scale=2
+panel	id=ge_info_panel	parent=ge_root	x=20	y=1684	w=1040	h=44	bg=#111827	border=#2D3B50
+label	id=ge_info_0	parent=ge_root	x=40	y=1688	w=1000	h=18	text=- ERROR: table against spindle, by their encoders, at the pitch circle. PEAK: in the cut.	color=#94A3B8	bg=#111827	scale=1
+label	id=ge_info_1	parent=ge_root	x=40	y=1708	w=1000	h=18	text=- The grade 5 limits are ISO 1328-1:1995, written from memory: compare them with your standard.	color=#94A3B8	bg=#111827	scale=1
+action	widget=ge_set_0	event=click	target=gear:set:0
+action	widget=ge_use_0	event=click	target=gear:use:0
+action	widget=ge_set_1	event=click	target=gear:set:1
+action	widget=ge_use_1	event=click	target=gear:use:1
+action	widget=ge_f_0	event=click	target=gear:field:0
+action	widget=ge_f_1	event=click	target=gear:field:1
+action	widget=ge_f_2	event=click	target=gear:field:2
+action	widget=ge_f_3	event=click	target=gear:field:3
+action	widget=ge_f_4	event=click	target=gear:field:4
+action	widget=ge_f_5	event=click	target=gear:field:5
+action	widget=ge_f_6	event=click	target=gear:field:6
+action	widget=ge_f_7	event=click	target=gear:field:7
+action	widget=ge_f_8	event=click	target=gear:field:8
+action	widget=ge_f_9	event=click	target=gear:field:9
+action	widget=ge_f_10	event=click	target=gear:field:10
+action	widget=ge_f_11	event=click	target=gear:field:11
+action	widget=ge_f_12	event=click	target=gear:field:12
+action	widget=ge_f_13	event=click	target=gear:field:13
+action	widget=ge_f_14	event=click	target=gear:field:14
+action	widget=ge_f_15	event=click	target=gear:field:15
+action	widget=ge_f_16	event=click	target=gear:field:16
+action	widget=ge_f_17	event=click	target=gear:field:17
+action	widget=ge_find	event=click	target=gear:find
+action	widget=ge_make	event=click	target=gear:make
+action	widget=ge_s_0	event=click	target=gear:step:-100
+action	widget=ge_s_1	event=click	target=gear:step:-10
+action	widget=ge_s_2	event=click	target=gear:step:-1
+action	widget=ge_s_3	event=click	target=gear:step:+1
+action	widget=ge_s_4	event=click	target=gear:step:+10
+action	widget=ge_s_5	event=click	target=gear:step:+100
+action	widget=ge_write	event=click	target=gear:write
+action	widget=ge_clear	event=click	target=gear:clear_peak
 include	page=bottom_nav
 
 # ============================================================
@@ -778,7 +1213,8 @@ button	id=setup_save	parent=service_root	x=380	y=514	w=320	h=78	text=SAVE SETUP	
 button	id=service_probe	parent=service_root	x=720	y=514	w=320	h=78	text=PROBE CYCLES	bg=#0F766E	color=#F8FAFC	scale=2	focus=310
 button	id=service_ethercat	parent=service_root	x=40	y=604	w=320	h=78	text=ETHERCAT	bg=#0F766E	color=#F8FAFC	scale=2	focus=320
 button	id=service_alarms	parent=service_root	x=380	y=604	w=320	h=78	text=ALARMS	bg=#B91C1C	color=#F8FAFC	scale=2	focus=330
-button	id=service_macros	parent=service_root	x=720	y=604	w=320	h=78	text=MACROS	bg=#5B21B6	color=#F8FAFC	scale=2	focus=340
+button	id=service_macros	parent=service_root	x=720	y=604	w=156	h=78	text=MACROS	bg=#5B21B6	color=#F8FAFC	scale=2	focus=340
+button	id=service_mcodes	parent=service_root	x=884	y=604	w=156	h=78	text=M-CODES	bg=#5B21B6	color=#F8FAFC	action=goto:mcodes	scale=2	focus=342
 button	id=service_homing	parent=service_root	x=40	y=694	w=320	h=78	text=HOMING	bg=#0F766E	color=#F8FAFC	scale=2	focus=345
 button	id=service_network	parent=service_root	x=380	y=694	w=320	h=78	text=NETWORK	bg=#0F766E	color=#F8FAFC	scale=2	focus=349
 button	id=service_lights_out	parent=service_root	x=720	y=694	w=320	h=78	text=LIGHTS-OUT	bg=#B45309	color=#F8FAFC	scale=2	focus=350
@@ -1074,7 +1510,7 @@ label	id=macro_active_lbl	parent=macro_root	x=40	y=296	w=150	h=28	text=ACTIVE	co
 label	id=macro_active	parent=macro_root	x=200	y=286	w=840	h=48	text=---	color=#86EFAC	bg=#052E16	border=#22C55E	bind=macro_active	align=center	scale=2
 label	id=macro_count_lbl	parent=macro_root	x=40	y=360	w=150	h=28	text=LOADED	color=#64748B	bg=#111827	scale=1
 label	id=macro_count	parent=macro_root	x=200	y=350	w=260	h=48	text=0	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=macro_count	align=center	scale=2
-label	id=macro_count_hint	parent=macro_root	x=480	y=350	w=560	h=48	text=Use PREV / NEXT below to step through TSV macro sequences.	color=#64748B	bg=#0A101D	border=#1E293B	align=center	scale=1
+button	id=macro_mcodes	parent=macro_root	x=480	y=346	w=560	h=64	text=M-CODES OF THIS MACHINE	bg=#5B21B6	color=#F8FAFC	action=goto:mcodes	scale=2	focus=310
 
 # --- progress panel (y=448, h=220) ---
 panel	id=macro_prog_panel	parent=macro_root	x=20	y=448	w=1040	h=220	bg=#111827	border=#2D3B50
@@ -1111,6 +1547,110 @@ action	widget=macro_prev	event=click	target=macro:prev
 action	widget=macro_next	event=click	target=macro:next
 action	widget=macro_run	event=click	target=macro:run
 action	widget=macro_abort	event=click	target=macro:abort
+include	page=bottom_nav
+
+# ============================================================
+# mcodes -- the M-codes of this machine (with setup_tabs). Every bind and
+# action here is in ui/mcode_editor.cpp.
+# ============================================================
+page	id=mcodes	title=M-Codes
+panel	id=mc_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=mc_title	parent=mc_root	x=40	y=20	w=1000	h=40	text=M-CODES OF THIS MACHINE	bg=#080D18	color=#F8FAFC	align=center	scale=2
+include	page=setup_tabs
+
+# --- list (y=164, h=612) ---
+panel	id=mc_list_panel	parent=mc_root	x=20	y=164	w=1040	h=612	bg=#111827	border=#2D3B50
+label	id=mc_list_title	parent=mc_root	x=40	y=180	w=500	h=36	text=DEFINED HERE	bg=#111827	color=#94A3B8	scale=2
+button	id=mc_page_prev	parent=mc_root	x=720	y=172	w=150	h=52	text=PREV	bg=#334155	color=#F8FAFC	scale=2	focus=1002
+button	id=mc_page_next	parent=mc_root	x=890	y=172	w=150	h=52	text=NEXT	bg=#334155	color=#F8FAFC	scale=2	focus=1004
+button	id=mc_row_0	parent=mc_root	x=40	y=234	w=1000	h=60	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=mcode:0:name	active_if=mcode:0:selected:1	align=left	focus=1006
+button	id=mc_row_1	parent=mc_root	x=40	y=300	w=1000	h=60	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=mcode:1:name	active_if=mcode:1:selected:1	align=left	focus=1008
+button	id=mc_row_2	parent=mc_root	x=40	y=366	w=1000	h=60	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=mcode:2:name	active_if=mcode:2:selected:1	align=left	focus=1010
+button	id=mc_row_3	parent=mc_root	x=40	y=432	w=1000	h=60	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=mcode:3:name	active_if=mcode:3:selected:1	align=left	focus=1012
+button	id=mc_row_4	parent=mc_root	x=40	y=498	w=1000	h=60	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=mcode:4:name	active_if=mcode:4:selected:1	align=left	focus=1014
+button	id=mc_row_5	parent=mc_root	x=40	y=564	w=1000	h=60	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=mcode:5:name	active_if=mcode:5:selected:1	align=left	focus=1016
+button	id=mc_row_6	parent=mc_root	x=40	y=630	w=1000	h=60	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=mcode:6:name	active_if=mcode:6:selected:1	align=left	focus=1018
+button	id=mc_row_7	parent=mc_root	x=40	y=696	w=1000	h=60	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=mcode:7:name	active_if=mcode:7:selected:1	align=left	focus=1020
+
+# --- editor (y=792, h=748) ---
+panel	id=mc_edit_panel	parent=mc_root	x=20	y=792	w=1040	h=748	bg=#111827	border=#2D3B50
+label	id=mc_l_number	parent=mc_root	x=40	y=832	w=160	h=32	text=NUMBER	bg=#111827	color=#CBD5E1	scale=2
+button	id=mc_num_0	parent=mc_root	x=210	y=808	w=92	h=76	text=-100	bg=#334155	color=#F8FAFC	scale=2	focus=1022
+button	id=mc_num_1	parent=mc_root	x=310	y=808	w=92	h=76	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1024
+button	id=mc_num_2	parent=mc_root	x=410	y=808	w=92	h=76	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1026
+label	id=mc_number	parent=mc_root	x=510	y=808	w=230	h=76	text=---	bg=#0A101D	color=#38BDF8	bind=mcode:number	border=#2D3B50	align=center	scale=2
+button	id=mc_num_3	parent=mc_root	x=748	y=808	w=92	h=76	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1028
+button	id=mc_num_4	parent=mc_root	x=848	y=808	w=92	h=76	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1030
+button	id=mc_num_5	parent=mc_root	x=948	y=808	w=92	h=76	text=+100	bg=#334155	color=#F8FAFC	scale=2	focus=1032
+label	id=mc_l_does	parent=mc_root	x=40	y=920	w=160	h=32	text=IT	bg=#111827	color=#CBD5E1	scale=2
+button	id=mc_does_0	parent=mc_root	x=210	y=896	w=203	h=76	text=SWITCHES ON	bg=#1E3A8A	color=#F8FAFC	scale=1	active_if=mcode:does:0	focus=1034
+button	id=mc_does_1	parent=mc_root	x=419	y=896	w=203	h=76	text=SWITCHES OFF	bg=#1E3A8A	color=#F8FAFC	scale=1	active_if=mcode:does:1	focus=1036
+button	id=mc_does_2	parent=mc_root	x=628	y=896	w=203	h=76	text=RUNS MACRO	bg=#1E3A8A	color=#F8FAFC	scale=1	active_if=mcode:does:2	focus=1038
+button	id=mc_does_3	parent=mc_root	x=837	y=896	w=203	h=76	text=DOES NOTHING	bg=#1E3A8A	color=#F8FAFC	scale=1	active_if=mcode:does:3	focus=1040
+label	id=mc_l_target	parent=mc_root	x=40	y=1008	w=160	h=32	text=WHAT	bg=#111827	color=#CBD5E1	scale=2
+button	id=mc_target_prev	parent=mc_root	x=210	y=984	w=92	h=76	text=<	bg=#334155	color=#F8FAFC	scale=2	focus=1042
+label	id=mc_target	parent=mc_root	x=310	y=984	w=630	h=76	text=---	bg=#0A101D	color=#38BDF8	bind=mcode:target	border=#2D3B50	align=center	scale=2
+button	id=mc_target_next	parent=mc_root	x=948	y=984	w=92	h=76	text=>	bg=#334155	color=#F8FAFC	scale=2	focus=1044
+label	id=mc_l_wait	parent=mc_root	x=40	y=1096	w=160	h=32	text=WAITS FOR	bg=#111827	color=#CBD5E1	scale=2
+button	id=mc_wait_prev	parent=mc_root	x=210	y=1072	w=92	h=76	text=<	bg=#334155	color=#F8FAFC	scale=2	focus=1046
+label	id=mc_wait	parent=mc_root	x=310	y=1072	w=630	h=76	text=---	bg=#0A101D	color=#38BDF8	bind=mcode:wait	border=#2D3B50	align=center	scale=2
+button	id=mc_wait_next	parent=mc_root	x=948	y=1072	w=92	h=76	text=>	bg=#334155	color=#F8FAFC	scale=2	focus=1048
+label	id=mc_l_value	parent=mc_root	x=40	y=1184	w=160	h=32	text=TO BE	bg=#111827	color=#CBD5E1	scale=2
+button	id=mc_value_1	parent=mc_root	x=210	y=1160	w=160	h=76	text=ON	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=mcode:wait_value:1	focus=1050
+button	id=mc_value_0	parent=mc_root	x=378	y=1160	w=160	h=76	text=OFF	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=mcode:wait_value:0	focus=1052
+label	id=mc_l_time	parent=mc_root	x=556	y=1184	w=150	h=32	text=AT MOST	bg=#111827	color=#CBD5E1	scale=2
+button	id=mc_time_down	parent=mc_root	x=710	y=1160	w=92	h=76	text=-	bg=#334155	color=#F8FAFC	scale=2	focus=1054
+label	id=mc_time	parent=mc_root	x=810	y=1160	w=130	h=76	text=---	bg=#0A101D	color=#38BDF8	bind=mcode:time	border=#2D3B50	align=center	scale=2
+button	id=mc_time_up	parent=mc_root	x=948	y=1160	w=92	h=76	text=+	bg=#334155	color=#F8FAFC	scale=2	focus=1056
+label	id=mc_l_when	parent=mc_root	x=40	y=1272	w=160	h=32	text=WHEN	bg=#111827	color=#CBD5E1	scale=2
+button	id=mc_when_0	parent=mc_root	x=210	y=1248	w=411	h=76	text=BEFORE THE MOTION	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=mcode:when:0	focus=1058
+button	id=mc_when_1	parent=mc_root	x=629	y=1248	w=411	h=76	text=AFTER THE MOTION	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=mcode:when:1	focus=1060
+label	id=mc_message	parent=mc_root	x=40	y=1336	w=1000	h=56	text=---	bg=#0A101D	color=#FBBF24	border=#2D3B50	bind=mcode:message	align=center	scale=2
+button	id=mc_new	parent=mc_root	x=40	y=1404	w=240	h=112	text=NEW	bg=#334155	color=#F8FAFC	scale=2	focus=1062
+button	id=mc_save	parent=mc_root	x=293	y=1404	w=240	h=112	text=SAVE	bg=#15803D	color=#F8FAFC	scale=2	focus=1064
+button	id=mc_delete	parent=mc_root	x=546	y=1404	w=240	h=112	text=DELETE	bg=#B91C1C	color=#F8FAFC	scale=2	hold=1000	focus=1066
+button	id=mc_test	parent=mc_root	x=799	y=1404	w=241	h=112	text=TEST	bg=#B45309	color=#F8FAFC	scale=2	hold=1000	focus=1068
+
+# --- notes (y=1556, h=164) ---
+panel	id=mc_info_panel	parent=mc_root	x=20	y=1556	w=1040	h=164	bg=#111827	border=#2D3B50
+label	id=mc_info_0	parent=mc_root	x=40	y=1572	w=1000	h=38	text=- A program that uses a code neither miniOS, a macro nor this list has stops with an alarm.	bg=#111827	color=#94A3B8	scale=1
+label	id=mc_info_1	parent=mc_root	x=40	y=1618	w=1000	h=38	text=- SAVE writes mcodes.tsv to the SD card. Outputs and inputs are named in embedded_signals.tsv.	bg=#111827	color=#94A3B8	scale=1
+label	id=mc_info_2	parent=mc_root	x=40	y=1664	w=1000	h=38	text=- TEST runs the saved code at once, like an MDI line. DELETE and TEST have to be held.	bg=#111827	color=#94A3B8	scale=1
+
+action	widget=mc_page_prev	event=click	target=mcode:page:prev
+action	widget=mc_page_next	event=click	target=mcode:page:next
+action	widget=mc_row_0	event=click	target=mcode:select:0
+action	widget=mc_row_1	event=click	target=mcode:select:1
+action	widget=mc_row_2	event=click	target=mcode:select:2
+action	widget=mc_row_3	event=click	target=mcode:select:3
+action	widget=mc_row_4	event=click	target=mcode:select:4
+action	widget=mc_row_5	event=click	target=mcode:select:5
+action	widget=mc_row_6	event=click	target=mcode:select:6
+action	widget=mc_row_7	event=click	target=mcode:select:7
+action	widget=mc_num_0	event=click	target=mcode:number:-100
+action	widget=mc_num_1	event=click	target=mcode:number:-10
+action	widget=mc_num_2	event=click	target=mcode:number:-1
+action	widget=mc_num_3	event=click	target=mcode:number:+1
+action	widget=mc_num_4	event=click	target=mcode:number:+10
+action	widget=mc_num_5	event=click	target=mcode:number:+100
+action	widget=mc_does_0	event=click	target=mcode:does:0
+action	widget=mc_does_1	event=click	target=mcode:does:1
+action	widget=mc_does_2	event=click	target=mcode:does:2
+action	widget=mc_does_3	event=click	target=mcode:does:3
+action	widget=mc_target_prev	event=click	target=mcode:target:prev
+action	widget=mc_target_next	event=click	target=mcode:target:next
+action	widget=mc_wait_prev	event=click	target=mcode:wait:prev
+action	widget=mc_wait_next	event=click	target=mcode:wait:next
+action	widget=mc_value_1	event=click	target=mcode:wait_value:1
+action	widget=mc_value_0	event=click	target=mcode:wait_value:0
+action	widget=mc_time_down	event=click	target=mcode:time:down
+action	widget=mc_time_up	event=click	target=mcode:time:up
+action	widget=mc_when_0	event=click	target=mcode:when:0
+action	widget=mc_when_1	event=click	target=mcode:when:1
+action	widget=mc_new	event=click	target=mcode:new
+action	widget=mc_save	event=click	target=mcode:save
+action	widget=mc_delete	event=click	target=mcode:delete
+action	widget=mc_test	event=click	target=mcode:test
 include	page=bottom_nav
 
 # ============================================================

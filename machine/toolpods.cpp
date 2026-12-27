@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 #include "toolpods.hpp"
+#include "toollibrary.hpp"
 
 #include "cnc/offsets.hpp"
 #include "motion/motion.hpp"
@@ -74,6 +75,8 @@ Service g_service;
 void Service::reset() noexcept {
     count_ = 0;
     for (auto& pod : pods_) pod = Pod{};
+    changer_ = Changer{};
+    setter_ = Setter{};
 }
 
 size_t Service::pod_count() const noexcept {
@@ -105,6 +108,10 @@ const Pod* Service::pod_by_id(const char* id) const noexcept {
 
 int Service::resolve_motion_axis(const char* axis_name) const noexcept {
     if (!axis_name || !*axis_name) return -1;
+    if (axis_name[0] >= '0' && axis_name[0] <= '9') {
+        const long n = parse_long(axis_name);
+        return n < static_cast<long>(motion::MAX_AXES) ? static_cast<int>(n) : -1;
+    }
     switch (axis_name[0]) {
         case 'X': case 'x': return 0;
         case 'Y': case 'y': return 1;
@@ -122,7 +129,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
     reset();
     const char* p = buf;
     const char* end = buf + len;
-    char line[256];
+    char line[384];
     while (p < end) {
         p = next_line(p, end, line, sizeof(line));
         if (line[0] == '\0' || line[0] == '#') continue;
@@ -146,6 +153,8 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             pod.machine_y = parse_float(field_value(rest, "y", g, sizeof(g)), 0.0f);
             pod.machine_z = parse_float(field_value(rest, "z", h, sizeof(h)), 0.0f);
             pod.locked = true;
+            // Gauge length of the tool that machine zero was set with.
+            changer_.gauge_zero = parse_float(field_value(rest, "gauge_zero", a, sizeof(a)), changer_.gauge_zero);
             continue;
         }
         if (kernel::util::kstrcmp(line, "station") == 0 && count_ > 0) {
@@ -158,7 +167,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
                 }
             }
             auto& pod = pods_[pod_idx];
-            if (pod.station_count >= 16) continue;
+            if (pod.station_count >= Pod::MAX_STATIONS) continue;
             auto& station = pod.stations[pod.station_count++];
             station.used = true;
             station.index = static_cast<uint16_t>(parse_long(field_value(rest, "index", b, sizeof(b)), 0));
@@ -171,6 +180,77 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             station.virtual_tool = static_cast<uint16_t>(parse_long(field_value(rest, "virtual_tool", a, sizeof(a)), station.physical_tool));
             const char* name = field_value(rest, "name", b, sizeof(b));
             kernel::util::k_snprintf(station.name, sizeof(station.name), "%s", name ? name : "station");
+            // What the tool measures, for the tool table: `length` against the tool
+            // that machine zero was set with, `reach` and `angle` of a turning tool.
+            // Or a tool of the library, by its number there.
+            const char* item = field_value(rest, "library", d, sizeof(d));
+            if (item && station.virtual_tool >= 1) {
+                const size_t row = static_cast<size_t>(station.virtual_tool - 1);
+                if (toollibrary::g_service.fill(row, static_cast<size_t>(parse_long(item)),
+                                                static_cast<uint8_t>(parse_long(field_value(rest, "ext", c, sizeof(c))))) &&
+                    cnc::offsets::g_service.tool_offsets()[row].kind == cnc::offsets::ToolKind::Turn) {
+                    (void)cnc::offsets::g_service.set_tool_kind(row, cnc::offsets::ToolKind::Turn,
+                        static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f));
+                }
+                continue;
+            }
+            const char* length = field_value(rest, "length", d, sizeof(d));
+            if (length && station.virtual_tool >= 1 && station.virtual_tool <= cnc::offsets::TOOL_OFFSET_COUNT) {
+                using cnc::offsets::ToolKind;
+                auto& table = cnc::offsets::g_service;
+                const size_t row = static_cast<size_t>(station.virtual_tool - 1);
+                const float len = parse_float(length);
+                (void)table.set_tool_value(row, len, parse_float(field_value(rest, "radius", e, sizeof(e))), 0.0f);
+                (void)table.set_tool_length_vec(row, parse_float(field_value(rest, "reach", f, sizeof(f))), 0.0f, len);
+                const char* kind = field_value(rest, "kind", c, sizeof(c));
+                const auto is = [&](const char* k) { return kind && kernel::util::kstrcmp(kind, k) == 0; };
+                (void)table.set_tool_kind(row, is("turn") ? ToolKind::Turn : is("drill") ? ToolKind::Drill
+                                               : is("probe") ? ToolKind::Probe : is("skive") ? ToolKind::Skive : ToolKind::Mill,
+                                          static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f), station.name);
+            }
+        }
+        if (kernel::util::kstrcmp(line, "setter") == 0) {
+            Setter st{};
+            st.used = true;
+            struct { const char* key; float* to; } numbers[] = {
+                {"x", &st.x}, {"y", &st.y}, {"z", &st.z}, {"radius", &st.radius}, {"z_safe", &st.z_safe}};
+            for (auto& n : numbers) {
+                const char* v = field_value(rest, n.key, c, sizeof(c));
+                if (v) *n.to = parse_float(v); else st.used = false;
+            }
+            const char* signal = field_value(rest, "signal", d, sizeof(d));
+            kernel::util::k_snprintf(st.signal, sizeof(st.signal), "%s", signal ? signal : "");
+            const char* kind = field_value(rest, "kind", c, sizeof(c));
+            st.laser = kind && kernel::util::kstrcmp(kind, "laser") == 0;
+            if (st.used && (st.laser || st.radius > 0.0f) && st.signal[0]) setter_ = st;
+        }
+        if (kernel::util::kstrcmp(line, "changer") == 0) {
+            Changer ch{};
+            ch.gauge_zero = changer_.gauge_zero;
+            const char* pod_id = field_value(rest, "pod", a, sizeof(a));
+            for (size_t i = 0; pod_id && i < count_; ++i) {
+                if (kernel::util::kstrcmp(pods_[i].id, pod_id) == 0) { ch.pod = i; ch.used = true; }
+            }
+            const long slide = parse_long(field_value(rest, "slide_axis", b, sizeof(b)), -1);
+            struct { const char* key; float* to; } numbers[] = {
+                {"slide_home", &ch.slide_home}, {"slide_out", &ch.slide_out}, {"x", &ch.x}, {"y", &ch.y},
+                {"z", &ch.z}, {"lift", &ch.lift}, {"z_safe", &ch.z_safe}};
+            for (auto& n : numbers) {
+                const char* v = field_value(rest, n.key, c, sizeof(c));
+                if (v) *n.to = parse_float(v); else ch.used = false;   // a guess would crash the machine
+            }
+            struct { const char* key; char* to; } names[] = {
+                {"unclamp", ch.unclamp}, {"clamped", ch.clamped}, {"unclamped", ch.unclamped},
+                {"door", ch.door}, {"door_opened", ch.door_opened}, {"door_shut", ch.door_shut}};
+            for (auto& n : names) {
+                const char* v = field_value(rest, n.key, d, sizeof(d));
+                kernel::util::k_snprintf(n.to, sizeof(ch.unclamp), "%s", v ? v : "");
+            }
+            ch.angle_mdeg = static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f);
+            if (slide < 0 || slide >= static_cast<long>(motion::MAX_AXES) || !ch.used || ch.lift <= 0.0f ||
+                pods_[ch.pod].motion_axis < 0 || !ch.unclamp[0] || !ch.clamped[0] || !ch.unclamped[0]) continue;
+            ch.slide_axis = static_cast<uint8_t>(slide);
+            changer_ = ch;
         }
     }
     return count_ != 0;

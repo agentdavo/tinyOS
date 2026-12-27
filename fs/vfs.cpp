@@ -29,6 +29,8 @@ extern const char _binary_kinematic_default_5axis_tsv_end[];
                       extern const char _binary_##stem##_end[];
 #include "fs/embedded_machine_meshes.inc"
 #undef X
+extern const char _binary_embedded_tool_library_tsv_start[];
+extern const char _binary_embedded_tool_library_tsv_end[];
 extern const char _binary_embedded_toolpods_tsv_start[];
 extern const char _binary_embedded_toolpods_tsv_end[];
 extern const char _binary_embedded_pallets_tsv_start[];
@@ -160,6 +162,8 @@ void register_embedded_defaults() noexcept {
 #define X(stem, path) register_embedded(path, _binary_##stem##_start, _binary_##stem##_end);
 #include "fs/embedded_machine_meshes.inc"
 #undef X
+    register_embedded("system/machine/embedded_tool_library.tsv",
+                      _binary_embedded_tool_library_tsv_start, _binary_embedded_tool_library_tsv_end);
     register_embedded("system/machine/embedded_toolpods.tsv",
                       _binary_embedded_toolpods_tsv_start, _binary_embedded_toolpods_tsv_end);
     register_embedded("system/machine/embedded_pallets.tsv",

@@ -34,8 +34,8 @@ CORE_CPP = core.cpp hal.cpp util.cpp trace.cpp klog.cpp cli.cpp kernel_globals.c
            devices/device_db.cpp devices/embedded.cpp \
             diag/histogram.cpp diag/jitter.cpp diag/cpu_load.cpp \
 ui/fb.cpp ui/splash.cpp ui/display.cpp ui/operator_api.cpp \
-             ui/ui_builder_tsv.cpp machine/machine_registry.cpp machine/machine_topology.cpp machine/runtime_placement.cpp machine/motion_wiring.cpp automation/macro_runtime.cpp automation/ladder_runtime.cpp automation/probe_runtime.cpp automation/signals.cpp machine/toolpods.cpp machine/pallet.cpp hmi/hmi_service.cpp \
-              cnc/offsets.cpp cnc/programs.cpp cnc/program_stream.cpp cnc/interpreter.cpp cnc/mdi.cpp \
+             ui/ui_builder_tsv.cpp ui/mcode_editor.cpp ui/tool_pages.cpp ui/gear_page.cpp machine/machine_registry.cpp machine/machine_topology.cpp machine/runtime_placement.cpp machine/motion_wiring.cpp machine/mcodes.cpp machine/toolchanger.cpp machine/toolsetter.cpp machine/toollibrary.cpp automation/macro_runtime.cpp automation/ladder_runtime.cpp automation/probe_runtime.cpp automation/signals.cpp machine/toolpods.cpp machine/pallet.cpp hmi/hmi_service.cpp \
+              cnc/offsets.cpp cnc/programs.cpp cnc/program_stream.cpp cnc/interpreter.cpp cnc/gear.cpp cnc/mdi.cpp \
               cnc/setup.cpp cnc/jobs.cpp \
              render/gles1.cpp render/machine_model.cpp render/kinematic_model.cpp \
              render/obj_importer.cpp render/obj_registry.cpp render/stl_importer.cpp \
@@ -251,6 +251,8 @@ $(OBJDIR)/embedded_automation.o: devices/embedded_automation.S \
                                   devices/embedded_toolpods.tsv \
                                   devices/embedded_pallets.tsv \
                                   devices/embedded_jobs.tsv \
+                                  devices/embedded_mcodes.tsv \
+                                  devices/embedded_tool_library.tsv \
                                   | $(OBJDIR)
 	$(AS) $(ASFLAGS) -I. -x assembler-with-cpp -c -o $@ $<
 $(OBJDIR)/embedded_signals.o: devices/embedded_signals.S devices/embedded_signals.tsv | $(OBJDIR)
@@ -292,6 +294,8 @@ $(OBJDIR)/operator_api.o: ui/operator_api.cpp | $(OBJDIR)
 $(OBJDIR)/offsets.o: cnc/offsets.cpp | $(OBJDIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 $(OBJDIR)/programs.o: cnc/programs.cpp | $(OBJDIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+$(OBJDIR)/gear.o: cnc/gear.cpp | $(OBJDIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 $(OBJDIR)/interpreter.o: cnc/interpreter.cpp | $(OBJDIR)
 	$(CC) $(CFLAGS) -c -o $@ $<

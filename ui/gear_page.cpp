@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+#include "gear_page.hpp"
+
+#include "operator_api.hpp"
+
+#include "../cnc/gear.hpp"
+#include "../cnc/interpreter.hpp"
+#include "../cnc/mdi.hpp"
+#include "../cnc/offsets.hpp"
+#include "../cnc/programs.hpp"
+#include "../miniOS.hpp"
+#include "../motion/motion.hpp"
+#include "../util.hpp"
+#include "../util_math.hpp"
+
+#include <cstring>
+
+namespace kernel::ui::gear_page {
+
+namespace {
+
+using cnc::offsets::ToolKind;
+using kernel::util::k_snprintf;
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr const char* kProgram = "SKIVE.NGC";
+
+enum Bind : int { Selected = 0, Value, Cutter, Check, Tolerance, Lock, Error, Peak, Limit, Spindle, Table, Progress, Message,
+                  Code1, Code2, Set0, Set1, Use0, Use1, Hint, Field0 };
+constexpr const char* kNames[] = {"selected", "value", "cutter", "check", "tolerance", "lock", "error", "peak", "limit", "spindle", "table", "progress", "message",
+                                  "code1", "code2", "set0", "set1", "use0", "use1", "hint"};
+static_assert(sizeof(kNames) / sizeof(kNames[0]) == Field0);
+static_assert(Field0 + static_cast<int>(kFields) * 2 == kBinds);
+
+// The last four belong to the cutter and are kept in the tool table.
+enum Id : size_t { Teeth, Hand, Module, Helix, Pressure, Tool, Top, Bottom, Rpm, Feed, Passes, Last, Crown, SyncLimit,
+                   CutTeeth, CutModule, CutHelix, CutDiameter };
+constexpr size_t kGearFields = CutTeeth;
+struct FieldInfo { const char* name; double least, most; int digits; };
+constexpr FieldInfo kField[kFields] = {
+    {"TEETH OF THE GEAR", 8, 400, 0},  {"HAND: STRAIGHT, LEFT OR RIGHT", -1, 1, 0}, {"NORMAL MODULE, mm", 0.2, 10, 2},
+    {"HELIX ANGLE, degrees", 0, 45, 3}, {"PRESSURE ANGLE, degrees", 10, 30, 1}, {"CUTTER, tool number T", 1, 99, 0},
+    {"UPPER END OF THE TEETH, Z mm", -500, 500, 2}, {"LOWER END OF THE TEETH, Z mm", -500, 500, 2}, {"SPINDLE, rpm", 10, 12000, 0},
+    {"FEED, mm PER TURN OF THE TABLE", 0.01, 5, 2}, {"NUMBER OF PASSES", 1, 50, 0}, {"LAST PASS, mm", 0, 1, 2},
+    {"CROWN, um THINNER AT THE ENDS", -100, 100, 1}, {"SYNC LIMIT, um (0 = AUTO)", 0, 200, 1},
+    {"CUTTER: TEETH", 8, 200, 0},      {"CUTTER: NORMAL MODULE, mm", 0.2, 10, 2}, {"CUTTER: HELIX, degrees, + IS RIGHT", -45, 45, 3},
+    {"CUTTER: DIAMETER OVER THE TIPS, mm", 2, 400, 3},
+};
+constexpr double kStart[2][kGearFields] = {
+    {40, 1, 2, 20, 20, 6, 0, -12, 1200, 0.3, 7, 0.1, 8, 0},                     // outside
+    {61, 1, 1, 8, 20, 7, 0, -12, 3000, 0.3, 6, 0.1, 5, 0},                      // inside
+};
+
+struct State {
+    double   value[2][kGearFields]{};
+    bool     use[2] = {true, false};
+    bool     filled = false;
+    size_t   set = 0;                                        // 0 = teeth outside, 1 = inside
+    size_t   field = Teeth;
+    char     message[96]{};
+};
+State g_state;                     // guarded by g_lock
+kernel::core::Spinlock g_lock;
+
+void fill() noexcept {
+    if (g_state.filled) return;
+    for (size_t n = 0; n < 2; ++n) for (size_t i = 0; i < kGearFields; ++i) g_state.value[n][i] = kStart[n][i];
+    g_state.filled = true;
+}
+void say(const char* text) noexcept { kernel::util::safe_strcpy(g_state.message, text, sizeof(g_state.message)); }
+
+const cnc::offsets::ToolOffset& tool(size_t set) noexcept { return cnc::offsets::g_service.tool_offsets()[static_cast<size_t>(g_state.value[set][Tool]) - 1u]; }
+
+double field_value(size_t set, size_t field) noexcept {
+    const auto& t = tool(set);
+    switch (field) {
+        case CutTeeth: return t.teeth;
+        case CutModule: return static_cast<double>(t.module);
+        case CutHelix: return static_cast<double>(t.helix);
+        case CutDiameter: return static_cast<double>(t.radius) * 2.0;
+        default: return g_state.value[set][field];
+    }
+}
+double v(size_t field) noexcept { return field_value(g_state.set, field); }
+// With its sign, as M86 takes it: a right-handed helix is positive.
+double helix(size_t set) noexcept { return g_state.value[set][Hand] * g_state.value[set][Helix]; }
+
+const motion::Axis* table() noexcept {
+    for (size_t i = 0; i < motion::MAX_AXES; ++i) if (motion::g_motion.axis(i).turn.max_rpm > 0) return &motion::g_motion.axis(i);
+    return nullptr;
+}
+
+double crossing(size_t set, const cnc::offsets::ToolOffset& t) noexcept {        // of the axes, degrees
+    const double c = static_cast<double>(t.helix), a = set == 1 ? c - helix(set) : c + helix(set);
+    return a < 0.0 ? -a : a;
+}
+
+// The gear as M86 would take it, with tool `t`. Null, or what is wrong.
+const char* plan_with(size_t set, const cnc::offsets::ToolOffset& t, cnc::gear::Gear& g, cnc::gear::Setup& s) noexcept {
+    const auto& q = g_state.value[set];
+    if (t.kind != ToolKind::Skive) return "this tool is no skiving cutter";
+    const double off = q[Module] - static_cast<double>(t.module);
+    if (off > 1e-4 || off < -1e-4) return "the cutter has another module";
+    if (q[Hand] != 0.0 && q[Helix] == 0.0) return "enter the helix angle";
+    if (q[Top] - q[Bottom] < 0.1) return "the upper end must be above the lower";
+    g.teeth = static_cast<int>(q[Teeth]) * (set == 1 ? -1 : 1);
+    g.module = q[Module];
+    g.helix = helix(set) * kPi / 180.0;
+    g.pressure = q[Pressure] * kPi / 180.0;
+    g.cutter_teeth = t.teeth;
+    g.cutter_helix = static_cast<double>(t.helix) * kPi / 180.0;
+    g.cutter_radius = static_cast<double>(t.radius);
+    if (const char* wrong = cnc::gear::plan(g, -1, s)) return wrong;
+    if (q[Last] >= s.depth) return "the last pass is deeper than the teeth";
+    const motion::Axis* c = table();
+    if (!c) return "this table cannot turn";
+    if (q[Rpm] * g.cutter_teeth / g.count() > c->turn.max_rpm) return "the table cannot follow this speed";
+    const int32_t spindle = operator_api::spindle_axis_index();
+    if (spindle >= 0 && q[Rpm] > motion::g_motion.axis(static_cast<size_t>(spindle)).natural_vmax_cps) return "the spindle is not that fast";
+    return nullptr;
+}
+const char* plan(size_t set, cnc::gear::Gear& g, cnc::gear::Setup& s) noexcept { return plan_with(set, tool(set), g, s); }
+
+// How fast the edges slide down the flanks, m/min: that is what cuts.
+double cutting_speed(size_t set) noexcept {
+    double sn = 0.0, cs = 1.0;
+    kernel::util::math::sincos_d(crossing(set, tool(set)) * kPi / 180.0, sn, cs);
+    return kPi * 2.0 * static_cast<double>(tool(set).radius) * g_state.value[set][Rpm] * sn / 1000.0;
+}
+
+void lock_code(size_t set, char* out, size_t size) noexcept {
+    const auto& q = g_state.value[set];
+    char limit[16] = "";
+    if (q[SyncLimit] > 0.0) k_snprintf(limit, sizeof(limit), " Q%.1f", q[SyncLimit]);
+    k_snprintf(out, size, "M86 I%d K%.3f J%.4f R%.3f%s", static_cast<int>(q[Teeth]) * (set == 1 ? -1 : 1), q[Module], helix(set), q[Pressure], limit);
+}
+void cut_code(size_t set, char* out, size_t size) noexcept {
+    const auto& q = g_state.value[set];
+    k_snprintf(out, size, "M87 Z%.3f R%.3f S%d F%.3f P%d I%.3f Q%.1f", q[Bottom], q[Top], static_cast<int>(q[Rpm]), q[Feed],
+               static_cast<int>(q[Passes]), q[Last], q[Crown]);
+}
+
+// Takes the cutter of the tool table that fits this gear and crosses it nearest to 20
+// degrees, which is the middle of what skiving is done at.
+void find_cutter() noexcept {
+    const auto& all = cnc::offsets::g_service.tool_offsets();
+    size_t best = 0;
+    double off = 1e9;
+    for (size_t i = 0; i < all.size() && i < static_cast<size_t>(kField[Tool].most); ++i) {
+        cnc::gear::Gear g{};
+        cnc::gear::Setup s{};
+        if (plan_with(g_state.set, all[i], g, s)) continue;
+        const double d = crossing(g_state.set, all[i]) - 20.0, size = d < 0.0 ? -d : d;
+        if (size < off) { off = size; best = i + 1; }
+    }
+    if (best == 0) { say("No cutter in the tool table fits: enter one, or load it on the TOOLS page"); return; }
+    g_state.value[g_state.set][Tool] = static_cast<double>(best);
+    char msg[96];
+    k_snprintf(msg, sizeof(msg), "T%u fits. The axes cross at %.1f degrees", static_cast<unsigned>(best), crossing(g_state.set, all[best - 1]));
+    say(msg);
+}
+
+// The cutter's own data, straight into the tool table.
+void set_cutter(size_t field, double n) noexcept {
+    const auto t = tool(g_state.set);
+    const size_t row = static_cast<size_t>(g_state.value[g_state.set][Tool]) - 1u;
+    auto& table = cnc::offsets::g_service;
+    if (t.kind != ToolKind::Skive) { say("This T is another kind of tool. Press MAKE T A SKIVING CUTTER first"); return; }
+    if (cnc::interp::g_runtime.executing(cnc::mdi::Service::channel())) { say("Stop the program first"); return; }
+    if (field == CutDiameter) {
+        (void)table.set_tool_value(row, t.length, static_cast<float>(n * 0.5), t.wear);
+        (void)table.set_tool_measured(row, false);
+        say("M37 will measure the diameter before the gear is cut");
+        return;
+    }
+    const auto teeth = static_cast<uint16_t>(field == CutTeeth ? n : t.teeth);
+    const double module = field == CutModule ? n : static_cast<double>(t.module), angle = field == CutHelix ? n : static_cast<double>(t.helix);
+    (void)table.set_tool_teeth(row, teeth, static_cast<float>(angle), static_cast<float>(module));
+    double sn = 0.0, cs = 1.0;
+    kernel::util::math::sincos_d(angle * kPi / 180.0, sn, cs);
+    (void)table.set_tool_value(row, t.length, static_cast<float>(module * teeth / (2.0 * cs) + 1.25 * module), t.wear);
+    (void)table.set_tool_library(row, -1, t.ext, 0);
+    (void)table.set_tool_measured(row, false);
+    say("The diameter is now that of a standard cutter: correct it if yours differs");
+}
+
+void make_cutter() noexcept {
+    const auto t = tool(g_state.set);
+    const size_t row = static_cast<size_t>(g_state.value[g_state.set][Tool]) - 1u;
+    if (t.kind == ToolKind::Skive) { say("It is one already"); return; }
+    if (cnc::interp::g_runtime.executing(cnc::mdi::Service::channel())) { say("Stop the program first"); return; }
+    (void)cnc::offsets::g_service.set_tool_kind(row, ToolKind::Skive, 0, "SKIVING CUTTER");
+    (void)cnc::offsets::g_service.set_tool_teeth(row, 17, 0.0f, static_cast<float>(g_state.value[g_state.set][Module]));
+    set_cutter(CutTeeth, 17);
+    say("Now enter its teeth, module, helix and diameter");
+}
+
+void write() noexcept {
+    const size_t channel = cnc::mdi::Service::channel();
+    if (cnc::interp::g_runtime.executing(channel)) { say("Stop the program first"); return; }
+    if (!g_state.use[0] && !g_state.use[1]) { say("Not written: switch OUTSIDE or INSIDE on"); return; }
+    double root[2] = {0.0, 0.0};
+    for (size_t n = 0; n < 2; ++n) {
+        if (!g_state.use[n]) continue;
+        cnc::gear::Gear g{};
+        cnc::gear::Setup s{};
+        if (const char* wrong = plan(n, g, s)) {
+            char msg[96];
+            k_snprintf(msg, sizeof(msg), "Not written: %s: %s", n == 1 ? "INSIDE" : "OUTSIDE", wrong);
+            say(msg);
+            return;
+        }
+        root[n] = n == 1 ? s.pitch_radius + 1.25 * g.module : s.pitch_radius - 1.25 * g.module;
+    }
+    if (g_state.use[0] && g_state.use[1] && root[0] - root[1] < 1.0) { say("Not written: no wall is left between the teeth inside and outside"); return; }
+    char text[1024];
+    size_t used = 0;
+    const auto put = [&](const char* line) {
+        if (used + strlen(line) + 2 > sizeof(text)) { used = sizeof(text); return; }        // caught below
+        while (*line) text[used++] = *line++;
+        text[used++] = '\n';
+        text[used] = '\0';
+    };
+    char line[96];
+    put("(WRITTEN BY THE PAGE GEAR)");
+    put("G21 G90 G17 G94");
+    for (size_t n = 0; n < 2; ++n) {
+        if (!g_state.use[n]) continue;
+        const auto& q = g_state.value[n];
+        k_snprintf(line, sizeof(line), "(--- %s: %d TEETH, MODULE %.2f, %s ---)", n == 1 ? "INSIDE" : "OUTSIDE", static_cast<int>(q[Teeth]), q[Module],
+                   q[Hand] == 0.0 ? "STRAIGHT" : q[Hand] > 0.0 ? "RIGHT" : "LEFT");
+        put(line);
+        k_snprintf(line, sizeof(line), "T%d M6", static_cast<int>(q[Tool]));
+        put(line);
+        put("M37");
+        lock_code(n, line, sizeof(line));
+        put(line);
+        put("M8");
+        cut_code(n, line, sizeof(line));
+        put(line);
+        put("M88");
+        put("M9");                                           // the tool setter's laser needs it off
+    }
+    put("M30");
+    if (!cnc::programs::g_store.write_program(kProgram, text) || !operator_api::select_program_by_name(channel, kProgram)) {
+        say("Not written: the program store does not take it");
+        return;
+    }
+    say("SKIVE.NGC is selected: look at it, then MODE AUTO, CYCLE START");
+}
+
+// Millionths of 6 degrees as an error at the pitch circle and as an angle.
+void show_error(int32_t units, char* out, size_t size) noexcept {
+    const auto& g = cnc::interp::g_runtime.gear(cnc::mdi::Service::channel());
+    const double um = units * 6e-6 * kPi / 180.0 * g.setup.pitch_radius * 1000.0;
+    k_snprintf(out, size, "%.2f um   %.2f arcsec", um, units * 6e-6 * 3600.0);
+}
+
+// The angle of an axis from the ring on it, from its motor if there is none.
+void show_angle(const motion::Axis& a, char* out, size_t size) noexcept {
+    double turns = 0.0;
+    if (a.ring.fitted()) {
+        if (!a.ring.good()) { k_snprintf(out, size, "NO ANSWER"); return; }
+        const int64_t whole = 1ll << a.ring.bits;
+        turns = static_cast<double>(((a.ring.counts % whole) + whole) % whole) / static_cast<double>(whole);
+    } else if (a.drive) {
+        constexpr int64_t kTurn = 60'000'000;
+        const int64_t unit = a.turn.unit != 0 && a.drive->units_per_rev != 0 ? static_cast<int64_t>(a.drive->units_per_rev) * 1'000'000 : kTurn;
+        const int64_t at = a.drive->fine_position() % unit;
+        turns = static_cast<double>(at < 0 ? at + unit : at) / static_cast<double>(unit);
+    }
+    k_snprintf(out, size, "%.4f%s", turns * 360.0, a.ring.fitted() ? "" : "  MOTOR");
+}
+
+void show_field(size_t i, char* out, size_t size) noexcept {
+    if (i >= CutTeeth && tool(g_state.set).kind != ToolKind::Skive) { k_snprintf(out, size, "---"); return; }
+    if (i == Hand) { k_snprintf(out, size, "%s", v(i) == 0.0 ? "STRAIGHT" : v(i) > 0.0 ? "RIGHT" : "LEFT"); return; }
+    if (i == Helix && v(Hand) == 0.0) { k_snprintf(out, size, "---"); return; }
+    if (i == SyncLimit && v(i) == 0.0) { k_snprintf(out, size, "AUTO"); return; }
+    if (kField[i].digits == 0) k_snprintf(out, size, "%d", static_cast<int>(v(i)));
+    else if (kField[i].digits == 1) k_snprintf(out, size, "%.1f", v(i));
+    else if (kField[i].digits == 2) k_snprintf(out, size, "%.2f", v(i));
+    else k_snprintf(out, size, "%.3f", v(i));
+}
+
+} // namespace
+
+void action(const char* verb) noexcept {
+    kernel::core::ScopedLock lock(g_lock);
+    fill();
+    auto& s = g_state;
+    size_t at = 0;
+    if (strncmp(verb, "field:", 6) == 0) {
+        const auto n = static_cast<size_t>(kernel::util::parse_double_at(verb + 6, at));
+        if (n < kFields) s.field = n;
+        say("");
+    } else if (strncmp(verb, "step:", 5) == 0) {
+        // Steps of the last digit shown, times 1, 10, 100.
+        const auto& f = kField[s.field];
+        double by = kernel::util::parse_double_at(verb + 5, at), scale = 1.0;
+        for (int i = 0; i < f.digits; ++i) scale *= 10.0;
+        if (s.field == Hand) by = by > 0 ? 1.0 : -1.0;
+        const double sum = v(s.field) * scale + by;
+        double n = static_cast<double>(static_cast<int64_t>(sum + (sum < 0 ? -0.5 : 0.5))) / scale;
+        n = n < f.least ? f.least : n > f.most ? f.most : n;
+        say("");
+        if (s.field >= CutTeeth) { set_cutter(s.field, n); return; }
+        s.value[s.set][s.field] = n;
+        if (s.field == Hand && n != 0.0 && s.value[s.set][Helix] == 0.0) s.value[s.set][Helix] = 15.0;
+    } else if (strcmp(verb, "set:0") == 0 || strcmp(verb, "set:1") == 0) {
+        s.set = verb[4] == '1' ? 1 : 0;
+        say("");
+    } else if (strcmp(verb, "use:0") == 0 || strcmp(verb, "use:1") == 0) {
+        const size_t n = verb[4] == '1' ? 1 : 0;
+        s.use[n] = !s.use[n];
+        s.set = n;
+        say("");
+    } else if (strcmp(verb, "find") == 0) {
+        find_cutter();
+    } else if (strcmp(verb, "make") == 0) {
+        make_cutter();
+    } else if (strcmp(verb, "write") == 0) {
+        write();
+    } else if (strcmp(verb, "clear_peak") == 0) {
+        motion::g_motion.clear_sync_peak();
+    }
+}
+
+int bind_index(const char* name) noexcept {
+    for (int i = 0; i < Field0; ++i) if (strcmp(name, kNames[i]) == 0) return i;
+    if (strncmp(name, "field:", 6) != 0) return -1;      // field:<n>:value, field:<n>:selected
+    int n = 0;
+    const char* p = name + 6;
+    if (*p < '0' || *p > '9') return -1;
+    while (*p >= '0' && *p <= '9' && n < 100) n = n * 10 + (*p++ - '0');
+    if (n >= static_cast<int>(kFields)) return -1;
+    return strcmp(p, ":value") == 0 ? Field0 + n * 2 : strcmp(p, ":selected") == 0 ? Field0 + n * 2 + 1 : -1;
+}
+
+void text(int bind, char* out, size_t size) noexcept {
+    kernel::core::ScopedLock lock(g_lock);
+    fill();
+    out[0] = '\0';
+    const auto& link = motion::g_motion.sync_link();
+    const auto& state = cnc::interp::g_runtime.gear(cnc::mdi::Service::channel());
+    const bool on = link.on.load(std::memory_order_acquire);
+    switch (bind) {
+        case Selected: k_snprintf(out, size, "%s", kField[g_state.field].name); return;
+        case Value: show_field(g_state.field, out, size); return;
+        case Cutter: {
+            const auto& t = tool(g_state.set);
+            k_snprintf(out, size, "T%d  %s%s", static_cast<int>(v(Tool)), t.name[0] ? t.name : "EMPTY",
+                       t.kind != ToolKind::Skive ? ": NO SKIVING CUTTER" : t.measured ? "   MEASURED" : "");
+            return;
+        }
+        case Check: {
+            cnc::gear::Gear g{};
+            cnc::gear::Setup s{};
+            if (const char* wrong = plan(g_state.set, g, s)) { k_snprintf(out, size, "NOT POSSIBLE: %s", wrong); return; }
+            k_snprintf(out, size, "POSSIBLE   A %.1f   CUTTING %d m/min   TABLE %d rpm", s.tilt * 180.0 / kPi,
+                       static_cast<int>(cutting_speed(g_state.set) + 0.5), static_cast<int>(v(Rpm) * g.cutter_teeth / g.count() + 0.5));
+            return;
+        }
+        case Tolerance: {
+            cnc::gear::Gear g{};
+            cnc::gear::Setup s{};
+            if (plan(g_state.set, g, s)) { k_snprintf(out, size, "---"); return; }
+            const auto t = cnc::gear::grade5(g.module, 2.0 * s.pitch_radius, v(Top) - v(Bottom));
+            k_snprintf(out, size, "PITCH %.1f   TOTAL %.1f   PROFILE %.1f   LEAD %.1f", t.pitch, t.total_pitch, t.profile, t.lead);
+            return;
+        }
+        case Lock: {
+            const char* lost = link.lost.load(std::memory_order_acquire);
+            if (on) k_snprintf(out, size, "LOCKED  %d : %d", link.den, link.num < 0 ? -link.num : link.num);
+            else k_snprintf(out, size, "%s", lost ? lost : "FREE");
+            return;
+        }
+        case Error: if (on) show_error(link.error.load(std::memory_order_relaxed), out, size); else k_snprintf(out, size, "---"); return;
+        case Peak: if (state.on) show_error(link.peak.load(std::memory_order_relaxed), out, size); else k_snprintf(out, size, "---"); return;
+        case Limit: if (state.on) show_error(state.limit, out, size); else k_snprintf(out, size, "---"); return;
+        case Spindle: {
+            const int32_t i = operator_api::spindle_axis_index();
+            if (i >= 0) show_angle(motion::g_motion.axis(static_cast<size_t>(i)), out, size);
+            return;
+        }
+        case Table: if (const motion::Axis* t = table()) show_angle(*t, out, size); return;
+        case Progress:
+            if (state.cutting) k_snprintf(out, size, "PASS %u OF %u", static_cast<unsigned>(state.pass < state.passes ? state.pass + 1 : state.passes), static_cast<unsigned>(state.passes));
+            else k_snprintf(out, size, "%s", state.on ? "M86" : "---");
+            return;
+        case Message: kernel::util::safe_strcpy(out, g_state.message, size); return;
+        case Code1: lock_code(g_state.set, out, size); return;
+        case Code2: cut_code(g_state.set, out, size); return;
+        case Use0: k_snprintf(out, size, "%s", g_state.use[0] ? "IN PROGRAM" : "LEFT OUT"); return;
+        case Use1: k_snprintf(out, size, "%s", g_state.use[1] ? "IN PROGRAM" : "LEFT OUT"); return;
+        case Hint: {
+            cnc::gear::Gear g{};
+            cnc::gear::Setup s{};
+            if (plan(g_state.set, g, s)) { k_snprintf(out, size, "BLANK ---"); return; }
+            const double tip = 2.0 * (s.pitch_radius + (g_state.set == 1 ? -1.0 : 1.0) * g.module);
+            k_snprintf(out, size, "%s %.3f   DEPTH %.2f   ROOM BELOW %.1f", g_state.set == 1 ? "BORE OF THE BLANK" : "BLANK DIAMETER", tip, s.depth, s.overrun);
+            return;
+        }
+        default: break;
+    }
+    if (bind >= Field0 && (bind - Field0) % 2 == 0) show_field(static_cast<size_t>(bind - Field0) / 2, out, size);
+}
+
+int32_t value(int bind) noexcept {
+    kernel::core::ScopedLock lock(g_lock);
+    if (bind >= Field0 && (bind - Field0) % 2 == 1) return static_cast<size_t>(bind - Field0) / 2 == g_state.field ? 1 : 0;
+    if (bind == Set0 || bind == Set1) return g_state.set == static_cast<size_t>(bind - Set0) ? 1 : 0;
+    if (bind == Use0 || bind == Use1) return g_state.use[bind - Use0] ? 1 : 0;
+    if (bind == Lock) return motion::g_motion.sync_link().on.load(std::memory_order_acquire) ? 1 : 0;
+    return 0;
+}
+
+} // namespace kernel::ui::gear_page

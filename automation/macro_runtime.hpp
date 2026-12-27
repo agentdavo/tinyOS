@@ -97,6 +97,7 @@ public:
     bool start(size_t channel, size_t idx) noexcept;
     bool start_by_id(size_t channel, const char* id) noexcept;
     bool start_mcode(size_t channel, uint16_t mcode) noexcept;
+    bool has_mcode(long mcode) const noexcept;
     bool stop(size_t channel) noexcept;
     bool tick_channel(size_t channel) noexcept;
     void tick() noexcept;

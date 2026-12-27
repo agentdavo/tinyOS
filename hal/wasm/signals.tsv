@@ -1,7 +1,23 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # The browser machine has servos but no input or output terminals yet, so the
-# door, the limit switches and the E-stop input keep their boot values.
+# door, the limit switches and the E-stop input keep their boot values. The
+# outputs below can be switched, by M-codes too, but nothing hangs on them.
+signal	name=coolant_flood	source=ec.do	master=0	slave=20	bit=0	writable=1
+signal	name=coolant_mist	source=ec.do	master=0	slave=20	bit=1	writable=1
+signal	name=chuck_clamp	source=ec.do	master=0	slave=20	bit=2	writable=1
+signal	name=air_blast_cmd	source=ec.do	master=0	slave=20	bit=3	writable=1
+signal	name=chip_conveyor	source=ec.do	master=0	slave=20	bit=4	writable=1
+signal	name=work_light	source=ec.do	master=0	slave=20	bit=5	writable=1
 signal	name=x_servo_status	source=ec.statusword	master=0	slave=0	value_type=int
 signal	name=x_servo_pos	source=ec.position_actual	master=0	slave=0	value_type=int
 signal	name=main_spindle_status	source=ec.statusword	master=0	slave=6	value_type=int
 signal	name=main_spindle_pos	source=ec.position_actual	master=0	slave=6	value_type=int
+# The drawbar, the shutter of the tool magazine and the touching tool setter. The
+# simulated machine reads the outputs and sets the inputs (hal/wasm/sim.cpp).
+signal	name=tool_unclamp	source=ec.do	master=0	slave=20	bit=8	writable=1
+signal	name=magazine_door	source=ec.do	master=0	slave=20	bit=9	writable=1
+signal	name=tool_clamped	source=ec.do	master=0	slave=20	bit=10	writable=1
+signal	name=tool_unclamped	source=ec.do	master=0	slave=20	bit=11	writable=1
+signal	name=magazine_open	source=ec.do	master=0	slave=20	bit=12	writable=1
+signal	name=magazine_shut	source=ec.do	master=0	slave=20	bit=13	writable=1
+signal	name=tool_setter	source=ec.do	master=0	slave=20	bit=14	writable=1

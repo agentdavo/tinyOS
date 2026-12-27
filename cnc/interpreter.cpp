@@ -14,6 +14,10 @@
 #include "../ui/operator_api.hpp"
 #include "../miniOS.hpp"
 #include "../klog.hpp"
+#include "../machine/mcodes.hpp"
+#include "../machine/toolchanger.hpp"
+#include "../machine/toolpods.hpp"
+#include "../machine/toolsetter.hpp"
 #include "../util.hpp"
 #include "../util_math.hpp"
 
@@ -81,6 +85,14 @@ struct ParsedLine {
     bool has_j = false;
     bool has_k = false;
     bool has_r = false;
+    uint8_t g_code_count = 0;
+    bool scaling_off = false;       // G50 / G50.1, which must stand without words
+    int per_rev = -1;               // G95 = 1, G94 = 0
+    int css = -1;                   // G96 = 1, G97 = 0
+    double s_word = 0.0;
+    // The first thing on the line that miniOS cannot do. Skipping it would cut
+    // something else than was programmed, so the program stops there.
+    char error[48]{};
 };
 
 inline int32_t round_to_i32(double v) noexcept {
@@ -98,10 +110,13 @@ inline bool is_rotary_letter(char word) noexcept {
 }
 
 void set_fault(Runtime::ChannelState& state, const char* reason) noexcept {
-    state.state = State::Fault;
+    // The panel reads the reason, from another thread, once it sees the state.
     state.fault_line = state.line;
+    state.halted = false;
     kernel::util::safe_strcpy(state.fault_reason, reason ? reason : "fault",
                               sizeof(state.fault_reason));
+    std::atomic_thread_fence(std::memory_order_release);
+    state.state = State::Fault;
 }
 
 bool is_space(char c) {
@@ -142,7 +157,18 @@ bool solve_arc_center_from_radius(double start_u, double start_v,
     return true;
 }
 
-double parse_number(const char* s, size_t& idx) {
+#define LINE_ERROR(parsed, ...) \
+    do { if (!(parsed).error[0]) kernel::util::k_snprintf((parsed).error, sizeof((parsed).error), __VA_ARGS__); } while (0)
+
+double parse_number(const char* s, size_t& idx, char word, ParsedLine& parsed) {
+    while (is_space(s[idx])) ++idx;
+    size_t digit = idx;
+    if (s[digit] == '-' || s[digit] == '+') ++digit;
+    if (s[digit] == '.') ++digit;
+    if (s[digit] < '0' || s[digit] > '9') {
+        LINE_ERROR(parsed, "%c has no number", word);
+        return 0.0;
+    }
     return kernel::util::parse_double_at(s, idx);
 }
 
@@ -176,9 +202,43 @@ static void set_feed(Runtime::ChannelState& state, const ParsedLine& parsed) noe
     state.feed_default = false;
 }
 
+static int spindle_axis() noexcept { return kernel::ui::operator_api::spindle_axis_index(); }
+
+// The table that can turn like a lathe's chuck, or -1.
+static int table_axis() noexcept {
+    for (size_t i = 0; i < motion::MAX_AXES; ++i) if (motion::g_motion.axis(i).turn.max_rpm > 0) return static_cast<int>(i);
+    return -1;
+}
+
+static bool turning_tool(const Runtime::ChannelState& state) noexcept {
+    return offsets::g_service.tool_offsets()[state.active_tool].kind == offsets::ToolKind::Turn;
+}
+
+// What G94 to G97 and G50 S change. F means something else after G94 or G95, so
+// the old one is not used any longer.
+static void set_modes(Runtime::ChannelState& state, const ParsedLine& parsed) noexcept {
+    if (parsed.per_rev >= 0 && state.per_rev != (parsed.per_rev == 1)) {
+        state.per_rev = parsed.per_rev == 1;
+        state.feed = 0;
+        state.feed_rate = 0.0;
+    }
+    if (parsed.css == 0 && state.css) state.table_rpm = state.table_told;
+    if (parsed.css >= 0) state.css = parsed.css == 1;
+    if (!parsed.set_spindle) return;
+    if (parsed.scaling_off) state.rpm_limit = parsed.spindle;
+    else if (state.css) state.css_speed = parsed.s_word < 0.0 ? 0.0 : parsed.s_word;
+    else if (state.table_on && parsed.m_code_count == 0) state.table_rpm = state.table_rpm < 0 ? -parsed.spindle : parsed.spindle;
+}
+
 // G05.1 Q1 [R1..R10] / G05 P10000 switch high-speed contouring on, G05.1 Q0 /
 // G05 P0 off. Returns what is wrong with the line, or nullptr.
+static void check_line(const Runtime& runtime, size_t channel, ParsedLine& parsed) noexcept;
+// Longest line read, with the zero behind it.
+static constexpr size_t kLineSize = 256;
+
 static const char* set_contour(Runtime::ChannelState& state, const ParsedLine& parsed) noexcept {
+    if (parsed.g_code_count > 1 || parsed.m_code_count != 0 || parsed.set_feed || parsed.set_spindle ||
+        parsed.tool_word >= 0) return "G05 / G05.1 needs a line of its own";
     for (const bool word : parsed.axis_words) if (word) return "G05 / G05.1 needs a line of its own";
     bool on = false;
     double level = 5.0;
@@ -204,6 +264,40 @@ static const char* set_contour(Runtime::ChannelState& state, const ParsedLine& p
 Runtime g_runtime;
 
 Runtime::Runtime() noexcept = default;
+
+void Runtime::apply_tool_length(size_t channel) noexcept {
+    auto& state = channels_[channel];
+    const auto& t = offsets::g_service.tool_offsets()[state.length_tool];
+    double x = t.length_x, y = t.length_y;
+    if (t.kind == offsets::ToolKind::Turn) {
+        // From the edge to the spindle axis. The spindle turns clockwise from above.
+        double s = 0.0, c = 1.0;
+        sincos_d((state.lock_mdeg >= 0 ? state.lock_mdeg : t.angle_mdeg) * kPiD / 180'000.0, s, c);
+        x = -t.length_x * c;
+        y = t.length_x * s;
+    }
+    const auto counts = [&](char word, double v) {
+        uint8_t ax = 0;
+        return round_to_i32(v * (resolve_axis_word(channel, word, ax) ? motion::g_motion.counts_per_unit(ax)
+                                                                      : motion::DEFAULT_COUNTS_PER_UNIT));
+    };
+    state.tool_length_counts   = counts('Z', t.length);
+    state.tool_length_x_counts = counts('X', x);
+    state.tool_length_y_counts = counts('Y', y);
+    refresh_tip(channel);
+}
+
+void Runtime::take_positions(size_t channel) noexcept {
+    auto& state = channels_[channel];
+    const uint64_t axes = program_axes(channel);
+    for (size_t i = 0; i < motion::MAX_AXES; ++i) {
+        if (((axes >> i) & 1u) == 0 || motion::g_motion.turning(i)) continue;
+        const int32_t at = motion::g_motion.axis(i).actual_pos.load(std::memory_order_relaxed);
+        const int64_t off = static_cast<int64_t>(at) - state.targets[i];
+        if (off > um(10) || off < -um(10)) state.targets[i] = at;
+    }
+    refresh_tip(channel);
+}
 
 uint64_t Runtime::now_us() const noexcept {
     auto* t = kernel::g_platform ? kernel::g_platform->get_timer_ops() : nullptr;
@@ -254,6 +348,19 @@ bool Runtime::load_selected(size_t channel) noexcept {
     ch.active_work = offsets::g_service.active_work();
     ch.active_tool = offsets::g_service.active_tool();
     ch.pending_tool = ch.active_tool;
+    ch.pending_none = false;
+    ch.length_tool = ch.active_tool;
+    const int table = table_axis();
+    ch.table_on = table >= 0 && motion::g_motion.turning(static_cast<size_t>(table)) &&
+                  motion::g_motion.axis(static_cast<size_t>(table)).velocity_goal != 0;
+    ch.table_rpm = ch.table_told = ch.table_on ? motion::g_motion.axis(static_cast<size_t>(table)).velocity_goal : 0;
+    ch.css = ch.per_rev = false;
+    ch.css_speed = 0.0;
+    ch.rpm_limit = 0;
+    ch.lock_mdeg = -1;
+    if (!motion::g_motion.oriented(static_cast<size_t>(spindle_axis()), &ch.lock_mdeg)) ch.lock_mdeg = -1;
+    ch.wait_for = ChannelState::For::Macro;
+    ch.off_after = 0;
     ch.tool_length_active = false;
     ch.tool_length_counts = 0;
     ch.tool_length_x_counts = 0;
@@ -262,7 +369,9 @@ bool Runtime::load_selected(size_t channel) noexcept {
     ch.coolant_flood = false;
     ch.sweep = Runtime::ChannelState::SweepState{};
     ch.cycle = Runtime::ChannelState::CycleState{};
-    ch.spindle_off_after = ch.coolant_off_after = ch.ending = false;
+    ch.gear = Runtime::ChannelState::GearState{};
+    ch.off_after = 0;
+    ch.coolant_off_after = ch.ending = false;
     for (size_t i = 0; i < motion::MAX_AXES; ++i) {
         ch.targets[i] = motion::g_motion.axis(i).actual_pos.load(std::memory_order_relaxed);
     }
@@ -270,6 +379,25 @@ bool Runtime::load_selected(size_t channel) noexcept {
     ch.loaded = true;
     ch.state = State::Ready;
     return true;
+}
+
+static int32_t lock_angle(const Runtime::ChannelState& state, const ParsedLine& parsed) noexcept;
+
+static const char* not_ready(const Runtime::ChannelState& ch) noexcept {
+    const int table = table_axis();
+    if (table >= 0) {
+        const auto& a = motion::g_motion.axis(static_cast<size_t>(table));
+        if (ch.table_on && !(motion::g_motion.turning(static_cast<size_t>(table)) && a.velocity_goal != 0)) {
+            return "the table does not turn: start at M3 P2";
+        }
+        // Left as a spindle by a stop.
+        if (!ch.table_on && motion::g_motion.turning(static_cast<size_t>(table)) &&
+            !motion::g_motion.set_turning(static_cast<size_t>(table), false)) return "the table is still turning";
+    }
+    if (ch.line == 0) return nullptr;
+    const auto& changer = machine::toolchanger::g_service;
+    if (changer.present() && changer.known() && changer.tool() != ch.active_tool + 1u) return "another tool is in the spindle";
+    return nullptr;
 }
 
 bool Runtime::start(size_t channel) noexcept {
@@ -280,7 +408,15 @@ bool Runtime::start(size_t channel) noexcept {
     // Another program may have been opened since: never go on in its middle.
     if (ch.program_index != programs::g_store.loaded(channel)) ch.loaded = false;
     if (scanning(channel)) return false;
+    if (machine::toolchanger::g_service.busy() || machine::toolsetter::g_service.busy()) return false;
     if (!ch.loaded && !load_selected(channel)) return false;
+    // After a restart in the middle: the machine has to be as the lines before
+    // that one would have left it.
+    if (const char* wrong = not_ready(ch)) {
+        set_fault(ch, wrong);
+        rewind(channel);
+        return false;
+    }
     ch.run_epoch = motion::g_motion.stop_epoch();
     ch.state = State::Running;
     return true;
@@ -309,9 +445,14 @@ void Runtime::rewind(size_t channel) noexcept {
     ch.scan_target = 0;
     ch.fault_pending = false;
     ch.cycle = ChannelState::CycleState{};
+    if (ch.gear.on) ch.table_on = false;                 // tick() takes the lock off
+    ch.gear = ChannelState::GearState{};
     for (auto& out : ch.pending_outputs) out = ChannelState::PendingOutput{};
     ch.pending_outputs_count = 0;
-    ch.spindle_off_after = ch.coolant_off_after = ch.ending = false;
+    ch.off_after = 0;
+    ch.coolant_off_after = ch.ending = false;
+    ch.next_m = ch.after_count = 0;
+    ch.wait_signal[0] = '\0';
     ch.loaded = false;
 }
 
@@ -344,7 +485,9 @@ bool Runtime::halt_if_stopped(size_t channel) noexcept {
     if (!estop && ch.run_epoch == motion::g_motion.stop_epoch()) return false;
     ch.line = ch.cut_line;       // where the machine was, not where it was reading
     // Fault, not Complete: the job scheduler counts Complete as a finished part.
-    set_fault(ch, estop ? "E-STOP" : "stopped by operator");
+    const char* lost = ch.gear.on ? motion::g_motion.sync_link().lost.load(std::memory_order_acquire) : nullptr;
+    set_fault(ch, estop ? "E-STOP" : lost ? lost : "stopped by operator");
+    ch.halted = !lost;
     rewind(channel);
     return true;
 }
@@ -395,7 +538,7 @@ bool Runtime::restart_at_line(size_t channel, size_t target_line) noexcept {
 
     const auto* program = programs::g_store.loaded_program(channel);
     if (!program || !program->loaded) {
-        state.state = State::Fault;
+        set_fault(state, "no program loaded");
         return false;
     }
 
@@ -418,7 +561,7 @@ bool Runtime::scan_to(size_t channel, size_t target_line, size_t max_lines) noex
     if (!program) { set_fault(state, "no program loaded"); rewind(channel); return true; }
     while (state.line < target_line && state.text_offset < program->text_size) {
         if (max_lines-- == 0) return false;
-        char line[256];
+        char line[kLineSize];
         size_t next_offset = state.text_offset;
         switch (stream::g_readers[channel].line(state.text_offset, line, sizeof(line), next_offset)) {
             case stream::Got::Line: break;
@@ -433,7 +576,15 @@ bool Runtime::scan_to(size_t channel, size_t target_line, size_t max_lines) noex
 
         ParsedLine parsed{};
         if (!parse_line(line, parsed)) continue;
-        if (parsed.contour_code != 0) { (void)set_contour(state, parsed); continue; }
+        check_line(*this, channel, parsed);
+        const char* wrong = parsed.error[0] ? parsed.error
+                          : parsed.contour_code != 0 ? set_contour(state, parsed) : nullptr;
+        if (wrong) {
+            set_fault(state, wrong);
+            rewind(channel);
+            return true;
+        }
+        if (parsed.contour_code != 0) continue;
 
         // Modal-only application. Mirrors tick_channel's state updates but
         // skips anything that would command motion or external peripherals:
@@ -458,8 +609,9 @@ bool Runtime::scan_to(size_t channel, size_t target_line, size_t max_lines) noex
         }
         if (parsed.set_canned_cycle >= 0) state.canned_cycle = static_cast<uint8_t>(parsed.set_canned_cycle);
         if (parsed.set_retract_mode) state.retract_r_plane = parsed.retract_r_plane;
-        set_feed(state, parsed);
-        if (parsed.set_spindle) state.spindle = parsed.spindle;
+        set_modes(state, parsed);
+    set_feed(state, parsed);
+        if (parsed.set_spindle && !state.css && !state.table_on && !parsed.scaling_off) state.spindle = parsed.spindle;
 
         if (parsed.select_work >= 0) {
             state.active_work = static_cast<size_t>(parsed.select_work);
@@ -483,14 +635,8 @@ bool Runtime::scan_to(size_t channel, size_t target_line, size_t max_lines) noex
                 tool = static_cast<size_t>(parsed.h_word - 1);
             }
             state.tool_length_active = true;
-            const auto& tos = offsets::g_service.tool_offsets()[tool];
-            uint8_t ax_x = 0, ax_y = 1, ax_z = 2;
-            const float cx = resolve_axis_word(channel, 'X', ax_x) ? motion::g_motion.counts_per_unit(ax_x) : motion::DEFAULT_COUNTS_PER_UNIT;
-            const float cy = resolve_axis_word(channel, 'Y', ax_y) ? motion::g_motion.counts_per_unit(ax_y) : motion::DEFAULT_COUNTS_PER_UNIT;
-            const float cz = resolve_axis_word(channel, 'Z', ax_z) ? motion::g_motion.counts_per_unit(ax_z) : motion::DEFAULT_COUNTS_PER_UNIT;
-            state.tool_length_counts   = round_to_i32(tos.length   * cz);
-            state.tool_length_x_counts = round_to_i32(tos.length_x * cx);
-            state.tool_length_y_counts = round_to_i32(tos.length_y * cy);
+            state.length_tool = tool;
+            apply_tool_length(channel);
         }
         if (parsed.tcp_cancel) state.tcp_active = state.tcp_by_program = false;
         if (parsed.tcp_enable) state.tcp_active = state.tcp_by_program = true;
@@ -503,15 +649,8 @@ bool Runtime::scan_to(size_t channel, size_t target_line, size_t max_lines) noex
             if (mc == 6) {
                 state.active_tool = state.pending_tool;
                 if (state.tool_length_active) {
-                    const auto& tos = offsets::g_service.tool_offsets()[state.active_tool];
-                    uint8_t ax_x = 0, ax_y = 1, ax_z = 2;
-                    const float cx = resolve_axis_word(channel, 'X', ax_x) ? motion::g_motion.counts_per_unit(ax_x) : motion::DEFAULT_COUNTS_PER_UNIT;
-                    const float cy = resolve_axis_word(channel, 'Y', ax_y) ? motion::g_motion.counts_per_unit(ax_y) : motion::DEFAULT_COUNTS_PER_UNIT;
-                    const float cz = resolve_axis_word(channel, 'Z', ax_z) ? motion::g_motion.counts_per_unit(ax_z) : motion::DEFAULT_COUNTS_PER_UNIT;
-                    state.tool_length_counts   = round_to_i32(tos.length   * cz);
-                    state.tool_length_x_counts = round_to_i32(tos.length_x * cx);
-                    state.tool_length_y_counts = round_to_i32(tos.length_y * cy);
-                    refresh_tip(channel);
+                    state.length_tool = state.active_tool;
+                    apply_tool_length(channel);
                 }
             } else if (mc == 7) {
                 state.coolant_mist = true;
@@ -523,8 +662,19 @@ bool Runtime::scan_to(size_t channel, size_t target_line, size_t max_lines) noex
             } else if (mc == 3 || mc == 4 || mc == 5) {
                 int32_t speed = parsed.set_spindle ? parsed.spindle : state.spindle;
                 if (speed < 0) speed = -speed;
-                if (mc == 5) state.spindle = 0;
-                else state.spindle = (mc == 4) ? -speed : speed;
+                if (mc != 5 && parsed.p_word == 2) {
+                    state.table_on = true;
+                    if (parsed.set_spindle && !state.css) state.table_rpm = mc == 4 ? -speed : speed;
+                } else if (mc == 5) {
+                    if (parsed.p_word != 1) state.table_on = false;
+                    if (parsed.p_word != 2) state.spindle = 0;
+                } else {
+                    state.spindle = (mc == 4) ? -speed : speed;
+                    state.lock_mdeg = -1;
+                }
+            } else if (mc == 19) {
+                state.lock_mdeg = lock_angle(state, parsed);
+                if (state.tool_length_active) apply_tool_length(channel);
             } else if (mc == 48) {
                 state.override_active = true;
             } else if (mc == 49) {
@@ -632,6 +782,23 @@ bool Runtime::channel_motion_complete(size_t channel) const noexcept {
     return true;
 }
 
+bool Runtime::has_axis(size_t channel, char word) const noexcept {
+    uint8_t axis = 0;
+    if (!resolve_axis_word(channel, word, axis)) return false;
+    if (channel < programs::MAX_CHANNELS && axis_map_[channel][axis_letter_index(word)] >= 0) return true;
+    // A channel whose X, Y and Z are named has the axes that are named, no others.
+    const auto& topo = machine::topology::g_service;
+    uint32_t named = 0;
+    for (size_t i = 0; i < topo.binding_count(); ++i) {
+        const auto* b = topo.binding(i);
+        if (!b || !b->used || b->role != machine::topology::Role::Servo || b->channel != channel) continue;
+        if (b->axis_name[0] == '\0' || b->axis_name[1] != '\0') continue;
+        const size_t letter = axis_letter_index(to_upper_ascii(b->axis_name[0]));
+        if (letter < 6) named |= 1u << letter;
+    }
+    return (named & 7u) != 7u || (named & (1u << axis_letter_index(word))) != 0;
+}
+
 bool Runtime::resolve_axis_word(size_t channel, char word, uint8_t& axis_out) const noexcept {
     if (channel >= motion::g_motion.channel_count()) return false;
     const char uw = to_upper_ascii(word);
@@ -707,9 +874,10 @@ static int32_t units_to_counts_for_axis(const Runtime::ChannelState& state,
 
 // Programmed feed in counts per second. The override is not in it: that acts
 // on the moves in the queue, at the moment it is turned.
+// G95: counts per turn of the spindle, and a move's `seconds` are turns.
 static double feed_cps(const Runtime::ChannelState& state) noexcept {
     const double scale = motion::COUNTS_PER_UNIT * (state.inch_mode && !state.feed_default ? 25.4 : 1.0);
-    return state.feed_rate * scale / 60.0;
+    return state.feed_rate * scale / (state.per_rev ? 1.0 : 60.0);
 }
 
 // Combined-axis Euclidean distance in counts for the participating axes.
@@ -766,6 +934,25 @@ static bool queue_move(Runtime::ChannelState& state, size_t channel, uint64_t ma
                        const int32_t targets[motion::MAX_AXES], bool rapid, double seconds) noexcept {
     if (!within_travel(state, channel, mask, targets)) return false;
     motion::MoveInfo info{};
+    if (!rapid && state.per_rev) {
+        const int by = state.table_on ? table_axis() : spindle_axis();
+        if (by < 0 || (state.table_on ? !state.css && state.table_rpm == 0 : state.spindle == 0)) {
+            set_fault(state, "G95: the spindle does not turn");
+            return false;
+        }
+        info.rev_axis = static_cast<uint8_t>(by);
+    }
+    if (!rapid && state.table_on && turning_tool(state)) {
+        int32_t at = -1;
+        if (!motion::g_motion.oriented(static_cast<size_t>(spindle_axis()), &at)) {
+            set_fault(state, "the turning tool is not locked (M19)");
+            return false;
+        }
+        if (at != state.lock_mdeg) {
+            set_fault(state, "the turning tool is locked elsewhere (M19)");
+            return false;
+        }
+    }
     info.seconds = seconds;
     info.rate    = !state.override_active ? motion::MoveRate::Fixed
                  : rapid ? motion::MoveRate::Rapid : motion::MoveRate::Feed;
@@ -804,10 +991,23 @@ static motion::HomingPlan default_homing_plan() {
     return plan;
 }
 
-// `frac` is the first decimal digit of the G-code (43.4 → frac=4, 49.1 →
-// frac=1). Most G-codes are integer (frac == 0) and the existing dispatch
-// runs unchanged. Decimal cases (G43.4 / G49.1) route into separate
-// ParsedLine flags so executor logic stays a flat set of if-statements.
+// Codes that ask for what miniOS does anyway: arc centres from the start point (G91.1), and the end of something it
+// does not have, so that is never on (G13.1, G15, G50, G50.1, G67, G69).
+static bool g_word_is_normal(int tenths) noexcept {
+    for (const int t : {131, 150, 500, 501, 670, 690, 911}) if (t == tenths) return true;
+    return false;
+}
+
+// Decimals with a meaning of their own; any other one is not supported.
+static bool g_word_known(int code, int frac) noexcept {
+    if (frac != 0) return (code == 43 && frac == 4) || (code == 49 && frac == 1) || (code == 92 && frac == 1);
+    if (code >= 0 && code <= 5) return true;
+    if ((code >= 17 && code <= 21) || (code >= 53 && code <= 59) || (code >= 80 && code <= 83)) return true;
+    for (const int c : {28, 40, 43, 49, 61, 64, 90, 91, 92, 94, 95, 96, 97, 98, 99}) if (c == code) return true;
+    return false;
+}
+
+// `frac` is the decimal of the G-code: 4 in G43.4.
 static void parse_g_word(int code, int frac, ParsedLine& parsed) {
     if (code == 5) {
         parsed.contour_code = frac == 0 ? 50 : frac == 1 ? 51 : -1;
@@ -840,20 +1040,16 @@ static void parse_g_word(int code, int frac, ParsedLine& parsed) {
     } else if (code == 21) {
         parsed.set_inch_mode = true;
         parsed.inch_mode = false;
-    } else if (code == 28 || code == 30) {
+    } else if (code == 28) {
         parsed.home = true;
     } else if (code == 40) {
         parsed.set_cutter_comp = 0;
-    } else if (code == 41) {
-        parsed.set_cutter_comp = 1;
-    } else if (code == 42) {
-        parsed.set_cutter_comp = 2;
     } else if (code == 43) {
-        // G43          — classic tool-length compensation enable.
-        // G43.4 / G43.5 — 5-axis TCP enable (per Fanuc/ISO, also activates tool
-        //                 length offset H so G43.4 H1 works in one block).
+        // G43   — classic tool-length compensation enable.
+        // G43.4 — 5-axis TCP enable (per Fanuc/ISO, also activates tool
+        //         length offset H so G43.4 H1 works in one block).
         parsed.tool_length_enable = true;
-        if (frac == 4 || frac == 5) parsed.tcp_enable = true;
+        if (frac == 4) parsed.tcp_enable = true;
     } else if (code == 49) {
         // G49 cancels tool-length comp AND TCP; G49.1 cancels TCP only.
         parsed.tcp_cancel = true;
@@ -881,6 +1077,10 @@ static void parse_g_word(int code, int frac, ParsedLine& parsed) {
     } else if (code == 92) {
         if (frac == 1) parsed.g92_cancel = true;
         else           parsed.g92_set = true;
+    } else if (code == 94 || code == 95) {
+        parsed.per_rev = code == 95;
+    } else if (code == 96 || code == 97) {
+        parsed.css = code == 96;
     } else if (code == 98) {
         parsed.set_retract_mode = true;
         parsed.retract_r_plane = false;
@@ -890,15 +1090,25 @@ static void parse_g_word(int code, int frac, ParsedLine& parsed) {
     }
 }
 
+// The text of a word for a message, without a long tail.
+static int word_length(const char* s, size_t from, size_t to) noexcept {
+    size_t n = from;
+    while (n < to && !is_space(s[n])) ++n;
+    if (n == from) n = to;
+    return static_cast<int>(n - from < 12 ? n - from : 12);
+}
+
 static bool parse_line(const char* s, ParsedLine& parsed) {
     size_t i = 0;
+    if (s[0] == '\xEF' && s[1] == '\xBB' && s[2] == '\xBF') i = 3;      // UTF-8 mark at the start of a file
     while (is_space(s[i])) ++i;
     if (s[i] == '\0' || s[i] == ';' || s[i] == '/' || s[i] == '%') return false;
 
     bool saw_any_word = false;
+    bool in_comment = false;
     while (s[i] != '\0') {
         if (is_space(s[i])) { ++i; continue; }
-        if (s[i] == ';') break;
+        if (s[i] == ';') { in_comment = true; break; }
         // RS-274 inline parenthesized comment: skip to matching ')' and keep
         // parsing words that follow on the same block.
         if (s[i] == '(') {
@@ -907,80 +1117,142 @@ static bool parse_line(const char* s, ParsedLine& parsed) {
             if (s[i] == ')') ++i;
             continue;
         }
+        const size_t word_at = i;
         const char word = to_upper_ascii(s[i++]);
-        if (word == 'N') {
-            (void)parse_number(s, i);
+        if (word == 'N' || word == 'O') {
+            (void)parse_number(s, i, word, parsed);
         } else if (word == 'G') {
             saw_any_word = true;
-            const double gv = parse_number(s, i);
-            const int   gi = static_cast<int>(gv);
-            int frac = static_cast<int>((gv - gi) * 10.0 + 0.5);
-            if (frac >= 10) frac = 9;
-            if (frac < 0)   frac = 0;
-            parse_g_word(gi, frac, parsed);
+            const double gv = parse_number(s, i, word, parsed);
+            const double in_range = gv >= 0.0 && gv < 1000.0 ? gv * 10.0 : 0.5;
+            const int tenths = static_cast<int>(in_range + 0.5);
+            const bool whole = absf(static_cast<float>(in_range - tenths)) < 1e-3f;
+            if (whole && g_word_is_normal(tenths)) {
+                if (tenths == 500 || tenths == 501) parsed.scaling_off = true;
+            } else if (whole && (g_word_known(tenths / 10, tenths % 10) || tenths / 10 == 5)) {
+                parse_g_word(tenths / 10, tenths % 10, parsed);
+            } else {
+                LINE_ERROR(parsed, "G%.*s is not supported", word_length(s, word_at + 1, i), &s[word_at + 1]);
+            }
+            ++parsed.g_code_count;
         } else if (word == 'M') {
             saw_any_word = true;
-            const long mc = static_cast<long>(parse_number(s, i));
-            if (parsed.m_code_count < ParsedLine::MAX_MCODES_PER_LINE) {
+            const double mv = parse_number(s, i, word, parsed);
+            const long mc = mv >= 0.0 && mv < 100000.0 ? static_cast<long>(mv) : -1;
+            if (static_cast<double>(mc) != mv) {
+                LINE_ERROR(parsed, "M%.*s is not supported", word_length(s, word_at + 1, i), &s[word_at + 1]);
+            } else if (parsed.m_code_count < ParsedLine::MAX_MCODES_PER_LINE) {
                 parsed.m_codes[parsed.m_code_count++] = mc;
+            } else {
+                LINE_ERROR(parsed, "more than %u M-codes on one line", static_cast<unsigned>(ParsedLine::MAX_MCODES_PER_LINE));
             }
         } else if (word == 'F') {
             saw_any_word = true;
-            const double fv = parse_number(s, i);
+            const double fv = parse_number(s, i, word, parsed);
             parsed.feed_rate = fv > 0.0 && fv < 1e9 ? fv : 0.0;
             parsed.feed = static_cast<uint32_t>(parsed.feed_rate + 0.5);
             parsed.set_feed = true;
         } else if (word == 'S') {
             saw_any_word = true;
-            parsed.spindle = round_to_i32(parse_number(s, i));
+            parsed.s_word = parse_number(s, i, word, parsed);
+            parsed.spindle = round_to_i32(parsed.s_word);
             parsed.set_spindle = true;
         } else if (word == 'P') {
             saw_any_word = true;
-            parsed.p_float = parse_number(s, i);
+            parsed.p_float = parse_number(s, i, word, parsed);
             parsed.p_word = static_cast<long>(parsed.p_float);
             parsed.has_p = true;
         } else if (word == 'Q') {
             saw_any_word = true;
-            parsed.q_float = parse_number(s, i);
+            parsed.q_float = parse_number(s, i, word, parsed);
             parsed.q_word = static_cast<long>(parsed.q_float);
             parsed.has_q = true;
         } else if (word == 'T') {
             saw_any_word = true;
-            parsed.tool_word = static_cast<long>(parse_number(s, i));
+            parsed.tool_word = static_cast<long>(parse_number(s, i, word, parsed));
         } else if (word == 'H') {
             saw_any_word = true;
-            parsed.h_word = static_cast<long>(parse_number(s, i));
+            parsed.h_word = static_cast<long>(parse_number(s, i, word, parsed));
         } else if (word == 'D') {
             saw_any_word = true;
-            parsed.d_word = static_cast<long>(parse_number(s, i));
+            parsed.d_word = static_cast<long>(parse_number(s, i, word, parsed));
         } else if (word == 'I') {
             saw_any_word = true;
-            parsed.i_word = parse_number(s, i);
+            parsed.i_word = parse_number(s, i, word, parsed);
             parsed.has_i = true;
         } else if (word == 'J') {
             saw_any_word = true;
-            parsed.j_word = parse_number(s, i);
+            parsed.j_word = parse_number(s, i, word, parsed);
             parsed.has_j = true;
         } else if (word == 'K') {
             saw_any_word = true;
-            parsed.k_word = parse_number(s, i);
+            parsed.k_word = parse_number(s, i, word, parsed);
             parsed.has_k = true;
         } else if (word == 'R') {
             saw_any_word = true;
-            parsed.r_word = parse_number(s, i);
+            parsed.r_word = parse_number(s, i, word, parsed);
             parsed.has_r = true;
         } else {
             const size_t axis = axis_letter_index(word);
             if (axis < 6) {
                 saw_any_word = true;
                 parsed.axis_words[axis] = true;
-                parsed.axis_values[axis] = parse_number(s, i);
+                parsed.axis_values[axis] = parse_number(s, i, word, parsed);
             } else {
                 while (s[i] && !is_space(s[i]) && s[i] != ';' && s[i] != '(') ++i;
+                if (word > ' ' && word < 127) {
+                    LINE_ERROR(parsed, "%.*s is not supported", word_length(s, word_at, i), &s[word_at]);
+                } else {
+                    LINE_ERROR(parsed, "unknown character");
+                }
             }
         }
     }
-    return saw_any_word;
+    if (!in_comment && i + 1 >= kLineSize) LINE_ERROR(parsed, "the line is longer than %u characters", static_cast<unsigned>(kLineSize - 2));
+    bool axis = false;
+    for (const bool w : parsed.axis_words) axis = axis || w;
+    if (parsed.scaling_off && axis) LINE_ERROR(parsed, "G50 with axis words is not supported");
+    if (parsed.scaling_off && parsed.set_spindle && (parsed.m_code_count != 0 || parsed.s_word < 1.0)) LINE_ERROR(parsed, "G50 S needs a line of its own");
+    if (parsed.g92_set && !axis) LINE_ERROR(parsed, "G92 needs an axis word");
+    return saw_any_word || parsed.error[0] != '\0';
+}
+
+// A word that names something this machine does not have.
+static void check_line(const Runtime& runtime, size_t channel, ParsedLine& parsed) noexcept {
+    static constexpr char kLetters[] = "XYZABC";
+    bool named = false;
+    for (const bool w : parsed.axis_words) named = named || w;
+    for (size_t i = 0; i < 6; ++i) {
+        // Its search for a switch is only simulated: with a drive it would wait
+        // for ever. The panel's HOMING page has the drive do it.
+        uint8_t axis = 0;
+        if (parsed.home && (parsed.axis_words[i] || !named) && runtime.has_axis(channel, kLetters[i]) &&
+            runtime.resolve_axis_word(channel, kLetters[i], axis) && motion::g_motion.axis(axis).drive) {
+            LINE_ERROR(parsed, "G28 is not supported for an axis with a drive");
+        }
+        if (parsed.axis_words[i] && !parsed.dwell && !runtime.has_axis(channel, kLetters[i])) {
+            LINE_ERROR(parsed, "this machine has no %c axis", kLetters[i]);
+        }
+    }
+    constexpr long kTools = static_cast<long>(offsets::TOOL_OFFSET_COUNT);
+    if (parsed.tool_word > kTools) LINE_ERROR(parsed, "T%ld is not in the tool table", parsed.tool_word);
+    if (parsed.h_word > kTools) LINE_ERROR(parsed, "H%ld is not in the tool table", parsed.h_word);
+    if (parsed.d_word > kTools) LINE_ERROR(parsed, "D%ld is not in the tool table", parsed.d_word);
+    for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) {
+        const long mc = parsed.m_codes[mi];
+        machine::mcodes::Def def{};
+        if (machine::mcodes::built_in(mc)) {
+            char name[16];
+            if (mc >= 62 && mc <= 65 &&
+                (parsed.p_word < 0 || !automation::signals::aux_dout_signal_name(static_cast<uint32_t>(parsed.p_word), name, sizeof(name)))) {
+                LINE_ERROR(parsed, "M%ld needs P0 to P%u", mc, static_cast<unsigned>(automation::signals::MAX_AUX_DOUT - 1));
+            }
+        } else if (machine::mcodes::reserved(mc)) {
+            LINE_ERROR(parsed, "M%ld is not supported", mc);
+        } else if (!machine::mcodes::g_service.find(mc, def) && !macros::g_runtime.has_mcode(mc)) {
+            LINE_ERROR(parsed, "M%ld is not defined on this machine", mc);
+        }
+    }
 }
 
 static int32_t work_offset_counts(const Runtime::ChannelState& state, char word, uint8_t axis_idx) {
@@ -1765,9 +2037,50 @@ static bool execute_home(Runtime::ChannelState& state,
     return started;
 }
 
+// An M-code of this machine that is to come after its line's motion.
+static bool runs_after(long mc) noexcept {
+    machine::mcodes::Def def{};
+    return machine::mcodes::g_service.find(mc, def) && def.after;
+}
+
+// Runs an M-code that is not built in. False on a fault. If something has to be
+// waited for, the state is WaitingMacro afterwards.
+static bool run_machine_code(Runtime::ChannelState& state, size_t channel, long mc, uint64_t now_us) noexcept {
+    machine::mcodes::Def def{};
+    char why[48];
+    bool ok = true;
+    bool wait = false;
+    if (!machine::mcodes::g_service.find(mc, def)) {
+        ok = wait = macros::g_runtime.start_mcode(channel, static_cast<uint16_t>(mc));
+    } else if (def.does == machine::mcodes::Does::Macro) {
+        ok = wait = macros::g_runtime.start_by_id(channel, def.target);
+    } else if (def.does != machine::mcodes::Does::Nothing) {
+        if (!automation::signals::set_named_signal_bool(def.target, def.does == machine::mcodes::Does::On)) {
+            kernel::util::k_snprintf(why, sizeof(why), "M%ld: output not switched", mc);
+            set_fault(state, why);
+            return false;
+        }
+    }
+    if (!ok) {
+        kernel::util::k_snprintf(why, sizeof(why), "M%ld: its macro cannot start now", mc);
+        set_fault(state, why);
+        return false;
+    }
+    state.wait_code = static_cast<uint16_t>(mc);
+    if (def.wait[0]) {
+        kernel::util::safe_strcpy(state.wait_signal, def.wait, sizeof(state.wait_signal));
+        state.wait_value = def.wait_value;
+        state.wait_until_us = now_us + def.timeout_ms * 1000ull;
+        wait = true;
+    }
+    if (wait) state.state = State::WaitingMacro;
+    return true;
+}
+
 // Does something that is not part of the path, right when the line is read?
 static bool acts_at_once(const ParsedLine& parsed) noexcept {
-    if (parsed.home || parsed.dwell) return true;
+    if (parsed.home || parsed.dwell || parsed.css >= 0 || (parsed.scaling_off && parsed.set_spindle)) return true;
+    if (parsed.set_spindle && parsed.m_code_count == 0) return true;
     for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) {
         switch (parsed.m_codes[mi]) {
             case 0: case 1: case 2: case 30:     // handled after the motion
@@ -1776,7 +2089,7 @@ static bool acts_at_once(const ParsedLine& parsed) noexcept {
             case 62: case 63:                    // tied to the path
                 break;
             default:
-                return true;
+                if (!runs_after(parsed.m_codes[mi])) return true;
         }
     }
     return false;
@@ -1784,10 +2097,433 @@ static bool acts_at_once(const ParsedLine& parsed) noexcept {
 
 static void stop_spindle(Runtime::ChannelState& state) noexcept {
     state.spindle = 0;
-    const int spindle_axis = kernel::ui::operator_api::spindle_axis_index();
-    if (spindle_axis >= 0) {
-        (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis), 0, state.run_epoch);
+    if (const int axis = spindle_axis(); axis >= 0) {
+        (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(axis), 0, state.run_epoch);
     }
+}
+
+// The spindle angle a line with M19 asks for: R, or where the loaded tool cuts.
+static int32_t lock_angle(const Runtime::ChannelState& state, const ParsedLine& parsed) noexcept {
+    if (!parsed.has_r) return offsets::g_service.tool_offsets()[state.active_tool].angle_mdeg;
+    int32_t at = round_to_i32(parsed.r_word * 1000.0) % 360'000;
+    return at < 0 ? at + 360'000 : at;
+}
+
+// The table's speed: S, or what S m/min makes at the X of the tool (G96). X zero
+// is the middle of the table. Follows the tool and the override knob.
+static int32_t table_speed(const Runtime::ChannelState& state, const Runtime& runtime, size_t channel) noexcept {
+    const auto& table = motion::g_motion.axis(static_cast<size_t>(table_axis()));
+    double rpm = state.table_rpm < 0 ? -state.table_rpm : state.table_rpm;
+    if (state.css) {
+        uint8_t x = 0;
+        if (!runtime.resolve_axis_word(channel, 'X', x)) return 0;
+        double r = static_cast<double>(motion::g_motion.axis(x).commanded_position) - work_offset_counts(state, 'X', x) -
+                   state.g92_offset[0] - (state.tool_length_active ? state.tool_length_x_counts : 0);
+        r = (r < 0.0 ? -r : r) / motion::COUNTS_PER_UNIT;
+        rpm = r > 0.01 ? state.css_speed * 1000.0 * (state.inch_mode ? 0.3048 : 1.0) / (2.0 * kPiD * r) : 1e6;
+    }
+    if (state.override_active && channel < motion::g_motion.channel_count()) {
+        rpm = rpm * motion::g_motion.channel(channel).overrides.spindle_permille / 1000.0;
+    }
+    if (state.rpm_limit > 0 && rpm > state.rpm_limit) rpm = state.rpm_limit;
+    if (rpm > table.turn.max_rpm) rpm = table.turn.max_rpm;
+    return round_to_i32(state.table_rpm < 0 ? -rpm : rpm);
+}
+
+static void drive_table(Runtime::ChannelState& state, const Runtime& runtime, size_t channel) noexcept {
+    if (!state.table_on || state.gear.on || state.wait_for == Runtime::ChannelState::For::TableOn ||
+        state.wait_for == Runtime::ChannelState::For::TableOff) return;
+    const int32_t rpm = table_speed(state, runtime, channel);
+    if (rpm != state.table_told &&
+        motion::g_motion.set_axis_velocity(static_cast<size_t>(table_axis()), rpm, state.run_epoch)) state.table_told = rpm;
+}
+
+// ----- power skiving: M86, M87, M88. The geometry is in gear.hpp.
+
+static constexpr double kDeg = kPiD / 180.0;
+
+// Where the axes are with the cutter `centre` mm beside the work's axis and `s` mm above
+// its zero.
+static void gear_place(const Runtime::ChannelState::GearState& g, double centre, double s,
+                       int32_t targets[motion::MAX_AXES]) noexcept {
+    targets[g.axis[0]] = round_to_i32(g.base[0] + g.along[0] * s + g.setup.side * centre * motion::COUNTS_PER_UNIT);
+    targets[g.axis[1]] = round_to_i32(g.base[1] + g.along[1] * s);
+    targets[g.axis[2]] = round_to_i32(g.base[2] + g.along[2] * s);
+    targets[g.axis[3]] = g.tilt;
+}
+
+// M86 I<teeth, negative = internal> K<module> J<helix> R<pressure angle> Q<sync limit, um>
+// P<angle of a tooth space>. Null, or why not.
+static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, size_t channel, const ParsedLine& parsed) noexcept {
+    auto& g = state.gear;
+    g = Runtime::ChannelState::GearState{};
+    auto& m = motion::g_motion;
+    const int table = table_axis();
+    const int spindle = spindle_axis();
+    if (table < 0 || spindle < 0 || m.axis(static_cast<size_t>(spindle)).turn.steps == 0) return "not on this machine";
+    static constexpr char kNeeds[4] = {'X', 'Y', 'Z', 'A'};
+    for (size_t i = 0; i < 4; ++i) if (!runtime.resolve_axis_word(channel, kNeeds[i], g.axis[i])) return "it needs X, Y, Z and A";
+    if (state.tcp_active) return "not with G43.4";
+    if (state.inch_mode) return "G21 only";
+    if (!parsed.has_i || !parsed.has_k) return "I (teeth) and K (module) are needed";
+    const auto& tool = offsets::g_service.tool_offsets()[state.active_tool];
+    if (tool.kind != offsets::ToolKind::Skive) return "the tool is no skiving cutter";
+    const double off = parsed.k_word - tool.module;
+    if (off > 1e-4 || off < -1e-4) return "the cutter has another module";
+    g.gear.teeth = round_to_i32(parsed.i_word);
+    if (g.gear.teeth != parsed.i_word) return "I must be a whole number";
+    g.gear.module = parsed.k_word;
+    g.gear.helix = (parsed.has_j ? parsed.j_word : 0.0) * kDeg;
+    g.gear.pressure = (parsed.has_r ? parsed.r_word : 20.0) * kDeg;
+    g.gear.cutter_teeth = tool.teeth;
+    g.gear.cutter_helix = static_cast<double>(tool.helix) * kDeg;
+    g.gear.cutter_radius = tool.radius;
+
+    // Which way the machine's own axes go, from its kinematics.
+    const auto counts = [](double mm) { return round_to_i32(mm * motion::COUNTS_PER_UNIT); };
+    const int32_t none[3] = {0, 0, 0}, up[3] = {0, 0, counts(100.0)}, beside[3] = {counts(100.0), 0, 0};
+    int32_t p[3], q[3];
+    runtime.compute_tcp_target(none, none, counts(10.0), 0, 0, p);
+    runtime.compute_tcp_target(up, none, counts(10.0), 0, 0, q);
+    const int leans = q[1] > p[1] ? 1 : -1;
+    runtime.compute_tcp_target(none, none, 0, 0, counts(90.0), p);
+    runtime.compute_tcp_target(beside, none, 0, 0, counts(90.0), q);
+    g.clockwise = q[1] < p[1] ? 1 : -1;
+    const auto& tilt = m.axis(g.axis[3]);
+    const int roomy = tilt.sw_limits_active && -static_cast<int64_t>(tilt.sw_limit_neg_counts) > tilt.sw_limit_pos_counts ? -1 : 1;
+    if (const char* wrong = gear::plan(g.gear, roomy * leans, g.setup)) return wrong;
+    g.tilt = counts(leans * g.setup.tilt / kDeg);
+
+    // The work turns about the table's axis, whatever the work offset says of X and Y.
+    const int32_t tool_vec[3] = {0, 0, counts(tool.length)};
+    const int32_t zero = work_offset_counts(state, 'Z', g.axis[2]) + state.g92_offset[2];
+    runtime.compute_tcp_target(none, none, 0, 0, 0, p);
+    runtime.compute_tcp_target(none, none, 0, 0, counts(180.0), q);
+    const int32_t foot[3] = {(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, zero};
+    const int32_t head[3] = {foot[0], foot[1], zero + counts(200.0)};
+    runtime.compute_tcp_target(foot, tool_vec, g.tilt, 0, 0, p);
+    runtime.compute_tcp_target(head, tool_vec, g.tilt, 0, 0, q);
+    for (size_t i = 0; i < 3; ++i) { g.base[i] = p[i]; g.along[i] = (static_cast<double>(q[i]) - p[i]) / 200.0; }
+
+    const auto fine = gear::grade5(g.gear.module, 2.0 * g.setup.pitch_radius, 20.0);
+    g.limit_um = parsed.has_q ? parsed.q_float : fine.pitch * 0.5;
+    if (!(g.limit_um >= 0.5 && g.limit_um <= 200.0)) return "Q: 0.5 to 200 um";
+    const double circle = 2.0 * kPiD * g.setup.pitch_radius * 1000.0;
+    g.limit = round_to_i32(g.limit_um / circle * 60e6);
+    g.phase = (parsed.has_p ? parsed.p_float / 360.0 : 0.0) * g.clockwise + g.setup.start / (2.0 * kPiD);
+    g.on = true;
+    return nullptr;
+}
+
+// Turns of the table for the helix, per count of a slide.
+static double helix_per_count(const Runtime::ChannelState::GearState& g, size_t axis) noexcept {
+    double size = 0.0;
+    for (const double v : g.along) size += v * v;
+    return g.setup.turns_per_mm * g.along[axis] / size;
+}
+
+// Spindle to zero, the table to the angle that goes with it, then the lock.
+static bool lock_gear(Runtime::ChannelState& state, size_t channel) noexcept {
+    auto& g = state.gear;
+    auto& m = motion::g_motion;
+    const size_t table = static_cast<size_t>(table_axis()), spindle = static_cast<size_t>(spindle_axis());
+    const auto wanted = [&]() {
+        double turns = g.phase;
+        for (size_t i = 1; i <= 2; ++i) turns += helix_per_count(g, i) * (m.axis(g.axis[i]).commanded_position - g.base[i]);
+        return turns * g.clockwise;                          // the way C counts
+    };
+    switch (g.step) {
+        case 0:
+            if (m.turning(table)) { (void)m.set_turning(table, false); return false; }
+            if (int32_t at = -1; !m.oriented(spindle, &at) || at != 0) {
+                if (!m.axis(spindle).turn.aligning) (void)m.orient(spindle, 0, state.run_epoch);
+                return false;
+            }
+            state.lock_mdeg = 0;
+            g.step = 1;
+            return false;
+        case 1: {
+            const double turn = 360.0 * motion::COUNTS_PER_UNIT;
+            double off = wanted() * turn - m.axis(table).commanded_position;
+            const double whole = off / turn;
+            off -= turn * static_cast<double>(static_cast<int64_t>(whole + (whole < 0.0 ? -0.5 : 0.5)));
+            int32_t targets[motion::MAX_AXES];
+            for (size_t i = 0; i < motion::MAX_AXES; ++i) targets[i] = state.targets[i];
+            targets[table] = round_to_i32(m.axis(table).commanded_position + off);
+            if (!queue_move(state, channel, 1ull << table, targets, true, 0.0)) return false;
+            g.step = 2;
+            return false;
+        }
+        case 2:
+            if (!g_runtime.channel_motion_complete(channel)) return false;
+            if (!m.set_turning(table, true)) { set_fault(state, "M86: the table is not ready"); return false; }
+            g.step = 3;
+            return false;
+        default: {
+            if (!m.turning(table)) return false;
+            motion::Kernel::SyncRequest r{};
+            r.cutter = static_cast<uint8_t>(spindle);
+            r.work = static_cast<uint8_t>(table);
+            r.num = g.setup.ratio_num * g.clockwise;
+            r.den = g.setup.ratio_den;
+            r.limit = g.limit * 20;
+            for (size_t i = 0; i < 2; ++i) {
+                r.slide[i] = g.axis[i + 1];
+                r.per_count[i] = helix_per_count(g, i + 1) * g.clockwise * 60e6;
+                r.slide_zero[i] = round_to_i32(g.base[i + 1]);
+            }
+            const double phase = g.phase * g.clockwise * 60e6;
+            r.phase = static_cast<int64_t>(phase + (phase < 0.0 ? -0.5 : 0.5));
+            if (const char* wrong = m.lock_table(r, state.run_epoch)) {
+                char why[48];
+                kernel::util::k_snprintf(why, sizeof(why), "M86: %s", wrong);
+                set_fault(state, why);
+                return false;
+            }
+            m.clear_sync_peak();
+            g.step = 0;
+            state.table_on = true;
+            state.css = false;
+            return true;
+        }
+    }
+}
+
+// M87 Z<lower end> R<upper end> S<rpm> F<mm per turn of the gear> P<passes> I<last pass, mm>
+// Q<crown, um> K<allowance on the radius, mm>.
+static const char* begin_skiving(Runtime::ChannelState& state, size_t channel, const ParsedLine& parsed) noexcept {
+    auto& g = state.gear;
+    auto& m = motion::g_motion;
+    if (!parsed.axis_words[2] || !parsed.has_r) return "Z and R, the ends of the teeth, are needed";
+    if (!parsed.set_spindle || !parsed.set_feed || parsed.feed_rate <= 0.0) return "S and F are needed";
+    g.bottom = parsed.axis_values[2];
+    g.top = parsed.r_word;
+    if (g.top - g.bottom < 0.1 || g.top - g.bottom > 500.0) return "R must be above Z";
+    g.passes = parsed.has_p ? static_cast<uint8_t>(parsed.p_word < 1 || parsed.p_word > 50 ? 0 : parsed.p_word) : 4;
+    if (g.passes == 0) return "P: 1 to 50 passes";
+    g.finish = parsed.has_i ? parsed.i_word : 0.1;
+    g.crown = parsed.has_q ? parsed.q_float : 0.0;
+    g.allowance = parsed.has_k ? parsed.k_word : 0.0;
+    if (g.finish < 0.0 || g.finish >= g.setup.depth) return "I: the last pass is too deep";
+    if (g.crown < -100.0 || g.crown > 100.0) return "Q: a crown of 100 um at most";
+    if (g.allowance < -1.0 || g.allowance >= g.setup.depth - g.finish) return "K: too large";
+    g.feed = parsed.feed_rate;
+    if (g.feed > 5.0) return "F: 5 mm per turn of the gear at most";
+    g.rpm = parsed.spindle < 0 ? -parsed.spindle : parsed.spindle;
+    if (state.override_active) g.rpm = static_cast<int32_t>(static_cast<int64_t>(g.rpm) * m.channel(channel).overrides.spindle_permille / 1000);
+    const int32_t table_rpm = round_to_i32(static_cast<double>(g.rpm) * g.gear.cutter_teeth / g.gear.count());
+    if (g.rpm <= 0 || g.rpm > m.axis(static_cast<size_t>(spindle_axis())).natural_vmax_cps || table_rpm > m.axis(static_cast<size_t>(table_axis())).turn.max_rpm) {
+        return "S is more than the table can follow";
+    }
+    if (table_rpm == 0) return "S is too low";
+    const auto& z = m.axis(g.axis[2]);
+    const auto& changer = machine::toolpods::g_service.changer();
+    g.z_safe = changer.used ? round_to_i32(changer.z_safe * static_cast<double>(motion::COUNTS_PER_UNIT)) : z.sw_limits_active ? z.sw_limit_pos_counts : 0;
+    if (g.z_safe == 0) return "there is no safe height";
+    // All of it has to be possible before any of it is cut.
+    uint64_t mask = 0;
+    for (const uint8_t ax : g.axis) mask |= 1ull << ax;
+    int32_t targets[motion::MAX_AXES];
+    for (size_t i = 0; i < motion::MAX_AXES; ++i) targets[i] = state.targets[i];
+    for (const double s : {g.top + g.setup.overrun, g.bottom - g.setup.overrun}) {
+        for (const double c : {g.setup.centre, g.setup.centre + g.setup.depth + 2.0}) {
+            gear_place(g, c, s, targets);
+            if (targets[g.axis[2]] >= g.z_safe) return "the work is too high";
+            if (!within_travel(state, channel, mask, targets)) return "";
+        }
+    }
+    g.chords = g.crown == 0.0 ? 1 : 40;
+    g.pass = g.chord = g.step = 0;
+    g.cutting = true;
+    state.table_rpm = table_rpm;
+    state.spindle = g.rpm * g.setup.spindle;
+    m.clear_sync_peak();
+    return nullptr;
+}
+
+// Distance of the axes in pass `pass` at `s` mm.
+static double gear_centre(const Runtime::ChannelState::GearState& g, double s) noexcept {
+    const double depth = g.setup.depth - g.allowance;
+    double left = 0.0;                                       // of the depth
+    if (g.pass + 1 < g.passes) {
+        left = g.finish + (depth - g.finish) * (1.0 - sqrt_d((g.pass + 1.0) / (g.passes - 1.0)));
+    }
+    left += g.allowance;
+    if (g.crown != 0.0) {
+        // Thinner towards the ends. Going in by d moves a flank by d sin(a).
+        double sn = 0.0, cs = 1.0;
+        sincos_d(g.gear.pressure, sn, cs);
+        double t = (2.0 * s - g.top - g.bottom) / (g.top - g.bottom);
+        t = t > 1.0 ? 1.0 : t < -1.0 ? -1.0 : t;
+        left -= g.crown * 1e-3 * t * t / sn;
+    }
+    return g.gear.internal() ? g.setup.centre - left : g.setup.centre + left;
+}
+
+static bool advance_skiving(Runtime::ChannelState& state, size_t channel, uint64_t now_us) noexcept {
+    auto& g = state.gear;
+    auto& m = motion::g_motion;
+    const size_t spindle = static_cast<size_t>(spindle_axis());
+    if (const char* lost = m.sync_link().lost.load(std::memory_order_acquire); lost || !m.sync_link().on.load(std::memory_order_acquire)) {
+        set_fault(state, lost ? lost : "the table is no longer locked to the spindle");
+        return false;
+    }
+    const uint64_t x = 1ull << g.axis[0], y = 1ull << g.axis[1], z = 1ull << g.axis[2], a = 1ull << g.axis[3];
+    const double high = g.top + g.setup.overrun, low = g.bottom - g.setup.overrun;
+    const double room = g.gear.module * 0.5 + 0.5;
+    const double beside = g.gear.internal() ? g.setup.centre - g.setup.depth - room : g.setup.centre + g.setup.depth + room;
+    int32_t targets[motion::MAX_AXES];
+    for (size_t i = 0; i < motion::MAX_AXES; ++i) targets[i] = state.targets[i];
+    // The cut itself is queued without gaps, everything else step by step.
+    if (g.step == 5 && g.chord != 0 ? !g_runtime.channel_settled(channel) : !g_runtime.channel_motion_complete(channel)) return true;
+    const auto rapid = [&](uint64_t mask) { return queue_move(state, channel, mask, targets, true, 0.0); };
+    switch (g.step) {
+        case 0:
+            g.step = 1;
+            if (state.targets[g.axis[2]] >= g.z_safe) return true;
+            targets[g.axis[2]] = g.z_safe;
+            return rapid(z);
+        case 1:
+            gear_place(g, beside, high, targets);
+            g.step = 2;
+            return rapid(x | y | a);
+        case 2:
+            gear_place(g, beside, high, targets);
+            g.step = 3;
+            g.since_us = 0;
+            return rapid(z);
+        case 3: {
+            const int32_t goal = g.rpm * g.setup.spindle;
+            if (g.since_us == 0) {
+                if (!m.set_axis_velocity(spindle, goal, state.run_epoch)) { set_fault(state, "M87: the spindle does not start"); return false; }
+                g.since_us = now_us;
+                return true;
+            }
+            // Up to speed, and the two together again.
+            const int32_t error = m.sync_link().error.load(std::memory_order_relaxed);
+            if (m.axis(spindle).target_velocity == goal && (error < 0 ? -error : error) * 2 <= g.limit) {
+                if (now_us - g.since_us < 300'000) return true;
+                g.step = 4;
+            } else if (m.axis(spindle).target_velocity == goal && now_us - g.since_us > 20'000'000) {
+                set_fault(state, "M87: spindle and table do not settle");
+                return false;
+            } else if (m.axis(spindle).target_velocity != goal && !m.hold_active()) {
+                g.since_us = now_us;
+            }
+            return true;
+        }
+        case 4:
+            gear_place(g, gear_centre(g, high), high, targets);
+            m.watch_sync(g.limit, true);
+            g.chord = 0;
+            g.step = 5;
+            return rapid(x);
+        case 5: {
+            const auto at = [&](unsigned k) { return high + (low - high) * k / g.chords; };
+            ++g.chord;
+            const double s = at(g.chord);
+            gear_place(g, gear_centre(g, s), s, targets);
+            const bool was = state.per_rev;
+            state.per_rev = true;
+            const bool ok = queue_move(state, channel, x | y | z, targets, false, (high - low) / g.chords / g.feed);
+            state.per_rev = was;
+            if (g.chord >= g.chords) g.step = 6;
+            return ok;
+        }
+        case 6:
+            m.watch_sync(g.limit * 20, false);
+            gear_place(g, beside, low, targets);
+            g.step = 7;
+            return rapid(x);
+        case 7:
+            gear_place(g, beside, high, targets);
+            ++g.pass;
+            g.step = g.pass < g.passes ? 4 : 8;
+            return rapid(y | z);
+        case 8:
+            (void)m.set_axis_velocity(spindle, 0, state.run_epoch);
+            targets[g.axis[2]] = g.z_safe;
+            g.step = 9;
+            return rapid(z);
+        default:
+            if (m.axis(spindle).target_velocity != 0) return true;
+            g.cutting = false;
+            g.step = 0;
+            state.spindle = state.table_rpm = 0;
+            // F meant something else here.
+            state.feed = 0;
+            state.feed_rate = 0.0;
+            g_runtime.refresh_tip(channel);
+            return true;
+    }
+}
+
+// Something other than a macro or an input that a line waits for. True once it
+// has happened; it can also end in a fault.
+static bool waited(Runtime::ChannelState& state, Runtime& runtime, size_t channel) noexcept {
+    using For = Runtime::ChannelState::For;
+    auto& m = motion::g_motion;
+    char why[48];
+    switch (state.wait_for) {
+        case For::Changer: {
+            const auto& c = machine::toolchanger::g_service;
+            if (c.state() == machine::toolchanger::State::Working) return false;
+            if (c.state() == machine::toolchanger::State::Stopped) {
+                kernel::util::k_snprintf(why, sizeof(why), "M6: %s", c.problem());
+                set_fault(state, why);
+                return false;
+            }
+            state.lock_mdeg = machine::toolpods::g_service.changer().angle_mdeg;
+            break;
+        }
+        case For::Setter:
+            if (machine::toolsetter::g_service.busy()) return false;
+            if (machine::toolsetter::g_service.state() == machine::toolsetter::State::Failed) {
+                set_fault(state, machine::toolsetter::g_service.message());
+                return false;
+            }
+            if (!m.oriented(static_cast<size_t>(spindle_axis()), &state.lock_mdeg)) state.lock_mdeg = -1;
+            break;
+        case For::Lock:
+            // Asked again until the spindle has come to rest.
+            if (int32_t at = -1; !m.oriented(static_cast<size_t>(spindle_axis()), &at) || at != state.lock_mdeg) {
+                if (!m.axis(static_cast<size_t>(spindle_axis())).turn.aligning) {
+                    (void)m.orient(static_cast<size_t>(spindle_axis()), state.lock_mdeg, state.run_epoch);
+                }
+                return false;
+            }
+            break;
+        case For::TableOn:
+            if (!m.turning(static_cast<size_t>(table_axis()))) return false;
+            state.table_on = true;
+            state.table_told = 0;
+            state.wait_for = For::TableSpeed;
+            return false;
+        case For::TableSpeed: {
+            const int32_t off = m.axis(static_cast<size_t>(table_axis())).target_velocity - state.table_told;
+            if (state.table_told != 0 ? off > 1 || off < -1 : table_speed(state, runtime, channel) != 0) return false;
+            state.wait_for = For::Macro;
+            return true;                       // the axes have not moved
+        }
+        case For::TableOff: {
+            const size_t t = static_cast<size_t>(table_axis());
+            if (m.axis(t).mode == motion::Mode::CSV) return false;
+            if (m.turning(t)) { (void)m.set_turning(t, false); return false; }
+            state.table_on = false;
+            state.gear = Runtime::ChannelState::GearState{};
+            state.table_rpm = state.table_told = 0;
+            state.css = false;
+            break;
+        }
+        case For::GearLock:
+            if (!lock_gear(state, channel)) return false;
+            break;
+        case For::Macro: break;
+    }
+    state.wait_for = For::Macro;
+    runtime.take_positions(channel);
+    if (state.tool_length_active) runtime.apply_tool_length(channel);
+    return true;
 }
 
 // The door and the ladder's inhibit hold whatever is working, not just the
@@ -1796,6 +2532,8 @@ static void stop_spindle(Runtime::ChannelState& state) noexcept {
 static void enforce_interlock() noexcept {
     if (motion::Kernel::cycle_permitted()) return;
     bool working = macros::g_runtime.moving() || probe::g_runtime.active() ||
+                   machine::toolchanger::g_service.state() == machine::toolchanger::State::Working ||
+                   machine::toolsetter::g_service.busy() ||
                    motion::g_motion.spindle_commanded();
     for (size_t c = 0; c < programs::MAX_CHANNELS; ++c) working |= g_runtime.executing(c);
     if (working) motion::g_motion.interlock_hold();
@@ -1803,6 +2541,105 @@ static void enforce_interlock() noexcept {
 
 // Lines or short moves handled in one tick (1 ms).
 static constexpr size_t kMovesPerTick = 16;
+
+enum class Took : uint8_t { Line, Nothing, Fault };
+
+// Reads the next line and applies what it changes for the lines after it. Its
+// M-codes and its motion are left to tick_channel.
+static Took take_line(Runtime::ChannelState& state, Runtime& runtime, size_t channel, ParsedLine& parsed) noexcept {
+    char line[kLineSize];
+    size_t next_offset = state.text_offset;
+    switch (stream::g_readers[channel].line(state.text_offset, line, sizeof(line), next_offset)) {
+        case stream::Got::Line: break;
+        case stream::Got::Wait: return Took::Nothing;
+        case stream::Got::Failed:
+            set_fault(state, "the program file cannot be read");
+            return Took::Fault;
+    }
+
+    parsed = ParsedLine{};
+    const bool has_code = parse_line(line, parsed);
+    if (has_code) check_line(runtime, channel, parsed);
+    // A line is read long before the machine gets to it. What does not travel
+    // with the path has to wait here until the machine has caught up.
+    if (has_code && acts_at_once(parsed) && !runtime.channel_motion_complete(channel)) return Took::Nothing;
+    size_t outputs = 0;
+    for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) outputs += parsed.m_codes[mi] == 62 || parsed.m_codes[mi] == 63;
+    if (state.pending_outputs_count + outputs > Runtime::ChannelState::MAX_PENDING_OUTPUTS) return Took::Nothing;
+    state.text_offset = next_offset;
+    ++state.line;
+    if (!has_code) return Took::Nothing;
+
+    ++state.block;
+
+    if (parsed.error[0]) {
+        set_fault(state, parsed.error);
+        return Took::Fault;
+    }
+    if (parsed.contour_code != 0) {
+        if (const char* wrong = set_contour(state, parsed)) {
+            set_fault(state, wrong);
+            return Took::Fault;
+        }
+        return Took::Nothing;
+    }
+    if (state.table_on) {
+        if (parsed.axis_words[5]) { set_fault(state, "C is turning as a spindle (M5 first)"); return Took::Fault; }
+        if (parsed.tcp_enable) { set_fault(state, "no G43.4 while the table turns"); return Took::Fault; }
+    }
+    if (parsed.set_absolute) state.absolute = parsed.absolute;
+    if (parsed.set_inch_mode) state.inch_mode = parsed.inch_mode;
+    if (parsed.set_plane) state.plane = parsed.plane;
+    if (parsed.set_motion_mode) {
+        state.motion_mode = parsed.motion_mode;
+        state.canned_cycle = 0;
+    }
+    if (parsed.set_exact_stop) state.exact_stop = parsed.exact_stop;
+    if (parsed.set_cutter_comp >= 0) {
+        state.cutter_comp = static_cast<uint8_t>(parsed.set_cutter_comp);
+        if (parsed.d_word > 0 && parsed.d_word <= static_cast<long>(offsets::TOOL_OFFSET_COUNT)) {
+            state.cutter_comp_tool = static_cast<size_t>(parsed.d_word - 1);
+        }
+    }
+    if (parsed.set_canned_cycle >= 0) state.canned_cycle = static_cast<uint8_t>(parsed.set_canned_cycle);
+    if (parsed.set_retract_mode) state.retract_r_plane = parsed.retract_r_plane;
+    set_modes(state, parsed);
+    set_feed(state, parsed);
+    if (parsed.set_spindle && !state.css && !state.table_on && !parsed.scaling_off) state.spindle = parsed.spindle;
+
+    if (parsed.select_work >= 0 &&
+        !offsets::g_service.select_work(static_cast<size_t>(parsed.select_work))) {
+        set_fault(state, "invalid work offset");
+        return Took::Fault;
+    }
+    if (parsed.select_work >= 0) state.active_work = static_cast<size_t>(parsed.select_work);
+
+    if (parsed.tool_word >= 0) state.pending_none = parsed.tool_word == 0;
+    if (parsed.tool_word > 0 && parsed.tool_word <= static_cast<long>(offsets::TOOL_OFFSET_COUNT)) {
+        state.pending_tool = static_cast<size_t>(parsed.tool_word - 1);
+    }
+    if (parsed.tool_length_cancel) {
+        state.tool_length_active = false;
+        state.tool_length_counts = 0;
+        state.tool_length_x_counts = 0;
+        state.tool_length_y_counts = 0;
+    }
+    if (parsed.tool_length_enable) {
+        size_t tool = state.active_tool;
+        if (parsed.h_word > 0 && parsed.h_word <= static_cast<long>(offsets::TOOL_OFFSET_COUNT)) {
+            tool = static_cast<size_t>(parsed.h_word - 1);
+        }
+        state.tool_length_active = true;
+        state.length_tool = tool;
+        runtime.apply_tool_length(channel);
+    }
+    if (parsed.tcp_cancel) state.tcp_active = state.tcp_by_program = false;
+    if (parsed.tcp_enable) state.tcp_active = state.tcp_by_program = true;
+    if (parsed.tcp_cancel || parsed.tcp_enable || parsed.tool_length_enable || parsed.tool_length_cancel) {
+        runtime.refresh_tip(channel);
+    }
+    return Took::Line;
+}
 
 bool Runtime::tick_channel(size_t channel) noexcept {
     auto& state = channels_[channel];
@@ -1826,11 +2663,31 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         return true;
     }
     if (state.state == State::WaitingMacro) {
+        char why[48];
+        if (state.wait_signal[0]) {
+            bool value = false;
+            if (automation::signals::get_named_signal_bool(state.wait_signal, value) && value == state.wait_value) {
+                state.wait_signal[0] = '\0';
+                state.state = State::Running;
+            } else if (now_us() >= state.wait_until_us) {
+                kernel::util::k_snprintf(why, sizeof(why), "M%u: no %s", static_cast<unsigned>(state.wait_code), state.wait_signal);
+                set_fault(state, why);
+                return false;
+            }
+            return true;
+        }
+        if (state.wait_for != ChannelState::For::Macro) {
+            if (waited(state, *this, channel)) state.state = State::Running;
+            return state.state != State::Fault;
+        }
         if (macros::g_runtime.channel_fault(channel)) {
-            state.state = State::Fault;
+            const char* said = macros::g_runtime.channel_state(channel).message;
+            kernel::util::k_snprintf(why, sizeof(why), "M%u: %s", static_cast<unsigned>(state.wait_code), said[0] ? said : "macro fault");
+            set_fault(state, why);
             return false;
         }
         if (macros::g_runtime.channel_done(channel)) {
+            take_positions(channel);
             state.state = State::Running;
         }
         return true;
@@ -1866,6 +2723,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         return true;
     }
     if (state.exact_stop ? !channel_motion_complete(channel) : !channel_settled(channel)) return true;
+    if (state.gear.cutting) return advance_skiving(state, channel, now_us());
     if (state.cycle.active) {
         if (!channel_motion_complete(channel)) return true;
         if (!advance_canned_cycle(state, channel, now_us())) {
@@ -1881,16 +2739,34 @@ bool Runtime::tick_channel(size_t channel) noexcept {
     }
 
     // What the last line wanted done after its motion.
-    if (state.spindle_off_after || state.coolant_off_after || state.ending) {
+    if (state.next_m == 0 && (state.off_after != 0 || state.coolant_off_after || state.after_count != 0 || state.ending)) {
         if (!channel_motion_complete(channel) || state.pending_outputs_count > 0) return true;
-        if (state.spindle_off_after) stop_spindle(state);
+        // A program ends with nothing turning; a line of MDI does not end anything.
+        const auto* own = programs::g_store.loaded_program(channel);
+        if (state.ending && !(own && kernel::util::kstrcmp(own->name, mdi::kProgramName) == 0)) state.off_after = 3;
+        if ((state.off_after & 1u) != 0) stop_spindle(state);
+        const bool table_off = (state.off_after & 2u) != 0 && state.table_on;
+        state.off_after = 0;
         if (state.coolant_off_after) {
             state.coolant_mist = false;
             state.coolant_flood = false;
             (void)automation::signals::set_named_signal_bool("coolant_mist", false);
             (void)automation::signals::set_named_signal_bool("coolant_flood", false);
         }
-        state.spindle_off_after = state.coolant_off_after = false;
+        state.coolant_off_after = false;
+        if (table_off) {
+            (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(table_axis()), 0, state.run_epoch);
+            state.wait_for = ChannelState::For::TableOff;
+            state.state = State::WaitingMacro;
+            return true;
+        }
+        while (state.after_count != 0) {
+            const long mc = state.after_codes[0];
+            --state.after_count;
+            for (uint8_t i = 0; i < state.after_count; ++i) state.after_codes[i] = state.after_codes[i + 1];
+            if (!run_machine_code(state, channel, mc, now_us())) return false;
+            if (state.state != State::Running) return true;
+        }
         if (state.ending) {
             // The next start reads the program from the top again.
             rewind(channel);
@@ -1909,132 +2785,107 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         return true;
     }
 
-    char line[256];
-    size_t next_offset = state.text_offset;
-    switch (stream::g_readers[channel].line(state.text_offset, line, sizeof(line), next_offset)) {
-        case stream::Got::Line: break;
-        case stream::Got::Wait: return true;
-        case stream::Got::Failed:
-            set_fault(state, "the program file cannot be read");
-            return false;
-    }
-
-    ParsedLine parsed{};
-    const bool has_code = parse_line(line, parsed);
-    // A line is read long before the machine gets to it. What does not travel
-    // with the path has to wait here until the machine has caught up.
-    if (has_code && acts_at_once(parsed) && !channel_motion_complete(channel)) return true;
-    size_t outputs = 0;
-    for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) outputs += parsed.m_codes[mi] == 62 || parsed.m_codes[mi] == 63;
-    if (state.pending_outputs_count + outputs > ChannelState::MAX_PENDING_OUTPUTS) return true;
-    state.text_offset = next_offset;
-    ++state.line;
-    if (!has_code) return true;
-
-    ++state.block;
-
-    if (parsed.contour_code != 0) {
-        if (const char* wrong = set_contour(state, parsed)) {
-            set_fault(state, wrong);
-            return false;
-        }
-        return true;
-    }
-    if (parsed.set_absolute) state.absolute = parsed.absolute;
-    if (parsed.set_inch_mode) state.inch_mode = parsed.inch_mode;
-    if (parsed.set_plane) state.plane = parsed.plane;
-    if (parsed.set_motion_mode) {
-        state.motion_mode = parsed.motion_mode;
-        state.canned_cycle = 0;
-    }
-    if (parsed.set_exact_stop) state.exact_stop = parsed.exact_stop;
-    if (parsed.set_cutter_comp >= 0) {
-        state.cutter_comp = static_cast<uint8_t>(parsed.set_cutter_comp);
-        if (parsed.d_word > 0 && parsed.d_word <= static_cast<long>(offsets::TOOL_OFFSET_COUNT)) {
-            state.cutter_comp_tool = static_cast<size_t>(parsed.d_word - 1);
-        }
-    }
-    if (parsed.set_canned_cycle >= 0) state.canned_cycle = static_cast<uint8_t>(parsed.set_canned_cycle);
-    if (parsed.set_retract_mode) state.retract_r_plane = parsed.retract_r_plane;
-    set_feed(state, parsed);
-    if (parsed.set_spindle) state.spindle = parsed.spindle;
-
-    if (parsed.select_work >= 0 &&
-        !offsets::g_service.select_work(static_cast<size_t>(parsed.select_work))) {
-        set_fault(state, "invalid work offset");
-        return false;
-    }
-    if (parsed.select_work >= 0) state.active_work = static_cast<size_t>(parsed.select_work);
-
-    if (parsed.tool_word > 0 && parsed.tool_word <= static_cast<long>(offsets::TOOL_OFFSET_COUNT)) {
-        state.pending_tool = static_cast<size_t>(parsed.tool_word - 1);
-    }
-    if (parsed.tool_length_cancel) {
-        state.tool_length_active = false;
-        state.tool_length_counts = 0;
-        state.tool_length_x_counts = 0;
-        state.tool_length_y_counts = 0;
-    }
-    if (parsed.tool_length_enable) {
-        size_t tool = state.active_tool;
-        if (parsed.h_word > 0 && parsed.h_word <= static_cast<long>(offsets::TOOL_OFFSET_COUNT)) {
-            tool = static_cast<size_t>(parsed.h_word - 1);
-        }
-        state.tool_length_active = true;
-        const auto& tos = offsets::g_service.tool_offsets()[tool];
-        uint8_t ax_x = 0, ax_y = 1, ax_z = 2;
-        const float cx = resolve_axis_word(channel, 'X', ax_x) ? motion::g_motion.counts_per_unit(ax_x) : motion::DEFAULT_COUNTS_PER_UNIT;
-        const float cy = resolve_axis_word(channel, 'Y', ax_y) ? motion::g_motion.counts_per_unit(ax_y) : motion::DEFAULT_COUNTS_PER_UNIT;
-        const float cz = resolve_axis_word(channel, 'Z', ax_z) ? motion::g_motion.counts_per_unit(ax_z) : motion::DEFAULT_COUNTS_PER_UNIT;
-        state.tool_length_counts   = round_to_i32(tos.length   * cz);
-        state.tool_length_x_counts = round_to_i32(tos.length_x * cx);
-        state.tool_length_y_counts = round_to_i32(tos.length_y * cy);
-    }
-    if (parsed.tcp_cancel) state.tcp_active = state.tcp_by_program = false;
-    if (parsed.tcp_enable) state.tcp_active = state.tcp_by_program = true;
-    if (parsed.tcp_cancel || parsed.tcp_enable || parsed.tool_length_enable || parsed.tool_length_cancel) {
-        refresh_tip(channel);
-    }
-
-    if (parsed.g92_cancel) {
-        for (int k = 0; k < 6; ++k) state.g92_offset[k] = 0;
-        return true;
-    }
-    if (parsed.g92_set) {
-        static constexpr char kAxisLetters[6] = {'X', 'Y', 'Z', 'A', 'B', 'C'};
-        for (size_t word_idx = 0; word_idx < 6; ++word_idx) {
-            if (!parsed.axis_words[word_idx]) continue;
-            uint8_t axis_idx = 0;
-            if (!resolve_axis_word(channel, kAxisLetters[word_idx], axis_idx)) continue;
-            const bool rot = is_rotary_letter(kAxisLetters[word_idx]);
-            const int32_t prog_cnt = units_to_counts_for_axis(state, axis_idx, parsed.axis_values[word_idx], rot);
-            const int32_t wcs_cnt = work_offset_counts(state, kAxisLetters[word_idx], axis_idx);
-            const int32_t cur = (word_idx < 3) ? state.tool_tip_pos[word_idx] : state.targets[axis_idx];
-            state.g92_offset[word_idx] = cur - wcs_cnt - prog_cnt;
-        }
-        return true;
-    }
-
-    if (parsed.home) {
-        if (!execute_home(state, *this, channel, parsed)) {
-            set_fault(state, "homing start failed");
-            return false;
-        }
-        return true;
+    // An M-code that has to wait leaves the rest of its line for afterwards.
+    static ParsedLine lines[programs::MAX_CHANNELS];
+    ParsedLine& parsed = lines[channel];
+    const uint8_t first_m = state.next_m;
+    state.next_m = 0;
+    if (first_m == 0) {
+        const Took took = take_line(state, *this, channel, parsed);
+        if (took != Took::Line) return took == Took::Nothing;
     }
 
     // Execute all M-codes on this line in order. Non-blocking M-codes (M3/4/5,
     // M6, M7/8/9, M10/11, M48/49, M62-65) do NOT suppress motion words on the
     // same block (e.g. `M3 S1200 M8 G0 X10`). M5, M9 and the program end come
     // after the block's own motion: a cut must not finish with a dead spindle.
-    for (uint8_t mi = 0; mi < parsed.m_code_count; ++mi) {
+    for (uint8_t mi = first_m; mi < parsed.m_code_count; ++mi) {
         const long mc = parsed.m_codes[mi];
         if (mc == 0 || mc == 1 || mc == 2 || mc == 30) {
             state.ending = true;
             continue;
         }
-        if (mc == 5) { state.spindle_off_after = true; continue; }
+        if (mc == 5) { state.off_after |= parsed.p_word == 1 ? 1u : parsed.p_word == 2 ? 2u : 3u; continue; }
+        const auto wait = [&](ChannelState::For what) {
+            state.wait_for = what;
+            state.state = State::WaitingMacro;
+            state.next_m = static_cast<uint8_t>(mi + 1);
+            return true;
+        };
+        const auto refuse = [&](const char* what, const char* why) {
+            char text[48];
+            kernel::util::k_snprintf(text, sizeof(text), "%s: %s", what, why);
+            set_fault(state, text);
+            return false;
+        };
+        if (state.gear.on && (mc == 3 || mc == 4 || mc == 6 || mc == 19 || mc == 37 || mc == 38 || mc == 86)) {
+            char name[8];
+            kernel::util::k_snprintf(name, sizeof(name), "M%ld", mc);
+            return refuse(name, "the table is locked (M88 first)");
+        }
+        if (mc == 86) {
+            if (state.table_on) return refuse("M86", "the table is turning (M5 first)");
+            if (const char* wrong = begin_gear(state, *this, channel, parsed)) return refuse("M86", wrong);
+            (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis()), 0, state.run_epoch);
+            state.spindle = 0;
+            state.state = State::WaitingMacro;
+            state.wait_for = ChannelState::For::GearLock;
+            state.next_m = 0;
+            return true;
+        }
+        if (mc == 87) {
+            if (!state.gear.on) return refuse("M87", "M86 first");
+            const char* wrong = begin_skiving(state, channel, parsed);
+            if (!wrong) return true;
+            return wrong[0] ? refuse("M87", wrong) : false;
+        }
+        if (mc == 88) {
+            if (!state.gear.on) continue;
+            stop_spindle(state);
+            (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis()), 0, state.run_epoch);
+            return wait(ChannelState::For::TableOff);
+        }
+        if (mc == 19) {
+            const int axis = spindle_axis();
+            const uint16_t steps = axis < 0 ? 0 : motion::g_motion.axis(static_cast<size_t>(axis)).turn.steps;
+            if (steps == 0) return refuse("M19", "this spindle cannot be locked");
+            const int32_t at = lock_angle(state, parsed);
+            if (static_cast<int64_t>(at) * steps % 360'000 != 0) {
+                char text[48];
+                kernel::util::k_snprintf(text, sizeof(text), "M19: R must be a multiple of %.1f", 360.0 / steps);
+                set_fault(state, text);
+                return false;
+            }
+            (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(axis), 0, state.run_epoch);
+            state.spindle = 0;
+            state.lock_mdeg = at;
+            return wait(ChannelState::For::Lock);
+        }
+        if (mc == 37 || mc == 38) {
+            auto& setter = machine::toolsetter::g_service;
+            using machine::toolsetter::Job;
+            const char* name = mc == 38 ? "M38" : "M37";
+            const long p = parsed.p_word < 0 ? 0 : parsed.p_word;
+            if (p > 6 || (mc == 38 && (p == 3 || p == 5))) return refuse(name, mc == 38 ? "P is 0, 1, 2, 4 or 6" : "P is 0 to 6");
+            if (parsed.has_q && parsed.q_float < 0) return refuse(name, "Q must not be negative");
+            const size_t row = parsed.h_word > 0 ? static_cast<size_t>(parsed.h_word - 1) : state.active_tool;
+            const char* wrong = setter.start(row, static_cast<Job>(p), mc == 38, parsed.has_q ? static_cast<float>(parsed.q_float) : 0.0f);
+            if (wrong) return refuse(name, wrong);
+            return wait(ChannelState::For::Setter);
+        }
         if (mc == 9) { state.coolant_off_after = true; continue; }
+        if (mc == 6 && state.table_on) return refuse("M6", "the table is turning (M5 first)");
+        if (mc == 6 && machine::toolchanger::g_service.present()) {
+            const uint16_t want = state.pending_none ? 0 : static_cast<uint16_t>(state.pending_tool + 1u);
+            char name[16];
+            kernel::util::k_snprintf(name, sizeof(name), "T%u M6", static_cast<unsigned>(want));
+            if (const char* wrong = machine::toolchanger::g_service.start(want)) return refuse(name, wrong);
+            state.spindle = 0;
+            if (want != 0) state.active_tool = state.length_tool = state.pending_tool;
+            else state.tool_length_active = false;
+            if (!machine::toolchanger::g_service.busy()) continue;        // it is in the spindle
+            return wait(ChannelState::For::Changer);
+        }
         if (mc == 6) {
             if (!offsets::g_service.select_tool(state.pending_tool)) {
                 set_fault(state, "tool select failed");
@@ -2042,15 +2893,8 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             }
             state.active_tool = state.pending_tool;
             if (state.tool_length_active) {
-                const auto& tos = offsets::g_service.tool_offsets()[state.active_tool];
-                uint8_t ax_x = 0, ax_y = 1, ax_z = 2;
-                const float cx = resolve_axis_word(channel, 'X', ax_x) ? motion::g_motion.counts_per_unit(ax_x) : motion::DEFAULT_COUNTS_PER_UNIT;
-                const float cy = resolve_axis_word(channel, 'Y', ax_y) ? motion::g_motion.counts_per_unit(ax_y) : motion::DEFAULT_COUNTS_PER_UNIT;
-                const float cz = resolve_axis_word(channel, 'Z', ax_z) ? motion::g_motion.counts_per_unit(ax_z) : motion::DEFAULT_COUNTS_PER_UNIT;
-                state.tool_length_counts   = round_to_i32(tos.length   * cz);
-                state.tool_length_x_counts = round_to_i32(tos.length_x * cx);
-                state.tool_length_y_counts = round_to_i32(tos.length_y * cy);
-                refresh_tip(channel);
+                state.length_tool = state.active_tool;
+                apply_tool_length(channel);
             }
             continue;
         }
@@ -2073,7 +2917,6 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             continue;
         }
         if (mc == 62 || mc == 63 || mc == 64 || mc == 65) {
-            if (parsed.p_word < 0) continue;
             const uint32_t idx = static_cast<uint32_t>(parsed.p_word);
             char name[16];
             if (!automation::signals::aux_dout_signal_name(idx, name, sizeof(name))) continue;
@@ -2098,6 +2941,29 @@ bool Runtime::tick_channel(size_t channel) noexcept {
                 ethercat::g_master_b.is_deadline_faulted()) {
                 continue;
             }
+            if (parsed.p_word == 2) {
+                const int table = table_axis();
+                if (table < 0) return refuse("M3 P2", "this table cannot turn");
+                if (state.tcp_active) return refuse("M3 P2", "not with G43.4");
+                const double want = parsed.set_spindle ? parsed.s_word : state.css ? state.css_speed : state.table_rpm;
+                const double size = want < 0.0 ? -want : want;
+                if (size <= 0.0) return refuse("M3 P2", "no speed (S)");
+                const int32_t top = motion::g_motion.axis(static_cast<size_t>(table)).turn.max_rpm;
+                if (!state.css && size > top) {
+                    char text[48];
+                    kernel::util::k_snprintf(text, sizeof(text), "the table turns at %ld rpm at most", static_cast<long>(top));
+                    set_fault(state, text);
+                    return false;
+                }
+                // With G96 only the sign counts.
+                state.table_rpm = round_to_i32(state.css ? 1.0 : size) * (mc == 4 ? -1 : 1);
+                if (state.table_on) return wait(ChannelState::For::TableSpeed);
+                if (!motion::g_motion.set_turning(static_cast<size_t>(table), true)) return refuse("M3 P2", "the table is not ready");
+                return wait(ChannelState::For::TableOn);
+            }
+            if (turning_tool(state)) return refuse(mc == 4 ? "M4" : "M3", "not with a turning tool");
+            if (machine::toolchanger::g_service.clamp_open()) return refuse(mc == 4 ? "M4" : "M3", "the tool is not clamped");
+            state.lock_mdeg = -1;
             const int spindle_axis = kernel::ui::operator_api::spindle_axis_index();
             if (spindle_axis >= 0) {
                 int32_t speed = parsed.set_spindle ? parsed.spindle : state.spindle;
@@ -2131,16 +2997,45 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             state.barrier_token = token;
             state.barrier_mask = mask;
             state.state = State::WaitingBarrier;
+            state.next_m = static_cast<uint8_t>(mi + 1);
             return true;
         }
-        if (mc >= 300 && mc <= 399) {
-            if (!macros::g_runtime.start_mcode(channel, static_cast<uint16_t>(mc))) {
-                set_fault(state, "macro start failed");
-                return false;
-            }
-            state.state = State::WaitingMacro;
+        if (runs_after(mc)) {
+            if (state.after_count < ParsedLine::MAX_MCODES_PER_LINE) state.after_codes[state.after_count++] = static_cast<uint16_t>(mc);
+            continue;
+        }
+        if (!run_machine_code(state, channel, mc, now_us())) return false;
+        if (state.state != State::Running) {
+            state.next_m = static_cast<uint8_t>(mi + 1);
             return true;
         }
+    }
+
+    if (parsed.g92_cancel) {
+        for (int k = 0; k < 6; ++k) state.g92_offset[k] = 0;
+        return true;
+    }
+    if (parsed.g92_set) {
+        static constexpr char kAxisLetters[6] = {'X', 'Y', 'Z', 'A', 'B', 'C'};
+        for (size_t word_idx = 0; word_idx < 6; ++word_idx) {
+            if (!parsed.axis_words[word_idx]) continue;
+            uint8_t axis_idx = 0;
+            if (!resolve_axis_word(channel, kAxisLetters[word_idx], axis_idx)) continue;
+            const bool rot = is_rotary_letter(kAxisLetters[word_idx]);
+            const int32_t prog_cnt = units_to_counts_for_axis(state, axis_idx, parsed.axis_values[word_idx], rot);
+            const int32_t wcs_cnt = work_offset_counts(state, kAxisLetters[word_idx], axis_idx);
+            const int32_t cur = (word_idx < 3) ? state.tool_tip_pos[word_idx] : state.targets[axis_idx];
+            state.g92_offset[word_idx] = cur - wcs_cnt - prog_cnt;
+        }
+        return true;
+    }
+
+    if (parsed.home) {
+        if (!execute_home(state, *this, channel, parsed)) {
+            set_fault(state, "homing start failed");
+            return false;
+        }
+        return true;
     }
 
     if (parsed.dwell) {
@@ -2181,6 +3076,14 @@ bool Runtime::tick_channel(size_t channel) noexcept {
 
 void Runtime::tick() noexcept {
     enforce_interlock();
+    machine::toolchanger::g_service.tick();
+    machine::toolsetter::g_service.tick();
+    // A program that was stopped leaves the table locked; it comes off at rest.
+    if (motion::g_motion.sync_link().on.load(std::memory_order_acquire)) {
+        bool wanted = false;
+        for (size_t c = 0; c < programs::MAX_CHANNELS; ++c) wanted |= channels_[c].gear.on && executing(c);
+        if (!wanted) (void)motion::g_motion.set_turning(static_cast<size_t>(table_axis()), false);
+    }
     for (size_t channel = 0; channel < programs::MAX_CHANNELS; ++channel) {
         if (scanning(channel)) {
             // A few lines at a time: this thread also watches the door.
@@ -2190,6 +3093,7 @@ void Runtime::tick() noexcept {
         const bool executing = this->executing(channel);
         if (executing && halt_if_stopped(channel)) continue;
         if (executing && !motion::Kernel::cycle_permitted()) continue;
+        if (executing) drive_table(channels_[channel], *this, channel);
         // Let a stop finish ramping before dispatching (a program started
         // right after RESET, or while a released jog slows down).
         if (executing && motion::g_motion.stop_active()) continue;
@@ -2242,12 +3146,21 @@ ChannelSnapshot Runtime::snapshot(size_t channel) const noexcept {
     snap.active_work = st.active_work;
     snap.active_tool = st.active_tool;
     snap.tool_length_active = st.tool_length_active;
+    snap.table_on = st.table_on;
+    snap.table_rpm = st.table_told;
+    snap.css = st.css;
+    snap.css_speed = static_cast<float>(st.css_speed);
+    snap.rpm_limit = st.rpm_limit;
+    snap.per_rev = st.per_rev;
+    snap.feed_rate = static_cast<float>(st.feed_rate);
+    snap.lock_mdeg = st.lock_mdeg;
     snap.tcp_active = st.tcp_active;
     snap.exact_stop = st.exact_stop;
     snap.canned_cycle = st.canned_cycle;
     snap.cutter_comp = st.cutter_comp;
     snap.coolant_mist = st.coolant_mist;
     snap.coolant_flood = st.coolant_flood;
+    snap.halted = st.halted;
     snap.fault_line = st.fault_pending ? 0 : st.fault_line;
     snap.fault_reason = st.fault_pending ? "" : st.fault_reason;
     if (const auto* program = programs::g_store.loaded_program(channel)) snap.program_name = program->name;
@@ -2387,11 +3300,48 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
               p_tcp.has_q && absf(p_tcp.q_word - 3.0f) < 1e-3f);
 
         ParsedLine p_g49{};
-        const bool ok4 = parse_line("G49 G80 G92.1 G61 G41 D3", p_g49);
-        check("parse_g49_g80_g92_1_g61_g41",
+        const bool ok4 = parse_line("G49 G80 G92.1 G61 G40 D3", p_g49);
+        check("parse_g49_g80_g92_1_g61_g40",
               ok4 && p_g49.tool_length_cancel && p_g49.tcp_cancel &&
               p_g49.set_canned_cycle == 0 && p_g49.g92_cancel &&
-              p_g49.set_exact_stop && p_g49.set_cutter_comp == 1 && p_g49.d_word == 3);
+              p_g49.set_exact_stop && p_g49.set_cutter_comp == 0 && !p_g49.error[0] && p_g49.d_word == 3);
+    }
+
+    // What cannot be done is said, not skipped.
+    {
+        static constexpr struct { const char* line; const char* error; } kBad[] = {
+            {"G84 X1", "G84 is not supported"}, {"G41 D1", "G41 is not supported"}, {"G54.1 P2", "G54.1 is not supported"},
+            {"G1 X#1", "X has no number"}, {"G1 U2.5 X1", "U2.5 is not supported"}, {"M89", "M89 is not defined on this machine"},
+            {"M98 P1", "M98 is not supported"}, {"M62 P8", "M62 needs P0 to P7"},
+            {"G90 G94 G97 G69 G91.1 G1 X 5 Y+.5 M8 M300", ""}, {"O12 (G84) ; M88", ""},
+        };
+        for (const auto& k : kBad) {
+            ParsedLine p{};
+            (void)parse_line(k.line, p);
+            check_line(g_runtime, 0, p);
+            check(k.line, kernel::util::kstrcmp(p.error, k.error) == 0);
+        }
+    }
+
+    // The machine's own M-codes: wrong ones are refused, the table keeps order.
+    {
+        using namespace machine::mcodes;
+        static Service table;
+        const auto def = [](uint16_t n, Does does, const char* target) {
+            Def d{};
+            d.number = n; d.does = does;
+            kernel::util::safe_strcpy(d.target, target, sizeof(d.target));
+            return d;
+        };
+        check("mcodes_put", !table.put(def(70, Does::On, "air_blast_cmd"), 0) && !table.put(def(20, Does::Nothing, ""), 0) &&
+                            !table.put(def(500, Does::Macro, "drawer_open"), 0));
+        check("mcodes_refused", table.put(def(8, Does::Nothing, ""), 0) && table.put(def(99, Does::Nothing, ""), 0) &&
+                                table.put(def(300, Does::Nothing, ""), 0) && table.put(def(70, Does::Nothing, ""), 0) &&
+                                table.put(def(21, Does::On, "door_closed"), 0) && table.put(def(21, Does::On, "estop"), 0));
+        Def at{};
+        check("mcodes_order", table.count() == 3 && table.at(0, at) && at.number == 20 && table.at(2, at) && at.number == 500);
+        check("mcodes_renumber", !table.put(def(71, Does::Off, "air_blast_cmd"), 70) && !table.find(70, at) && table.find(71, at) &&
+                                 at.does == Does::Off && table.remove(20) && table.count() == 2);
     }
 
     // 2. Unified counts-per-unit & encoder resolution separation.

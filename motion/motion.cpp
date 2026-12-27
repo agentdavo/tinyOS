@@ -626,6 +626,30 @@ void Axis::end_velocity_mode_at_rest() noexcept {
     if (mode == Mode::CSV && velocity_goal == 0) settle_locked();
 }
 
+// One spindle turn per second at most, a quarter of a second to get there.
+void Axis::step_align(uint32_t dt_us) noexcept {
+    constexpr double kTop = 60e6, kAccel = 240e6;             // millionths of a unit
+    const double dt = dt_us * 1e-6;
+    const int64_t at = static_cast<int64_t>(commanded_position) * 1'000'000 + fine_part;
+    const double left = static_cast<double>(turn.goal - at), dist = left < 0 ? -left : left;
+    double v = turn.speed + kAccel * dt;
+    if (v > kTop) v = kTop;
+    // The speed it can still stop from, reckoned a step early.
+    const double stop = kAccel * dt * (kernel::util::math::sqrt_d(1.0 + 8.0 * dist / (kAccel * dt * dt)) - 1.0) * 0.5;
+    if (v > stop) v = stop;
+    turn.speed = v;
+    const int64_t step = static_cast<int64_t>(v * dt);
+    int64_t to = turn.goal;
+    if (dist > static_cast<double>(step) && step > 0) to = at + (left < 0 ? -step : step);
+    commanded_position = static_cast<int32_t>(to / 1'000'000);
+    fine_part          = static_cast<int32_t>(to % 1'000'000);
+    target             = commanded_position;
+    if (to != turn.goal) return;
+    turn.speed    = 0.0;
+    turn.aligning = false;
+    turn.aligned.store(true, std::memory_order_release);
+}
+
 int32_t Axis::braking_step(uint32_t dt_us) const noexcept {
     int64_t accel = accel_cps2;
     if (jerk_cps3 > 0) {
@@ -660,6 +684,10 @@ void Axis::begin_stop(int32_t velocity) noexcept {
 
 bool Axis::step_stop(uint32_t dt_us) noexcept {
     int32_t v = target_velocity;
+    if (turn.aligning) {
+        turn.aligning = false;
+        turn.speed    = 0.0;
+    }
     if (v != 0) {
         const int32_t mag = v > 0 ? v : -v;
         const int32_t dv  = max_speed_step(*this, dt_us);
@@ -737,7 +765,7 @@ void Kernel::request_mode(size_t i, Mode mode) noexcept {
 bool Kernel::start_homing(size_t i, const HomingPlan& plan, uint32_t epoch) noexcept {
     if (i >= MAX_AXES) return false;
     kernel::core::ScopedISRLock lock(axes_[i].chain_lock);
-    if (command_refused(i, epoch) || on_any_path(i)) return false;
+    if (command_refused(i, epoch) || on_any_path(i) || turning(i)) return false;
     axes_[i].mode = Mode::Homing;
     axes_[i].homing.start(plan);
     stats_.homings_started.fetch_add(1, std::memory_order_relaxed);
@@ -758,6 +786,7 @@ bool Kernel::command_refused(size_t i, uint32_t epoch) const noexcept {
     // The drive is moving the axis by itself.
     const auto* drive = axes_[i].drive;
     if (drive && drive->in_homing()) return true;
+    if (axes_[i].turn.changing() || axes_[i].turn.aligning || axes_[i].slaved) return true;
     // Nothing may wait for a drive or a fault: it would start by itself later.
     if (axes_[i].fault_latched) return true;
     if (drive && (!axes_[i].enabled || !drive->live())) return true;
@@ -806,11 +835,31 @@ bool Kernel::reset_motion() noexcept {
         Axis& a = axes_[i];
         if (a.fault_latched || (a.drive && a.drive->is_tripped())) (void)fault_reset(i);
         if (a.drive && !a.kept_off) a.enabled = true;
+        a.turn.wanted.store(false, std::memory_order_release);   // a table is an axis again
     }
     estop_latched_.store(false, std::memory_order_release);
     // The motion thread un-faults the channels once the latches are clear.
     stop_request_.fetch_or(kStopReset | kStopAll | kStopAxes, std::memory_order_acq_rel);
     return true;
+}
+
+void Kernel::bind_touch(uint8_t master, uint8_t slave, uint8_t bit) noexcept {
+    touch_.slave = slave; touch_.bit = bit; touch_.master = master;
+}
+
+void Kernel::arm_touch() noexcept {
+    touch_.hit.store(false, std::memory_order_release);
+    touch_.armed.store(true, std::memory_order_release);
+}
+
+void Kernel::cycle_touch() noexcept {
+    if (touch_.master < 2) {
+        touch_level(machine::read_input_bit(touch_.master, touch_.slave, touch_.bit));
+    }
+    if (!touch_.armed.load(std::memory_order_acquire) || !touch_active()) return;
+    for (size_t i = 0; i < MAX_AXES; ++i) touch_.at[i] = axes_[i].actual_pos.load(std::memory_order_relaxed);
+    touch_.armed.store(false, std::memory_order_release);
+    touch_.hit.store(true, std::memory_order_release);
 }
 
 void Kernel::axis_at_rest(size_t i) noexcept {
@@ -973,7 +1022,7 @@ void Kernel::finish_stop_all(bool reset) noexcept {
 }
 
 bool Kernel::jog(size_t i, int32_t velocity_cps, uint32_t hold_us) noexcept {
-    if (i >= MAX_AXES || velocity_cps == 0) return false;
+    if (i >= MAX_AXES || velocity_cps == 0 || turning(i)) return false;
     if (!set_axis_velocity(i, velocity_cps)) return false;
     auto& a = axes_[i];
     a.jog_limited = true;
@@ -1035,7 +1084,7 @@ bool Kernel::queue_move(size_t i, int32_t position,
     // motion thread race on chain_head/chain_count and can drop or
     // double-execute a block.
     kernel::core::ScopedISRLock lock(a.chain_lock);
-    if (command_refused(i, epoch) || on_any_path(i)) return false;
+    if (command_refused(i, epoch) || on_any_path(i) || turning(i)) return false;
     // An axis in velocity mode has no position target: `a.target` is left
     // over from its last positioning move. Queueing behind it sent a step jog
     // back to that old target first, so latch the new target directly.
@@ -1128,13 +1177,18 @@ bool Kernel::command_velocity(size_t i, int32_t velocity_cps, uint32_t epoch,
         return true;
     }
     if (command_refused(i, epoch) || on_any_path(i)) return false;
+    if (a.turn.on.load(std::memory_order_acquire)) {
+        if (velocity_cps > a.turn.max_rpm) velocity_cps = a.turn.max_rpm;
+        if (velocity_cps < -a.turn.max_rpm) velocity_cps = -a.turn.max_rpm;
+    }
+    a.turn.aligned.store(false, std::memory_order_release);
     a.flush_chain_locked();
     a.jog_limited = false;
     a.jog_deadline_us.store(0, std::memory_order_relaxed);
     // Ramp from the speed the axis has now, whatever was moving it.
     if (a.mode != Mode::CSV) {
         a.target_velocity = moving_velocity(i);
-        a.pos_frac_num    = 0;
+        a.pos_frac_num    = a.counts_turns() ? a.fine_part : 0;
         a.active_block_id = 0;   // an interrupted block did not complete
     }
     a.velocity_goal = velocity_cps;
@@ -1143,6 +1197,80 @@ bool Kernel::command_velocity(size_t i, int32_t velocity_cps, uint32_t epoch,
     if (!a.drive) a.enabled = true;
     a.traj_state = TrajState::Accel;
     return true;
+}
+
+bool Kernel::set_turning(size_t i, bool on) noexcept {
+    if (i >= MAX_AXES) return false;
+    Axis& a = axes_[i];
+    if (!on && a.slaved && !release_table()) return false;
+    if (on && (a.turn.max_rpm == 0 || !a.drive || a.turn.unit == 0 || command_refused(i, 0))) return false;
+    a.turn.wanted.store(on, std::memory_order_release);
+    return true;
+}
+
+bool Kernel::turning(size_t i) const noexcept {
+    return i < MAX_AXES && axes_[i].turn.on.load(std::memory_order_acquire);
+}
+
+void Kernel::take_rescale(Axis& a) noexcept {
+    const bool on = a.drive->units_per_rev != a.turn.unit;
+    {
+        kernel::core::ScopedISRLock lock(a.chain_lock);
+        a.commanded_position = a.drive->target_position;
+        a.fine_part          = a.drive->target_part;
+        a.outer_trim         = 0;
+        a.actual_position_feedback = a.drive->actual_position;
+        a.actual_pos.store(a.drive->actual_position, std::memory_order_relaxed);
+        a.settle_locked();
+        if (on) {
+            a.turn.old_vmax  = a.natural_vmax_cps;
+            a.turn.old_accel = a.accel_cps2;
+            a.apply_drive_limits(a.turn.max_rpm, a.turn.accel_rpm);
+        } else {
+            a.apply_drive_limits(a.turn.old_vmax, a.turn.old_accel);
+        }
+        a.turn.aligned.store(false, std::memory_order_release);
+        a.turn.on.store(on, std::memory_order_release);
+    }
+    a.drive->rescale_taken();
+}
+
+bool Kernel::orient(size_t i, int32_t millidegrees, uint32_t epoch) noexcept {
+    if (i >= MAX_AXES) return false;
+    Axis& a = axes_[i];
+    kernel::core::ScopedISRLock lock(a.chain_lock);
+    if (!a.counts_turns() || a.mode == Mode::CSV || a.target_velocity != 0 || command_refused(i, epoch)) return false;
+    constexpr int64_t kTurn = 60'000'000;
+    const int64_t at = static_cast<int64_t>(a.commanded_position) * 1'000'000 + a.fine_part;
+    const int64_t angle = static_cast<int64_t>(millidegrees) * 1'000'000 / 6000;
+    int64_t off = (angle - at) % kTurn;                        // the short way round
+    if (off > kTurn / 2) off -= kTurn;
+    if (off < -kTurn / 2) off += kTurn;
+    a.turn.goal  = at + off;
+    a.turn.speed = 0.0;
+    a.turn.aligned.store(false, std::memory_order_release);
+    a.turn.aligning = true;
+    return true;
+}
+
+bool Kernel::oriented(size_t i, int32_t* millidegrees) const noexcept {
+    if (i >= MAX_AXES || !axes_[i].turn.aligned.load(std::memory_order_acquire)) return false;
+    if (millidegrees) {
+        int64_t m = axes_[i].turn.goal % 60'000'000 * 6000 / 1'000'000;
+        if (m < 0) m += 360'000;
+        *millidegrees = static_cast<int32_t>(m);
+    }
+    return true;
+}
+
+int32_t Kernel::shown_position(size_t i) const noexcept {
+    if (i >= MAX_AXES) return 0;
+    const int32_t at = axes_[i].actual_pos.load(std::memory_order_relaxed);
+    if (!turning(i)) return at;
+    int32_t part = at % 60;
+    if (part >= 30) part -= 60;
+    if (part < -30) part += 60;
+    return part * 60'000;
 }
 
 void Kernel::set_encoder_resolution(size_t i, uint32_t cpr) noexcept {
@@ -1255,6 +1383,7 @@ bool Kernel::fault_reset(size_t i) noexcept {
 }
 
 void Kernel::advance_axis(Axis& a, const ChannelStep& gate) noexcept {
+    if (a.slaved) return;                        // cycle_sync moves it
     // Jog and spindle run in velocity mode on a hooked drive too; the
     // position stepper used to run instead and chased the last target.
     if (a.on_path) {
@@ -1262,6 +1391,8 @@ void Kernel::advance_axis(Axis& a, const ChannelStep& gate) noexcept {
     } else if (a.mode == Mode::CSV) {
         const bool hold = a.jog_limited ? gate.hold : gate.spindle_hold;
         if (!gate.frozen) a.step_csv_trajectory(DEFAULT_PERIOD_US, hold);
+    } else if (a.turn.aligning) {
+        if (!gate.spindle_hold) a.step_align(DEFAULT_PERIOD_US);
     } else if (gate.path_us != 0) {
         a.step_trajectory(gate.path_us);
     }
@@ -1270,6 +1401,7 @@ void Kernel::advance_axis(Axis& a, const ChannelStep& gate) noexcept {
 void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexcept {
     const size_t self = static_cast<size_t>(&a - axes_.data());
     const int32_t from = a.commanded_position;
+    a.ring.read();
     // A stop overrides the trajectory, including in a frozen channel.
     const bool stopping =
         (stopping_.load(std::memory_order_relaxed) & (1ull << self)) != 0;
@@ -1417,9 +1549,14 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
 
         // While the drive homes itself the master owns its mode and target; the
         // axis only follows, so it carries on from there without a step.
-        const bool homing_itself = a.drive->in_homing();
+        // It was made to count differently, and stands where it stood.
+        if (a.drive->rescale_state() == cia402::Drive::Rescale::Done) take_rescale(a);
+        const bool rescaling = a.drive->rescale_state() != cia402::Drive::Rescale::No;
+        const bool homing_itself = a.drive->in_homing() || rescaling;
 
-        if (homing_itself) {
+        if (rescaling) {
+            if (stopping) axis_at_rest(self);
+        } else if (homing_itself) {
             a.commanded_position =
                 __atomic_load_n(&a.drive->target_position, __ATOMIC_RELAXED) - a.outer_trim;
             {
@@ -1560,6 +1697,9 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
             // Off or quick-stopping: follow the feedback, and forget whatever
             // was still queued so that nothing runs when the drive comes on.
             a.commanded_position = fb;
+            a.fine_part          = 0;
+            a.turn.aligning      = false;
+            a.turn.aligned.store(false, std::memory_order_release);
             a.outer_trim         = 0;
             a.load.last_trim     = 0;
             {
@@ -1583,12 +1723,18 @@ void Kernel::cycle_axis(Axis& a, uint64_t t_now, const ChannelStep& gate) noexce
         // encoder tells the outer loop how well it's keeping up.
         const int32_t final_target = a.commanded_position + a.outer_trim;
         a.target_pos.store(final_target, std::memory_order_relaxed);
-        if (!homing_itself) {
+        if (!homing_itself && !a.slaved) {
             // At speed the drive gets the fraction of a unit too. What is left of it
             // at the end is given back within 50 ms, not in one step.
             if (a.mode == Mode::CSV && a.target_velocity != 0) a.fine_part = static_cast<int32_t>(a.pos_frac_num);
-            else a.fine_part = a.fine_part > 5000 ? a.fine_part - 5000 : a.fine_part < -5000 ? a.fine_part + 5000 : 0;
+            else if (!a.counts_turns()) a.fine_part = a.fine_part > 5000 ? a.fine_part - 5000 : a.fine_part < -5000 ? a.fine_part + 5000 : 0;
             a.drive->set_target(final_target, a.fine_part);
+            if (a.turn.changing() && !stopping && a.mode != Mode::CSV && a.traj_state != TrajState::Decel &&
+                (a.traj_state == TrajState::Holding || a.traj_state == TrajState::Idle) &&
+                a.chain_count == 0 && !on_any_path(self) && a.turn.unit != 0) {
+                const uint32_t units = a.turn.wanted.load(std::memory_order_acquire) ? a.turn.unit / 60000u : a.turn.unit;
+                a.drive->ask_rescale(units, static_cast<int64_t>(a.drive->encoder_per_rev) * 3'600'000 / a.turn.unit);
+            }
             if (a.drive->mode_op != cia402::Mode::CyclicSyncPosition) {
                 a.drive->mode_op = cia402::Mode::CyclicSyncPosition;
             }
@@ -2103,7 +2249,7 @@ bool Kernel::sync_move(uint64_t axis_mask,
         for (size_t i = 0; i < MAX_AXES; ++i) {
             const uint64_t bit = 1ull << i;
             if ((axis_mask & bit) == 0) continue;
-            if (command_refused(i, epoch)) return false;
+            if (command_refused(i, epoch) || turning(i)) return false;
             if (axes_[i].mode == Mode::Homing) return false;
             if ((path_axes() & bit) != 0 && (p.owned & bit) == 0) return false;
         }
@@ -2148,6 +2294,14 @@ bool Kernel::sync_move(uint64_t axis_mask,
                 b.rate    = info->rate;
                 b.contour = info->contour;
                 b.line    = info->line;
+                if (info->rev_axis < MAX_AXES && info->seconds > 0.0) {
+                    b.rev_axis = info->rev_axis;
+                    b.per_rev  = b.feed;
+                    // For the planning: at the top speed of that spindle.
+                    const Axis& s = axes_[info->rev_axis];
+                    const int32_t top = s.turn.max_rpm > 0 ? s.turn.max_rpm : s.natural_vmax_cps;
+                    b.feed = b.per_rev * (top > 0 ? top : 60) / 60.0;
+                }
             }
             cap_block(b);
             // Take the axes. One that still does something else (a spindle, a
@@ -2344,7 +2498,8 @@ double Kernel::corner_speed(const PathBlock& before, const PathBlock& after) con
 }
 
 double PathQueue::wanted(const PathBlock& b) const noexcept {
-    double top = b.feed > 0.0 ? least(b.feed, b.vmax) : b.vmax;
+    double top = b.per_rev > 0.0 ? least(b.per_rev * rpm / 60.0, b.vmax)
+               : b.feed > 0.0 ? least(b.feed, b.vmax) : b.vmax;
     if (b.rate == MoveRate::Feed)  top = least(top * feed_permille * 1e-3, b.vmax);
     if (b.rate == MoveRate::Rapid) top = least(top * rapid_permille * 1e-3, b.vmax);
     return top;
@@ -2377,6 +2532,13 @@ void Kernel::follow_override(PathQueue& p) noexcept {
         p.feed_permille  = now.feed_permille;
         p.rapid_permille = now.rapid_permille;
         p.replan = static_cast<uint16_t>(p.count - 1u);
+    }
+    if (const uint8_t s = p.at(0).rev_axis; s < MAX_AXES) {
+        const Axis& a = axes_[s];
+        const int32_t v = a.mode != Mode::CSV && !a.slaved ? 0 : a.target_velocity < 0 ? -a.target_velocity : a.target_velocity;
+        const int32_t off = v > p.rpm ? v - p.rpm : p.rpm - v;
+        if (off * 50 > p.rpm && p.replan == 0) p.replan = static_cast<uint16_t>(p.count - 1u);
+        p.rpm = v;
     }
     constexpr size_t kPerCycle = 64;
     if (p.replan > 0) plan_from(p, p.replan, kPerCycle);
@@ -2784,6 +2946,164 @@ void Kernel::run_sync_arbiter(uint64_t /*t_now*/) noexcept {
     }
 }
 
+int64_t Kernel::slide_turn(const SyncLink& l, int32_t a, int32_t b) noexcept {
+    const double t = l.per_count[0] * (static_cast<double>(a) - l.slide_zero[0]) +
+                     l.per_count[1] * (static_cast<double>(b) - l.slide_zero[1]);
+    return static_cast<int64_t>(t < 0.0 ? t - 0.5 : t + 0.5);
+}
+
+static int64_t gear_turn(int64_t turned, int32_t num, int32_t den) noexcept {
+    // Whole turns of the spindle apart, or hours of cutting would overflow.
+    const int64_t p = turned * num, q = p / den;
+    return q - (p % den < 0 ? 1 : 0);
+}
+
+const char* Kernel::lock_table(const SyncRequest& r, uint32_t epoch) noexcept {
+    if (r.cutter >= MAX_AXES || r.work >= MAX_AXES || r.cutter == r.work || r.slide[0] >= MAX_AXES || r.slide[1] >= MAX_AXES ||
+        r.num == 0 || r.den <= 0 || r.num > 2000 || r.num < -2000 || r.den > 2000 || r.limit <= 0) return "wrong numbers";
+    Axis& c = axes_[r.cutter];
+    Axis& w = axes_[r.work];
+    kernel::core::ScopedISRLock lock(sync_lock_);
+    if (sync_.on.load(std::memory_order_acquire)) return "it is locked already";
+    if (command_refused(r.cutter, epoch) || command_refused(r.work, epoch)) return "a drive is off, or the machine is stopped";
+    if (!c.drive || !w.drive || !c.turn.aligned.load(std::memory_order_acquire) || c.mode == Mode::CSV) return "the spindle is not locked";
+    if (!w.turn.on.load(std::memory_order_acquire) || w.mode == Mode::CSV || w.target_velocity != 0) return "the table is not ready";
+    for (const Axis* a : {&c, &w}) if (a->ring.fitted() && !a->ring.good()) return "an angle encoder does not answer";
+    SyncLink& l = sync_;
+    l.cutter = r.cutter; l.work = r.work;
+    l.num = r.num; l.den = r.den;
+    l.limit.store(r.limit, std::memory_order_relaxed);
+    l.watch.store(false, std::memory_order_relaxed);
+    for (size_t i = 0; i < 2; ++i) { l.slide[i] = r.slide[i]; l.per_count[i] = r.per_count[i]; l.slide_zero[i] = r.slide_zero[i]; }
+    const auto command = [](const Axis& a) { return static_cast<int64_t>(a.commanded_position) * 1'000'000 + a.fine_part; };
+    const auto nearest = [](int64_t v) {                     // -half to half a turn
+        v %= SyncLink::kTurn;
+        return v > SyncLink::kTurn / 2 ? v - SyncLink::kTurn : v < -SyncLink::kTurn / 2 ? v + SyncLink::kTurn : v;
+    };
+    l.turned = nearest(command(c));
+    const int64_t at = command(w);
+    const int64_t want = r.phase + gear_turn(l.turned, l.num, l.den) +
+                         slide_turn(l, axes_[l.slide[0]].commanded_position, axes_[l.slide[1]].commanded_position);
+    const int64_t off = nearest(want - at);
+    if (off > 2'000 || off < -2'000) return "the table is not at its start angle";     // 0.012 degrees
+    l.phase = r.phase + (at + off - want);
+    l.last_out = at;
+    l.last_units = c.commanded_position;
+    l.last_part = c.fine_part;
+    // The encoders count on from here. A drive may stand a little beside its command.
+    l.cutter_at = l.turned + nearest(c.drive->fine_position() - command(c));
+    l.work_at = at + nearest(w.drive->fine_position() - at);
+    l.cutter_from = c.ring.fitted() ? c.ring.counts : c.drive->fine_position();
+    l.work_from = w.ring.fitted() ? w.ring.counts : w.drive->fine_position();
+    l.trim = 0.0;
+    l.bad = l.apart = 0;
+    l.error.store(0, std::memory_order_relaxed);
+    l.peak.store(0, std::memory_order_relaxed);
+    l.lost.store(nullptr, std::memory_order_relaxed);
+    // The spindle may only do what the table can follow.
+    l.old_vmax = c.natural_vmax_cps;
+    l.old_accel = c.accel_cps2;
+    const int64_t n = l.num < 0 ? -l.num : l.num;
+    const int64_t top = static_cast<int64_t>(w.turn.max_rpm) * l.den / n, accel = static_cast<int64_t>(w.turn.accel_rpm) * l.den / n;
+    c.apply_drive_limits(static_cast<int32_t>(top < l.old_vmax ? top : l.old_vmax),
+                         static_cast<int32_t>(accel < l.old_accel ? accel : l.old_accel));
+    w.slaved = true;
+    l.on.store(true, std::memory_order_release);
+    return nullptr;
+}
+
+void Kernel::end_sync_locked(const char* why) noexcept {
+    SyncLink& l = sync_;
+    axes_[l.cutter].apply_drive_limits(l.old_vmax, l.old_accel);
+    Axis& w = axes_[l.work];
+    w.target_velocity = 0;
+    w.slaved = false;
+    l.lost.store(why, std::memory_order_release);
+    l.on.store(false, std::memory_order_release);
+}
+
+bool Kernel::release_table() noexcept {
+    kernel::core::ScopedISRLock lock(sync_lock_);
+    if (!sync_.on.load(std::memory_order_acquire)) return true;
+    const Axis& c = axes_[sync_.cutter];
+    if (c.velocity_goal != 0 || c.target_velocity != 0 || axes_[sync_.work].target_velocity != 0) return false;
+    end_sync_locked(nullptr);
+    return true;
+}
+
+void Kernel::cycle_sync() noexcept {
+    SyncLink& l = sync_;
+    if (!l.on.load(std::memory_order_acquire)) return;
+    kernel::core::ScopedISRLock lock(sync_lock_);
+    if (!l.on.load(std::memory_order_acquire)) return;
+    Axis& c = axes_[l.cutter];
+    Axis& w = axes_[l.work];
+    if (!c.drive || !w.drive || !c.drive->live() || !w.drive->live()) {
+        // Nothing holds the teeth together any more: the rest stops too.
+        end_sync_locked("a drive went off");
+        if (!estop_latched()) stop_all();
+        return;
+    }
+    const char* wrong = nullptr;
+    if (c.fault_latched || w.fault_latched) wrong = "an axis has a fault";
+
+    // The command. The spindle's own, this cycle.
+    l.turned += static_cast<int64_t>(static_cast<int32_t>(static_cast<uint32_t>(c.commanded_position) - static_cast<uint32_t>(l.last_units))) * 1'000'000 +
+                (c.fine_part - l.last_part);
+    l.last_units = c.commanded_position;
+    l.last_part = c.fine_part;
+    const Axis& s0 = axes_[l.slide[0]];
+    const Axis& s1 = axes_[l.slide[1]];
+    const int64_t out = l.phase + gear_turn(l.turned, l.num, l.den) + slide_turn(l, s0.commanded_position, s1.commanded_position) +
+                        static_cast<int64_t>(l.trim);
+    w.commanded_position = static_cast<int32_t>(out / 1'000'000);
+    w.fine_part          = static_cast<int32_t>(out % 1'000'000);
+    w.target             = w.commanded_position;
+    w.target_velocity    = static_cast<int32_t>((out - l.last_out) * (1'000'000 / DEFAULT_PERIOD_US) / 1'000'000);
+    l.last_out = out;
+    w.target_pos.store(w.commanded_position, std::memory_order_relaxed);
+    w.drive->set_target(w.commanded_position, w.fine_part);
+
+    // What the encoders show, all from one frame.
+    const auto shown = [](const Axis& a, int64_t from, uint32_t& frame) {
+        if (!a.ring.fitted()) return a.drive->fine_position(&frame) - from;
+        frame = a.ring.frame;
+        return a.ring.since(from);
+    };
+    for (const Axis* a : {&c, &w}) if (a->ring.fitted() && !a->ring.good()) wrong = "an angle encoder does not answer";
+    uint32_t cutter_frame = 0, work_frame = 0;
+    const int64_t cutter = l.cutter_at + shown(c, l.cutter_from, cutter_frame);
+    const int64_t work   = l.work_at + shown(w, l.work_from, work_frame);
+    if (cutter_frame == 0 || cutter_frame != work_frame) {
+        if (l.apart < 40) ++l.apart; else if (!wrong) wrong = "the encoders are not read together";
+        if (!wrong) return;
+    } else {
+        l.apart = 0;
+        const int64_t ideal  = l.phase + gear_turn(cutter, l.num, l.den) +
+                               slide_turn(l, s0.actual_position_feedback, s1.actual_position_feedback);
+        int64_t error = work - ideal;
+        if (error > 1'000'000'000) error = 1'000'000'000;
+        if (error < -1'000'000'000) error = -1'000'000'000;
+        const int32_t size = static_cast<int32_t>(error < 0 ? -error : error);
+        l.error.store(static_cast<int32_t>(error), std::memory_order_relaxed);
+        if (l.watch.load(std::memory_order_relaxed) && size > l.peak.load(std::memory_order_relaxed)) l.peak.store(size, std::memory_order_relaxed);
+        // A lasting error, from a cut that loads one of the two more, goes in about 0.2 s.
+        constexpr double kRate = 6.0 * DEFAULT_PERIOD_US * 1e-6, kMost = 100'000.0;    // 0.6 degrees
+        l.trim -= static_cast<double>(error) * kRate;
+        if (l.trim > kMost) l.trim = kMost;
+        if (l.trim < -kMost) l.trim = -kMost;
+        l.bad = size <= l.limit.load(std::memory_order_relaxed) ? 0 : l.bad < 8 ? static_cast<uint8_t>(l.bad + 1) : 8;
+        if (l.bad >= 8) wrong = "spindle and table are out of step";
+    }
+    if (wrong && !l.lost.load(std::memory_order_relaxed)) {
+        // They are still locked while they come to rest.
+        l.lost.store(wrong, std::memory_order_release);
+        l.bad = 0;
+        stats_.faults.fetch_add(1, std::memory_order_relaxed);
+        stop_all();
+    }
+}
+
 void Kernel::cycle_gantry(GantryLink& g) noexcept {
     Axis& primary   = axes_[g.primary_axis];
     Axis& secondary = axes_[g.secondary_axis];
@@ -2924,11 +3244,13 @@ void Kernel::run_loop() {
         // effect before this cycle's setpoints are computed.
         cycle_stop(t_now);
         cycle_resume();
-        cycle_paths();
+    cycle_paths();
 
         for (size_t c = 0; c < channel_count_; ++c) {
             cycle_channel(channels_[c], t_now);
         }
+        cycle_sync();
+        cycle_touch();
         run_sync_arbiter(t_now);
 
         stats_.cycles.fetch_add(1, std::memory_order_relaxed);
@@ -2956,6 +3278,8 @@ void Kernel::test_cycle(ethercat::Master& a, ethercat::Master& b) noexcept {
     cycle_resume();
     cycle_paths();
     for (size_t c = 0; c < channel_count_; ++c) cycle_channel(channels_[c], t_now);
+    cycle_sync();
+    cycle_touch();
     run_sync_arbiter(t_now);
 }
 #endif
@@ -2970,6 +3294,8 @@ void Kernel::sim_cycle() noexcept {
     cycle_resume();
     cycle_paths();
     for (size_t c = 0; c < channel_count_; ++c) cycle_channel(channels_[c], t_now);
+    cycle_sync();
+    cycle_touch();
     run_sync_arbiter(t_now);
     stats_.cycles.fetch_add(1, std::memory_order_relaxed);
 }

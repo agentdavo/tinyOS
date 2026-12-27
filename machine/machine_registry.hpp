@@ -140,4 +140,7 @@ private:
 
 extern Registry g_registry;
 
+// An input of a drive or a terminal as the last bus cycle left it. No lock.
+bool read_input_bit(uint8_t master, uint8_t slave, uint8_t bit) noexcept;
+
 } // namespace machine

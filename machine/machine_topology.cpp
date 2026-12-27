@@ -131,6 +131,27 @@ void record_cb(const config::Record& rec, void* raw_ctx) noexcept {
         ctx->ok = false;
         return;
     }
+    if ((!rec.get("turn_rpm").empty() && (!rec.get_u32("turn_rpm", candidate.turn_rpm) || candidate.turn_rpm > 20000u)) ||
+        (!rec.get("turn_accel").empty() && !rec.get_u32("turn_accel", candidate.turn_accel)) ||
+        (!rec.get("orient_steps").empty() &&
+         (!rec.get_u32("orient_steps", candidate.orient_steps) || candidate.orient_steps > 360u)) ||
+        // Both scales need a whole number of units per turn of the motor.
+        (candidate.turn_rpm != 0 && (candidate.units_per_rev == 0 || candidate.units_per_rev % 60000u != 0 ||
+                                     candidate.turn_accel == 0))) {
+        ctx->ok = false;
+        return;
+    }
+    if (role == Role::Encoder && !rec.get("bits").empty()) {
+        uint32_t input = 1, bits = 0;
+        if ((!rec.get("input").empty() && !rec.get_u32("input", input)) || input < 1 || input > 2 ||
+            !rec.get_u32("bits", bits) || bits < 12 || bits > 32 || rec.get("axis").empty()) {
+            ctx->ok = false;
+            return;
+        }
+        candidate.encoder_input = static_cast<uint8_t>(input);
+        candidate.encoder_bits = static_cast<uint8_t>(bits);
+        candidate.encoder_reversed = rec.get("reversed") == "1";
+    }
     copy_sv(candidate.name, sizeof(candidate.name), rec.get("name"));
     copy_sv(candidate.axis_name, sizeof(candidate.axis_name), rec.get("axis_name"));
 
@@ -155,6 +176,9 @@ void record_cb(const config::Record& rec, void* raw_ctx) noexcept {
     for (size_t i = 0; i < service.count_; ++i) {
         const auto& existing = service.bindings_[i];
         if (!existing.used) continue;
+        // The two encoders of one terminal.
+        if (existing.role == Role::Encoder && candidate.role == Role::Encoder &&
+            existing.encoder_input != candidate.encoder_input) continue;
         if (existing.master_id == candidate.master_id &&
             existing.slave_index == candidate.slave_index) {
             ctx->ok = false;

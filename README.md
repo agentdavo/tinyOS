@@ -88,8 +88,9 @@ Until then, miniOS refuses to move them.
 
 **[Open the simulator](https://agentdavo.github.io/tinyOS/machines/sim.html)**, press
 RESET, then START. The same kernel, compiled to WebAssembly, runs a simulated
-five-axis mill: seven emulated servo drives, turning ballscrews, a brake on Z, and a
-working touchscreen. To build it yourself:
+five-axis mill-turn machine: nine emulated servo drives, turning ballscrews, brakes on Z
+and A, a carousel of 30 tools that it measures in a laser beam, and a working
+touchscreen. It mills, turns and cuts gears by power skiving. To build it yourself:
 
 ```bash
 sudo apt install clang lld
@@ -118,6 +119,8 @@ Both save plain text files with tab-separated columns. These are the main ones:
 | Which drive moves which axis | `devices/embedded_topology.tsv` |
 | Names for inputs and outputs | `devices/embedded_signals.tsv` |
 | Macros (M300 to M399) | `devices/embedded_macros.tsv` |
+| Other M-codes of your machine | `devices/embedded_mcodes.tsv` |
+| Tools to choose from | `devices/embedded_tool_library.tsv` |
 | Interlocks | `devices/embedded_ladder.tsv` |
 
 After changing screens or machine geometry, run `python3 scripts/mkimg.py`. It

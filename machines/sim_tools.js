@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// The PSC 32 (Capto C3, CAMFIX C3, TungCap C3: all ISO 26623-1) tools of the browser
+// machine: a library of what the makers sell, and which of them wait in the 30
+// pockets of its carousel. The page draws them from here, and scripts/wasm_tools.js
+// writes miniOS's files from the same list.
+//
+// Where the numbers come from, mm:
+//   shank, flange, gripper groove, ER chucks, insert mills, arbor, PSC32-... heads:
+//     PSC pages of the Bison and Syic catalogues
+//   C3-... heads: Sandvik Coromant catalogue and product pages; Walter and Seco from
+//     dealers' and ToolsUnited's lists; C3 without a dash: Tungaloy TungCap catalogue
+//   extensions C3-391.01-32 of 35, 60 and 80 mm: Sandvik Coromant
+//   inserts: the inscribed circles and angles of ISO 1832
+// `est` marks what no source gave. Never published, so chosen here: how far a cutter
+// stands out of its chuck, the lengths of the nuts, the touch probe, and the shape
+// of a turning head between the flange and the insert.
+"use strict";
+
+const SimTools = (() => {
+  const PSC = { flange: 32, width: 15, groove: 6, grooveBottom: 27.9, balls: 39, ball: 5, shank: 19, dm: 22, e: 0.7, bore: 16.5 };
+  const ZERO_LENGTH = 120;                       // gauge length of T1: machine zero is its tip
+  const EXTENSIONS = [0, 35, 60, 80];
+
+  const library = [];
+  const item = (maker, code, name, kind, ext, stack, more) => library.push({ maker, code, name, kind, ext, stack, ...more });
+  const cut = (shape, d, out) => ({ part: "cutter", shape, d, l: out });
+  const er16 = { part: "er", l: 45, nut: 28, nutL: 17 }, er20 = { part: "er", l: 45, nut: 34, nutL: 19 };
+  const chucks = { "ER16A-45": er16, "ER20A-45": er20, "PTER16-50": { part: "er", l: 50, nut: 22, nutL: 18 },
+                   "PTER20-50": { part: "er", l: 50, nut: 28, nutL: 19 } };
+  for (const [chuck, name, kind, shape, d, out, ext] of [
+    ["ER20A-45", "END MILL 10", "mill", "mill", 10, 40, 35], ["ER16A-45", "SLOT MILL 4", "mill", "mill", 4, 25, 35],
+    ["ER16A-45", "END MILL 6", "mill", "mill", 6, 30, 35], ["ER16A-45", "END MILL 8", "mill", "mill", 8, 35, 35],
+    ["ER20A-45", "END MILL 12", "mill", "mill", 12, 40, 35], ["ER16A-45", "BALL MILL 6", "mill", "ball", 6, 30, 60],
+    ["ER20A-45", "BALL MILL 10", "mill", "ball", 10, 40, 60], ["ER16A-45", "DRILL 3.3", "drill", "drill", 3.3, 35, 35],
+    ["ER16A-45", "DRILL 5", "drill", "drill", 5, 40, 35], ["ER16A-45", "DRILL 6.8", "drill", "drill", 6.8, 45, 35],
+    ["ER16A-45", "DRILL 8.5", "drill", "drill", 8.5, 50, 35], ["ER20A-45", "DRILL 10.2", "drill", "drill", 10.2, 55, 35],
+    ["ER20A-45", "DRILL 12", "drill", "drill", 12, 60, 35], ["ER20A-45", "SPOT DRILL 10", "drill", "drill", 10, 25, 35],
+    ["PTER16-50", "END MILL 6 SLIM", "mill", "mill", 6, 30, 35], ["PTER16-50", "DRILL 5 SLIM", "drill", "drill", 5, 40, 35],
+    ["PTER20-50", "END MILL 10 SLIM", "mill", "mill", 10, 40, 35],
+  ]) item("SYIC", `PSC32-${chuck}`, name, kind, ext, [chucks[chuck], cut(shape, d, out)]);
+  for (const [d, d1, l] of [[6, 25, 45], [8, 28, 45], [10, 35, 50], [12, 42, 55]])
+    item("TUNGALOY", `C3EM${d}X${l}`, `WELDON MILL ${d}`, "mill", 35, [{ part: "weldon", l, d: d1 }, cut("mill", d, 4 * d)]);
+  for (const [d, z] of [[16, 2], [20, 2], [20, 3], [25, 2], [25, 3], [32, 3]])
+    item("SYIC", `PSC32-MAP${d}-50-${z}T`, `INSERT MILL ${d}`, "mill", 60, [{ part: "map", d, l: 50, z }], { corner: 0.8 });
+  item("SYIC", "PSC32-FMB16-30", "SHELL MILL 40", "mill", 60, [{ part: "arbor", l: 30, d: 32 }, cut("shell", 40, 20)], { est: 1, corner: 0.8 });
+  item("SYIC", "PSC32-32-90", "TEST BAR 32", "probe", 0, [{ part: "arbor", l: 90, d: 32 }]);
+  item("-", "PROBE", "TOUCH PROBE", "probe", 35, [{ part: "probe", d: 40, l: 55 }, cut("probe", 6, 50)], { est: 1 });
+
+  // Power skiving cutters. The makers build them to order for a gear, so these are no
+  // products: the sizes follow from teeth, normal module and helix (right-handed is
+  // positive), with tips 1.25 modules above the pitch circle.
+  for (const [m, z, b] of [[1, 17, 20], [1, 23, 20], [1, 23, 0], [1.5, 19, 20], [1.5, 19, 0], [2, 17, 20], [2, 17, 0], [3, 13, 20]]) {
+    const d = Math.round((m * z / Math.cos(b * Math.PI / 180) + 2.5 * m) * 1e4) / 1e4;
+    item("-", `SKIVE-M${m}-Z${z}-${b ? b + "R" : 0}`, `SKIVE M${m} Z${z}${b ? ` ${b}R` : ""}`, "skive", 60,
+      [{ part: "arbor", l: 50, d: Math.min(28, Math.round(d * 0.6)) }, { ...cut("skive", d, 20), teeth: z, module: m, helix: b }], { est: 1, teeth: z, module: m, helix: b });
+  }
+
+  // Turning heads. ISO 1832: letter -> included angle; the number after it gives the
+  // inscribed circle. `kr` is the angle of the leading edge, `f` the reach.
+  const EPS = { C: 80, D: 55, V: 35, T: 60, W: 80, S: 90, R: 0, E: 60 };
+  const IC = { C09: 9.525, C12: 12.7, D07: 6.35, D11: 9.525, D15: 12.7, V11: 6.35, V16: 9.525, T16: 9.525, W06: 9.525, W08: 12.7, S12: 12.7, R06: 6, R10: 10, E16: 9.525 };
+  const turn = (maker, code, insert, kr, f, l, r, more = {}) => {
+    const both = code.includes("R/L");
+    for (const hand of both ? [1, -1] : [more.hand || 1]) {
+      item(maker, code.replace("R/L", hand > 0 ? "R" : "L"), more.name || `${more.bar ? "BORING" : insert[0] === "E" ? "THREAD" : "TURN"} ${insert[0]}${insert[0] === "R" ? "" : EPS[insert[0]]}`, "turn",
+        more.bar ? 0 : 60, [{ part: "head", l, f, r, kr, insert: insert[0], ic: IC[insert], hand, bar: more.bar || 0, up: more.up || 0, width: more.width || 0 }], more.est ? { est: 1 } : {});
+    }
+  };
+  turn("SANDVIK", "C3-PCLNR/L-22040-12", "C12", 95, 22, 40, 0.8);
+  turn("SANDVIK", "C3-MWLNR/L-22040-06", "W06", 95, 22, 40, 0.8);
+  turn("SANDVIK", "C3-DWLNR-22040-06", "W06", 95, 22, 40, 0.8);
+  turn("SANDVIK", "C3-MTJNR/L-22040-16", "T16", 93, 22, 40, 0.8);
+  turn("SANDVIK", "C3-DTJNR-22040-16", "T16", 93, 22, 40, 0.8);
+  turn("SANDVIK", "C3-SCLCR-22040-09", "C09", 95, 22, 40, 0.8);
+  turn("SANDVIK", "C3-SDJCR-22040-11", "D11", 93, 22, 40, 0.8);
+  turn("SANDVIK", "C3-SVJBR-22040-11", "V11", 93, 22, 40, 0.4);
+  // Two corners: one 32 long at 22, one 40.3 long at 13.7.
+  turn("SANDVIK", "C3-PSSNR/L-22032-12", "S12", 45, 22, 40.3, 0.8, { up: 8.3 });
+  turn("SANDVIK", "C3-R166.4FG-22040-16", "E16", 90, 22, 40, 0.2, { est: 1 });
+  turn("TUNGALOY", "C3ACLNR/L22040-0904N", "C09", 95, 22, 40, 0.8);
+  turn("TUNGALOY", "C3ACLNR/L22040-12N", "C12", 95, 22, 40, 0.8);
+  turn("TUNGALOY", "C3ADJNR/L22045-1104N", "D11", 93, 22, 45, 0.8);
+  turn("TUNGALOY", "C3ADJNR/L22050-1104N", "D11", 93, 22, 50, 0.8);
+  turn("TUNGALOY", "C3ADJNR/L22050-15N", "D15", 93, 22, 50, 0.8);
+  turn("TUNGALOY", "C3SVJCR/L22040-11N", "V11", 93, 22, 40, 0.4);
+  turn("TUNGALOY", "C3SVJCR/L22045-16N", "V16", 93, 22, 45, 0.8);
+  turn("TUNGALOY", "C3SDJCR/L22040-11-CHP", "D11", 93, 22, 40, 0.8);
+  turn("TUNGALOY", "C3CER/L22040-16ERN", "E16", 90, 22, 40, 0.2, { est: 1 });
+  turn("TUNGALOY", "C3PCLNR17090-12", "C12", 95, 17, 90, 0.8, { bar: 25 });
+  turn("TUNGALOY", "C3SCLCR11070-09", "C09", 95, 11, 70, 0.8, { bar: 19.8 });
+  turn("TUNGALOY", "C3SDXXR11065-07", "D07", 93, 10.6, 65, 0.4, { bar: 16, est: 1 });
+  turn("TUNGALOY", "C3SDXXR13080-07", "D07", 93, 12.6, 80, 0.4, { bar: 20, est: 1 });
+  turn("TUNGALOY", "C3SVQBR13065-11", "V11", 107.5, 13, 65, 0.4, { bar: 16 });
+  turn("TUNGALOY", "C3SVQBR15080-11", "V11", 107.5, 15, 80, 0.4, { bar: 20 });
+  turn("TUNGALOY", "C3SVQBR18090-16", "V16", 107.5, 17.5, 90, 0.8, { bar: 25 });
+  turn("WALTER", "C3-SRSCR-22040-10", "R10", 90, 22, 40, 5);
+  turn("WALTER", "C3-PDJNR-22045-11", "D11", 93, 22, 45, 0.8);
+  turn("WALTER", "C3-PCLNR/L-22040-12", "C12", 95, 22, 40, 0.8);
+  turn("WALTER", "C3-SDJCR/L-22040-07", "D07", 93, 22, 40, 0.4);
+  turn("WALTER", "C3-SDJCR/L-22040-11", "D11", 93, 22, 40, 0.8);
+  turn("WALTER", "C3-SRDCN-00040-06", "R06", 90, 0, 40, 3, { name: "COPY R" });
+  turn("SECO", "C3-SDJCL-22040-11", "D11", 93, 22, 40, 0.8, { hand: -1 });
+  turn("SECO", "C3-SCLCR-11065-09", "C09", 95, 11, 65, 0.8, { bar: 16, est: 1 });
+  turn("SYIC", "PSC32-MCLNR/L-22045-12", "C12", 95, 22, 45, 0.8);
+  turn("SYIC", "PSC32-MWLNR/L-22045-08", "W08", 95, 22, 45, 0.8);
+  turn("SYIC", "PSC32-MDJNR/L-22045-15", "D15", 93, 22, 45, 0.8);
+  turn("SYIC", "PSC32-MTJNR/L-22045-16", "T16", 93, 22, 45, 0.8);
+  turn("SYIC", "PSC32-MVLNR/L-20050-16", "V16", 95, 20, 50, 0.8);
+  turn("SYIC", "PSC32-DCLNR/L-22045-12", "C12", 95, 22, 45, 0.8);
+  turn("SYIC", "PSC32-DDJNR/L-22045-11", "D11", 93, 22, 45, 0.8);
+  turn("SYIC", "PSC32-DTJNR/L-22040-16", "T16", 93, 22, 40, 0.8);
+  turn("SYIC", "PSC32-SCLCR/L-22040-09", "C09", 95, 22, 40, 0.8);
+  turn("SYIC", "PSC32-MCMNN-00050-12", "C12", 50, 0, 50, 0.8, { name: "COPY C80" });
+  turn("SYIC", "PSC32-MDNNN-00050-15", "D15", 62.5, 0, 50, 0.8, { name: "COPY D55" });
+  turn("SYIC", "PSC32-MVVNN-00055-16", "V16", 72.5, 0, 55, 0.8, { name: "COPY V35" });
+
+  // No maker's data for these: a blade standing 12 mm out of a plain head.
+  for (const w of [2, 3, 4]) turn("-", `C3-GROOVE-${w}-22040`, "G", 90, 22, 40, 0.2, { name: `GROOVE ${w}`, est: 1, width: w });
+
+  library.forEach((t, i) => {
+    const last = t.stack[t.stack.length - 1];
+    t.id = i;
+    t.length = Math.round(t.stack.reduce((n, p) => n + p.l, 0) * 1000) / 1000;
+    t.radius = t.kind === "turn" ? last.r : last.d / 2;
+    t.reach = last.f || 0;
+    if (last.shape === "ball") t.corner = t.radius;
+    t.width = last.insert === "E" ? 1.2 : last.width || 0;
+    t.head = last.part === "head" ? last : null;
+  });
+
+  // The pockets as delivered: [code, name if the chuck has several, extension].
+  const chuck = (n) => library.findIndex((t) => t.name === n);
+  const code = (c) => library.findIndex((t) => t.code === c);
+  const pockets = [
+    ...["END MILL 10", "END MILL 6", "END MILL 8", "END MILL 12", "INSERT MILL 16", "SKIVE M2 Z17", "SKIVE M1 Z17 20R",
+      "SKIVE M2 Z17 20R", "SHELL MILL 40", "BALL MILL 6", "BALL MILL 10", "DRILL 3.3", "DRILL 5", "DRILL 6.8", "DRILL 8.5",
+      "DRILL 10.2", "DRILL 12", "SPOT DRILL 10", "SLOT MILL 4", "TOUCH PROBE"].map(chuck),
+    ...["C3-PCLNR-22040-12", "C3-PCLNL-22040-12", "PSC32-MWLNR-22045-08", "C3ADJNR22050-15N", "C3SVJCR22045-16N", "C3-DTJNR-22040-16",
+      "C3-PSSNR-22032-12", "C3-SRSCR-22040-10", "C3PCLNR17090-12", "C3SCLCR11070-09"].map(code),
+  ].map((id) => ({ id, ext: library[id].ext, angle: library[id].kind === "turn" ? 180 : 0 }));
+
+  /** The middle of a turning insert, where its screw is, in the plane of outline(). */
+  function middle(h) {
+    if (h.insert === "R") return [h.f ? h.f - h.ic / 2 : 0, h.ic / 2];
+    if (h.insert === "E") return [h.f - 6.2, 8.2];
+    const rad = Math.PI / 180, half = EPS[h.insert] / 2 * rad, on = h.kr * rad + half;
+    const nose = [!h.f ? 0 : h.up ? h.f - h.up : h.f - h.r, h.r], far = (h.ic / 2 - h.r) / Math.sin(half);
+    return [nose[0] + far * Math.cos(on), nose[1] + far * Math.sin(on)];
+  }
+
+  /** The outline of a turning insert in the plane of its rake face: [x, z] from
+   *  the spindle axis and the lowest point, rounded at the cutting corner. */
+  function outline(h) {
+    const rad = Math.PI / 180, p = [];
+    const at = (x, z) => p.push([x, z]);
+    if (h.insert === "R") {
+      const cx = h.f ? h.f - h.ic / 2 : 0;
+      for (let a = 0; a < 360; a += 5) at(cx + h.ic / 2 * Math.cos(a * rad), h.ic / 2 * (1 + Math.sin(a * rad)));
+      return p;
+    }
+    if (h.insert === "G") {                        // the blade of a grooving insert
+      const r = h.r;
+      for (let a = 0; a <= 90; a += 15) at(h.f - r + r * Math.sin(a * rad), r - r * Math.cos(a * rad));
+      for (let a = 0; a <= 90; a += 15) at(h.f - r + r * Math.cos(a * rad), h.width - r + r * Math.sin(a * rad));
+      return [...p, [h.f - 12, h.width], [h.f - 12, 0]];
+    }
+    // A laid-down 60 degree thread insert, 16 mm: one side of the triangle stands along the
+    // work, and the tooth, 1.5 deep, sticks out near its lower end.
+    if (h.insert === "E") {
+      const z = 1.2, side = 1.5, tan = Math.tan(30 * rad), end = h.f - z / tan;
+      return [[h.f, z], [h.f - side, z + side * tan], [h.f - side, 16], [h.f - side - 0.7, 16.4], [h.f - side - 13.5, 8.8], [h.f - side - 13.5, 7.6], [end - 0.6, 0]];
+    }
+    const eps = EPS[h.insert], edge = h.insert === "W" ? h.ic * 0.684 : h.insert === "T" ? h.ic * Math.sqrt(3) : h.ic / Math.sin(eps * rad);
+    const a0 = h.kr * rad, a1 = (h.kr + eps) * rad, r = h.r;
+    // The centre of the nose: tangent to the ground, and to the reach unless the
+    // tool stands with its corner down.
+    const cx = !h.f ? 0 : h.up ? h.f - h.up : h.f - r, cz = r;
+    const from = h.kr - 90, to = h.kr + eps - 270;
+    const back = r / Math.tan(eps * rad / 2);      // from the sharp corner to the tangent points
+    const on = (a) => [cx + r * Math.cos(a * rad), cz + r * Math.sin(a * rad)];
+    const t0 = on(from), t1 = on(to);
+    const far0 = [t0[0] + (edge - back) * Math.cos(a0), t0[1] + (edge - back) * Math.sin(a0)];
+    const far1 = [t1[0] + (edge - back) * Math.cos(a1), t1[1] + (edge - back) * Math.sin(a1)];
+    for (let k = 0; k <= 12; ++k) p.push(on(to + (from - to) * k / 12));
+    // Standing on one corner, a square ends where the maker says its other one does.
+    if (h.up) p.push([h.f, far0[1] - (far0[0] - h.f)], [h.f, far0[1] + (far0[0] - h.f)]); else p.push(far0);
+    if (h.insert === "W") {
+      // A trigon: corners of 80 and 160 degrees in turn round its middle.
+      const [mx, mz] = middle(h);
+      for (const [a, R] of [[120, 40], [180, 80], [240, 40]]) {
+        const q = (h.kr + eps / 2 + 180 + a) * rad, far = h.ic / 2 / Math.sin(R * rad);
+        p.push([mx + far * Math.cos(q), mz + far * Math.sin(q)]);
+      }
+    } else if (h.insert !== "T") p.push([far0[0] + far1[0] - (t0[0] - back * Math.cos(a0)), far0[1] + far1[1] - (t0[1] - back * Math.sin(a0))]);
+    p.push(far1);
+    return p;
+  }
+
+  // Where the holders wait and how they are changed. Machine positions of the zero
+  // tool's tip; scripts/wasm_mill_clearance.js goes through the whole change.
+  const CAROUSEL = { pockets: 30, radius: 220, parked: 960, stroke: 550, x: 0, y: 190, z: 250, lift: 30, safe: 350, pitch: 20 };
+  // Renishaw NC4 in two units, let into the side walls 500 mm apart: a beam along X above
+  // everything the tilting table reaches, so that nothing stands in the work area.
+  // Housings 30 x 30 after the NC4+ Blue sheet; the depth is an estimate.
+  const SETTER = { x: 0, y: 150, z: 170, unit: 30, proud: 8 };
+
+  /** What can run into the work, as cylinders along the axis from the tip: r, from,
+   *  to. The one with `cuts` is the cutter; a turning head has none. */
+  function solids(t, ext) {
+    const out = [], stack = ext ? [{ part: "ext", l: ext, d: PSC.flange }, ...t.stack] : t.stack;
+    let z = t.length + ext;                        // from the tip up to this part's top
+    for (const p of stack) {
+      const from = z - p.l;
+      if (p.part === "cutter") {
+        const long = Math.min(p.l, Math.max(8, p.shape === "drill" ? p.l : p.d * 3.8));
+        out.push({ r: p.d / 2, from, to: from + long, shape: p.shape, cuts: p.shape !== "probe" });
+        if (long < p.l) out.push({ r: p.d / 2, from: from + long, to: z });
+      } else if (p.part === "map") {
+        out.push({ r: p.d / 2, from, to: from + 10, shape: "mill", cuts: true }, { r: p.d / 2 - 0.6, from: from + 10, to: from + 28 }, { r: PSC.flange / 2, from: from + 28, to: z });
+      } else if (p.part === "er") {
+        out.push({ r: p.nut / 2, from, to: from + p.nutL }, { r: PSC.flange / 2, from: from + p.nutL, to: z });
+      } else if (p.part === "head") {
+        const top = Math.max(...outline(p).map((q) => q[1]));
+        if (p.bar) out.push({ r: p.bar / 2, from: from + top + 1, to: z }); else out.push({ r: PSC.flange / 2, from: from + top + 12, to: z });
+      } else out.push({ r: (p.d || PSC.flange) / 2, from, to: z });
+      z = from;
+    }
+    out.push({ r: 40, from: t.length + ext + 30, to: t.length + ext + 46 }, { r: 23, from: t.length + ext, to: t.length + ext + 30 });
+    return out.sort((a, b) => !!b.cuts - !!a.cuts);
+  }
+  /** Points of the cutting edge, close enough for the rings of the work. */
+  function edge(h) {
+    const p = outline(h), out = [];
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.2));
+      for (let k = 0; k < n; ++k) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    });
+    return out;
+  }
+
+  /** The body of a skiving cutter, front face at z = 0: straight teeth seen from the
+   *  front, twisted by its helix, backed off towards the shank. */
+  function skivingCutter(THREE, p, height) {
+    const z = p.teeth, m = p.module, b = p.helix * Math.PI / 180, r = p.d / 2, pitch = 2 * Math.PI / z, pos = [], idx = [], L = 6, ring = [];
+    for (let k = 0; k < z; ++k) for (const [R, a] of [[r - 2.25 * m, -0.5], [r - 2.25 * m, -0.36], [r - 1.25 * m, -0.25], [r - 0.2 * m, -0.13], [r, -0.1], [r, 0.1], [r - 0.2 * m, 0.13], [r - 1.25 * m, 0.25], [r - 2.25 * m, 0.36]]) ring.push([R, (k + a) * pitch]);
+    const n = ring.length;
+    for (let l = 0; l <= L; ++l) for (const [R, a] of ring) {
+      const h = height * l / L, q = R - h * 0.07, t = a + h * Math.tan(b) / r;
+      pos.push(q * Math.cos(t), q * Math.sin(t), h);
+    }
+    for (let l = 0; l < L; ++l) for (let i = 0; i < n; ++i) { const j = (i + 1) % n, u = l * n; idx.push(u + i, u + j, u + n + i, u + j, u + n + j, u + n + i); }
+    for (const [l, up] of [[0, false], [L, true]]) {
+      const c = pos.length / 3; pos.push(0, 0, height * l / L);
+      for (let i = 0; i < n; ++i) { const j = (i + 1) % n; idx.push(c, ...(up ? [l * n + i, l * n + j] : [l * n + j, l * n + i])); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    const flat = g.toNonIndexed(); flat.computeVertexNormals();
+    return flat;
+  }
+
+  function meshes(M) {                             // needs THREE; M = materials
+    const TAU = Math.PI * 2;
+    // Every corner of the outline twice, so that it stays an edge.
+    const lathe = (points, n = 40) => new THREE.LatheGeometry(points.flatMap(([r, z], i) => Array.from({ length: i > 0 && i < points.length - 1 ? 2 : 1 }, () => new THREE.Vector2(r, z))), n).rotateX(Math.PI / 2);
+    const add = (g, geo, m, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.z = z; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+    const rod = (g, m, r0, r1, z0, z1, n = 32) => add(g, lathe([[0, z0], [r0, z0], [r1, z1], [0, z1]], n), m);
+    /** The three-lobed polygon of ISO 26623 at the diameter d. */
+    const lobe = (a, d) => {
+      const r = d / 2 - PSC.e * Math.cos(3 * a), k = 3 * PSC.e * Math.sin(3 * a);
+      return [r * Math.cos(a) - k * Math.sin(a), r * Math.sin(a) + k * Math.cos(a)];
+    };
+    const shank = (() => {
+      const N = 60, pos = [], idx = [];
+      for (const [d, z] of [[PSC.dm, 0], [PSC.dm - PSC.shank / 20, PSC.shank], [PSC.bore, PSC.shank], [PSC.bore, 4]]) {
+        for (let i = 0; i < N; ++i) {
+          const a = i / N * TAU, [x, y] = d === PSC.bore ? [d / 2 * Math.cos(a), d / 2 * Math.sin(a)] : lobe(a, d);
+          pos.push(x, y, z);
+        }
+      }
+      for (let k = 0; k < 3; ++k) for (let i = 0; i < N; ++i) {
+        const a = k * N + i, b = k * N + (i + 1) % N;
+        idx.push(a, b, a + N, b, b + N, a + N);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      return g;
+    })();
+    // The V groove is as deep as published and as wide as makes a 5 mm ball stand
+    // out to 39 mm over two of them, at 60 degrees.
+    const R = PSC.flange / 2, rb = PSC.grooveBottom / 2;
+    const apex = (PSC.balls - PSC.ball) / 2 - PSC.ball / 2 / Math.sin(TAU / 12);
+    const half = (r) => (r - apex) * Math.tan(TAU / 12);
+    const flange = lathe([[0, 0], [R - 0.5, 0], [R, -0.5], [R, -PSC.groove + half(R)], [rb, -PSC.groove + half(rb)],
+      [rb, -PSC.groove - half(rb)], [R, -PSC.groove - half(R)], [R, -PSC.width], [0, -PSC.width]], 48);
+
+    const fluted = (d, l, n, lead) => {
+      const g = new THREE.CylinderGeometry(d / 2, d / 2, l, 40, Math.max(6, Math.round(l)));
+      g.rotateX(Math.PI / 2);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; ++i) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        if (Math.hypot(x, y) < 0.1) continue;
+        const k = 1 - 0.36 * Math.max(0, Math.cos(n * Math.atan2(y, x) - z * lead * 10 / d)) ** 1.5;
+        p.setXY(i, x * k, y * k);
+      }
+      g.computeVertexNormals();
+      return g;
+    };
+    /** Tool `t` of the library with an extension of `ext` mm. Origin: the face of
+     *  the spindle; the tool hangs down from it. */
+    function build(t, ext = t.ext) {
+      const g = new THREE.Group();
+      add(g, shank, M.ground); add(g, flange, M.steel);
+      let z = 0;
+      for (const p of ext ? [{ part: "ext", l: ext }, ...t.stack] : t.stack) {
+        const end = z - p.l, top = z - (z === 0 ? PSC.width : 0);
+        if (p.part === "ext") rod(g, M.steel, R, R, end + 0.6, top), rod(g, M.black, R - 0.6, R - 0.6, end, end + 0.6);
+        if (p.part === "arbor") rod(g, M.steel, p.d / 2 - 0.5, p.d / 2 - 0.5, end, top);
+        if (p.part === "er") {
+          rod(g, M.steel, p.nut / 2 - 3, R - 1, end + p.nutL, top);
+          rod(g, M.black, p.nut / 2 - 4, p.nut / 2, end, end + 4);
+          rod(g, M.black, p.nut / 2, p.nut / 2, end + 4, end + p.nutL, 12);
+        }
+        if (p.part === "map") {
+          rod(g, M.steel, p.d / 2 - 0.6, Math.min(R, p.d / 2) - 0.6, end + 0.8, end + 28);
+          rod(g, M.steel, p.d / 2 - 0.6, R - 1, end + 28, top);
+          const n = p.z;
+          for (let i = 0; i < n; ++i) {
+            const m = add(g, new THREE.BoxGeometry(5, 2.4, 10), M.brass, end + 5), a = i / n * TAU;
+            m.position.x = (p.d / 2 - 2.5) * Math.cos(a); m.position.y = (p.d / 2 - 2.5) * Math.sin(a); m.rotation.z = a;
+          }
+        }
+        if (p.part === "probe") rod(g, M.black, p.d / 2 - 6, p.d / 2, end, end + 8), rod(g, M.black, p.d / 2, p.d / 2, end + 8, z - 4), rod(g, M.mark, 20.2, 20.2, end + 18, end + 24);
+        if (p.part === "weldon") {
+          rod(g, M.steel, p.d / 2 - 1, p.d / 2 - 1, end, Math.min(end + p.l - 17, top));
+          if (z !== 0 || p.l > PSC.width + 2) rod(g, M.steel, p.d / 2 - 1, R - 1, end + p.l - 17, top);
+          const m = rod(g, M.black, 4, 4, -0.6, 0.6, 12); m.rotation.y = TAU / 4; m.position.set(p.d / 2 - 1, 0, end + 16);
+        }
+        if (p.part === "head") {
+          // The face of the insert is in the plane of the spindle axis.
+          const flat = (points, thick, y0, m) => {
+            const s = new THREE.Shape();
+            points.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b)));
+            const e = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false });
+            e.applyMatrix4(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, p.hand > 0 ? y0 + thick : -y0, 0, 1, 0, end, 0, 0, 0, 1));
+            return add(g, e, m);
+          };
+          const shape = outline(p), top0 = Math.max(...shape.map((q) => q[1])), xs = shape.map((q) => q[0]);
+          const in0 = Math.min(...xs), out0 = Math.max(...xs);
+          if (p.bar) {
+            rod(g, M.steel, p.bar / 2, p.bar / 2, end + 3, top);
+            if (top - end > 40) rod(g, M.steel, p.bar / 2, R - 1, top - 10, top);
+          } else rod(g, M.steel, 12, R, end + top0 + 4, top);
+          if (p.insert === "G") flat([[-12, 0.5], [out0 - 11, 0.5], [out0 - 11, top0 + 12], [-12, top0 + 12]], 13, 3.2, M.castingDark);
+          else if (!p.bar) flat([[Math.max(in0, -12), top0 * 0.35], [out0 - 2, top0 * 0.3 + 1], [out0 - 2.5, top0 + 2], [10, top0 + 12], [-12, top0 + 12]], 13, 3.2, M.castingDark);
+          else flat([[-p.bar / 3, 3], [out0 - 2, 3], [out0 - 2.2, top0 + 1], [p.bar / 3, top0 + 8], [-p.bar / 3, top0 + 8]], 6, 3.2, M.castingDark);
+          flat(shape, 3.2, 0, M.brass);
+          if (p.insert !== "G") {
+            const [mx, mz] = middle(p), r = p.ic * 0.2, screw = add(g, new THREE.CylinderGeometry(r, r, 3.6, 20), M.black, end + mz);
+            screw.position.x = mx; screw.position.y = p.hand > 0 ? 1.6 : -1.6;
+          }
+        }
+        if (p.part === "cutter") {
+          const r = p.d / 2, f = Math.min(p.l - 4, Math.max(8, p.d * 3.2));
+          if (p.shape === "mill") rod(g, M.steel, r, r, end + f, z + 6), add(g, fluted(p.d, f, 4, 0.42), M.ground, end + f / 2);
+          if (p.shape === "ball") {
+            rod(g, M.steel, r, r, end + f, z + 6); add(g, fluted(p.d, f - r, 2, 0.42), M.ground, end + r + (f - r) / 2);
+            add(g, new THREE.SphereGeometry(r, 20, 10), M.ground, end + r);
+          }
+          if (p.shape === "drill") {
+            const tip = r * 0.6;                    // 118 degrees
+            add(g, fluted(p.d, p.l - tip, 2, 0.3), M.ground, end + tip + (p.l - tip) / 2);
+            rod(g, M.ground, 0.2, r, end, end + tip);
+          }
+          if (p.shape === "shell") {
+            rod(g, M.castingDark, r - 0.8, r - 3, end + 0.8, z);
+            for (let i = 0; i < 6; ++i) {
+              const a = i / 6 * TAU, m = add(g, new THREE.BoxGeometry(6, 3, 9), M.brass, end + 4.5);
+              m.position.x = (r - 3) * Math.cos(a); m.position.y = (r - 3) * Math.sin(a); m.rotation.z = a;
+            }
+          }
+          if (p.shape === "skive") {
+            rod(g, M.steel, r * 0.6, r * 0.75, end + 12, z);
+            add(g, skivingCutter(THREE, p, 12), M.ground, end);
+          }
+          if (p.shape === "probe") rod(g, M.steel, 1.4, 2, end + 3, z), add(g, new THREE.SphereGeometry(r, 24, 16), M.mark, end + r);
+        }
+        z = end;
+      }
+      return g;
+    }
+    return { build, shank, flange };
+  }
+  return { library, pockets, EXTENSIONS, PSC, ZERO_LENGTH, CAROUSEL, SETTER, outline, solids, edge, meshes };
+})();
+if (typeof module !== "undefined") module.exports = SimTools;

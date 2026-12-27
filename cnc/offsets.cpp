@@ -2,6 +2,8 @@
 
 #include "offsets.hpp"
 
+#include "../util.hpp"
+
 namespace cnc::offsets {
 
 Service g_service;
@@ -60,6 +62,51 @@ bool Service::set_tool_length_vec(size_t idx, float length_x, float length_y,
     tool_offsets_[idx].length_x = length_x;
     tool_offsets_[idx].length_y = length_y;
     tool_offsets_[idx].length   = length_z;
+    return true;
+}
+
+bool Service::set_tool_kind(size_t idx, ToolKind kind, int32_t angle_mdeg, const char* name) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    auto& t = tool_offsets_[idx];
+    t.kind = kind;
+    t.angle_mdeg = angle_mdeg;
+    if (name) kernel::util::safe_strcpy(t.name, name, sizeof(t.name));
+    return true;
+}
+
+bool Service::set_tool_teeth(size_t idx, uint16_t teeth, float helix, float module) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    auto& t = tool_offsets_[idx];
+    t.teeth = teeth;
+    t.helix = helix;
+    t.module = module;
+    return true;
+}
+
+bool Service::set_tool_library(size_t idx, int16_t item, uint8_t ext, char insert) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    auto& t = tool_offsets_[idx];
+    t.library = item;
+    t.ext = ext;
+    t.insert = insert;
+    return true;
+}
+
+bool Service::set_tool_shape(size_t idx, float corner, float width) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    tool_offsets_[idx].corner = corner;
+    tool_offsets_[idx].width = width;
+    return true;
+}
+
+bool Service::set_tool_measured(size_t idx, bool measured) noexcept {
+    if (idx >= TOOL_OFFSET_COUNT) return false;
+    kernel::core::ScopedLock lock(lock_);
+    tool_offsets_[idx].measured = measured;
     return true;
 }
 

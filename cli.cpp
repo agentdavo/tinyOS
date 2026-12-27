@@ -28,6 +28,7 @@
 #include "automation/macro_runtime.hpp"
 #include "automation/signals.hpp"
 #include "machine/machine_registry.hpp"
+#include "machine/mcodes.hpp"
 #include "machine/motion_wiring.hpp"
 #include "machine/toolpods.hpp"
 #include "machine/pallet.hpp"
@@ -1020,6 +1021,11 @@ static int cmd_program_status(const char*, kernel::hal::UARTDriverOps* uart) {
             static_cast<unsigned>(snap.barrier_token),
             static_cast<unsigned>(snap.barrier_mask));
         uart->puts(buf);
+        if (snap.state == cnc::interp::State::Fault) {
+            kernel::util::k_snprintf(buf, sizeof(buf), "ch%lu stopped at line %lu: %s\n", static_cast<unsigned long>(ch),
+                                     static_cast<unsigned long>(snap.fault_line), snap.fault_reason ? snap.fault_reason : "");
+            uart->puts(buf);
+        }
     }
     return 0;
 }
@@ -2522,7 +2528,7 @@ const char* case_mdi_reset() {
     tap("cyc_reset");
     if (!wait_rest()) return "reset never finished";
     if (travel(moving, 100) != 0) return "motion continued after RESET";
-    const auto s = cnc::interp::g_runtime.snapshot(cnc::mdi::MDI_CHANNEL);
+    const auto s = cnc::interp::g_runtime.snapshot(cnc::mdi::Service::channel());
     return s.state == cnc::interp::State::Running ? "program still running" : nullptr;
 }
 
@@ -6593,6 +6599,43 @@ void mcode_print_signal_state(kernel::hal::UARTDriverOps* uart, const char* name
 }
 } // namespace
 
+static int cmd_mcodes(const char* args, kernel::hal::UARTDriverOps* uart) {
+    auto& table = machine::mcodes::g_service;
+    char buf[128];
+    while (args && *args == ' ') ++args;
+    if (!args || !*args) {
+        machine::mcodes::Def def{};
+        for (size_t i = 0; table.at(i, def); ++i) {
+            machine::mcodes::describe(def, buf, sizeof(buf) - 2);
+            uart->puts(buf);
+            uart->puts("\n");
+        }
+        kernel::util::k_snprintf(buf, sizeof(buf), "mcodes: %u defined on this machine\n", static_cast<unsigned>(table.count()));
+        uart->puts(buf);
+        return 0;
+    }
+    for (size_t c = 0; c < cnc::programs::MAX_CHANNELS; ++c) {
+        if (cnc::interp::g_runtime.executing(c)) { uart->puts("mcodes: stop the program first\n"); return 1; }
+    }
+    if (strncmp(args, "set ", 4) == 0) {
+        if (const char* why = table.define(args + 4)) {
+            kernel::util::k_snprintf(buf, sizeof(buf), "mcodes: not changed, %s\n", why);
+            uart->puts(buf);
+            return 1;
+        }
+    } else if (strncmp(args, "delete ", 7) == 0) {
+        size_t at = 7;
+        if (!table.remove(static_cast<uint16_t>(kernel::util::parse_double_at(args, at)))) { uart->puts("mcodes: no such code\n"); return 1; }
+    } else {
+        uart->puts("usage: mcodes | mcodes set number=<n> does=on|off|macro|nothing [target=] [wait=] [wait_value=] [timeout_ms=] [when=] | mcodes delete <n>\n");
+        return 1;
+    }
+    bool on_card = false;
+    const bool ok = table.save(on_card);
+    uart->puts(ok && on_card ? "mcodes: saved on the card\n" : "mcodes: NOT ON THE CARD, lasts until power-off\n");
+    return ok ? 0 : 1;
+}
+
 [[maybe_unused]] static int cmd_mcode(const char* args, kernel::hal::UARTDriverOps* uart) {
     if (!args || !*args) {
         const bool a_fault = ethercat::g_master_a.is_deadline_faulted();
@@ -6750,6 +6793,7 @@ CLI::CLI() {
     register_command("program_select", cmd_program_select, "program_select <name> — select active program");
     register_command("program_select_ch", cmd_program_select_ch, "program_select_ch <ch> <name> — select active program on a channel");
     register_command("program_sim", cmd_program_sim, "program_sim [name] — show preview/simulation metadata");
+    register_command("mcodes", cmd_mcodes, "mcodes [set number=.. does=.. | delete <n>] — list or change this machine's M-codes");
     register_command("macro_ls", cmd_macro_ls, "macro_ls — list loaded TSV macros");
     register_command("macro_run", cmd_macro_run, "macro_run [idx] — run selected or indexed macro on channel 0");
     register_command("macro_stop", cmd_macro_stop, "macro_stop — abort active macro on channel 0");

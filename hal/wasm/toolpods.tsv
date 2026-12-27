@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Written by scripts/wasm_tools.js from machines/sim_tools.js, do not edit.
+# position: 0.0001 degrees.
+pod	id=carousel	title=Carousel	axis=6	motion=rotary	clamp_required=0	gauge_zero=120	x=0	y=960	z=370
+station	pod=carousel	index=0	position=0	physical_tool=1	virtual_tool=1	library=0	ext=35	angle=0	name=END MILL 10
+station	pod=carousel	index=1	position=120000	physical_tool=2	virtual_tool=2	library=2	ext=35	angle=0	name=END MILL 6
+station	pod=carousel	index=2	position=240000	physical_tool=3	virtual_tool=3	library=3	ext=35	angle=0	name=END MILL 8
+station	pod=carousel	index=3	position=360000	physical_tool=4	virtual_tool=4	library=4	ext=35	angle=0	name=END MILL 12
+station	pod=carousel	index=4	position=480000	physical_tool=5	virtual_tool=5	library=21	ext=60	angle=0	name=INSERT MILL 16
+station	pod=carousel	index=5	position=600000	physical_tool=6	virtual_tool=6	library=36	ext=60	angle=0	name=SKIVE M2 Z17
+station	pod=carousel	index=6	position=720000	physical_tool=7	virtual_tool=7	library=30	ext=60	angle=0	name=SKIVE M1 Z17 20R
+station	pod=carousel	index=7	position=840000	physical_tool=8	virtual_tool=8	library=35	ext=60	angle=0	name=SKIVE M2 Z17 20R
+station	pod=carousel	index=8	position=960000	physical_tool=9	virtual_tool=9	library=27	ext=60	angle=0	name=SHELL MILL 40
+station	pod=carousel	index=9	position=1080000	physical_tool=10	virtual_tool=10	library=5	ext=60	angle=0	name=BALL MILL 6
+station	pod=carousel	index=10	position=1200000	physical_tool=11	virtual_tool=11	library=6	ext=60	angle=0	name=BALL MILL 10
+station	pod=carousel	index=11	position=1320000	physical_tool=12	virtual_tool=12	library=7	ext=35	angle=0	name=DRILL 3.3
+station	pod=carousel	index=12	position=1440000	physical_tool=13	virtual_tool=13	library=8	ext=35	angle=0	name=DRILL 5
+station	pod=carousel	index=13	position=1560000	physical_tool=14	virtual_tool=14	library=9	ext=35	angle=0	name=DRILL 6.8
+station	pod=carousel	index=14	position=1680000	physical_tool=15	virtual_tool=15	library=10	ext=35	angle=0	name=DRILL 8.5
+station	pod=carousel	index=15	position=1800000	physical_tool=16	virtual_tool=16	library=11	ext=35	angle=0	name=DRILL 10.2
+station	pod=carousel	index=16	position=1920000	physical_tool=17	virtual_tool=17	library=12	ext=35	angle=0	name=DRILL 12
+station	pod=carousel	index=17	position=2040000	physical_tool=18	virtual_tool=18	library=13	ext=35	angle=0	name=SPOT DRILL 10
+station	pod=carousel	index=18	position=2160000	physical_tool=19	virtual_tool=19	library=1	ext=35	angle=0	name=SLOT MILL 4
+station	pod=carousel	index=19	position=2280000	physical_tool=20	virtual_tool=20	library=29	ext=35	angle=0	name=TOUCH PROBE
+station	pod=carousel	index=20	position=2400000	physical_tool=21	virtual_tool=21	library=38	ext=60	angle=180	name=TURN C80
+station	pod=carousel	index=21	position=2520000	physical_tool=22	virtual_tool=22	library=39	ext=60	angle=180	name=TURN C80
+station	pod=carousel	index=22	position=2640000	physical_tool=23	virtual_tool=23	library=90	ext=60	angle=180	name=TURN W80
+station	pod=carousel	index=23	position=2760000	physical_tool=24	virtual_tool=24	library=60	ext=60	angle=180	name=TURN D55
+station	pod=carousel	index=24	position=2880000	physical_tool=25	virtual_tool=25	library=64	ext=60	angle=180	name=TURN V35
+station	pod=carousel	index=25	position=3000000	physical_tool=26	virtual_tool=26	library=45	ext=60	angle=180	name=TURN T60
+station	pod=carousel	index=26	position=3120000	physical_tool=27	virtual_tool=27	library=49	ext=60	angle=180	name=TURN S90
+station	pod=carousel	index=27	position=3240000	physical_tool=28	virtual_tool=28	library=77	ext=60	angle=180	name=TURN R
+station	pod=carousel	index=28	position=3360000	physical_tool=29	virtual_tool=29	library=70	ext=0	angle=180	name=BORING C80
+station	pod=carousel	index=29	position=3480000	physical_tool=30	virtual_tool=30	library=71	ext=0	angle=180	name=BORING C80
+changer	pod=carousel	slide_axis=7	slide_home=0	slide_out=550	x=0	y=190	z=250	lift=30	z_safe=350	angle=0	unclamp=tool_unclamp	clamped=tool_clamped	unclamped=tool_unclamped	door=magazine_door	door_opened=magazine_open	door_shut=magazine_shut
+setter	kind=laser	x=0	y=150	z=170	radius=0	z_safe=350	signal=tool_setter

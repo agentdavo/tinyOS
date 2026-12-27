@@ -10,7 +10,6 @@ namespace cnc::mdi {
 constexpr size_t MAX_LINE = 96;
 constexpr size_t HISTORY_SIZE = 32;
 constexpr size_t PENDING_SIZE = 8;
-constexpr size_t MDI_CHANNEL = 1;  // channel reserved for MDI execution
 // Scratch program each line runs from. CYCLE START must never run it.
 constexpr const char* kProgramName = "__mdi__";
 
@@ -53,8 +52,13 @@ public:
     // ui_builder::tick().
     void tick();
 
+    // Where the lines run: channel 1, or channel 0 on a machine whose channel 1 has
+    // no X, Y or Z. There the selected program comes back after the last line.
+    static size_t channel() noexcept;
+
 private:
     bool start_next_locked();  // lock_ must be held
+    void give_back_locked();
 
     mutable kernel::core::Spinlock lock_;
     char input_[MAX_LINE] = {};
@@ -75,6 +79,7 @@ private:
     uint32_t pending_count_ = 0;
 
     bool running_ = false;
+    size_t before_ = SIZE_MAX;          // the program that was selected on channel()
 };
 
 extern Service g_service;

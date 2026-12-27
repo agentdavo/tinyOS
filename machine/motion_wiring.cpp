@@ -62,6 +62,12 @@ bool hook_servo_axis(ethercat::Master& master,
             ax.brake.engage_delay_us = static_cast<uint32_t>(delay_ms) * 1000u;
         }
     }
+    if (const auto* b = machine::topology::g_service.servo_binding_for_axis(axis_index)) {
+        ax.turn.max_rpm   = static_cast<int32_t>(b->turn_rpm);
+        ax.turn.accel_rpm = static_cast<int32_t>(b->turn_accel);
+        ax.turn.steps     = static_cast<uint16_t>(b->orient_steps);
+        ax.turn.unit      = b->units_per_rev;
+    }
     return true;
 }
 
@@ -133,6 +139,15 @@ size_t wire_motion_axes_from_topology(kernel::hal::UARTDriverOps* uart) noexcept
         if (hook_servo_axis(master, binding->slave_index, binding->axis_index, default_dev)) {
             ++wired;
         }
+    }
+
+    for (size_t i = 0; i < machine::topology::g_service.binding_count(); ++i) {
+        const auto* b = machine::topology::g_service.binding(i);
+        if (!b || !b->used || b->role != machine::topology::Role::Encoder || b->encoder_bits == 0 ||
+            b->axis_index >= motion::MAX_AXES || b->slave_index >= ethercat::MAX_SLAVES) continue;
+        auto& master = b->master_id == 0 ? ethercat::g_master_a : ethercat::g_master_b;
+        motion::g_motion.axis(b->axis_index).ring.attach(&master.slave(b->slave_index).encoder[b->encoder_input - 1],
+                                                         b->encoder_bits, b->encoder_reversed);
     }
 
     // Both motors of a gantry, before either can be switched on.

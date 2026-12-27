@@ -18,6 +18,7 @@
 #ifndef ETHERCAT_CIA402_HPP
 #define ETHERCAT_CIA402_HPP
 
+#include "encoder_input.hpp"
 #include <cstdint>
 
 namespace cia402 {
@@ -411,6 +412,7 @@ struct Drive {
     // packed and unpacked. 1:1 until set_scale() is called.
     uint32_t encoder_per_rev = 1;
     uint32_t units_per_rev   = 1;
+    ethercat::FramedPosition framed;   // the same, for whoever compares two drives
     int64_t  wire_position   = 0;      // 0x6064, carried on past its 32 bits
     bool     wire_seen       = false;
 
@@ -418,7 +420,51 @@ struct Drive {
         if (encoder == 0 || units == 0) return;
         encoder_per_rev = encoder;
         units_per_rev   = units;
+        wire_base       = 0;
         wire_seen       = false;
+    }
+
+    // One drive, two ways to count: a table is positioned in fractions of a degree
+    // and turned as a spindle, 60 units per turn. Motion asks for the change with
+    // the axis at rest, writes no target until it is Done, and then goes on from
+    // target_position and target_part. The master makes it between two frames, with
+    // the drive's own target where it was. Whole turns are dropped on the way, so
+    // that hours of turning do not run out of 32 bits.
+    enum class Rescale : uint8_t { No = 0, Asked, Done };
+    uint8_t  rescale         = 0;
+    uint32_t rescale_units   = 0;      // the new units_per_rev
+    int64_t  rescale_turn    = 0;      // drive counts of one turn of the table
+    int32_t  target_part     = 0;      // millionths of a unit
+    int64_t  wire_base       = 0;      // drive counts that are zero for motion
+
+    void ask_rescale(uint32_t units, int64_t counts_per_turn) noexcept {
+        rescale_units = units;
+        rescale_turn  = counts_per_turn;
+        __atomic_store_n(&rescale, static_cast<uint8_t>(Rescale::Asked), __ATOMIC_RELEASE);
+    }
+    Rescale rescale_state() const noexcept { return static_cast<Rescale>(__atomic_load_n(&rescale, __ATOMIC_ACQUIRE)); }
+    void rescale_taken() noexcept { __atomic_store_n(&rescale, static_cast<uint8_t>(Rescale::No), __ATOMIC_RELEASE); }
+    void do_rescale() noexcept {
+        if (rescale_state() != Rescale::Asked || !wire_seen || rescale_units == 0 || rescale_turn <= 0) return;
+        const int64_t goal = wire_position +
+            static_cast<int32_t>(wire_target() - static_cast<uint32_t>(wire_position));
+        const int64_t half = rescale_turn / 2;
+        const int64_t rel  = goal - wire_base + half;
+        const int64_t turns = rel >= 0 ? rel / rescale_turn : -((-rel + rescale_turn - 1) / rescale_turn);
+        wire_base    += turns * rescale_turn;
+        units_per_rev = rescale_units;
+        const int64_t at = goal - wire_base;
+        const int64_t enc = encoder_per_rev;
+        // More units than counts: a whole one is exact enough to find the count again.
+        const int64_t p = at * static_cast<int64_t>(units_per_rev);
+        const int64_t fine = units_per_rev >= encoder_per_rev
+            ? scaled(at, units_per_rev, encoder_per_rev) * 1'000'000
+            : p / enc * 1'000'000 + (p % enc * 1'000'000 + (at < 0 ? -enc / 2 : enc / 2)) / enc;
+        target_part = static_cast<int32_t>(fine % 1'000'000);
+        set_target(static_cast<int32_t>(fine / 1'000'000), target_part);
+        actual_position = from_wire(wire_position - wire_base);
+        last_position   = actual_position;
+        __atomic_store_n(&rescale, static_cast<uint8_t>(Rescale::Done), __ATOMIC_RELEASE);
     }
     static int64_t scaled(int64_t v, uint32_t num, uint32_t den) noexcept {
         if (num == den) return v;
@@ -429,6 +475,17 @@ struct Drive {
     // The low 32 bits, so a target rolls over where the drive's position does.
     uint32_t to_wire(int32_t units) const noexcept {
         return static_cast<uint32_t>(scaled(units, encoder_per_rev, units_per_rev));
+    }
+    // Where the drive says it is, in millionths of a unit: a spindle's whole units are
+    // 6 degrees.
+    int64_t fine_position(uint32_t* frame = nullptr) const noexcept {
+        int64_t at = 0;
+        const uint32_t number = framed.get(at);
+        if (frame) *frame = number;
+        at -= wire_base;
+        const int64_t enc = encoder_per_rev;
+        const int64_t p = at % enc * static_cast<int64_t>(units_per_rev);
+        return at / enc * static_cast<int64_t>(units_per_rev) * 1'000'000 + p / enc * 1'000'000 + p % enc * 1'000'000 / enc;
     }
     int32_t from_wire(int64_t counts) const noexcept {
         return static_cast<int32_t>(scaled(counts, units_per_rev, encoder_per_rev));
@@ -445,16 +502,18 @@ struct Drive {
     }
     uint32_t wire_target() const noexcept {
         const int64_t fine = __atomic_load_n(&target_fine, __ATOMIC_RELAXED);
-        if (fine == kWholeUnits || in_homing()) return to_wire(__atomic_load_n(&target_position, __ATOMIC_RELAXED));
+        const uint32_t base = static_cast<uint32_t>(wire_base);
+        if (fine == kWholeUnits || in_homing()) return base + to_wire(__atomic_load_n(&target_position, __ATOMIC_RELAXED));
         const int64_t enc = encoder_per_rev, half = units_per_rev / 2;
         const int64_t p = fine / 1'000'000 * enc + fine % 1'000'000 * enc / 1'000'000;
-        return static_cast<uint32_t>((p + (p < 0 ? -half : half)) / static_cast<int64_t>(units_per_rev));
+        return base + static_cast<uint32_t>((p + (p < 0 ? -half : half)) / static_cast<int64_t>(units_per_rev));
     }
-    int32_t position_from_wire(uint32_t raw) noexcept {
+    int32_t position_from_wire(uint32_t raw, uint32_t frame = 0) noexcept {
         if (!wire_seen) wire_position = static_cast<int32_t>(raw);
         else wire_position += static_cast<int32_t>(raw - static_cast<uint32_t>(wire_position));
         wire_seen = true;
-        return from_wire(wire_position);
+        framed.put(wire_position, frame);
+        return from_wire(wire_position - wire_base);
     }
 
     bool in_homing() const noexcept { return __atomic_load_n(&homing, __ATOMIC_ACQUIRE); }

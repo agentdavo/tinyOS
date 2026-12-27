@@ -13,6 +13,39 @@ enum class PodMotion : uint8_t {
     Rotary,
 };
 
+// An umbrella tool changer: the pod's disc turns on `Pod::motion_axis` and a slide
+// carries it under the spindle, which lifts off one tool and comes down on the
+// next. Positions in mm. A machine whose file has no `changer` line changes tools
+// by hand. machine/toolchanger.cpp does it.
+struct Changer {
+    float gauge_zero = 0.0f;            // machine zero is the tip of a tool this long
+    bool   used = false;
+    size_t pod = 0;
+    uint8_t slide_axis = 0xFF;
+    float  slide_home = 0.0f, slide_out = 0.0f;
+    float  x = 0.0f, y = 0.0f, z = 0.0f;       // spindle over the pocket, tool in it
+    float  lift = 0.0f;                        // Z up from there clears the shank
+    float  z_safe = 0.0f;                      // height to travel in X and Y
+    int32_t angle_mdeg = 0;                    // of the spindle
+    char   unclamp[32]{};                      // output: open the clamp
+    char   clamped[32]{}, unclamped[32]{};     // inputs
+    char   door[32]{};                         // output, empty = no door
+    char   door_opened[32]{}, door_shut[32]{}; // inputs
+};
+
+// A tool setter fixed on the machine: a touching one with a disc stylus, or a laser
+// beam along X. x, y: centre of the disc or where the tool crosses the beam, z: the
+// disc's top or the beam, as machine positions of the tip of the tool that machine
+// zero was set with. machine/toolsetter.cpp measures with it.
+struct Setter {
+    bool  used = false;
+    bool  laser = false;
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    float radius = 0.0f;                       // of the disc, or half the width of the beam that counts
+    float z_safe = 0.0f;
+    char  signal[32]{};                        // input
+};
+
 struct Station {
     bool used = false;
     uint16_t index = 0;
@@ -43,7 +76,8 @@ struct Pod {
     size_t active_station = 0;
     bool locked = true;
     bool clamp_required = false;
-    Station stations[16]{};
+    static constexpr size_t MAX_STATIONS = 32;
+    Station stations[MAX_STATIONS]{};
 };
 
 class Service {
@@ -62,6 +96,10 @@ public:
     bool set_locked(const char* pod_id, bool locked) noexcept;
     bool set_locked(size_t pod_idx, bool locked) noexcept;
     bool lookup_virtual_tool(uint16_t virtual_tool, size_t& pod_idx, size_t& station_idx) const noexcept;
+    const Changer& changer() const noexcept { return changer_; }
+    const Setter& setter() const noexcept { return setter_; }
+    void set_setter_place(float x, float y, float z) noexcept { setter_.x = x; setter_.y = y; setter_.z = z; }
+    void set_setter_radius(float r) noexcept { setter_.radius = r; }
     const Station* active_station(size_t pod_idx) const noexcept;
     const Station* active_station(const char* pod_id) const noexcept;
 
@@ -97,6 +135,8 @@ private:
 
     Pod pods_[MAX_PODS]{};
     size_t count_ = 0;
+    Changer changer_{};
+    Setter  setter_{};
     mutable kernel::core::Spinlock lock_;
     ChangeStatus change_status_{};
 };

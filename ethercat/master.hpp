@@ -606,6 +606,7 @@ private:
     // Deadline-trip & WKC-mismatch latch state.
     uint32_t consecutive_misses_ = 0;
     uint32_t consecutive_wkc_misses_ = 0;
+    uint32_t pdo_frame_ = 0;       // numbers the process data frames, never 0
     uint32_t lrw_unanswered_ = 0;             // cyclic thread
     // Quick stop for every drive, including ones discovered later.
     std::atomic<bool> drives_parked_{false};

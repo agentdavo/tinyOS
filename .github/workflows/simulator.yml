@@ -47,14 +47,50 @@ jobs:
 
       - name: Test the motion
         run: |
-          parts="numbers feed arcs lookahead knob refused tcp large"
+          parts="numbers feed arcs lookahead knob refused mcodes panel tcp large"
           printf '%s\n' $parts | xargs -P "$(nproc)" -I{} sh -c \
             'node scripts/wasm_motion_test.js {} > motion_{}.log 2>&1 || touch motion_{}.failed'
           for p in $parts; do echo "== $p"; cat "motion_$p.log"; done
           ! ls motion_*.failed 2>/dev/null
 
+      - name: Test tool change, tool setter, turning, skiving and the demos
+        # Each demo is run and what it cut is measured.
+        run: |
+          cat > jobs.txt <<'EOF'
+          wasm_tools_test.js change
+          wasm_tools_test.js stops
+          wasm_tools_test.js measure1
+          wasm_tools_test.js measure2
+          wasm_tools_test.js measure3
+          wasm_tools_test.js laser
+          wasm_tools_test.js cycles1
+          wasm_tools_test.js cycles2
+          wasm_tools_test.js turning
+          wasm_tools_test.js alarms
+          wasm_gear_test.js spur
+          wasm_gear_test.js helix
+          wasm_gear_test.js wobble
+          wasm_gear_test.js left
+          wasm_gear_test.js ring
+          wasm_gear_test.js ringhelix
+          wasm_gear_test.js alarms
+          wasm_gear_test.js page
+          wasm_cut.js demo_5axis
+          wasm_cut.js demo_millturn
+          wasm_cut.js demo_gear
+          wasm_cut.js demo_ring
+          wasm_cut.js demo_gear_both
+          wasm_cut.js bad
+          EOF
+          xargs -P "$(nproc)" -L1 sh -c \
+            'node scripts/$0 $1 > "job_$0_$1.log" 2>&1 || touch "job_$0_$1.failed"' < jobs.txt
+          for f in job_*.log; do echo "== $f"; cat "$f"; done
+          ! ls job_*.failed 2>/dev/null
+
       - name: Test the machine model for contact
-        run: node scripts/wasm_mill_clearance.js
+        run: |
+          node scripts/wasm_tools.js --check
+          node scripts/wasm_mill_clearance.js
 
       - uses: actions/upload-artifact@v4
         with:

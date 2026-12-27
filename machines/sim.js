@@ -17,23 +17,34 @@
 
   // ----- scene
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.88;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   lcdTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xdfe4e1);
-  scene.fog = new THREE.Fog(0xdfe4e1, 3500, 7000);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8b948d, 0.5));
-  const sun = new THREE.DirectionalLight(0xfff6e8, 0.62);
-  sun.position.set(-1100, -1700, 2100);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -1300, right: 1300, top: 1500, bottom: -1300, near: 200, far: 5200 });
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 1.2;
-  scene.add(sun);
+  scene.fog = new THREE.Fog(0xdfe4e1, 5000, 11000);
+  const sun = SimShop.light(renderer, scene);
+  const shop = SimShop.build(scene);
   const mill = Mill.build(scene, lcdTexture);
+  scene.traverse((o) => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.55; });
+  const cutting = new SimPhysics.Cutting(), flying = new SimPhysics.Flying(mill);
+  const water = SimWater.Water.able(renderer) ? new SimWater.Water(renderer, mill, flying, sun) : null;
+  if (water) water.tankMesh = shop.tank;
+
+  /** "full", or "fast" for a computer that cannot keep up. */
+  function picture(kind) {
+    const full = kind === "full";
+    renderer.setPixelRatio(full ? Math.min(devicePixelRatio, 2) : 1);
+    sun.shadow.mapSize.setScalar(full ? 4096 : 1024);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.shadowMap.needsUpdate = true;
+    flying.detail = full ? 1 : 0.4;
+    if (water) water.on = full && !water.failed;                                // else the simple drops
+  }
+  picture("full");
 
   const camera = new THREE.PerspectiveCamera(38, 1, 5, 9000);
   camera.up.set(0, 0, 1);
@@ -44,10 +55,13 @@
   const VIEWS = {
     machine: () => [[1050, -2500, 1050], [130, 60, 40]],
     work: () => [[230, -420, 330], [0, 0, 20]],
+    cabinet: () => [[150, -900, 700], [-1330, 380, 420]],
     x: () => [[380, -520, 900], [110, 190, 560]],
     y: () => [[900, -420, 980], [170, 330, 380]],
     z: () => [[430, -330, 1180], [mill.carriage.position.x, mill.bridge.position.y + 101, 1010]],
     a: () => [[-420, -860, 300], [-40, 0, 0]],
+    tools: () => [[950, 1900, 1150], [0, 880, 320]],
+    setter: () => [[260, -330, 420], [-60, 150, 175]],
     screen: () => {
       mill.panel.updateWorldMatrix(true, false);
       // Far enough to see the whole screen and the keys below it.
@@ -75,7 +89,7 @@
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  new ResizeObserver(resize).observe(canvas.parentElement);
+  new ResizeObserver(() => { resize(); renderer.render(scene, camera); }).observe(canvas.parentElement);
   resize();
   goTo("machine", true);
 
@@ -85,10 +99,10 @@
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
     return r;
   };
-  let wasm, os = null, dead = "", last = null, tip = null, crash = false;
+  let wasm, os = null, dead = "", last = null, crash = "";
   let stopped = false;                                        // miniOS calls a stopped program complete too
   try {
-    const [bin, demo] = await Promise.all([get("miniOS.wasm"), get("demo_5axis.ngc")]);
+    const [bin, demo] = await Promise.all([get("miniOS.wasm"), get($("demo").value)]);
     wasm = await bin.arrayBuffer();
     $("program").value = await demo.text();
   } catch (e) {
@@ -107,7 +121,7 @@
     }
   }
   async function powerUp() {
-    os = null; dead = ""; tip = null; crash = false;
+    os = null; dead = ""; mill.forget(); crash = ""; flying.clear(); if (water) water.clear();
     os = await MiniOS.load(wasm, (l) => console.debug(l));
     os.fitBrake($("brake").checked);
     load();
@@ -134,15 +148,31 @@
 
   const running = (s) => !!s && s.program_state >= 2 && s.program_state <= 5;
   const press = {
-    reset: () => { crash = false; if (running(last)) stopped = true; call((o) => o.reset()); },
-    start: () => { stopped = false; if (last && last.program_state !== 2 && !last.hold) mill.path.clear(); call((o) => o.start()); },
+    reset: () => { crash = ""; if (running(last)) stopped = true; call((o) => o.reset()); },
+    start: () => { stopped = false; if (last && last.program_state !== 2 && !last.hold) mill.forget(); call((o) => o.start()); },
     hold: () => call((o) => o.hold()),
     estop: () => call((o) => o.estop()),
   };
   for (const k of Object.keys(press)) $(k).addEventListener("click", press[k]);
-  $("block").addEventListener("click", () => { mill.block.renew(); mill.path.clear(); });
+  const renew = () => { mill.stock($("stock").value); mill.forget(); };
+  $("block").addEventListener("click", renew);
+  $("sweep").addEventListener("click", () => flying.clear());
+  $("material").addEventListener("change", (e) => { cutting.material = e.target.value; });
+  $("fluid").addEventListener("change", (e) => { flying.group.visible = e.target.checked; });
+  $("picture").addEventListener("change", (e) => { byHand = true; picture(e.target.value); resize(); });
+  $("stock").addEventListener("change", renew);
+  $("demo").addEventListener("change", async () => {
+    const d = $("demo");
+    try { $("program").value = await (await get(d.value)).text(); } catch (e) { $("loaded").textContent = `Not loaded (${e.message}).`; return; }
+    load();
+    if (running(last)) return;                                // the work in the machine stays
+    const { stock, material } = d.selectedOptions[0].dataset;
+    $("stock").value = stock;
+    $("material").value = cutting.material = material || "aluminium";
+    renew();
+  });
   $("clear").addEventListener("change", (e) => mill.seeThrough(e.target.checked));
-  $("path").addEventListener("change", (e) => { mill.path.line.visible = e.target.checked; });
+  $("path").addEventListener("change", (e) => { mill.path.line.visible = mill.lathePath.line.visible = e.target.checked; });
   $("brake").addEventListener("change", (e) => call((o) => o.fitBrake(e.target.checked)));
   $("fault").addEventListener("click", () => call((o) => o.driveFault(3)));
   $("slip").addEventListener("click", () => call((o) => o.slip()));
@@ -205,28 +235,32 @@
   document.addEventListener("visibilitychange", lift);
 
   // ----- what the operator is told
-  const AXES = ["x", "y", "y2", "z", "a", "c", "s"];
+  const AXES = ["x", "y", "y2", "z", "a", "c", "s", "disc", "slide"];
   function hint(s) {
-    const E = MiniOS.PROGRAM_STATES;
+    const E = MiniOS.PROGRAM_STATES, tool = mill.held;
     if (dead) return [`miniOS stopped: ${dead}. Reload the page.`, true];
-    if (!s.mains) return ["The power is off. The brake holds the head by its spring; miniOS itself is still running.", true];
+    if (!s.mains) return ["The power is off. Springs hold the brakes of the head and the table shut; miniOS itself is still running.", true];
     if (s.estop && Math.abs(s.skew) > s.max_skew) return ["The two sides of Y drifted apart, so miniOS stopped everything. Press RESET, square the bridge, then RESET again.", true];
     if (s.estop) return ["E-STOP. Press RESET to switch the drives on again.", true];
-    if (crash) return ["The tool ran into the block while it was not turning. Press RESET, then START again.", true];
+    if (crash) return [`${crash} Press RESET, get a new workpiece, then START again.`, true];
+    if (s.changer_crash) return ["The tool changer moved in a wrong order and hit something. Reload the page.", true];
+    if (s.changer_state === 2) return ["The tool change stopped part way. Go on with it on miniOS's tool change page.", true];
+    if (s.changer_state === 1) return ["Changing the tool.", false];
+    if (s.setter_state === 1) return ["Measuring the tool in the laser beam.", false];
     if (s.squaring) return ["Squaring the bridge. Press RESET when it has stopped.", false];
     if (s.fault_y && Math.abs(s.skew) > s.max_skew) return ["The two sides of Y are out of square, so Y is locked. Press “Square the bridge”, then RESET.", true];
     if (AXES.some((a) => s["fault_" + a])) return ["An axis has a fault. Press RESET to clear it.", true];
     if (AXES.some((a) => s["cia_" + a] !== 4)) return ["The drives are off. Press RESET to switch them on.", false];
     if (s.hold) return ["Held on the path. Press START to go on.", false];
     if (s.program_state === 7) return [`The program stopped in line ${s.program_fault_line}: ${call((o) => o.faultText()) || "stopped by the machine"}.`, true];
-    if (running(s)) return [`${E[s.program_state]}, line ${s.program_line}. Feed ${s.feed} mm/min, spindle ${Math.abs(s.spindle_rpm)} rpm.`, false];
-    if (s.program_state === 6 && mill.path.n && !stopped) return ["The program is finished. Press START to run it again, or get a new block first.", false];
+    if (running(s)) return [`${E[s.program_state]}, line ${s.program_line}. Feed ${s.feed} mm/min, ${s.table_turning ? `table ${Math.abs(s.table_rpm)}` : `spindle ${Math.abs(s.spindle_rpm)}`} rpm.${tool ? ` T${s.tool_held}: ${tool.item.name}, ${tool.item.maker} ${tool.item.code}.` : ""}`, false];
+    if (s.program_state === 6 && (mill.path.n || mill.lathePath.n) && !stopped) return ["The program is finished. Press START to run it again, or get a new workpiece first.", false];
     return ["Ready. Press START, or operate miniOS on its touchscreen.", false];
   }
   const rows = AXES.map((a, i) => {
     const tr = document.createElement("tr");
     for (let c = 0; c < 8; ++c) tr.appendChild(document.createElement("td"));
-    tr.children[0].textContent = ["X", "Y left", "Y right", "Z", "A", "C", "Spindle"][i];
+    tr.children[0].textContent = ["X", "Y left", "Y right", "Z", "A", "C", "Spindle", "Carousel", "Slide"][i];
     document.querySelector("#drives tbody").appendChild(tr);
     return { a, td: [...tr.children] };
   });
@@ -236,7 +270,7 @@
       const spindle = a === "s", cia = s["cia_" + a], turns = s["enc_" + a] / s["cpr_" + a];
       text(td[1], s.mains ? MiniOS.DRIVE_STATES[cia] : "No power");
       td[1].className = cia === 7 || !s.mains ? "bad" : "";
-      text(td[2], spindle ? `${Math.abs(s.spindle_rpm)} rpm` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" ? "°" : "mm"}`);
+      text(td[2], spindle ? `${Math.abs(s.spindle_rpm)} rpm` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "disc" ? "°" : "mm"}`);
       text(td[3], spindle ? "" : `${((s["cmd_" + a] - s["pos_" + a]) / s.units_per_mm).toFixed(4)}`);
       text(td[4], s["enc_" + a].toLocaleString("en"));
       text(td[5], turns.toFixed(2));
@@ -244,6 +278,11 @@
       text(td[7], !s.mains ? "" : MiniOS.BUS_STATES[s["al_" + a] & 15] || "?");
     }
     text($("skew"), `The encoders are ${(Math.abs(s.enc_y2 - s.enc_y) / 10240).toFixed(3)} mm apart. miniOS stops the machine at ${(s.max_skew / s.units_per_mm).toFixed(1)} mm.`);
+    const c = cutting.out, deg = (v) => `${v.toFixed(v < 100 ? 1 : 0)} °C`;
+    const say = { rate: `${(c.rate * 0.06).toFixed(1)} cm³/min`, power: `${c.power.toFixed(0)} W`, force: `${c.force.toFixed(0)} N`,
+      torque: `${c.torque.toFixed(2)} Nm`, bend: c.onTable ? "–" : `${c.bend.toFixed(1)} µm`, tool: deg(c.tool), hot: deg(c.hot), grow: `${c.grow.toFixed(1)} µm`,
+      chips: `${(cutting.chipVolume / 1000).toFixed(1)} cm³`, coolant: ["off", "flood", "mist", "flood and mist"][s.coolant & 3] };
+    for (const k of Object.keys(say)) text($("c_" + k), say[k]);
     const [msg, bad] = hint(s);
     if ($("hint").textContent !== msg) $("hint").textContent = msg;
     $("hint").className = bad ? "stop" : "";
@@ -251,7 +290,8 @@
 
   // ----- every frame
   const SLICE = 4;                                           // ms of machine time per look
-  let before = performance.now(), owed = 0, nextTable = 0;
+  let before = performance.now(), owed = 0, nextTable = 0, loaded = false;
+  let busy = 0, slow = 0, pictures = 0, byHand = false;                              // frames in a row that took too long
   function runMachine(ms) {
     owed += ms;
     while (owed >= SLICE && os && !dead) {
@@ -260,31 +300,46 @@
       const before = last;
       last = call((o) => o.state()) || last;
       if (last && last.estop && running(before)) stopped = true;
-      const p = mill.pose(last);
-      if (tip && (p.p.some((v, i) => Math.abs(v - tip.p[i]) > 1e-4) || p.u.some((v, i) => Math.abs(v - tip.u[i]) > 1e-6))) {
-        const turning = Math.abs(last.spindle_rpm) > 100;
-        const touched = mill.block.pass(tip, p, turning);
-        if (touched && !turning && !last.estop && running(last)) crash = true;
-        mill.path.add(tip.p, p.p, touched);
-      } else if (tip) continue;
-      tip = p;
+      if (!last) continue;
+      const wrong = mill.run(last);
+      if (wrong && !last.estop && running(last)) crash = wrong;
+      // The cut loads the motors, and miniOS's panel shows their torque.
+      const c = cutting.step(SLICE / 1000, last, mill.block, mill.held, mill.tip);
+      if (c.power > 0 || loaded) { loaded = c.power > 0; call((o) => o.cutLoad(c.onTable ? 0 : c.torque, c.onTable ? c.torque : 0, c.f)); }
+    }
+  }
+  // Whoever loads a tool of the library on the panel also puts it in the pocket.
+  function fitTools() {
+    for (let n = 1; n < mill.tools.length; ++n) {
+      const t = call((o) => o.tool(n, SimTools.ZERO_LENGTH)), was = mill.tools[n];
+      if (!t || (was.id === t.id && was.ext === t.ext && was.real)) continue;
+      mill.setTool(n, t.id, t.ext);
+      mill.tune(n, t.length, t.side);
+      mill.tools[n].real = true;
     }
   }
   function frame(now) {
     requestAnimationFrame(frame);
     // After a pause (another tab), go on from here; do not catch up.
-    const dt = Math.min(now - before, 100);
+    const dt = Math.min(now - before, 100), late = now - before - busy;   // `late`: without the machine's own time
     before = now;
     if (os) {
+      const began = performance.now();
       runMachine(dt * Number($("speed").value));
+      busy = performance.now() - began;
       const pic = call((o) => o.screen());
       if (pic) {
         lcd2d.putImageData(new ImageData(pic.pixels, FB.w, FB.h), 0, 0, pic.x, pic.y, pic.w, pic.h);
         lcdTexture.needsUpdate = true;
       }
       if (last) {
-        mill.brakeState(!!last.brake_fitted, !!last.brake_closed);
-        if (now >= nextTable || dead) { nextTable = now + 100; table(last); }
+        mill.brakeState(!!last.brake_fitted, !!last.brake_closed, !!last.brake_a_closed);
+        // Drops and chips fly at the pace of the clock on the wall, however fast the machine runs.
+        if (flying.group.visible) { flying.step(Math.min(dt / 1000, 0.04), last, cutting); flying.draw(); }
+        for (const skin of mill.block.skins || [mill.block.mesh.material]) cutting.paint(skin.userData.field, $("heat").checked);
+        mill.refresh(last);
+        shop.update(last, now, running(last));
+        if (now >= nextTable || dead) { nextTable = now + 100; fitTools(); table(last); }
       }
     }
     if (fly) {
@@ -295,13 +350,28 @@
       if (fly.t === 1) fly = null;
     }
     orbit.update();
-    renderer.render(scene, camera);
+    // Too slow: fewer pixels first, then simple coolant and coarser shadows. Before
+    // drawing, as a new size clears the picture.
+    const dense = renderer.getPixelRatio() > 1;
+    slow = late > (dense ? 45 : 75) && late < 1000 && !document.hidden ? slow + late : Math.max(0, slow - 2 * late);
+    if (slow > 4000 && !byHand && $("picture").value === "full") {
+      slow = 0;
+      if (dense) renderer.setPixelRatio(1); else { $("picture").value = "fast"; picture("fast"); }
+      resize();
+    }
+    renderer.shadowMap.autoUpdate = false;                      // every third picture is often enough
+    if (++pictures % 3 === 0) renderer.shadowMap.needsUpdate = true;
+    let drawn = false;
+    if (water && water.on && flying.group.visible) {
+      try { water.render(scene, camera, dt / 1000, last); drawn = true; } catch (e) { console.error(e); water.on = false; water.failed = true; renderer.setRenderTarget(null); }
+    }
+    if (!drawn) renderer.render(scene, camera);
   }
   await powerUp();
   requestAnimationFrame(frame);
 
   // For the browser's console and for tests.
-  window.sim = { mill, camera, orbit, goTo, renderer, scene, run: runMachine, state: () => last, os: () => os,
+  window.sim = { mill, cutting, flying, water, shop, picture, camera, orbit, goTo, renderer, scene, run: runMachine, state: () => last, os: () => os,
                  lcd, screenPoint(x, y) {                     // framebuffer pixel -> window pixel
                    const v = mill.glass.localToWorld(new THREE.Vector3((x / FB.w - 0.5) * Mill.SCREEN.w, (0.5 - y / FB.h) * Mill.SCREEN.h, 0)).project(camera);
                    const r = canvas.getBoundingClientRect();

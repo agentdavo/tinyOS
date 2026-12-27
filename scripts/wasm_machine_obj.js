@@ -14,6 +14,7 @@ const Mill = require(path.join(root, "machines", "sim_mill.js"));
 // Points per file: render/obj_importer.hpp. Corners: render/machine_model.cpp.
 const MAX_POINTS = 1024, MAX_CORNERS = 16384;
 const mill = Mill.build(new THREE.Scene(), null);
+mill.hold(0);                                              // every tool in its pocket; the spindle has a plain one
 mill.root.updateMatrixWorld(true);
 const linkOf = new Map(Object.values(mill.links).map(([g, name]) => [g, name]));
 

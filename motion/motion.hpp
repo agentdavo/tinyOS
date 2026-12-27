@@ -24,6 +24,7 @@
 #define MOTION_MOTION_HPP
 
 #include "hal.hpp"
+#include "ethercat/encoder_input.hpp"
 #include "ethercat/cia402.hpp"
 #include <array>
 #include <atomic>
@@ -435,6 +436,26 @@ struct Axis {
     // Velocity mode: the speed set_axis_velocity asked for. target_velocity
     // ramps toward it.
     int32_t   velocity_goal             = 0;
+    // A spindle, or a rotary axis while it turns like one, counts 60 units per turn,
+    // so that its speed is in rpm. The part of a unit is in `fine_part`.
+    struct Turn {
+        int32_t  max_rpm   = 0;        // 0: a spindle all the time, or no spindle
+        int32_t  accel_rpm = 0;        // per second
+        uint16_t steps     = 0;        // positions it can be locked at, 0 = none
+        uint32_t unit      = 0;        // units_per_rev while it is positioned
+        std::atomic<bool> wanted{false};
+        std::atomic<bool> on{false};   // turning; false: positioned in degrees
+        int32_t  old_vmax  = 0;
+        int32_t  old_accel = 0;
+        // Turning to an angle, in millionths of a unit.
+        bool     aligning  = false;
+        std::atomic<bool> aligned{false};
+        int64_t  goal      = 0;
+        double   speed     = 0.0;
+        bool changing() const noexcept { return wanted.load(std::memory_order_acquire) != on.load(std::memory_order_acquire); }
+    } turn;
+    bool counts_turns() const noexcept { return turn.on.load(std::memory_order_acquire) || (turn.max_rpm == 0 && turn.steps != 0); }
+    void step_align(uint32_t dt_us) noexcept;
     // Smoothness of the setpoint actually produced: largest change between
     // two consecutive per-cycle moves, in counts, since last set to 0. A
     // ramp stays within rounding (2); `v` stopped dead shows v * 250 us.
@@ -546,6 +567,49 @@ struct Axis {
             return follower_base + tooth_pos;
         }
     } spindle_indexer;
+
+    // An absolute angle encoder on the axis itself, read through an EL5042. The drive
+    // does not close its loop on it; it measures how well a SyncLink holds.
+    struct Ring {
+        const ethercat::EncoderInput* input = nullptr;
+        uint8_t  bits     = 0;
+        bool     reversed = false;
+        bool     seen     = false;
+        uint8_t  stale    = 0;         // cycles without a new reading
+        uint32_t frame    = 0;         // the one that brought `last`
+        int64_t  last     = 0;
+        int64_t  counts   = 0;         // carried on over the turns
+        static constexpr uint8_t kStale = 4;
+        void attach(const ethercat::EncoderInput* in, uint8_t n, bool backwards) noexcept {
+            *this = Ring{};
+            input = in; bits = n; reversed = backwards;
+        }
+        bool fitted() const noexcept { return input != nullptr; }
+        bool good() const noexcept { return seen && stale < kStale; }
+        void read() noexcept {
+            if (!input) return;
+            int64_t raw = 0;
+            const uint32_t now = input->position.get(raw);
+            if (now == 0 || now == frame) { if (stale < 0xFF) ++stale; return; }
+            frame = now;
+            stale = 0;
+            const int64_t turn = 1ll << bits;
+            raw &= turn - 1;
+            int64_t moved = seen ? raw - last : 0;
+            if (moved > turn / 2) moved -= turn;
+            if (moved < -turn / 2) moved += turn;
+            counts += reversed ? -moved : moved;
+            last = raw;
+            seen = true;
+        }
+        // Millionths of a sixtieth of a turn since `from`.
+        int64_t since(int64_t from) const noexcept {
+            const int64_t d = counts - from, turn = 1ll << bits;
+            return d / turn * 60'000'000 + d % turn * 60'000'000 / turn;
+        }
+    } ring;
+    // Its command is made by a SyncLink, not by moves.
+    bool slaved = false;
 
     // Hall sensor state decoded from digital_inputs (0x60FD bits 0-2).
     // Standard 3-phase hall pattern: 001(1), 011(3), 010(2), 110(6), 100(4), 101(5)
@@ -792,6 +856,35 @@ struct MachineGeometry {
 // `settle` is a skew found while the drives were off. RESET holds each side
 // where it is. Up to `max_skew` it is taken out as the axis moves; more than
 // that keeps the axis faulted until the operator calls square_gantry().
+// The table of a gear skiving machine, locked to the spindle by the numbers of teeth
+// (M86). Every cycle its angle is worked out anew from the angle of the spindle since
+// tooth zero, in whole numbers, so no error adds up. For a helical gear the way along
+// its axis turns it too. Angles here are millionths of a unit, 60 units a turn.
+struct SyncLink {
+    static constexpr int64_t kTurn = 60'000'000;
+    std::atomic<bool> on{false};
+    uint8_t  cutter = 0, work = 0;             // axes: the spindle, the table
+    uint8_t  slide[2]{};                       // axes that move along the gear
+    int32_t  num = 0, den = 1;                 // turns of the table per turn of the spindle
+    double   per_count[2]{};                   // of the table per count of a slide
+    int32_t  slide_zero[2]{};
+    std::atomic<int32_t> limit{0};             // sync error that stops the machine
+    std::atomic<bool> watch{false};            // cutting: keep the peak
+    // state
+    int64_t  turned = 0;                       // the spindle, since its tooth zero
+    int64_t  phase = 0;                        // the table there, helix not counted
+    int64_t  last_out = 0;
+    int32_t  last_units = 0, last_part = 0;    // command of the spindle, last cycle
+    int64_t  cutter_from = 0, work_from = 0;   // what the encoders showed at the start,
+    int64_t  cutter_at = 0, work_at = 0;       // and where the axes were
+    double   trim = 0.0;                       // takes out what the encoders show
+    uint8_t  bad = 0;                          // cycles beyond the limit
+    uint8_t  apart = 0;                        // cycles without two readings of one frame
+    int32_t  old_vmax = 0, old_accel = 0;      // of the spindle
+    std::atomic<int32_t> error{0}, peak{0};
+    std::atomic<const char*> lost{nullptr};    // why it ended by itself
+};
+
 struct GantryLink {
     bool     in_use             = false;
     uint8_t  primary_axis       = 0;   // leader axis (Y1)
@@ -890,6 +983,9 @@ struct MoveInfo {
     MoveRate rate    = MoveRate::Fixed;
     uint8_t  contour = 5;              // 1 = fast corners .. 10 = accurate ones
     uint32_t line    = 0;              // program line, for the display
+    // G95: `seconds` are then turns of this axis, a spindle, and the move goes as
+    // fast as that turns. 0xFF = by the clock.
+    uint8_t  rev_axis = 0xFF;
 };
 
 // One straight, coordinated move. The whole move has a single speed along its
@@ -906,6 +1002,8 @@ struct PathBlock {
     int32_t  target[MAX_AXES] = {};
     double   length    = 0.0;          // counts along the line
     double   feed      = 0.0;          // programmed speed, 0 = as fast as allowed
+    double   per_rev   = 0.0;          // G95: counts per turn of `rev_axis`
+    uint8_t  rev_axis  = 0xFF;
     double   vmax      = 0.0;          // speed no axis limit objects to
     double   accel     = 0.0;
     double   ramp_rate = 0.0;          // 1/s: how fast acceleration builds up
@@ -935,6 +1033,7 @@ struct PathQueue {
     uint16_t  of_channel[MAX_CHANNELS] = {};   // blocks each channel takes part in
     uint16_t  feed_permille  = 1000;   // the overrides `soft` was planned with
     uint16_t  rapid_permille = 1000;
+    int32_t   rpm     = 0;             // of the active block's `rev_axis`
     bool      started = false;         // the active block has its axes
     uint64_t  owned   = 0;             // axes of every block still to finish
     int32_t   end[MAX_AXES] = {};      // where the owned axes will end up
@@ -1072,6 +1171,17 @@ public:
         return estop_latched_.load(std::memory_order_acquire);
     }
     // Any stop requested or still ramping / this axis only.
+    // The trigger of a touching probe or a tool setter. A machine reads it from an
+    // input terminal in every cycle (bind_touch); touch_level() is for one that has
+    // no terminal. From arm_touch() on, the first cycle with the trigger set keeps
+    // where all axes were.
+    void bind_touch(uint8_t master, uint8_t slave, uint8_t bit) noexcept;
+    void touch_level(bool on) noexcept { touch_.level.store(on, std::memory_order_release); }
+    [[nodiscard]] bool touch_active() const noexcept { return touch_.level.load(std::memory_order_acquire); }
+    void arm_touch() noexcept;
+    [[nodiscard]] bool touched() const noexcept { return touch_.hit.load(std::memory_order_acquire); }
+    [[nodiscard]] int32_t touched_at(size_t i) const noexcept { return i < MAX_AXES ? touch_.at[i] : 0; }
+
     [[nodiscard]] bool stop_active() const noexcept { return stop_bits() != 0; }
     [[nodiscard]] bool axis_stopping(size_t axis_idx) const noexcept;
     // Bumped by stop_all / trip_estop / reset_motion. A program captures it at
@@ -1171,6 +1281,42 @@ public:
     // pathological corner-velocity values).
     [[nodiscard]] bool    set_junction_deviation(size_t channel_idx, int32_t counts) noexcept;
     [[nodiscard]] int32_t junction_deviation(size_t channel_idx) const noexcept;
+
+    // Makes a rotary axis with `turn.max_rpm` a spindle that set_axis_velocity
+    // turns in rpm, or an axis again. It happens once the axis is at rest; until
+    // `turning() == on` it takes no commands. RESET makes it an axis again.
+    bool set_turning(size_t axis_idx, bool on) noexcept;
+    bool turning(size_t axis_idx) const noexcept;
+    // Turns a spindle at rest to an angle and holds it there. False if it is still
+    // turning or may not move. `oriented` once it is there, with the angle.
+    bool orient(size_t axis_idx, int32_t millidegrees, uint32_t epoch = 0) noexcept;
+    bool oriented(size_t axis_idx, int32_t* millidegrees = nullptr) const noexcept;
+    // Where an axis stands in its own units, turning or not (then -180..180 deg).
+    int32_t shown_position(size_t axis_idx) const noexcept;
+
+    // Locks a table that is `turning` to a spindle that is `oriented`, both at rest.
+    // `phase`: the table's angle, millionths of a unit, with the spindle at zero and
+    // the slides at slide_zero; it has to stand where that puts it. Null, or why not.
+    struct SyncRequest {
+        uint8_t cutter, work, slide[2];
+        int32_t num, den, limit;
+        double  per_count[2];
+        int32_t slide_zero[2];
+        int64_t phase;
+    };
+    const char* lock_table(const SyncRequest& r, uint32_t epoch) noexcept;
+    // Both must be at rest again.
+    bool release_table() noexcept;
+    const SyncLink& sync_link() const noexcept { return sync_; }
+    // The largest error allowed from now on, and whether to keep the peak: outside the
+    // cut, while the two change their speed, a real drive lags more.
+    void watch_sync(int32_t limit, bool cutting) noexcept {
+        sync_.limit.store(limit, std::memory_order_relaxed);
+        sync_.watch.store(cutting, std::memory_order_relaxed);
+    }
+    void clear_sync_peak() noexcept { sync_.peak.store(0, std::memory_order_relaxed); }
+    // Where the slides put the table, on top of the turns of the spindle.
+    static int64_t slide_turn(const SyncLink& l, int32_t a, int32_t b) noexcept;
 
     // Set axis velocity directly (for CSV spindle mode). Velocity is in
     // counts per second - the axis ramps to it at accel_cps2 and then rotates
@@ -1687,6 +1833,9 @@ private:
     std::array<GearLink, MAX_GEARS>      gears_{};
     std::array<GantryLink, MAX_GANTRYS>  gantrys_{};
     void cycle_gantry(GantryLink& g) noexcept;
+    SyncLink sync_{};
+    void cycle_sync() noexcept;
+    void end_sync_locked(const char* why) noexcept;
     std::array<LinearCalibration, MAX_AXES> linear_cal_{};
     std::array<RotaryCalibration, MAX_ROTARY_CAL> rotary_cal_{};
     MachineGeometry                       geometry_{};
@@ -1750,6 +1899,13 @@ private:
     void bump_stop_epoch() noexcept;
     void cycle_stop(uint64_t now_us) noexcept;
     void finish_stop_all(bool reset) noexcept;
+    void take_rescale(Axis& a) noexcept;
+    void cycle_touch() noexcept;
+    struct Touch {
+        uint8_t master = 0xFF, slave = 0, bit = 0;
+        std::atomic<bool> level{false}, armed{false}, hit{false};
+        int32_t at[MAX_AXES]{};
+    } touch_;
     void axis_at_rest(size_t axis_idx) noexcept;
     bool command_velocity(size_t axis_idx, int32_t velocity_cps, uint32_t epoch,
                           bool ramp) noexcept;

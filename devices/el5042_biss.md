@@ -44,26 +44,26 @@ Bits 0–15 of the TxPDO header, decoded per ESI:
 
 Any of `Error | TxPDO State` must invalidate the sample in the outer loop; `Warning | Diag` should raise a telemetry flag but not gate motion.
 
-## Configurable parameters (0x8000 = Ch1, 0x8010 = Ch2)
+## Configurable parameters (0x8008 = Ch1, 0x8018 = Ch2; sub-indices in hex)
 
 These are the SDO writes the master must push in PREOP before SafeOp. Defaults from the ESI `DefaultData` blocks:
 
 | SDO          | Name                 | Default | Meaning                                                                     |
 | ------------ | -------------------- | ------- | --------------------------------------------------------------------------- |
-| 0x8000:0D    | Disable Status Bits  | 0       | Strips status fields from the PDO word — leave 0.                            |
-| 0x8000:0E    | CRC Invert           | 0       | Some older BiSS encoders invert CRC. Leave 0 unless the scale datasheet says otherwise. |
-| 0x8000:0F    | CRC Polynomial       | 0x43    | Standard BiSS-C polynomial. Only change if encoder vendor specifies.         |
-| 0x8000:11    | Clock Frequency      | `1 MHz` | Enum: 10/5/3.33/2.5/2/1/0.5/0.25 MHz. Must be set per encoder — long BiSS cables or some scales top out at 1 MHz. |
-| 0x8000:12    | Multiturn [Bit]      | varies  | Multiturn bit count (0–25) reported by encoder. Master sets this from encoder datasheet. |
-| 0x8000:13    | Singleturn [Bit]     | varies  | Singleturn bit count (typ. 25 for 25-bit SSI, 22 for Heidenhain ECN). Same as above. |
+| 0x8008:02    | Disable Status Bits  | 0       | Strips status fields from the PDO word — leave 0.                            |
+| 0x8008:03    | CRC Invert           | 1       | BiSS-C sends its CRC inverted. Leave 1 unless the scale datasheet says otherwise. |
+| 0x8008:11    | CRC Polynomial       | 0x43    | Standard BiSS-C polynomial. Only change if encoder vendor specifies.         |
+| 0x8008:13    | Clock Frequency      | `1 MHz` | Enum: 10/5/3.33/2.5/2/1/0.5/0.25 MHz. Must be set per encoder — long BiSS cables or some scales top out at 1 MHz. |
+| 0x8008:15    | Multiturn [Bit]      | varies  | Multiturn bit count (0–25) reported by encoder. Master sets this from encoder datasheet. |
+| 0x8008:16    | Singleturn [Bit]     | varies  | Singleturn bit count (typ. 25 for 25-bit SSI, 22 for Heidenhain ECN). Same as above. |
 
-`0x8000:01 Device Type = 0 (BiSS-C)` / `1 (SSI)` — leave 0 for BiSS-C. `0x8000:05 Supply Voltage = 5.0 V or 9.0 V` — set per encoder datasheet.
+`0x8008:18 Mode = 0 (BiSS-C)` / `1 (SSI)` — leave 0 for BiSS-C. `0x8008:12 Supply Voltage` is 50 (5.0 V) or 90 (9.0 V) for both channels, and only takes a value after 0x72657375 was written to 0xF008. miniOS never writes it: 9 V destroys a 5 V encoder such as a RESOLUTE.
 
 Multiturn + Singleturn bit counts are the *single most important thing to get right*. The terminal packs the raw BiSS frame into a 64-bit word; if bit counts are wrong the master reads a left-shifted / masked position that drifts relative to the mechanical truth. When the outer loop compares to ClearPath, a miscounted singleturn bit width shows up as "the axis and the motor disagree by exactly N encoder counts per rev" — easy to spot, easy to correct.
 
 ## Things the master has to do (beyond normal PDO wiring)
 
-1. **Match clock rate to cable length and encoder.** 1 MHz is safe for ~10 m; 10 MHz needs short, well-shielded cable. Read this from the encoder datasheet and write 0x8000:11 before SafeOp.
+1. **Match clock rate to cable length and encoder.** 1 MHz is safe for ~10 m; 10 MHz needs short, well-shielded cable. Read this from the encoder datasheet and write 0x8008:13 before SafeOp.
 2. **Honour the encoder's own fault bits** — BiSS-C drivers set their Warning / Error flags independent of the terminal's own ready bit. Both must be green before the outer loop engages.
 3. **Tune SYNC0 input-shift**. 0x1C33:3 gives the terminal's own input-shift (latency between SYNC0 and the instant BiSS actually latches). The master should read it and apply it when timestamping samples.
 4. **TxPDO-State watchdog**. If bit 14 stays high for more than ~2 cycles, the terminal is failing to read — escalate to a motion fault (it is safer to stop than to servo against stale load position).

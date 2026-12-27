@@ -68,6 +68,15 @@ public:
         encoder_counts_per_rev_ = counts_per_rev;
     }
     uint16_t station() const noexcept { return station_; }
+    // Instead of a drive: a Beckhoff EL5042 whose two BiSS-C inputs `read` gives, false
+    // for an encoder that does not answer. `offset`: where its 20 bytes are.
+    using ReadEncoder = bool (*)(size_t input, uint8_t bits, uint64_t& position);
+    void place_terminal(uint16_t position, uint32_t offset, ReadEncoder read) noexcept {
+        station_    = static_cast<uint16_t>(STATION_ADDR + position);
+        slot_bytes_ = 20;
+        slot_off_   = offset;
+        read_       = read;
+    }
     // Turn the shaft from outside, in encoder counts: where an absolute encoder
     // stands at power-on, or a load that moves a motor without torque.
     void set_shaft_position(int32_t counts) noexcept {
@@ -207,6 +216,9 @@ private:
     uint16_t station_    = STATION_ADDR;
     uint16_t slot_bytes_ = 0;      // 0 = the whole frame
     uint32_t slot_off_   = 0;
+    ReadEncoder read_    = nullptr;
+    uint8_t  settings_[2][0x20]{};       // 0x8008 and 0x8018
+    uint8_t  tx_count_   = 0;
     uint32_t encoder_counts_per_rev_ = 51200;
     kernel::hal::net::NetworkDriverOps* net_ = nullptr;
 

@@ -250,7 +250,8 @@ int k_vsnprintf(char* buffer, size_t bufsz, const char* format, va_list args) no
                     const char* s_arg = va_arg(args, const char*);
                     if (!s_arg) s_arg = "(null)";
                     str_to_copy_from = s_arg;
-                    current_segment_len = static_cast<int>(kstrlen(s_arg)); 
+                    // `%.*s`: the text need not end with a zero then.
+                    while ((precision < 0 || current_segment_len < precision) && s_arg[current_segment_len]) ++current_segment_len;
                     break;
                 }
                 case 'c': { 
@@ -342,7 +343,7 @@ int k_vsnprintf(char* buffer, size_t bufsz, const char* format, va_list args) no
                 }
             }
 
-            if (str_to_copy_from && current_segment_len > 0) {
+            if (str_to_copy_from && current_segment_len >= 0) {      // an empty one is padded too
                 int pad = width - current_segment_len;
                 if (pad < 0) pad = 0;
                 const char pad_char = zero_pad ? '0' : ' ';

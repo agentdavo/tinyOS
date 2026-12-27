@@ -21,12 +21,15 @@
 #include "automation/macro_runtime.hpp"
 #include "automation/ladder_runtime.hpp"
 #include "automation/probe_runtime.hpp"
+#include "machine/toollibrary.hpp"
 #include "machine/toolpods.hpp"
+#include "machine/toolsetter.hpp"
 #include "machine/pallet.hpp"
 #include "cnc/jobs.hpp"
 #include "machine/machine_topology.hpp"
 #include "machine/runtime_placement.hpp"
 #include "machine/motion_wiring.hpp"
+#include "machine/mcodes.hpp"
 #include "devices/embedded.hpp"
 #include "devices/device_db.hpp"
 #include "ui/splash.hpp"
@@ -43,6 +46,8 @@ extern "C" void early_uart_puts(const char* str);
 extern "C" {
 extern const char _binary_embedded_macros_tsv_start[];
 extern const char _binary_embedded_macros_tsv_end[];
+extern const char _binary_embedded_mcodes_tsv_start[];
+extern const char _binary_embedded_mcodes_tsv_end[];
 extern const char _binary_embedded_ladder_tsv_start[];
 extern const char _binary_embedded_ladder_tsv_end[];
 extern const char _binary_embedded_signals_tsv_start[];
@@ -226,6 +231,13 @@ void load_runtime_tsvs() {
     if (ladder_end > ladder_start) {
         (void)ladder::g_runtime.load_tsv(reinterpret_cast<const char*>(ladder_start), ladder_end - ladder_start);
     }
+    // The pockets name tools of the library, so before them.
+    {
+        const char* lib = nullptr; size_t len = 0;
+        if (kernel::vfs::lookup("system/machine/embedded_tool_library.tsv", lib, len) && len > 0) {
+            (void)machine::toollibrary::g_service.load_tsv(lib, len);
+        }
+    }
     {
         const char* tp_data = nullptr; size_t tp_len = 0;
         if (kernel::vfs::lookup("system/machine/embedded_toolpods.tsv", tp_data, tp_len) && tp_len > 0) {
@@ -249,6 +261,10 @@ void load_runtime_tsvs() {
     if (signals_end > signals_start) {
         (void)machine::g_registry.load_signal_tsv(reinterpret_cast<const char*>(signals_start), signals_end - signals_start);
     }
+    machine::toolsetter::g_service.bind_signal();
+    // They name macros and signals, so after both.
+    machine::mcodes::g_service.load(_binary_embedded_mcodes_tsv_start,
+                                    static_cast<size_t>(_binary_embedded_mcodes_tsv_end - _binary_embedded_mcodes_tsv_start));
     const uintptr_t topology_start = reinterpret_cast<uintptr_t>(&_binary_embedded_topology_tsv_start);
     const uintptr_t topology_end = reinterpret_cast<uintptr_t>(&_binary_embedded_topology_tsv_end);
     if (topology_end > topology_start) {

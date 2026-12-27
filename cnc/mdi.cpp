@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // MDI line queue. submit() enqueues a G-code line into a FIFO; tick() pumps
-// the head into channel 1 of the interpreter by writing a throwaway program
+// the head into a channel of the interpreter by writing a throwaway program
 // named "__mdi__" (line + "\nM30\n") and calling Runtime::start(). This reuses
 // the full G-code parser / motion pipeline without duplicating tick_channel.
 
 #include "mdi.hpp"
 #include "programs.hpp"
 #include "interpreter.hpp"
+#include "../machine/machine_topology.hpp"
+#include "../machine/toolchanger.hpp"
 #include "../motion/motion.hpp"
 
 namespace cnc::mdi {
@@ -52,7 +54,7 @@ void build_program_text(const char* line, char* out, size_t out_size) {
 }
 
 bool channel_idle_for_mdi() {
-    const auto snap = cnc::interp::g_runtime.snapshot(MDI_CHANNEL);
+    const auto snap = cnc::interp::g_runtime.snapshot(Service::channel());
     return snap.state == cnc::interp::State::Idle ||
            snap.state == cnc::interp::State::Ready ||
            snap.state == cnc::interp::State::Complete ||
@@ -60,6 +62,18 @@ bool channel_idle_for_mdi() {
 }
 
 }  // namespace
+
+size_t Service::channel() noexcept {
+    const auto& topo = machine::topology::g_service;
+    bool named[2] = {false, false};
+    for (size_t i = 0; i < topo.binding_count(); ++i) {
+        const auto* b = topo.binding(i);
+        if (!b || !b->used || b->role != machine::topology::Role::Servo || b->channel > 1) continue;
+        const char c = b->axis_name[1] == '\0' ? b->axis_name[0] : '\0';
+        if (c == 'X' || c == 'Y' || c == 'Z') named[b->channel] = true;
+    }
+    return named[0] && !named[1] ? 0 : 1;
+}
 
 void Service::set_input(const char* text) {
     kernel::core::ScopedLock lock(lock_);
@@ -85,6 +99,22 @@ bool Service::submit(const char* line) {
     }
     if (!motion::Kernel::cycle_permitted()) {
         copy_clamped(message_, sizeof(message_), "door open or cycle inhibited");
+        status_ = Status::Error;
+        return false;
+    }
+    if (machine::toolchanger::g_service.busy() && !running_) {
+        copy_clamped(message_, sizeof(message_), "a tool change is not finished");
+        status_ = Status::Error;
+        return false;
+    }
+    if (!running_ && !channel_idle_for_mdi()) {
+        copy_clamped(message_, sizeof(message_), "a program is running");
+        status_ = Status::Error;
+        return false;
+    }
+    if (const auto snap = cnc::interp::g_runtime.snapshot(channel());
+        !running_ && snap.state == cnc::interp::State::Ready && snap.line != 0) {
+        copy_clamped(message_, sizeof(message_), "a program restart is waiting");
         status_ = Status::Error;
         return false;
     }
@@ -120,7 +150,7 @@ bool Service::abort() {
     pending_head_ = 0;
     pending_tail_ = 0;
     pending_count_ = 0;
-    (void)cnc::interp::g_runtime.stop(MDI_CHANNEL);
+    if (running_ || channel() == 1) (void)cnc::interp::g_runtime.stop(channel());
     running_ = false;
     status_ = Status::Idle;
     copy_clamped(message_, sizeof(message_), had_work ? "aborted" : "ready");
@@ -165,15 +195,16 @@ bool Service::start_next_locked() {
         --pending_count_;
         return false;
     }
-    if (!cnc::programs::g_store.select(MDI_CHANNEL, idx) ||
-        !cnc::programs::g_store.open_selected(MDI_CHANNEL)) {
+    if (before_ == SIZE_MAX && channel() == 0) before_ = cnc::programs::g_store.selected(0);
+    if (!cnc::programs::g_store.select(channel(), idx) ||
+        !cnc::programs::g_store.open_selected(channel())) {
         copy_clamped(message_, sizeof(message_), "mdi select failed");
         status_ = Status::Error;
         pending_head_ = (pending_head_ + 1u) % PENDING_SIZE;
         --pending_count_;
         return false;
     }
-    if (!cnc::interp::g_runtime.start(MDI_CHANNEL)) {
+    if (!cnc::interp::g_runtime.start(channel())) {
         copy_clamped(message_, sizeof(message_), "mdi start refused");
         status_ = Status::Error;
         pending_head_ = (pending_head_ + 1u) % PENDING_SIZE;
@@ -186,6 +217,14 @@ bool Service::start_next_locked() {
     pending_head_ = (pending_head_ + 1u) % PENDING_SIZE;
     --pending_count_;
     return true;
+}
+
+// CYCLE START is for the program the operator had selected, not the last line.
+void Service::give_back_locked() {
+    if (before_ == SIZE_MAX || running_ || pending_count_ != 0 || !channel_idle_for_mdi()) return;
+    auto& store = cnc::programs::g_store;
+    if (store.select(channel(), before_)) (void)store.open_selected(channel());
+    before_ = SIZE_MAX;
 }
 
 void Service::tick() {
@@ -201,14 +240,15 @@ void Service::tick() {
             status_ = Status::Error;
             copy_clamped(message_, sizeof(message_), "E-STOP - press RESET");
         }
+        give_back_locked();
         return;
     }
 
     if (running_) {
         if (channel_idle_for_mdi()) {
-            const auto snap = cnc::interp::g_runtime.snapshot(MDI_CHANNEL);
+            const auto snap = cnc::interp::g_runtime.snapshot(Service::channel());
             if (snap.state == cnc::interp::State::Fault) {
-                copy_clamped(message_, sizeof(message_), "fault");
+                copy_clamped(message_, sizeof(message_), snap.fault_reason && snap.fault_reason[0] ? snap.fault_reason : "fault");
                 status_ = Status::Error;
             } else {
                 copy_clamped(message_, sizeof(message_), pending_count_ > 0 ? "next" : "done");
@@ -223,6 +263,7 @@ void Service::tick() {
     if (!running_ && pending_count_ > 0 && channel_idle_for_mdi()) {
         start_next_locked();
     }
+    give_back_locked();
 }
 
 }  // namespace cnc::mdi

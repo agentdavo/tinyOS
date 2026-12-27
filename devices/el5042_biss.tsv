@@ -55,26 +55,23 @@ pdo	slave=0	sm=3	dir=tx	pdo=0x1A02	entry=0x6000	sub=0x11	bits=32	pin=ch1_positio
 pdo	slave=0	sm=3	dir=tx	pdo=0x1A03	entry=0x6010	sub=0x11	bits=32	pin=ch2_position_compact	type=u32
 
 # === Pre-Op SDO initialisation (mandatory before SafeOp) ===
-# Channel 1 config block lives at 0x8000; Channel 2 at 0x8010.
-# Values below are ESI DefaultData; override per encoder datasheet.
-sdo_init	0x8000	0x01	8	0	Ch1 Device Type = 0 (BiSS-C); 1 = SSI
-sdo_init	0x8000	0x05	8	50	Ch1 Supply Voltage = 5.0 V (enum: 50=5.0V, 90=9.0V)
-sdo_init	0x8000	0x06	8	9	Ch1 Clock Frequency = 1 MHz (enum: 0=10M, 1=5M, 2=3.33M, 3=2.5M, 4=2M, 9=1M, 17=500k, 19=250k)
-sdo_init	0x8000	0x07	8	0	Ch1 Code = Dual (0) or Gray (1)
-sdo_init	0x8000	0x0D	8	0	Ch1 Disable Status Bits = 0 (keep status in PDO)
-sdo_init	0x8000	0x0E	8	0	Ch1 CRC Invert = 0
-sdo_init	0x8000	0x0F	8	0x43	Ch1 CRC Polynomial (BiSS-C default 0x43)
-sdo_init	0x8000	0x12	8	0	Ch1 Multiturn bit count - SET FROM ENCODER DATASHEET
-sdo_init	0x8000	0x13	8	0	Ch1 Singleturn bit count - SET FROM ENCODER DATASHEET
-sdo_init	0x8010	0x01	8	0	Ch2 Device Type = BiSS-C
-sdo_init	0x8010	0x05	8	50	Ch2 Supply Voltage = 5.0 V
-sdo_init	0x8010	0x06	8	9	Ch2 Clock Frequency = 1 MHz
-sdo_init	0x8010	0x07	8	0	Ch2 Code = Dual
-sdo_init	0x8010	0x0D	8	0	Ch2 Disable Status Bits
-sdo_init	0x8010	0x0E	8	0	Ch2 CRC Invert
-sdo_init	0x8010	0x0F	8	0x43	Ch2 CRC Polynomial
-sdo_init	0x8010	0x12	8	0	Ch2 Multiturn bit count - SET FROM ENCODER DATASHEET
-sdo_init	0x8010	0x13	8	0	Ch2 Singleturn bit count - SET FROM ENCODER DATASHEET
+# Beckhoff manual EL5042 1.9.0, 6.4.2 "FB BiSS-C settings": 0x8008 is channel 1,
+# 0x8018 channel 2, sub-indices in hex. 0x8008:12 is the supply voltage of both
+# channels (50 = 5.0 V, the default; 90 = 9.0 V would destroy a 5 V encoder): it is
+# never written here. The bits are those of the encoder: the machine's topology sets
+# them (role=encoder ... bits=). 1 MHz suits long cables.
+sdo_init	0x8008	0x02	8	0	Ch1 Disable Status Bits = 0 (keep status in PDO)
+sdo_init	0x8008	0x03	8	1	Ch1 CRC Invert = 1 (BiSS-C)
+sdo_init	0x8008	0x11	32	0x43	Ch1 CRC Polynomial (BiSS-C 0x43)
+sdo_init	0x8008	0x13	8	9	Ch1 Clock Frequency = 1 MHz (0=10M, 1=5M, 2=3.33M, 3=2.5M, 4=2M, 9=1M, 17=500k, 19=250k)
+sdo_init	0x8008	0x14	8	0	Ch1 Coding = Dual (0) or Gray (1)
+sdo_init	0x8008	0x18	8	0	Ch1 Mode = BiSS-C (0) or SSI (1)
+sdo_init	0x8018	0x02	8	0	Ch2 Disable Status Bits = 0 (keep status in PDO)
+sdo_init	0x8018	0x03	8	1	Ch2 CRC Invert = 1 (BiSS-C)
+sdo_init	0x8018	0x11	32	0x43	Ch2 CRC Polynomial (BiSS-C 0x43)
+sdo_init	0x8018	0x13	8	9	Ch2 Clock Frequency = 1 MHz (0=10M, 1=5M, 2=3.33M, 3=2.5M, 4=2M, 9=1M, 17=500k, 19=250k)
+sdo_init	0x8018	0x14	8	0	Ch2 Coding = Dual (0) or Gray (1)
+sdo_init	0x8018	0x18	8	0	Ch2 Mode = BiSS-C (0) or SSI (1)
 
 # === Object Dictionary (notable entries) ===
 # index sub bits typ access default note
@@ -94,24 +91,28 @@ od	0x6010	0x0D	1	bool	tx	-	Ch2 Status Diag
 od	0x6010	0x0E	1	bool	tx	-	Ch2 Status TxPDO State
 od	0x6010	0x0F	2	u2	tx	-	Ch2 Input cycle counter
 od	0x6010	0x11	64	u64	tx	-	Ch2 Position (absolute, raw BiSS frame)
-od	0x8000	0x01	8	u8	rw	0	Ch1 Device Type (0=BiSS-C, 1=SSI)
-od	0x8000	0x05	8	u8	rw	50	Ch1 Supply Voltage enum (50=5V, 90=9V)
-od	0x8000	0x06	8	u8	rw	9	Ch1 Clock Frequency enum
-od	0x8000	0x07	8	u8	rw	0	Ch1 Code (0=Dual, 1=Gray)
-od	0x8000	0x0D	8	u8	rw	0	Ch1 Disable Status Bits
-od	0x8000	0x0E	8	u8	rw	0	Ch1 CRC Invert
-od	0x8000	0x0F	8	u8	rw	0x43	Ch1 CRC Polynomial
-od	0x8000	0x12	8	u8	rw	-	Ch1 Multiturn bit count
-od	0x8000	0x13	8	u8	rw	-	Ch1 Singleturn bit count
-od	0x8010	0x01	8	u8	rw	0	Ch2 Device Type (same as 0x8000)
-od	0x8010	0x05	8	u8	rw	50	Ch2 Supply Voltage
-od	0x8010	0x06	8	u8	rw	9	Ch2 Clock Frequency
-od	0x8010	0x07	8	u8	rw	0	Ch2 Code
-od	0x8010	0x0D	8	u8	rw	0	Ch2 Disable Status Bits
-od	0x8010	0x0E	8	u8	rw	0	Ch2 CRC Invert
-od	0x8010	0x0F	8	u8	rw	0x43	Ch2 CRC Polynomial
-od	0x8010	0x12	8	u8	rw	-	Ch2 Multiturn bit count
-od	0x8010	0x13	8	u8	rw	-	Ch2 Singleturn bit count
+od	0x8008	0x01	1	bool	rw	0	Ch1 Invert feedback direction
+od	0x8008	0x02	1	bool	rw	0	Ch1 Disable Status Bits
+od	0x8008	0x03	1	bool	rw	1	Ch1 CRC Invert
+od	0x8008	0x11	32	u32	rw	0x43	Ch1 CRC Polynomial
+od	0x8008	0x12	8	u8	rw	50	Ch1 Supply Voltage (50=5V, 90=9V; needs 0xF008 = 0x72657375; 0x8008 holds for both channels)
+od	0x8008	0x13	8	u8	rw	0	Ch1 Clock Frequency enum
+od	0x8008	0x14	8	u8	rw	0	Ch1 Coding (0=Dual, 1=Gray)
+od	0x8008	0x15	8	u8	rw	12	Ch1 Multiturn bit count
+od	0x8008	0x16	8	u8	rw	13	Ch1 Singleturn bit count
+od	0x8008	0x17	8	u8	rw	0	Ch1 Offset LSB bits
+od	0x8008	0x18	8	u8	rw	0	Ch1 Mode (0=BiSS-C, 1=SSI)
+od	0x8018	0x01	1	bool	rw	0	Ch2 Invert feedback direction
+od	0x8018	0x02	1	bool	rw	0	Ch2 Disable Status Bits
+od	0x8018	0x03	1	bool	rw	1	Ch2 CRC Invert
+od	0x8018	0x11	32	u32	rw	0x43	Ch2 CRC Polynomial
+od	0x8018	0x12	8	u8	rw	50	Ch2 Supply Voltage (50=5V, 90=9V; needs 0xF008 = 0x72657375; 0x8008 holds for both channels)
+od	0x8018	0x13	8	u8	rw	0	Ch2 Clock Frequency enum
+od	0x8018	0x14	8	u8	rw	0	Ch2 Coding (0=Dual, 1=Gray)
+od	0x8018	0x15	8	u8	rw	12	Ch2 Multiturn bit count
+od	0x8018	0x16	8	u8	rw	13	Ch2 Singleturn bit count
+od	0x8018	0x17	8	u8	rw	0	Ch2 Offset LSB bits
+od	0x8018	0x18	8	u8	rw	0	Ch2 Mode (0=BiSS-C, 1=SSI)
 
 # === DC sync telemetry (read-only, ESI-defined) ===
 od	0x1C32	0x03	32	u32	ro	-	SM2 Output Shift Time (ns) - N/A, no outputs

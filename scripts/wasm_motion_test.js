@@ -176,11 +176,22 @@ const tests = {
     bad("G05.1 Q1 R11 is an alarm", "G05.1 Q1 R11", /1 to 10/);
     bad("G05 P2 is an alarm", "G05 P2", /P10000/);
     bad("F0 is an alarm", "G1 X30 F0", /feed rate/);
-    bad("a move past the travel is an alarm", "G1 X200.0001", /soft limit: X goes past its \+ end/);
+    bad("a move past the travel is an alarm", "G1 X165.0001", /soft limit: X goes past its \+ end/);
     bad("a rapid past the travel too", "G0 Y-201", /soft limit: Y goes past its - end/);
     bad("an arc that leaves the travel is not begun", "G2 X20 Y0 I0 J150 F6000", /soft limit/);
     bad("a drill cycle below the travel is not begun", "G81 X30 Y5 Z-71 R90 F500", /soft limit: Z/);
-    const r = m.run("G90\nG0 X0 Y0 Z100\nG1 X200 F9000\nG1 X-200\nG1 X0\nM30\n");
+    for (const [line, why] of [
+      ["G84 X30 Y5 Z90 R95 F500", /^G84 is not supported$/], ["G68 X0 Y0 R45", /^G68 /], ["G41 D1", /^G41 /], ["G76", /^G76 /],
+      ["G54.1 P3", /^G54.1 /], ["G43.5 H1", /^G43.5 /], ["G90.1", /^G90.1 /], ["G5.2", /G05/], ["G-1", /^G-1 /], ["G1.05 X30", /^G1.05 /], ["G30 Z0", /^G30 /], ["G91 G28 Z0", /^G28 is not/], ["G28", /^G28 is not/],
+      ["G", /^G has no number$/], ["G1 X#100", /^X has no number$/], ["#100=5", /^#100=5 is not supported$/], ["G1 U5", /^U5 is not supported$/],
+      ["G1 X[30]", /^X has no number$/], ["G1 X1,5", /^,5 is not supported$/], ["GOTO 10", /^G has no number$/], ["G1 V30", /^V30 /],
+      ["G50 X0 Y0", /^G50 with/], ["G92 S2000", /^G92 needs/], ["T999", /^T999 is not in the tool table$/], ["G43 H999", /^H999 /],
+      ["M89", /^M89 is not defined on this machine$/], ["M98 P1000", /^M98 is not supported$/], ["M8.5", /^M8.5 is not supported$/], ["M3 S100 M8 M7 M9 M5", /^more than 4 M-codes/],
+      ["M62", /^M62 needs P0 to P7$/], ["M65 P9", /^M65 needs P0/], ["G1 X30 " + " ".repeat(260) + "Y5", /longer than 254/],
+    ]) bad(`${line.replace(/ {9,}/, " ... ")} is an alarm`, line, why);
+    const fine = m.run("\ufeff%\nO1234 (PART 7, #3 = [x])\nN10 G90 G94 G97 G69 G15 G67 G50 G91.1 G17 g21 ; G84 M88 #\n/G84\nG0 X 10 Y+.5\n(M88) G1 X20. F6000 M8\nM30\n%\n");
+    check("comments, program numbers, spaces and codes for the normal state are not", fine.state === COMPLETE && fine.end[0] === 20 && fine.end[1] === 0.5, `X${fine.end[0]} Y${fine.end[1]} ${fine.fault}`);
+    const r = m.run("G90\nG0 X0 Y0 Z100\nG1 X165 F9000\nG1 X-165\nG1 X0\nM30\n");
     check("the very end of the travel is allowed", r.state === COMPLETE && r.end[0] === 0);
     // After an alarm START begins at the top, not behind the bad line.
     m.run("G90\nG0 X0 Y0\nG05.1 Q2\nG0 X50\nM30\n"); m.os.start(); m.os.step(3000);
@@ -189,6 +200,57 @@ const tests = {
       (p, v, k) => { if (p[0] > 30) { k.shown = k.get("program_line"); m.os.estop(); return false; } });
     m.os.step(1000);
     check("the line shown is the one being cut", m.shown === 303 && m.get("program_line") === 303, `${m.shown}, after E-STOP ${m.get("program_line")}, ${e.depth} moves ahead`);
+  },
+  async mcodes() {
+    const m = await rig();
+    const text = (s) => { const b = new TextEncoder().encode(s + "\0"); new Uint8Array(m.os.x.memory.buffer, m.os.x.sim_text(), b.length).set(b); };
+    const signal = (name, set = -1) => { text(name); return m.os.x.sim_test_signal(set); };
+    const define = (...rows) => { text(rows.map((r) => "mcode\t" + r.split(" ").join("\t")).join("\n") + "\n"); return m.os.x.sim_test_mcodes(); };
+    check("bad definitions are left out", define("number=8 does=on target=work_light", "number=98 does=nothing", "number=20 does=on target=nowhere", "number=21 does=on target=door_closed",
+      "number=22 does=macro target=nowhere", "number=300 does=nothing", "number=23 does=nothing wait=nowhere", "number=24 does=dance", "number=1000 does=nothing",
+      "number=25 does=nothing timeout_ms=60001", "number=26 does=nothing", "number=26 does=on target=work_light") === 1);
+    check("a full table", define(...Array.from({ length: 70 }, (_, i) => `number=${400 + i} does=nothing`)) === 64);
+    check("a machine's own codes", define("number=70 does=on target=air_blast_cmd", "number=71 does=off target=air_blast_cmd when=after", "number=800 does=nothing",
+      "number=68 does=on target=chuck_clamp wait=chip_conveyor timeout_ms=2000", "number=69 does=off target=chuck_clamp wait=chip_conveyor wait_value=0 when=after timeout_ms=2000",
+      "number=72 does=on target=work_light", "number=73 does=off target=work_light") === 7);
+    // Where X was when each signal changed.
+    const watch = (names, extra) => { const was = names.map((n) => signal(n)), at = {}; return [at, (p, v, k, o) => {
+      names.forEach((n, i) => { const s = signal(n); if (s !== was[i]) { was[i] = s; (at[n] ||= []).push(+p[0].toFixed(4)); } });
+      return extra && extra(p, v, k, o); }]; };
+    let [at, each] = watch(["air_blast_cmd", "work_light"]);
+    let r = m.run("G90\nG0 X0 Y0\nG1 X10 F3000\nG1 X20 M70\nG1 X30 M71 M72\nG1 X40\nM800 M73\nM30\n", each);
+    check("outputs switch before or after the motion on their line", r.state === COMPLETE && at.air_blast_cmd.join() === "10,30" && at.work_light.join() === "20,40", JSON.stringify(at));
+    signal("chip_conveyor", 0);
+    let began = 0, waited = 0;
+    r = m.run("G90\nG0 X0 Y0\nM68 G1 X10 F3000\nM30\n", (p, v, k, o) => {
+      if (signal("chuck_clamp") === 1 && !began) began = o.time;
+      if (began && o.time > began + 0.7) signal("chip_conveyor", 1);
+      if (began && !waited && p[0] > 0) waited = o.time - began;
+    });
+    check("the motion on the line waits for the input", r.state === COMPLETE && r.end[0] === 10 && waited > 0.7 && waited < 0.72, `${waited.toFixed(4)} s`);
+    r = m.run("G90\nG1 X20 F3000 M69\nG1 X30\nM30\n");
+    check("an input that does not come is an alarm", r.state === FAULT && r.end[0] === 20 && r.line === 2 && r.fault === "M69: no chip_conveyor", `X${r.end[0]} line ${r.line}: ${r.fault}`);
+    check("a code taken away is an alarm", define("number=70 does=on target=air_blast_cmd") === 1 && m.run("G90\nM72\nM30\n").fault === "M72 is not defined on this machine");
+    // A macro in the middle of a line, and everything around it still happens.
+    signal("drawer_closed_fb", 1); signal("hydraulic_ok", 1);
+    r = m.run("G90\nG0 X0 Y0\nM8 M318 M9 G1 X10 F3000\nG91 G1 X1\nM30\n");
+    check("a line goes on after its macro", r.state === COMPLETE && r.end[0] === 11 && signal("coolant_flood") === 0, `X${r.end[0]} ${r.fault}`);
+  },
+  async panel() {
+    const m = await rig(), os = m.os;
+    const tap = (x, y, ms = 150) => { os.touch(x, y, 1); os.step(ms); os.touch(x, y, 0); os.step(400); };
+    const text = (s) => { const b = new TextEncoder().encode(s + "\0"); new Uint8Array(os.x.memory.buffer, os.x.sim_text(), b.length).set(b); };
+    const signal = (name) => { text(name); return os.x.sim_test_signal(-1); };
+    const code = (n) => { const r = m.run(`G90\nM${n}\nM30\n`); return r.state === COMPLETE ? "" : r.fault; };
+    check("M20 is not there yet", /not defined/.test(code(20)));
+    tap(990, 1846); tap(962, 643);                    // SERVICE, M-CODES
+    tap(420, 1462);                                   // SAVE: the first output, on
+    check("SAVE makes a new code", code(20) === "" && signal("coolant_flood") === 1);
+    tap(340, 264); tap(520, 934); tap(420, 1462);     // pick it, SWITCHES OFF, SAVE
+    check("and changes one", code(20) === "" && signal("coolant_flood") === 0);
+    tap(666, 1462); check("DELETE has to be held", code(20) === "");
+    tap(340, 264); tap(666, 1462, 1300);
+    check("DELETE takes it away", /not defined/.test(code(20)));
   },
   async tcp() {
     const m = await rig();

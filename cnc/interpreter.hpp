@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 #pragma once
 
+#include "gear.hpp"
 #include "../motion/motion.hpp"
 #include "../render/kinematic_model.hpp"
 #include "programs.hpp"
@@ -49,6 +50,14 @@ struct ChannelSnapshot {
     bool inch_mode = false;
     size_t active_work = 0;
     size_t active_tool = 0;
+    bool table_on = false;
+    int32_t table_rpm = 0;              // what it is told now
+    bool css = false;
+    float css_speed = 0.0f;
+    int32_t rpm_limit = 0;
+    bool per_rev = false;
+    float feed_rate = 0.0f;
+    int32_t lock_mdeg = -1;
     bool tool_length_active = false;
     bool tcp_active = false;
     bool exact_stop = false;
@@ -59,6 +68,7 @@ struct ChannelSnapshot {
     size_t fault_line = 0;
     const char* fault_reason = "";
     const char* program_name = "";
+    bool halted = false;                 // stopped by an operator or the E-stop
 };
 
 class Runtime {
@@ -112,6 +122,30 @@ public:
             bool retract_to_r = false;
         };
 
+        // Gear skiving, from M86 to M88: the table follows the spindle.
+        struct GearState {
+            bool    on = false;              // M86 has begun
+            bool    cutting = false;         // M87 is at work
+            uint8_t step = 0;
+            uint8_t pass = 0, passes = 0;
+            uint8_t chord = 0, chords = 1;
+            gear::Gear  gear{};
+            gear::Setup setup{};
+            uint8_t axis[4]{};               // X, Y, Z, A
+            int32_t tilt = 0;                // of A, counts
+            double  base[3]{};               // axes with the cutter on the work's axis at Z0
+            double  along[3]{};              // and per mm along the work
+            double  phase = 0.0;             // table at the start, turns
+            int     clockwise = 1;           // of the table: +1 if C+ is
+            double  limit_um = 0.0;          // sync error at the pitch circle
+            int32_t limit = 0;               // the same for motion
+            double  top = 0.0, bottom = 0.0; // of the teeth, mm above Z0
+            double  allowance = 0.0, crown = 0.0, finish = 0.0;
+            int32_t rpm = 0, z_safe = 0;
+            double  feed = 0.0;              // mm per turn of the table
+            uint64_t since_us = 0;
+        };
+
         State state = State::Idle;
         size_t program_index = 0;
         size_t line = 0;
@@ -119,6 +153,7 @@ public:
         size_t text_offset = 0;
         size_t fault_line = 0;
         char fault_reason[48]{};
+        bool halted = false;             // an operator's stop, not an alarm
         uint16_t barrier_token = 0;
         uint8_t barrier_mask = 0;
         uint64_t dwell_until_us = 0;
@@ -167,13 +202,40 @@ public:
         int32_t targets[motion::MAX_AXES]{};
         SweepState sweep{};
         CycleState cycle{};
+        GearState gear{};
         bool loaded = false;
 
         // Things a line asks for that belong after its motion: they wait until
         // the machine has reached the end of everything queued.
-        bool spindle_off_after = false;     // M5
         bool coolant_off_after = false;     // M9
         bool ending            = false;     // M0/M1/M2/M30 or end of the text
+        uint16_t after_codes[4]{};          // the machine's own M-codes
+        uint8_t  after_count = 0;
+
+        // Spindles. P1, or no P, is the milling spindle; P2 the table, on a machine
+        // that can turn it (`turn_rpm` in the topology).
+        bool    table_on = false;           // C is a spindle, from M3 P2 to M5
+        int32_t table_rpm = 0;              // S, with the sign of M3 / M4
+        int32_t table_told = 0;
+        bool    css = false;                // G96: S is m/min at the tool
+        double  css_speed = 0.0;
+        int32_t rpm_limit = 0;              // G50 S, 0 = what the table can do
+        bool    per_rev = false;            // G95: F is mm per turn
+        int32_t lock_mdeg = -1;             // M19: where the milling spindle is held
+        size_t  length_tool = 0;            // H of G43
+        bool    pending_none = false;       // T0
+        uint8_t off_after = 0;              // M5: bit 0 milling spindle, bit 1 table
+
+        // WaitingMacro: for one of these, for a macro, or for an input if
+        // `wait_signal` is set.
+        enum class For : uint8_t { Macro = 0, Changer, Setter, Lock, TableOn, TableSpeed, TableOff, GearLock };
+        For      wait_for = For::Macro;
+        // The rest of the line, from its M-code `next_m` on, comes afterwards.
+        uint8_t  next_m = 0;                // 0 = nothing is left of a line
+        uint16_t wait_code = 0;
+        char     wait_signal[32]{};
+        bool     wait_value = true;
+        uint64_t wait_until_us = 0;
 
         // M62/M63 sync-to-motion-queue-end: each line records into this
         // queue; tick_channel drains it on the next channel-settled edge
@@ -291,6 +353,11 @@ public:
     // The tool tip that belongs to the axis targets of a channel, with G43 or
     // G43.4 as they are now. Call it when either changed without a move.
     void      refresh_tip(size_t channel) noexcept;
+    // G43: the offset of the tool `length_tool`, a turning tool's reach turned to
+    // where the spindle holds it.
+    void      apply_tool_length(size_t channel) noexcept;
+    // Something else has moved the axes: go on from where they are.
+    void      take_positions(size_t channel) noexcept;
 
     void      compute_tcp_target(const int32_t tip_counts[3],
                                  const int32_t tool_vec_counts[3],
@@ -312,7 +379,19 @@ public:
 
     bool scanning(size_t channel) const noexcept;
     ChannelSnapshot snapshot(size_t channel) const noexcept;
+    // Moves of the channel may be queued: it is not stopping or full.
+    bool channel_settled(size_t channel) const noexcept;
+    // What M86 and M87 are doing, for the panel.
+    const ChannelState::GearState& gear(size_t channel) const noexcept { return channels_[channel < programs::MAX_CHANNELS ? channel : 0].gear; }
     bool resolve_axis_word(size_t channel, char word, uint8_t& axis_out) const noexcept;
+    // False for a letter that resolve_axis_word can only give an axis without a drive.
+    bool has_axis(size_t channel, char word) const noexcept;
+
+    // Strict "all motion has stopped" predicate — Holding/Idle on every
+    // axis and no chained target queued. Used by the M62/M63 sync-end
+    // drain so deferred-output ops fire when the preceding motion truly
+    // finishes, not when the chain slot opens up.
+    bool channel_motion_complete(size_t channel) const noexcept;
 
     static void thread_entry(void* arg);
 
@@ -322,12 +401,6 @@ private:
     // true when every channel-axis has an empty chain slot — motion may
     // still be physically in flight on the active target. Used to gate the
     // line-read loop so the interpreter can run one block ahead.
-    bool channel_settled(size_t channel) const noexcept;
-    // Strict "all motion has stopped" predicate — Holding/Idle on every
-    // axis and no chained target queued. Used by the M62/M63 sync-end
-    // drain so deferred-output ops fire when the preceding motion truly
-    // finishes, not when the chain slot opens up.
-    bool channel_motion_complete(size_t channel) const noexcept;
     uint64_t program_axes(size_t channel) const noexcept;
     int spindle_axis_for_channel(size_t channel) const noexcept;
     uint64_t now_us() const noexcept;

@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Written by scripts/wasm_tools.js from machines/sim_tools.js, do not edit.
+# Tools with a PSC 32 shank (Capto C3, ISO 26623-1). length: from the face of the
+# spindle to the tip, mm, without an extension; ext: the extension it usually has;
+# reach: from the spindle axis to the edge of a turning tool; radius: of its nose, or
+# of a cutter, whose end radius is corner. width: of a grooving insert, or how high the
+# point of a threading one is. insert: its letter in ISO 1832. est=1: partly estimated.
+item	code=PSC32-ER20A-45	maker=SYIC	name=END MILL 10	kind=mill	length=85	ext=35	radius=5
+item	code=PSC32-ER16A-45	maker=SYIC	name=SLOT MILL 4	kind=mill	length=70	ext=35	radius=2
+item	code=PSC32-ER16A-45	maker=SYIC	name=END MILL 6	kind=mill	length=75	ext=35	radius=3
+item	code=PSC32-ER16A-45	maker=SYIC	name=END MILL 8	kind=mill	length=80	ext=35	radius=4
+item	code=PSC32-ER20A-45	maker=SYIC	name=END MILL 12	kind=mill	length=85	ext=35	radius=6
+item	code=PSC32-ER16A-45	maker=SYIC	name=BALL MILL 6	kind=mill	length=75	ext=60	radius=3	corner=3
+item	code=PSC32-ER20A-45	maker=SYIC	name=BALL MILL 10	kind=mill	length=85	ext=60	radius=5	corner=5
+item	code=PSC32-ER16A-45	maker=SYIC	name=DRILL 3.3	kind=drill	length=80	ext=35	radius=1.65
+item	code=PSC32-ER16A-45	maker=SYIC	name=DRILL 5	kind=drill	length=85	ext=35	radius=2.5
+item	code=PSC32-ER16A-45	maker=SYIC	name=DRILL 6.8	kind=drill	length=90	ext=35	radius=3.4
+item	code=PSC32-ER16A-45	maker=SYIC	name=DRILL 8.5	kind=drill	length=95	ext=35	radius=4.25
+item	code=PSC32-ER20A-45	maker=SYIC	name=DRILL 10.2	kind=drill	length=100	ext=35	radius=5.1
+item	code=PSC32-ER20A-45	maker=SYIC	name=DRILL 12	kind=drill	length=105	ext=35	radius=6
+item	code=PSC32-ER20A-45	maker=SYIC	name=SPOT DRILL 10	kind=drill	length=70	ext=35	radius=5
+item	code=PSC32-PTER16-50	maker=SYIC	name=END MILL 6 SLIM	kind=mill	length=80	ext=35	radius=3
+item	code=PSC32-PTER16-50	maker=SYIC	name=DRILL 5 SLIM	kind=drill	length=90	ext=35	radius=2.5
+item	code=PSC32-PTER20-50	maker=SYIC	name=END MILL 10 SLIM	kind=mill	length=90	ext=35	radius=5
+item	code=C3EM6X45	maker=TUNGALOY	name=WELDON MILL 6	kind=mill	length=69	ext=35	radius=3
+item	code=C3EM8X45	maker=TUNGALOY	name=WELDON MILL 8	kind=mill	length=77	ext=35	radius=4
+item	code=C3EM10X50	maker=TUNGALOY	name=WELDON MILL 10	kind=mill	length=90	ext=35	radius=5
+item	code=C3EM12X55	maker=TUNGALOY	name=WELDON MILL 12	kind=mill	length=103	ext=35	radius=6
+item	code=PSC32-MAP16-50-2T	maker=SYIC	name=INSERT MILL 16	kind=mill	length=50	ext=60	radius=8	corner=0.8
+item	code=PSC32-MAP20-50-2T	maker=SYIC	name=INSERT MILL 20	kind=mill	length=50	ext=60	radius=10	corner=0.8
+item	code=PSC32-MAP20-50-3T	maker=SYIC	name=INSERT MILL 20	kind=mill	length=50	ext=60	radius=10	corner=0.8
+item	code=PSC32-MAP25-50-2T	maker=SYIC	name=INSERT MILL 25	kind=mill	length=50	ext=60	radius=12.5	corner=0.8
+item	code=PSC32-MAP25-50-3T	maker=SYIC	name=INSERT MILL 25	kind=mill	length=50	ext=60	radius=12.5	corner=0.8
+item	code=PSC32-MAP32-50-3T	maker=SYIC	name=INSERT MILL 32	kind=mill	length=50	ext=60	radius=16	corner=0.8
+item	code=PSC32-FMB16-30	maker=SYIC	name=SHELL MILL 40	kind=mill	length=50	ext=60	radius=20	corner=0.8	est=1
+item	code=PSC32-32-90	maker=SYIC	name=TEST BAR 32	kind=probe	length=90	ext=0	radius=16
+item	code=PROBE	maker=-	name=TOUCH PROBE	kind=probe	length=105	ext=35	radius=3	est=1
+item	code=SKIVE-M1-Z17-20R	maker=-	name=SKIVE M1 Z17 20R	kind=skive	length=70	ext=60	radius=10.2955	teeth=17	helix=20	module=1	est=1
+item	code=SKIVE-M1-Z23-20R	maker=-	name=SKIVE M1 Z23 20R	kind=skive	length=70	ext=60	radius=13.48805	teeth=23	helix=20	module=1	est=1
+item	code=SKIVE-M1-Z23-0	maker=-	name=SKIVE M1 Z23	kind=skive	length=70	ext=60	radius=12.75	teeth=23	helix=0	module=1	est=1
+item	code=SKIVE-M1.5-Z19-20R	maker=-	name=SKIVE M1.5 Z19 20R	kind=skive	length=70	ext=60	radius=17.03955	teeth=19	helix=20	module=1.5	est=1
+item	code=SKIVE-M1.5-Z19-0	maker=-	name=SKIVE M1.5 Z19	kind=skive	length=70	ext=60	radius=16.125	teeth=19	helix=0	module=1.5	est=1
+item	code=SKIVE-M2-Z17-20R	maker=-	name=SKIVE M2 Z17 20R	kind=skive	length=70	ext=60	radius=20.591	teeth=17	helix=20	module=2	est=1
+item	code=SKIVE-M2-Z17-0	maker=-	name=SKIVE M2 Z17	kind=skive	length=70	ext=60	radius=19.5	teeth=17	helix=0	module=2	est=1
+item	code=SKIVE-M3-Z13-20R	maker=-	name=SKIVE M3 Z13 20R	kind=skive	length=70	ext=60	radius=24.50145	teeth=13	helix=20	module=3	est=1
+item	code=C3-PCLNR-22040-12	maker=SANDVIK	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3-PCLNL-22040-12	maker=SANDVIK	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3-MWLNR-22040-06	maker=SANDVIK	name=TURN W80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=W
+item	code=C3-MWLNL-22040-06	maker=SANDVIK	name=TURN W80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=W
+item	code=C3-DWLNR-22040-06	maker=SANDVIK	name=TURN W80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=W
+item	code=C3-MTJNR-22040-16	maker=SANDVIK	name=TURN T60	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=T
+item	code=C3-MTJNL-22040-16	maker=SANDVIK	name=TURN T60	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=T
+item	code=C3-DTJNR-22040-16	maker=SANDVIK	name=TURN T60	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=T
+item	code=C3-SCLCR-22040-09	maker=SANDVIK	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3-SDJCR-22040-11	maker=SANDVIK	name=TURN D55	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3-SVJBR-22040-11	maker=SANDVIK	name=TURN V35	kind=turn	length=40	ext=60	radius=0.4	reach=22	insert=V
+item	code=C3-PSSNR-22032-12	maker=SANDVIK	name=TURN S90	kind=turn	length=40.3	ext=60	radius=0.8	reach=22	insert=S
+item	code=C3-PSSNL-22032-12	maker=SANDVIK	name=TURN S90	kind=turn	length=40.3	ext=60	radius=0.8	reach=22	insert=S
+item	code=C3-R166.4FG-22040-16	maker=SANDVIK	name=THREAD E60	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=E	width=1.2	est=1
+item	code=C3ACLNR22040-0904N	maker=TUNGALOY	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3ACLNL22040-0904N	maker=TUNGALOY	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3ACLNR22040-12N	maker=TUNGALOY	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3ACLNL22040-12N	maker=TUNGALOY	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3ADJNR22045-1104N	maker=TUNGALOY	name=TURN D55	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3ADJNL22045-1104N	maker=TUNGALOY	name=TURN D55	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3ADJNR22050-1104N	maker=TUNGALOY	name=TURN D55	kind=turn	length=50	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3ADJNL22050-1104N	maker=TUNGALOY	name=TURN D55	kind=turn	length=50	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3ADJNR22050-15N	maker=TUNGALOY	name=TURN D55	kind=turn	length=50	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3ADJNL22050-15N	maker=TUNGALOY	name=TURN D55	kind=turn	length=50	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3SVJCR22040-11N	maker=TUNGALOY	name=TURN V35	kind=turn	length=40	ext=60	radius=0.4	reach=22	insert=V
+item	code=C3SVJCL22040-11N	maker=TUNGALOY	name=TURN V35	kind=turn	length=40	ext=60	radius=0.4	reach=22	insert=V
+item	code=C3SVJCR22045-16N	maker=TUNGALOY	name=TURN V35	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=V
+item	code=C3SVJCL22045-16N	maker=TUNGALOY	name=TURN V35	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=V
+item	code=C3SDJCR22040-11-CHP	maker=TUNGALOY	name=TURN D55	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3SDJCL22040-11-CHP	maker=TUNGALOY	name=TURN D55	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3CER22040-16ERN	maker=TUNGALOY	name=THREAD E60	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=E	width=1.2	est=1
+item	code=C3CEL22040-16ERN	maker=TUNGALOY	name=THREAD E60	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=E	width=1.2	est=1
+item	code=C3PCLNR17090-12	maker=TUNGALOY	name=BORING C80	kind=turn	length=90	ext=0	radius=0.8	reach=17	insert=C
+item	code=C3SCLCR11070-09	maker=TUNGALOY	name=BORING C80	kind=turn	length=70	ext=0	radius=0.8	reach=11	insert=C
+item	code=C3SDXXR11065-07	maker=TUNGALOY	name=BORING D55	kind=turn	length=65	ext=0	radius=0.4	reach=10.6	insert=D	est=1
+item	code=C3SDXXR13080-07	maker=TUNGALOY	name=BORING D55	kind=turn	length=80	ext=0	radius=0.4	reach=12.6	insert=D	est=1
+item	code=C3SVQBR13065-11	maker=TUNGALOY	name=BORING V35	kind=turn	length=65	ext=0	radius=0.4	reach=13	insert=V
+item	code=C3SVQBR15080-11	maker=TUNGALOY	name=BORING V35	kind=turn	length=80	ext=0	radius=0.4	reach=15	insert=V
+item	code=C3SVQBR18090-16	maker=TUNGALOY	name=BORING V35	kind=turn	length=90	ext=0	radius=0.8	reach=17.5	insert=V
+item	code=C3-SRSCR-22040-10	maker=WALTER	name=TURN R	kind=turn	length=40	ext=60	radius=5	reach=22	insert=R
+item	code=C3-PDJNR-22045-11	maker=WALTER	name=TURN D55	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3-PCLNR-22040-12	maker=WALTER	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3-PCLNL-22040-12	maker=WALTER	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=C3-SDJCR-22040-07	maker=WALTER	name=TURN D55	kind=turn	length=40	ext=60	radius=0.4	reach=22	insert=D
+item	code=C3-SDJCL-22040-07	maker=WALTER	name=TURN D55	kind=turn	length=40	ext=60	radius=0.4	reach=22	insert=D
+item	code=C3-SDJCR-22040-11	maker=WALTER	name=TURN D55	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3-SDJCL-22040-11	maker=WALTER	name=TURN D55	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3-SRDCN-00040-06	maker=WALTER	name=COPY R	kind=turn	length=40	ext=60	radius=3	reach=0	insert=R
+item	code=C3-SDJCL-22040-11	maker=SECO	name=TURN D55	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=D
+item	code=C3-SCLCR-11065-09	maker=SECO	name=BORING C80	kind=turn	length=65	ext=0	radius=0.8	reach=11	insert=C	est=1
+item	code=PSC32-MCLNR-22045-12	maker=SYIC	name=TURN C80	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=C
+item	code=PSC32-MCLNL-22045-12	maker=SYIC	name=TURN C80	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=C
+item	code=PSC32-MWLNR-22045-08	maker=SYIC	name=TURN W80	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=W
+item	code=PSC32-MWLNL-22045-08	maker=SYIC	name=TURN W80	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=W
+item	code=PSC32-MDJNR-22045-15	maker=SYIC	name=TURN D55	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=D
+item	code=PSC32-MDJNL-22045-15	maker=SYIC	name=TURN D55	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=D
+item	code=PSC32-MTJNR-22045-16	maker=SYIC	name=TURN T60	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=T
+item	code=PSC32-MTJNL-22045-16	maker=SYIC	name=TURN T60	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=T
+item	code=PSC32-MVLNR-20050-16	maker=SYIC	name=TURN V35	kind=turn	length=50	ext=60	radius=0.8	reach=20	insert=V
+item	code=PSC32-MVLNL-20050-16	maker=SYIC	name=TURN V35	kind=turn	length=50	ext=60	radius=0.8	reach=20	insert=V
+item	code=PSC32-DCLNR-22045-12	maker=SYIC	name=TURN C80	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=C
+item	code=PSC32-DCLNL-22045-12	maker=SYIC	name=TURN C80	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=C
+item	code=PSC32-DDJNR-22045-11	maker=SYIC	name=TURN D55	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=D
+item	code=PSC32-DDJNL-22045-11	maker=SYIC	name=TURN D55	kind=turn	length=45	ext=60	radius=0.8	reach=22	insert=D
+item	code=PSC32-DTJNR-22040-16	maker=SYIC	name=TURN T60	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=T
+item	code=PSC32-DTJNL-22040-16	maker=SYIC	name=TURN T60	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=T
+item	code=PSC32-SCLCR-22040-09	maker=SYIC	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=PSC32-SCLCL-22040-09	maker=SYIC	name=TURN C80	kind=turn	length=40	ext=60	radius=0.8	reach=22	insert=C
+item	code=PSC32-MCMNN-00050-12	maker=SYIC	name=COPY C80	kind=turn	length=50	ext=60	radius=0.8	reach=0	insert=C
+item	code=PSC32-MDNNN-00050-15	maker=SYIC	name=COPY D55	kind=turn	length=50	ext=60	radius=0.8	reach=0	insert=D
+item	code=PSC32-MVVNN-00055-16	maker=SYIC	name=COPY V35	kind=turn	length=55	ext=60	radius=0.8	reach=0	insert=V
+item	code=C3-GROOVE-2-22040	maker=-	name=GROOVE 2	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=G	width=2	est=1
+item	code=C3-GROOVE-3-22040	maker=-	name=GROOVE 3	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=G	width=3	est=1
+item	code=C3-GROOVE-4-22040	maker=-	name=GROOVE 4	kind=turn	length=40	ext=60	radius=0.2	reach=22	insert=G	width=4	est=1

@@ -152,8 +152,16 @@ bool configure_bus_at_preop(Master& m) noexcept {
         // the first DB entry" assumption and is what lets mixed topologies
         // (ClearPath + EK1100 + EL5042) come up cleanly.
         uint32_t vid = 0, pid = 0, rev = 0, ser = 0;
-        const bool id_ok = m.probe_slave_identity(
+        bool id_ok = m.probe_slave_identity(
             station, 0, 0, 0, &vid, &pid, &rev, &ser);
+        if (!id_ok) {
+            // Beckhoff terminals answer at another address, and which one it is cannot
+            // be known before it has said who it is.
+            const uint16_t usual = slave.sm1_mbox_in_addr;
+            slave.sm1_mbox_in_addr = 0x1080u;
+            id_ok = m.probe_slave_identity(station, 0, 0, 0, &vid, &pid, &rev, &ser);
+            if (!id_ok) slave.sm1_mbox_in_addr = usual;
+        }
         slave.observed_vid = vid;
         slave.observed_pid = pid;
         slave.observed_rev = rev;
@@ -295,7 +303,7 @@ bool configure_bus_at_preop(Master& m) noexcept {
 
         // Servo-only: push encoder resolution into the matching motion axis.
         // EncoderInput terminals (EL5042) don't carry 0x608F — the
-        // per-channel bit width is in 0x8000/0x8010 instead, handled by
+        // per-channel bit width is in 0x8008/0x8018 instead, handled by
         // the sdo_init block below.
         if (expected->type == devices::DeviceType::Servo) {
             const int axis_idx = machine::topology::g_service.axis_for_slave(
@@ -360,8 +368,32 @@ bool configure_bus_at_preop(Master& m) noexcept {
 
         // Phase 4 + 7.2: push TSV sdo_init block. For servos this carries
         // 0x605E / 0x6065 / 0x231A / 0x2170 / 0x60C2. For EL5042 it carries
-        // 0x8000 / 0x8010 (BiSS-C clock + bit counts) + PDO assignment.
-        const size_t inits = configure_from_db(m, station, expected->id);
+        // 0x8008 / 0x8018 (BiSS-C clock + bit counts) + PDO assignment.
+        size_t inits = configure_from_db(m, station, expected->id);
+        // An encoder that gives an axis its angle: the topology says how many bits it
+        // sends (the ESI cannot know), 0x80n8:15 (of turns) and :16 (within a turn).
+        // Mind the neighbours: 0x8008:12 is the voltage of the encoders.
+        if (vid == 0x00000002u && pid == 0x13B23052u && slave.pdo_layout.tx_size_bytes == 20) {
+            slave.is_encoder = true;
+            for (size_t b = 0; b < machine::topology::g_service.binding_count(); ++b) {
+                const auto* e = machine::topology::g_service.binding(b);
+                if (!e || !e->used || e->role != machine::topology::Role::Encoder || e->encoder_bits == 0 ||
+                    e->master_id != m.id() || e->slave_index != i) continue;
+                const uint16_t block = static_cast<uint16_t>(0x8008u + 0x10u * (e->encoder_input - 1u));
+                const uint8_t none = 0, bits = e->encoder_bits;
+                bool told = true;
+                for (const auto [sub, value] : {std::pair<uint8_t, const uint8_t*>{0x15, &none}, {0x16, &bits}}) {
+                    uint8_t back[4] = {}, got = 0;
+                    told = m.send_sdo_download(station, block, sub, value, 1) &&
+                           m.upload_sdo(station, block, sub, back, &got, 250000) && got >= 1 && back[0] == *value && told;
+                    ++inits;
+                }
+                if (!told) {
+                    all_ok = false;
+                    log_line(m, "the encoder terminal did not take the number of bits");
+                }
+            }
+        }
         kernel::util::k_snprintf(buf, sizeof(buf),
             "%sslave 0x%04x: %zu sdo_init writes queued from DB\n",
             prefix, (unsigned)station, inits);

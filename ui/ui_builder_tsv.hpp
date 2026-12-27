@@ -84,9 +84,9 @@ namespace ui_builder {
 // every page rendered the blank-fallback. Bump to 1536 for headroom;
 // add ~140 KB to .bss against the 128 MB image. The next time
 // bottom_nav grows another row, raise here.
-constexpr uint32_t MAX_WIDGETS = 2048;
+constexpr uint32_t MAX_WIDGETS = 2560;
 constexpr uint32_t MAX_PAGES = 32;
-constexpr uint32_t MAX_ACTIONS = 512;
+constexpr uint32_t MAX_ACTIONS = 768;
 constexpr uint32_t MAX_CHILD_LINKS = 256;
 constexpr uint32_t MAX_FIELD_LEN = 96;
 

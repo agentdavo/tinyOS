@@ -1,0 +1,223 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Tests the tool changer, the tool setter and the table as a lathe spindle of the
+// simulated machine. Its carousel, clamp and setter know nothing of the control's
+// plans: a step in the wrong order is a crash code. Parts run on their own:
+// Usage: node scripts/wasm_tools_test.js [change|stops|measure1|measure2|measure3|laser|cycles1|cycles2|turning|alarms ...]
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const root = path.join(__dirname, "..");
+const MiniOS = require(path.join(root, "machines", "minios.js"));
+const Tools = require(path.join(root, "machines", "sim_tools.js"));
+const wasm = fs.readFileSync(path.join(root, "build", "wasm", "miniOS.wasm"));
+let failed = 0;
+function check(name, ok, detail) {
+  if (!ok) ++failed;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? "  " + detail : ""}`);
+}
+async function machine() {
+  const os = await MiniOS.load(wasm, () => {});
+  os.reset(); os.step(800);
+  return os;
+}
+/** Runs a program to its end, or until each(state) returns false. */
+function run(os, text, each, limitS = 90) {
+  if (!os.loadProgram(`G90 G17 G54 G94\n${text}\nM30\n`)) throw new Error("program not loaded");
+  os.start();
+  let s;
+  for (let ms = 0; ms < limitS * 1000; ms += 2) {
+    os.step(2); s = os.state();
+    if (each && each(s, ms) === false) break;
+    if (s.program_state === 6 || s.program_state === 7) break;
+  }
+  return s;
+}
+const row = (os, n) => {                                     // the tool table, mm
+  const [length, radius, reach, measured, corner, width, wear] = new Int32Array(os.x.memory.buffer, os.x.sim_test_offset(n), 7);
+  return { length: length / 1e4, radius: radius / 1e4, reach: reach / 1e4, measured, corner: corner / 1e4, width: width / 1e4, wear: wear / 1e4 };
+};
+
+const parts = {
+  // The beam: coolant in it, calibrating it, and a cutter that is not what the table says.
+  async laser() {
+    let os = await machine();
+    let s = run(os, "M8\nT17 M6\nM37");
+    check("coolant blocks the beam: M37 is refused", s.program_state === 7 && /M9 first/.test(os.faultText()), os.faultText());
+    os = await machine();
+    s = run(os, "M8\nM9\nT17 M6\nM37\nM38");
+    check("after M9 it measures, and M38 agrees", s.program_state === 6 && row(os, 17).measured, os.faultText());
+    os = await machine();
+    s = run(os, "T1 M6\nM37 P3\nT4 M6\nM37");
+    const real = os.tool(4, 0), got = row(os, 4);
+    check("calibrated with T1, T4 is still right", s.program_state === 6 && Math.abs(got.length - real.length) < 0.003 && Math.abs(got.radius - real.side) < 0.003,
+      `length ${got.length} (${real.length}), radius ${got.radius} (${real.side}) ${os.faultText()}`);
+  },
+  // One size at a time, for tools that only cut turning round.
+  async cycles1() {
+    const os = await machine(), named = (n) => Tools.library.findIndex((t) => t.name === n);
+    const near = (a, b, by = 0.003) => Math.abs(a - b) < by, said = () => os.faultText() || undefined;
+    let s = run(os, "T4 M6\nM37 P2");
+    check("M37 P2 asks for the length first", s.program_state === 7 && /length first/.test(os.faultText()), said());
+    os.reset(); os.step(500);
+    s = run(os, "M37 P1\nM37 P2\nM38 P2 Q0.01");
+    check("P1 then P2 give length and radius", s.program_state === 6 && near(row(os, 4).length, os.tool(4, 0).length) && near(row(os, 4).radius, os.tool(4, 0).side), said());
+    s = run(os, "M37 P4\nM38 P4");
+    check("P4 finds an end mill sharp", s.program_state === 6 && row(os, 4).corner === 0, said() || row(os, 4).corner);
+    s = run(os, "T5 M6\nM37 P4\nM38 P4 Q0.01");
+    check("P4 finds the corner of an insert mill", s.program_state === 6 && near(row(os, 5).corner, os.tool(5, 0).corner, 0.01), `${row(os, 5).corner} (${os.tool(5, 0).corner}) ${os.faultText()}`);
+    s = run(os, "T11 M6\nM37 P4");
+    check("P4 finds the ball of a ball mill", s.program_state === 6 && near(row(os, 11).corner, os.tool(11, 0).corner, 0.01) && near(row(os, 11).radius, os.tool(11, 0).side), `${row(os, 11).corner} (${os.tool(11, 0).corner}) ${os.faultText()}`);
+    s = run(os, "T16 M6\nM37 P1\nM37 P2");
+    check("P2 finds the diameter of a drill", s.program_state === 6 && near(row(os, 16).radius, os.tool(16, 0).side), `${row(os, 16).radius} (${os.tool(16, 0).side}) ${os.faultText()}`);
+    s = run(os, "M37 P4");
+    check("a drill has no end radius", s.program_state === 7 && /no end radius/.test(os.faultText()), said());
+    os.reset(); os.step(500);
+    // Shorter than the table says: worn, then broken off.
+    let from = 0, took = 0;
+    s = run(os, "M38 P1", (q, ms) => { took = ms; });
+    check("M38 P1 is content with a whole drill", s.program_state === 6 && took < 5000, `${took / 1000} s ${os.faultText()}`);
+    os.x.sim_test_wear(16, 300);
+    s = run(os, "M37 P5 Q0.1");
+    check("M37 P5 finds 0.03 mm of wear", s.program_state === 6 && near(row(os, 16).wear, 0.03) && near(row(os, 16).length, os.tool(16, 0).length), `${row(os, 16).wear} ${os.faultText()}`);
+    os.x.sim_test_wear(16, 900);
+    s = run(os, "M37 P5 Q0.1");
+    check("and stops when it is more than Q", s.program_state === 7 && /worn by 0.12/.test(os.faultText()), said());
+    os.reset(); os.step(500);
+    os.x.sim_test_wear(16, 80000);
+    s = run(os, "M38 P1");
+    check("M38 P1 finds a drill broken off", s.program_state === 7 && /broken/.test(os.faultText()), said());
+    os.reset(); os.step(500);
+    s = run(os, "M38 P3");
+    check("M38 P3 is refused", s.program_state === 7 && /P is/.test(os.faultText()), said());
+  },
+  // The same for tools that stand still.
+  async cycles2() {
+    const os = await machine(), named = (n) => Tools.library.findIndex((t) => t.name === n);
+    const near = (a, b, by = 0.003) => Math.abs(a - b) < by, said = () => os.faultText() || undefined;
+    for (const [t, what] of [[21, "0.8 nose"], [25, "35 degree insert"], [28, "round insert"], [30, "boring bar"]]) {
+      const s = run(os, `T${t} M6\nM37 P4\nM38 P4 Q0.01`), got = row(os, t), real = os.tool(t, 0);
+      check(`P4: ${what}`, s.program_state === 6 && near(got.radius, real.corner, 0.01) && near(got.reach, real.side) && near(got.length, real.length), `${got.radius} (${real.corner}), reach ${got.reach} (${real.side}) ${os.faultText()}`);
+      if (s.program_state === 7) { os.reset(); os.step(500); }
+    }
+    let s = run(os, "T27 M6\nM37 P4");
+    check("P4 is refused for a square insert on its corner", s.program_state === 7 && /not with this insert/.test(os.faultText()), said());
+    os.reset(); os.step(500);
+    for (const [name, what] of [["GROOVE 3", "width of a grooving insert"], ["THREAD E60", "point of a threading insert"], ["COPY D55", ""]]) {
+      s = run(os, "T1 M6");
+      os.x.sim_test_load(26, named(name), 60); os.step(5);
+      s = run(os, what ? "T26 M6\nM37 P6\nM38 P6 Q0.01" : "T26 M6\nM37\nM38 P1");
+      const got = row(os, 26), real = os.tool(26, 0);
+      check(what ? `P6: ${what}` : "a tool with its tip on the axis", s.program_state === 6 && near(got.width, real.width, 0.005) && near(got.length, real.length), `${got.width} (${real.width}), length ${got.length} (${real.length}) ${os.faultText()}`);
+      if (s.program_state === 7) { os.reset(); os.step(500); }
+    }
+  },
+  async change() {
+    const os = await machine();
+    for (const [n, held] of [[2, 2], [30, 30], [0, 0], [15, 15], [15, 15], [1, 1]]) {
+      const s = run(os, `T${n} M6`);
+      check(`T${n} M6`, s.program_state === 6 && s.tool_held === held && !s.changer_crash && !s.clamp_open && !s.shutter, `${s.tool_held} in the spindle, crash ${s.changer_crash}`);
+    }
+    let s = run(os, "T1 M6\nS3000 M3\nG4 P1000\nT5 M6");
+    check("a change stops the spindle first", s.program_state === 6 && s.tool_held === 5 && !s.changer_crash && s.spindle_rpm === 0);
+    // From the library into the pocket, but not into the one whose tool is out.
+    const id = Tools.library.findIndex((t) => t.code === "C3SVQBR15080-11");
+    check("no other tool for the one in the spindle", !os.x.sim_test_load(5, id, 0));
+    check("a library tool goes into a pocket", !!os.x.sim_test_load(9, id, 35) && Math.abs(row(os, 9).length - (80 + 35 - 120)) < 1e-3 && Math.abs(row(os, 9).reach - 15) < 1e-3);
+    s = run(os, "T9 M6\nM37");
+    const real = os.tool(9, 0);
+    check("and is measured there", s.program_state === 6 && real.id === id && Math.abs(row(os, 9).length - real.length) < 0.003 && Math.abs(row(os, 9).reach - real.side) < 0.003,
+      `${row(os, 9).length} ${row(os, 9).reach}, really ${real.length} ${real.side}`);
+  },
+  async stops() {
+    // E-STOP in the middle of every step, RESET, and on with it.
+    const os = await machine();
+    let to = 1, done = 0;
+    for (let step = 1; step <= 13; ++step) {
+      to = to === 1 ? 17 : 1;
+      let since = -1, s = run(os, `T${to} M6`, (q, ms) => {
+        if (q.changer_state === 1 && q.changer_step === step && since < 0) since = ms;
+        return since < 0 || ms < since + 60;
+      });
+      const at = s.changer_step;
+      os.estop(); os.step(700); os.reset(); os.step(600);
+      const stopped = os.state();
+      const on = os.x.sim_carry_on();
+      for (let ms = 0; ms < 20000; ms += 5) { os.step(5); s = os.state(); if (s.changer_state !== 1) break; }
+      const ok = stopped.changer_state === 2 && on === 1 && s.changer_state === 0 && s.tool_held === to && !s.changer_crash;
+      if (ok) ++done; else check(`E-STOP in step ${at}`, false, `stopped ${stopped.changer_state}, went on ${on}, state ${s.changer_state} step ${s.changer_step}, holds ${s.tool_held} for ${to}, crash ${s.changer_crash}`);
+    }
+    check("a change survives an E-STOP in each of its steps", done === 13, `${done} of 13`);
+  },
+  measure1: () => measure(0), measure2: () => measure(1), measure3: () => measure(2),
+  async turning() {
+    const os = await machine();
+    let s = run(os, "T21 M6"), bad = [];
+    for (let k = 0; k < 16; ++k) {
+      s = run(os, `M19 R${k * 22.5}`);
+      const turns = os.state().enc_s / os.state().cpr_s, deg = ((turns % 1) + 1) % 1 * 360, off = Math.abs(((deg - k * 22.5 + 540) % 360) - 180);
+      if (s.program_state !== 6 || s.lock_mdeg !== k * 22500 || off > 0.05) bad.push(`${k * 22.5}: ${deg.toFixed(3)}`);
+    }
+    check("M19 locks at each of the 16 positions", bad.length === 0, bad.join(" ") || undefined);
+    // 120 m/min at the edge, 0.2 mm per turn, no faster than 500 rpm.
+    let worst = 0, feed = 0, n = 0, top = 0, last = null;
+    s = run(os, "M19\nG43 H21\nG50 S500\nG96 S120 M3 P2\nG0 X60 Y0\nG0 Z20\nG95 G1 X10 F0.2\nG97 S200\nM5", (q) => {
+      top = Math.max(top, Math.abs(q.table_rpm));
+      const x = (q.cmd_x / 1e4) - row(os, 21).reach;
+      if (last && q.program_line === 8 && x < 58 && x > 45 && q.queued <= 1) {
+        const want = 120000 / (2 * Math.PI * x);
+        worst = Math.max(worst, Math.abs(q.table_rpm - want) / want);
+        feed += (last - x) / 0.002 * 60 / q.table_rpm; ++n;
+      }
+      last = x;
+    });
+    check("G96 keeps the speed at the edge", s.program_state === 6 && n > 100 && worst < 0.02, `${(worst * 100).toFixed(2)} % off at worst, ${n} samples`);
+    check("G95 feeds per turn of the table", Math.abs(feed / n - 0.2) < 0.004, `${(feed / n).toFixed(4)} mm`);
+    check("G50 limits the speed", top <= 501 && top >= 495, `${top} rpm`);
+    check("M5 makes the table an axis again", !s.table_turning && s.table_rpm === 0);
+    s = run(os, "G49 G94\nG0 C90");
+    const c = os.state().pos_c / 1e4;
+    check("C positions after turning", s.program_state === 6 && Math.abs(((c - 90 + 540) % 360) - 180) < 0.001, `${c}`);
+    s = run(os, "T21 M6\nM19\nM4 S300 P2\nG4 P500", (q) => q.program_line < 6 || q.table_rpm > -299);
+    os.estop(); os.step(1500); s = os.state();
+    check("E-STOP stops the table", s.table_rpm === 0 && s.estop === 1);
+    os.reset(); os.step(500);
+  },
+  async alarms() {
+    const os = await machine();
+    for (const [name, text, want] of [
+      ["M19 between positions", "M19 R10", "multiple of 22.5"],
+      ["a tool in no pocket", "T31 M6", "pocket"],
+      ["M3 with a turning tool", "T21 M6\nM3 S500", "turning tool"],
+      ["faster than the table can", "T21 M6\nM19\nM3 S1500 P2", "at most"],
+      ["C while the table turns", "T21 M6\nM19\nM3 S100 P2\nG0 C10", "C is turning"],
+      ["a tool change while the table turns", "T21 M6\nM19\nM3 S100 P2\nT1 M6", "table"],
+      ["M38 finds a wrong length", "T4 M6\nM38 Q0.01", "broken"],
+      ["and is content after M37", "T4 M6\nM37\nM38 Q0.01", ""],
+    ]) {
+      const s = run(os, text), said = os.faultText();
+      check(name, want ? s.program_state === 7 && said.includes(want) : s.program_state === 6, said || undefined);
+      if (s.program_state === 7) { os.reset(); os.step(1500); }
+      check(`  nothing hit, table at rest after ${name}`, !s.changer_crash && os.state().table_rpm === 0);
+    }
+  },
+};
+async function measure(third) {
+  const os = await machine(), bad = [];
+  let n = 0;
+  for (let t = 1 + third; t <= 30; t += 3) {
+    if (Tools.library[Tools.pockets[t - 1].id].kind === "probe") continue;
+    const s = run(os, `T${t} M6\nM37`);
+    const real = os.tool(t, 0), got = row(os, t), kind = Tools.library[Tools.pockets[t - 1].id].kind;
+    const side = kind === "turn" ? got.reach : kind === "drill" ? real.side : got.radius;
+    ++n;
+    if (s.program_state !== 6 || s.changer_crash || !got.measured || Math.abs(got.length - real.length) > 0.003 || Math.abs(side - real.side) > 0.003)
+      bad.push(`T${t} ${kind}: length ${got.length} (${real.length}), side ${side} (${real.side}) ${os.faultText()}`);
+  }
+  check(`M37 measures T${1 + third}, T${4 + third}... to 3 um`, bad.length === 0, bad.join("; ") || `${n} tools`);
+}
+(async () => {
+  const want = process.argv.slice(2);
+  for (const n of want.length ? want : Object.keys(parts)) await parts[n]();
+  if (failed) { console.log(`${failed} failed`); process.exitCode = 1; }
+})();

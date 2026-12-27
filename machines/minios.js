@@ -93,12 +93,23 @@
     hold() { this.x.sim_hold(); }
     estop() { this.x.sim_estop(); }
     feedOverride(percent) { this.x.sim_feed_override(percent); }
+    /** What the cut asks of the motors: Nm at spindle and table, N on the tool. */
+    cutLoad(spindle, table, f) { this.x.sim_cut_load(Math.round(spindle * 1000), Math.round(table * 1000), ...f.map((v) => Math.round(v * 10))); }
     slip() { this.x.sim_test_slip(); }
     squareY() { return this.x.sim_square_y() === 1; }
     fitBrake(on) { this.x.sim_fit_brake(on ? 1 : 0); }
     cutMains() { this.x.sim_cut_mains(); }
     driveFault(n) { this.x.sim_test_drive_fault(n); }
     touch(x, y, down) { this.x.sim_touch(x | 0, y | 0, down ? 1 : 0); }
+
+    /** What is really in the pocket of tool n: its length from the face of the spindle
+     *  and its radius or reach, mm, its number in the library and its extension. */
+    tool(n, zeroLength) {
+      const at = this.x.sim_tool(n);
+      if (!at) return null;
+      const [length, side, id, ext, corner, width] = new Int32Array(this.x.memory.buffer, at, 6);
+      return id < 0 ? null : { length: length / 1e4 + zeroLength, side: side / 1e4, id, ext, corner: corner / 1e4, width: width / 1e4 };
+    }
 
     /** The part of the screen drawn since the last call, or null.
      *  `pixels` is the whole 1080 x 1920 RGBA picture. */

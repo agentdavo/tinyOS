@@ -382,6 +382,7 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
 
             const uint64_t epoch_now =
                 snapshot_epoch_.load(std::memory_order_relaxed);
+            if (++pdo_frame_ == 0) pdo_frame_ = 1;
             size_t byte_offset = 0;
             for (size_t i = 0; i < slave_count_; ++i) {
                 auto& d = slaves_[i].drive;
@@ -399,6 +400,15 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
                     std::memcpy(slaves_[i].tx_process_data.data(), p, tx_take);
                 }
 
+                if (slaves_[i].is_encoder && tx_take >= 20) {
+                    for (size_t c = 0; c < 2; ++c) {
+                        const uint8_t* at = &p[c * 10];
+                        slaves_[i].encoder[c].take(get_u16_le(at), static_cast<uint64_t>(get_u32_le(at + 2)) |
+                                                                   static_cast<uint64_t>(get_u32_le(at + 6)) << 32, pdo_frame_);
+                    }
+                    continue;
+                }
+
                 // Task 1.8 — unpack each Tx entry at its layout-derived
                 // offset. Fields not mapped in this PDO pair are left
                 // untouched on the drive (holding their previous value).
@@ -409,7 +419,8 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
                         static_cast<int8_t>(p[lay.tx_mode_op_display_off]));
                 if (lay.tx_position_actual_off != 0xFF)
                     d.actual_position = d.position_from_wire(
-                        get_u32_le(&p[lay.tx_position_actual_off]));
+                        get_u32_le(&p[lay.tx_position_actual_off]), pdo_frame_);
+                d.do_rescale();
                 if (lay.tx_velocity_actual_off != 0xFF)
                     d.actual_velocity = d.from_wire(static_cast<int32_t>(
                         get_u32_le(&p[lay.tx_velocity_actual_off])));
