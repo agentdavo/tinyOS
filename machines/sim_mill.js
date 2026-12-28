@@ -3,7 +3,7 @@
 // right and Y away from the operator. A bridge runs on two side walls (Y, one
 // motor and ballscrew on each wall), a carriage on the bridge (X), a ram in the
 // carriage (Z), and a table that tilts between the walls (A) and turns (C). Behind
-// the back wall runs a chain with 30 tools; an arm under the bridge swaps
+// the back wall runs a chain with 28 tools; an arm under the bridge swaps
 // them. The origin is the centre of the table face, which is where the tip
 // of tool 1 is when all axes stand at zero.
 //
@@ -601,7 +601,7 @@ void main() {
       const hinge = group(base, s * Frame.drives.x, Frame.drives.y[1], 0), leaf = group(hinge, -s * Frame.drives.x, -Frame.drives.y[1], 0);
       cast(leaf, s < 0 ? "door left" : "door right", 0, M.casting).userData.os = false;
       const d0 = Frame.drives.door;
-      for (const [z0, z1] of [[0, 70], [-260, -190]]) { const w = box(leaf, M.clear, Math.min(s * (d0 + 26), s * (Frame.drives.x - 26)), Frame.drives.y[1] - 3, z0 - 2, Math.max(s * (d0 + 26), s * (Frame.drives.x - 26)), Frame.drives.y[1] - 1, z1 + 2); w.userData.os = false; w.castShadow = false; }
+      for (const [z0, z1] of Frame.drives.panes) { const w = box(leaf, M.clear, Math.min(s * (d0 + 26), s * (Frame.drives.x - 26)), Frame.drives.y[1] - 3, z0 - 2, Math.max(s * (d0 + 26), s * (Frame.drives.x - 26)), Frame.drives.y[1] - 1, z1 + 2); w.userData.os = false; w.castShadow = false; }
       const x = s * (d0 + 14);
       box(leaf, M.black, x - 7, Frame.drives.y[1], -170, x + 7, Frame.drives.y[1] + 5, -60).userData.os = false; box(leaf, M.steel, x - 4, Frame.drives.y[1] + 5, -120, x + 4, Frame.drives.y[1] + 20, -72).userData.os = false;
       return { hinge, side: s };
@@ -743,33 +743,36 @@ void main() {
       }
       return out;
     };
-    const potBody = many(magazine, joined([
-      new THREE.LatheGeometry([[0, 12], [21, 12], [21, 57], [19, 60], [17, 60], [17, 40], [0, 40]].map((q) => new THREE.Vector2(...q)), 28),
-      ...bars([-14.5, 13, -20.5, 14.5, 39, -14], [-14.5, 13, -29.7, 14.5, 19.4, -20.5], [-14.5, 32.6, -29.7, 14.5, 39, -20.5]),
-      ...bars([-14.5, 13, -33, 14.5, 22, -29.7], [-14.5, 30, -33, 14.5, 39, -29.7])]), M.black, nowhere);
-    const potPins = many(magazine, shift(alongY(new THREE.CylinderGeometry(5, 5, 53, 16).rotateZ(TAU / 4)), 0, 26, 0), M.steel, nowhere);
-    const carriers = many(magazine, joined([...bars([-26.5, -12, -8, 26.5, -5, 24]),
-      ...[-26.5, 22.5].flatMap((x) => bars([x, -5, 5.2, x + 4, 36, 12], [x, -5, -8, x + 4, 20.8, 5.2], [x, 31.2, -8, x + 4, 36, 5.2])),
-      shift(alongY(new THREE.CylinderGeometry(3, 3, 2, 12)), 12, -13, 12.5)]), M.sheet, nowhere);
-    // Chain 12B-1 after DIN 8187, three links for a pocket: inner ones with their rollers,
+    // Below it is milled flat for the rail. The shank ends 36 from PLANE, so rail and pins lie before that.
+    const flat = (() => { const q = new THREE.Shape(), a = Math.asin(20.5 / 25); q.absarc(0, 0, 25, -a, Math.PI + a, false); q.closePath(); return shift(new THREE.ExtrudeGeometry(q, { depth: 28, bevelEnabled: false, curveSegments: 28 }).rotateX(TAU / 4), 0, 35, 0); })();
+    const potBody = many(magazine, joined([flat,
+      new THREE.LatheGeometry([[0, 34.9], [25, 34.9], [25, 57], [23, 60], [20.6, 60], [20.6, 57], [17, 57], [17, 35], [0, 35]].map((q) => new THREE.Vector2(...q)), 32),
+      ...bars([-14.5, 8, -29.7, 14.5, 14.4, -20.5], [-14.5, 27.6, -29.7, 14.5, 34, -20.5]),
+      ...bars([-14.5, 8, -33, 14.5, 17, -29.7], [-14.5, 25, -33, 14.5, 34, -29.7])]), M.black, nowhere);
+    const potPins = many(magazine, shift(alongY(new THREE.CylinderGeometry(5, 5, 59, 16).rotateZ(TAU / 4)), 0, 21, 0), M.steel, nowhere);
+    // A carrier: two forks, the stud that its switch sees, and the two long pins of the chain.
+    const carriers = many(magazine, joined([...bars([-29.5, -12, -6, 29.5, -5, 23.5]),
+      ...[-29.5, 25.5].flatMap((x) => bars([x, -5, 5.2, x + 4, 31, 12], [x, -5, -6, x + 4, 15.8, 5.2], [x, 26.2, -6, x + 4, 31, 5.2])),
+      shift(alongY(new THREE.CylinderGeometry(3, 3, 2, 12)), 12, -13, 12.5), ...[-1, 1].map((e) => shift(new THREE.CylinderGeometry(2.54, 2.54, 6, 12), e * C.pitch / 8, -14.5, 0))]), M.sheet, nowhere);
+    // Chain 10B-1 after DIN 8187, four links for a pocket: inner ones with their rollers,
     // and between them the outer ones with the pins.
-    const P = C.pitch / 3, LINKS = C.pockets * 3, ROW = -25;
-    const side_ = (y, r) => { const q = new THREE.Shape(); q.absarc(-P / 2, 0, r, TAU / 4, 3 * TAU / 4, false); q.absarc(P / 2, 0, r, -TAU / 4, TAU / 4, false); q.closePath(); return shift(new THREE.ExtrudeGeometry(q, { depth: 1.8, bevelEnabled: false, curveSegments: 8 }).rotateX(TAU / 4), 0, y + 0.9, 0); };
+    const PER = 4, P = C.pitch / PER, LINKS = C.pockets * PER, ROW = -25;
+    const side_ = (y, r) => { const q = new THREE.Shape(); q.absarc(-P / 2, 0, r, TAU / 4, 3 * TAU / 4, false); q.absarc(P / 2, 0, r, -TAU / 4, TAU / 4, false); q.closePath(); return shift(new THREE.ExtrudeGeometry(q, { depth: 1.6, bevelEnabled: false, curveSegments: 8 }).rotateX(TAU / 4), 0, y + 0.8, 0); };
     const pin_ = (r, long) => [-1, 1].map((e) => shift(new THREE.CylinderGeometry(r, r, long, 12), e * P / 2, 0, 0));
-    const inner = many(magazine, joined([side_(-6.75, 8), side_(6.75, 8), ...pin_(6.03, 11.6)]), M.steel, Array.from({ length: LINKS / 2 }, () => [0, 0, 0]));
-    const outer = many(magazine, joined([side_(-8.7, 7.6), side_(8.7, 7.6), ...pin_(2.86, 22.8)]), M.ground, Array.from({ length: LINKS / 2 }, () => [0, 0, 0]));
-    // A wheel of 24 teeth: a round seat for every roller, and flanks that let it out.
+    const inner = many(magazine, joined([side_(-5.8, 7.36), side_(5.8, 7.36), ...pin_(5.08, 9.6)]), M.steel, Array.from({ length: LINKS / 2 }, () => [0, 0, 0]));
+    const outer = many(magazine, joined([side_(-7.6, 6.86), side_(7.6, 6.86), ...pin_(2.54, 19.6)]), M.ground, Array.from({ length: LINKS / 2 }, () => [0, 0, 0]));
+    // A wheel of 32 teeth: a round seat for every roller, and flanks that let it out.
     const sprocket = (() => {
-      const q = new THREE.Shape(), T = 24;
+      const q = new THREE.Shape(), T = 8 * PER;
       for (let k = 0; k < T; ++k) {
         const a = (k + 0.5) / T * TAU, cx = WHEEL * Math.cos(a), cy = WHEEL * Math.sin(a);
-        for (let i = 0; i <= 8; ++i) { const v = a + TAU / 2 + (4 - i) / 4 * 1.12; q[k + i ? "lineTo" : "moveTo"](cx + 6.25 * Math.cos(v), cy + 6.25 * Math.sin(v)); }
-        for (const [r, off] of [[WHEEL + 2.4, 0.3], [WHEEL + 5.6, 0.41]]) q.lineTo(r * Math.cos(a + off / T * TAU), r * Math.sin(a + off / T * TAU));
-        for (const [r, off] of [[WHEEL + 5.6, 0.59], [WHEEL + 2.4, 0.7]]) q.lineTo(r * Math.cos(a + off / T * TAU), r * Math.sin(a + off / T * TAU));
+        for (let i = 0; i <= 8; ++i) { const v = a + TAU / 2 + (4 - i) / 4 * 1.12; q[k + i ? "lineTo" : "moveTo"](cx + 5.2 * Math.cos(v), cy + 5.2 * Math.sin(v)); }
+        for (const [r, off] of [[WHEEL + 1.8, 0.31], [WHEEL + 4.2, 0.41]]) q.lineTo(r * Math.cos(a + off / T * TAU), r * Math.sin(a + off / T * TAU));
+        for (const [r, off] of [[WHEEL + 4.2, 0.59], [WHEEL + 1.8, 0.69]]) q.lineTo(r * Math.cos(a + off / T * TAU), r * Math.sin(a + off / T * TAU));
       }
       q.closePath();
-      for (let k = 0; k < 6; ++k) { const h = new THREE.Path(), a = (k + 0.5) / 6 * TAU; h.absarc(43 * Math.cos(a), 43 * Math.sin(a), 13, 0, TAU, true); q.holes.push(h); }
-      return shift(new THREE.ExtrudeGeometry(q, { depth: 10.8, bevelEnabled: false, curveSegments: 16 }).rotateX(TAU / 4), 0, ROW + 5.4, 0);
+      for (let k = 0; k < 6; ++k) { const h = new THREE.Path(), a = (k + 0.5) / 6 * TAU; h.absarc(50 * Math.cos(a), 50 * Math.sin(a), 15, 0, TAU, true); q.holes.push(h); }
+      return shift(new THREE.ExtrudeGeometry(q, { depth: 9, bevelEnabled: false, curveSegments: 16 }).rotateX(TAU / 4), 0, ROW + 4.5, 0);
     })();
     const wheels = [[HX, LOW], [HX, HIGH], [-HX, HIGH], [-HX, LOW]].map(([wx, wz], i) => {
       const g = group(i === 1 ? root : magazine, wx, PLANE, wz); g.rotation.order = "XYZ";
@@ -778,7 +781,7 @@ void main() {
       add(t, new THREE.CylinderGeometry(26, 26, 9, 32), M.steel, 0, ROW + 9, 0).userData.os = false;                      // hub, shaft and its nut
       add(t, new THREE.CylinderGeometry(12.5, 12.5, i === 1 ? 68 : 52, 24), M.steel, 0, i === 1 ? -30 : -38, 0).userData.os = false;
       add(t, new THREE.CylinderGeometry(17, 17, 6, 6), M.steel, 0, -60.5, 0).userData.os = false;
-      const mark = add(t, new THREE.BoxGeometry(16, 1, 4), M.mark, 58, ROW + 5.6, 0); mark.userData.os = false;
+      const mark = add(t, new THREE.BoxGeometry(16, 1, 4), M.mark, 72, ROW + 4.7, 0); mark.userData.os = false;
       // Its two ball bearings, in a housing that is bolted to the plate, or on the left to the slide.
       const y0 = i < 2 ? 712 : 720;
       add(base, new THREE.LatheGeometry([[13, 703.5], [27, 703.5], [27, y0], [32, y0], [32, y0 + 3], [13, y0 + 3], [13, 703.5]].map((q) => new THREE.Vector2(...q)), 40), M.steel, wx, 0, wz).userData.os = false;
@@ -800,7 +803,7 @@ void main() {
       }
       if (turn !== chainAt) {
         for (let k = 0; k < LINKS; ++k) {
-          const [mx, mz, mid] = along_(k / 3 - turn);
+          const [mx, mz, mid] = along_(k / PER - turn);
           spot.position.set(mx, PLANE + ROW, mz); spot.rotation.set(0, -mid, 0); spot.updateMatrix(); (k & 1 ? inner : outer).setMatrixAt(k >> 1, spot.matrix);
         }
         inner.instanceMatrix.needsUpdate = outer.instanceMatrix.needsUpdate = true;
@@ -810,22 +813,22 @@ void main() {
       pinion.rotation.y = turn * TAU * 3 / 8;
       lever.rotation.x = -tip * TAU / 4;
       const h = tip * TAU / 4 - TAU / 8, ry = HY + 35 * Math.sin(h), rz = HZ + 35 * Math.cos(h);      // the horn of the lever, and the rod that pulls it
-      pull.position.set(0, ry, rz); pull.rotation.x = barrel.rotation.x = Math.atan2(551 - rz, PUSH - ry);
+      pull.position.set(0, ry, rz); pull.rotation.x = barrel.rotation.x = Math.atan2(PUSH_Z - rz, PUSH - ry);
       lampUp.material = tip < 0.03 ? M.brakeOpen : M.black; lampDown.material = tip > 0.97 ? M.brakeOpen : M.black; lampLine.material = Math.abs(turn - Math.round(turn)) < 0.03 ? M.brakeOpen : M.black;
       chainAt = turn; tipped = tip;
     }
     // The lever hangs in front of the chain and reaches back under its top row. Two cam rollers
     // on it run in the rail of the pots: they roll over it until one stands there, and that
     // one it takes along when it swings down. A cylinder pushes it by a horn of 35 mm.
-    const lever = group(magazine, 0, HY, HZ), pull = group(root), PUSH = 782, barrel = group(base, 0, PUSH, 551), plain = (m) => { m.userData.os = false; return m; };
+    const lever = group(magazine, 0, HY, HZ), pull = group(root), PUSH = 772, PUSH_Z = 561, barrel = group(base, 0, PUSH, PUSH_Z), plain = (m) => { m.userData.os = false; return m; };
     {
       const q = new THREE.Shape(Frame.chain.lever.map((v) => new THREE.Vector2(...v)));
       const g = new THREE.ExtrudeGeometry(q, { depth: 36, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.8, bevelOffset: -0.8, bevelSegments: 1 }).translate(0, 0, -18);
       plain(add(lever, g.applyMatrix4(new THREE.Matrix4().makeBasis(VY, VZ, VX)), M.steel));
       const Y = PLANE - HY, R = C.row - HZ;
       for (const x of [-7.5, 7.5]) {                                                            // the rollers, 13 mm, on needles
-        plain(add(lever, new THREE.CylinderGeometry(6.5, 6.5, 8, 28).rotateX(TAU / 4), M.ground, x, Y + 26, R - 25));
-        plain(add(lever, new THREE.CylinderGeometry(2.5, 2.5, 14, 16).rotateX(TAU / 4), M.steel, x, Y + 26, R - 28));
+        plain(add(lever, new THREE.CylinderGeometry(6.5, 6.5, 8, 28).rotateX(TAU / 4), M.ground, x, Y + 21, R - 25));
+        plain(add(lever, new THREE.CylinderGeometry(2.5, 2.5, 14, 16).rotateX(TAU / 4), M.steel, x, Y + 21, R - 28));
       }
       // Its horn: a tongue of 9.6 mm that stands in the fork of the rod, with a bush of bronze.
       const horn = new THREE.Shape(); horn.moveTo(-9, 0); horn.lineTo(-6, 20); horn.lineTo(-6.6, 29); horn.absarc(0, 35, 9, -2.32, -0.82, true); horn.lineTo(6, 20); horn.lineTo(9, 0);
@@ -836,9 +839,9 @@ void main() {
       plain(box(lever, M.ground, 33, -5, 0, 43, 5, 20, 0.8));                                     // the finger that meets the stop screws
       plain(box(lever, M.mark, -41, -5, 0, -35, 5, 18));                                          // the cam that both switches look at
     }
-    // The rod, 10 mm, ends in a thread M10 x 1.25 with a fork of DIN 71752 on it, 10 x 20, and
+    // The rod, 12 mm, ends in a thread M10 x 1.25 with a fork of DIN 71752 on it, 10 x 20, and
     // a nut that locks the two. The pin of the fork has a head on one side, a clip on the other.
-    plain(add(pull, new THREE.CylinderGeometry(5, 5, 80, 24), M.rail, 0, 86, 0));
+    plain(add(pull, new THREE.CylinderGeometry(6, 6, 80, 24), M.rail, 0, 86, 0));
     {
       const q = new THREE.Shape([[-10, -10], [-8, -12], [-5, -12], [-5, 18], [-3, 20], [3, 20], [5, 18], [5, -12], [8, -12], [10, -10], [10, 24], [8, 27], [-8, 27], [-10, 24]].map((v) => new THREE.Vector2(...v)));
       plain(add(pull, new THREE.ExtrudeGeometry(q, { depth: 18.4, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.5, bevelOffset: -0.5, bevelSegments: 1 }).translate(0, 0, -9.2), M.ground));
@@ -851,12 +854,12 @@ void main() {
     plain(add(base, new THREE.CylinderGeometry(5, 5, 114, 20).rotateZ(TAU / 4), M.ground, 0, HY, HZ));
     // Bushes of bronze with a collar in both cheeks, for the hinge pin and for the trunnions of
     // the cylinder, and a ring on each end that keeps them in.
-    for (const e of [-1, 1]) for (const [y, z, r] of [[HY, HZ, 5], [PUSH, 551, 6]]) {
+    for (const e of [-1, 1]) for (const [y, z, r] of [[HY, HZ, 5], [PUSH, PUSH_Z, 6]]) {
       plain(add(base, new THREE.CylinderGeometry(r + 4.5, r + 4.5, 1.5, 28).rotateZ(TAU / 4), M.brass, e * (y === HY ? 54.8 : 45.2), y, z));
       plain(add(base, new THREE.CylinderGeometry(r + 2.5, r + 2.5, 1.2, 28).rotateZ(TAU / 4), M.black, e * 56.2, y, z));
     }
     // The two screws that end the swing, M8 with a nut: the pot is level, the pot is upright.
-    for (const [y, z, axis] of [[HY - 5, 537, VY], [710, HZ - 5, VZ]]) {
+    for (const [y, z, axis] of [[HY - 5, HZ + 16, VY], [HY + 16, HZ - 5, VZ]]) {
       const g = group(base, 38, y, z); g.quaternion.setFromUnitVectors(VY, axis);
       plain(add(g, new THREE.CylinderGeometry(3.4, 4, 1.2, 20), M.steel, 0, -0.6, 0));
       plain(add(g, new THREE.CylinderGeometry(4, 4, 26, 20), M.steel, 0, -14.2, 0));
@@ -864,31 +867,27 @@ void main() {
       plain(add(g, new THREE.CylinderGeometry(7.5, 7.5, 5, 6), M.steel, 0, -back - 2.7, 0));
       plain(add(g, new THREE.CylinderGeometry(2.3, 2.3, 0.4, 6), M.black, 0, -27.3, 0));
     }
-    // The cylinder: bore 25, stroke 50, cushioned at both ends, on two trunnions that are
-    // screwed into its front head, so that it can follow the horn and nothing crosses its bore. A flow control on each port; on the side that lifts also a check valve
-    // that shuts the air in.
-    plain(add(barrel, new THREE.CylinderGeometry(14, 14, 74, 32), M.sheet, 0, 48, 0));
-    plain(add(barrel, new THREE.CylinderGeometry(9, 8, 3.4, 28), M.steel, 0, -13.5, 0));            // the gland: guide, seal and wiper of the rod
-    for (const x of [-12, 12]) for (const z of [-12, 12]) {                                         // four tie rods hold the heads on the tube
-      plain(add(barrel, new THREE.CylinderGeometry(2, 2, 74, 12), M.steel, x, 48, z));
-      plain(add(barrel, new THREE.CylinderGeometry(3.6, 3.6, 3, 6), M.steel, x, 103.4, z));
-    }
-    for (const [y, y0, y1] of [[2, -12, 12], [93, 84, 102]]) {
-      plain(box(barrel, M.black, -16, y0, -16, 16, y1, 16, 2));
-      plain(add(barrel, new THREE.CylinderGeometry(5, 5, 9, 6).rotateX(TAU / 4), M.brass, 0, y, 19));
-      plain(add(barrel, new THREE.CylinderGeometry(4, 4, 4, 16).rotateX(TAU / 4), M.steel, 0, y, 25));
-    }
-    plain(box(barrel, M.optic, 5, 86, 16, 15, 100, 29, 1));
+    // The cylinder: a compact one of bore 40, stroke 50, cushioned at both ends, on two trunnions that
+    // are screwed into its front head, so that it can follow the horn and nothing crosses its bore. A
+    // flow control on each port; on the side that lifts also a check valve that shuts the air in. The
+    // rear port is on the side: at the top it would meet the roof.
+    plain(box(barrel, M.sheet, -27.5, 2, -27.5, 27.5, 66, 27.5, 2.5));
+    plain(add(barrel, new THREE.CylinderGeometry(10, 9, 3.4, 28), M.steel, 0, -15.5, 0));           // the gland: guide, seal and wiper of the rod
+    for (const [y0, y1] of [[-14, 2], [66, 80]]) plain(box(barrel, M.black, -27.5, y0, -27.5, 27.5, y1, 27.5, 2));
+    for (const x of [-20, 20]) for (const z of [-20, 20]) plain(add(barrel, new THREE.CylinderGeometry(3.6, 3.6, 0.8, 6), M.steel, x, 80.2, z));      // four screws through each head
+    plain(add(barrel, new THREE.CylinderGeometry(4.5, 4.5, 4, 6).rotateX(TAU / 4), M.brass, 0, -6, 29));
+    plain(add(barrel, new THREE.CylinderGeometry(4.5, 4.5, 8, 6).rotateZ(TAU / 4), M.brass, -31, 73, 0));
+    plain(box(barrel, M.optic, 5, 50, 27, 14, 64, 31, 1));                                          // a switch in its slot
     for (const e of [-1, 1]) {
-      plain(add(barrel, new THREE.CylinderGeometry(6, 6, 41, 24).rotateZ(TAU / 4), M.ground, e * 36, 0, 0));
-      plain(add(barrel, new THREE.CylinderGeometry(9.5, 9.5, 3, 24).rotateZ(TAU / 4), M.steel, e * 17.4, 0, 0));
+      plain(add(barrel, new THREE.CylinderGeometry(6, 6, 29, 24).rotateZ(TAU / 4), M.ground, e * 41.5, 0, 0));
+      plain(add(barrel, new THREE.CylinderGeometry(9.5, 9.5, 3, 24).rotateZ(TAU / 4), M.steel, e * 29, 0, 0));
     }
     // Its valve with two coils stays where it is without power. The lamps show what the three
     // switches see: the pot is up, it is down, a pocket stands in line.
     plain(box(base, M.sheet, -98, 712, 532.5, -62, 738, 560.5, 1.5));
     for (const z of [526.5, 566.5]) plain(box(base, M.black, -92, 714, z - 6, -68, 736, z + 6, 1.5));
-    const hoseTo = (y, z0) => hose(base, M.hose, 2, [[-62, 725, z0], [-46, 736, 566], [-24, y - 4, 577], [0, y, 584 - 9]]);
-    hoseTo(PUSH + 2, 540); hoseTo(PUSH + 93, 553);
+    hose(base, M.hose, 2, [[-62, 725, 540], [-61, 727, 572], [-50, 732, 588], [-26, PUSH - 13, 594], [0, PUSH - 6, 592]]);
+    hose(base, M.hose, 2, [[-62, 725, 553], [-61, 740, 577], [-50, 752, 588], [-41, PUSH + 24, 584], [-39, PUSH + 73, PUSH_Z]]);
     const seen = (x, y, z, axis) => {
       const g = group(base, x, y, z); g.quaternion.setFromUnitVectors(VY, axis);
       plain(add(g, new THREE.CylinderGeometry(4, 4, 33, 20), M.steel, 0, -16.5, 0));
@@ -897,7 +896,7 @@ void main() {
       hose(g, M.hose, 1.8, [[0, -33, 0], [0, -44, 0], [0, -56, -8], [0, -60, -22]]);
       return plain(add(g, new THREE.CylinderGeometry(4.3, 4.3, 4, 20), M.black, 0, -31, 0));
     };
-    const lampUp = seen(-43, HY, HZ + 13, VX), lampDown = seen(-43, HY + 13, HZ, VX), lampLine = seen(69.15, 739.5, 504.5, VY);
+    const lampUp = seen(-43, HY, HZ + 13, VX), lampDown = seen(-43, HY + 13, HZ, VX), lampLine = seen(C.pitch + 12, 739.5, 504.5, VY);
     // What keeps the tools level: a groove round the whole loop holds a lip of every carrier
     // from both sides, in the rows, at the ends and round the wheels alike. The left end is
     // on the slide of its wheels.
@@ -908,8 +907,8 @@ void main() {
       for (const [x, z] of Frame.chain.posts) plain(add(base, new THREE.CylinderGeometry(4, 4, 26.5, 16), M.steel, x, 725.25, z));
     }
     // The screw that pushes the slide of the left wheels out and so tightens the chain.
-    plain(add(base, new THREE.CylinderGeometry(3.3, 3.3, 24, 16).rotateZ(TAU / 4), M.steel, -278, 717, 334));
-    plain(add(base, new THREE.CylinderGeometry(6.5, 6.5, 5, 6).rotateZ(TAU / 4), M.steel, -275, 717, 334));
+    plain(add(base, new THREE.CylinderGeometry(3.3, 3.3, 24, 16).rotateZ(TAU / 4), M.steel, -272, 717, 316));
+    plain(add(base, new THREE.CylinderGeometry(6.5, 6.5, 5, 6).rotateZ(TAU / 4), M.steel, -269, 717, 316));
     // The motor of the chain stands inside the loop on a console. A belt behind the wheels
     // turns the upper right one: 3:1 after a gearbox of 8:1.
     const [MX, MZ] = Frame.chain.motor;
@@ -936,8 +935,8 @@ void main() {
     // The arm, its stand and drives. Origin: on its axis, at the face of the tools.
     const arm = group(root, 0, C.pivot, FACE);
     const armBody = group(arm, 0, -C.pivot, -FACE);
-    cast(armBody, "arm", 0, M.steel).userData.os = new THREE.BoxGeometry(2 * C.reach + 40, 46, 12).translate(0, C.pivot, FACE - 8);
-    for (const e of [-1, 1]) box(arm, e < 0 ? M.mark : M.black, e * 130 - 16, -9, -2, e * 130 + 16, 9, -1.2).userData.os = false;      // the end that starts at the spindle is marked
+    cast(armBody, "arm", 0, M.steel).userData.os = new THREE.BoxGeometry(2 * C.reach + 40, 46, 12).translate(0, C.pivot, FACE - 10);
+    for (const e of [-1, 1]) box(arm, e < 0 ? M.mark : M.black, e * 130 - 16, -9, -4, e * 130 + 16, 9, -3.2).userData.os = false;      // the end that starts at the spindle is marked
     const armMotor = group(base, 113, C.pivot, 240); point(armMotor, new THREE.Vector3(0, 0, -1));
     servo(armMotor, 14); armMotor.traverse((o) => { if (o.isMesh) o.userData.os = false; });
     for (const [m, r, z0, z1] of [[M.casting, 45, 292, 350], [M.steel, 34, 100, 238]]) { const q = rod(base, m, r, z0, z1); q.position.y = C.pivot; q.userData.os = false; }      // bearing, cylinder
@@ -945,8 +944,8 @@ void main() {
     // The shutter keeps swarf from the arm and the magazine. Two leaves go down behind each other.
     const shutter = group(root), leaf = group(root);
     cast(shutter, "shutter", 0, M.sheet).userData.os = false; cast(leaf, "shutter lower", 0, M.sheet).userData.os = false;
-    for (let k = 0; k < 3; ++k) { box(shutter, M.castingDark, -222, 338.5, 322 + k * 48, 222, 340, 327 + k * 48).userData.os = false; box(leaf, M.castingDark, -222, 343.5, 176 + k * 44, 222, 345, 181 + k * 44).userData.os = false; }
-    for (const e of [-1, 1]) box(base, M.castingDark, e * 237 - 12.5, 334, -20, e * 237 + 12.5, 352, 431).userData.os = false;
+    for (let k = 0; k < 3; ++k) { box(shutter, M.castingDark, -244, 338.5, 322 + k * 48, 244, 340, 327 + k * 48).userData.os = false; box(leaf, M.castingDark, -244, 343.5, 176 + k * 44, 244, 345, 181 + k * 44).userData.os = false; }
+    for (const e of [-1, 1]) box(base, M.castingDark, e * 245.5 - 4, 334, -20, e * 245.5 + 4, 352, 431).userData.os = false;
     // Its cover: sheet round three sides, a window to load tools through at the back.
     const cover = cast(base, "magazine cover", 0, M.casting); cover.userData.os = false;
     const [MW, MY, M0, M1] = Frame.chain.house;
@@ -967,10 +966,10 @@ void main() {
     const inJaw = [-1, 1].map((e) => group(arm, e * C.reach, 0, 0));
     inJaw.forEach((g, e) => { g.rotation.z = (e ? 1 : -1) * TAU / 4 - TURNED; });
     pots.forEach((g, i) => { pots[i] = Object.assign(g, { place: group(g, 0, 0, -C.pot) }); g.place.rotation.z = TAU / 2 - TURNED; });
-    let pocket = Array.from({ length: C.pockets }, (_, i) => i + 1);
+    let pocket = Tools.pockets.map((q, i) => (q ? i + 1 : 0));
     function putAway(n) {
-      const at = pocket.indexOf(n);
-      pots[at < 0 ? n - 1 : at].place.add(tools[n].group);
+      const at = pocket.indexOf(n), g = tools[n].group;
+      if (at >= 0) pots[at].place.add(g); else if (g.parent) g.parent.remove(g);           // taken out of the magazine
     }
     /** Tool n is item `id` of the library with an extension of `ext` mm. */
     function setTool(n, id, ext) {
@@ -986,13 +985,13 @@ void main() {
       tools[n] = { group: g, id, ext, item, gauge: item.length + ext, slack: 0, solids: Tools.solids(item, ext), edge: item.head ? Tools.edge(item.head) : null };
       if (parent) parent.add(g); else putAway(n);
     }
-    Tools.pockets.forEach((q, i) => setTool(i + 1, q.id, q.ext));
+    Tools.pockets.forEach((q, i) => { if (q) setTool(i + 1, q.id, q.ext); });
     let held = 0, jaws = [0, 0];
     /** The tool in the spindle, the two in the arm, and what is in each pocket. */
     function hold(n, a = 0, b = 0, list = null) {
-      const moved = list && list.some((t, i) => t && t !== pocket[i]);
+      const moved = list && list.some((t, i) => t !== pocket[i]);
       if (n === held && a === jaws[0] && b === jaws[1] && !moved) return;
-      const before = [held, ...jaws];
+      const before = [held, ...jaws, ...(moved ? pocket : [])];
       if (list) pocket = Array.from(list);
       held = n; jaws = [a, b];
       const now = [n, a, b];

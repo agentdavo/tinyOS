@@ -436,7 +436,7 @@
       const spindle = a === "s", cia = s["cia_" + a], turns = s["enc_" + a] / s["cpr_" + a];
       text(td[1], s.mains ? MiniOS.DRIVE_STATES[cia] : "No power");
       td[1].className = cia === 7 || !s.mains ? "bad" : "";
-      text(td[2], spindle ? (s.lock_ring >= 1000 ? `held at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : a === "chain" ? `pocket ${((Math.round(s.pos_chain / s.units_per_mm / 12) % 30) + 30) % 30 + 1}` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "arm" ? "°" : "mm"}`);
+      text(td[2], spindle ? (s.lock_ring >= 1000 ? `held at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : a === "chain" ? `pocket ${((Math.round(s.pos_chain / s.units_per_mm * s.pockets.length / 360) % s.pockets.length) + s.pockets.length) % s.pockets.length + 1}` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "arm" ? "°" : "mm"}`);
       text(td[3], spindle ? "" : `${((s["cmd_" + a] - s["pos_" + a]) / s.units_per_mm).toFixed(4)}`);
       text(td[4], s["enc_" + a].toLocaleString("en"));
       text(td[5], turns.toFixed(2));
@@ -487,7 +487,7 @@
   function fitTools() {
     for (let n = 1; n < mill.tools.length; ++n) {
       const t = call((o) => o.tool(n, SimTools.ZERO_LENGTH)), was = mill.tools[n];
-      if (!t || (was.id === t.id && was.ext === t.ext && was.real)) continue;
+      if (!t || (was && was.id === t.id && was.ext === t.ext && was.real)) continue;
       mill.setTool(n, t.id, t.ext);
       mill.tune(n, t.length, t.side);
       mill.tools[n].real = true;

@@ -115,6 +115,7 @@ const char* Service::load(size_t row, size_t idx, uint8_t ext) noexcept {
     if (changer.present() && item(idx)->length + static_cast<float>(ext) > toolpods::g_service.changer().longest) return "too long for the magazine";
     size_t pod = 0, station = 0;
     if (changer.present() && !toolpods::g_service.lookup_virtual_tool(static_cast<uint16_t>(row + 1), pod, station)) return "no pocket for this tool";
+    if (const char* wrong = changer.room_for(static_cast<uint16_t>(row + 1), 2.0f * (item(idx)->kind == cnc::offsets::ToolKind::Turn ? item(idx)->reach : item(idx)->radius))) return wrong;
     if (!fill(row, idx, ext)) return "not in the tool table";
     toollife::g_service.renew(row);
     return nullptr;

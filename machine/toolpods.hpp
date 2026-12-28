@@ -30,6 +30,9 @@ struct Changer {
     float  x = 0.0f, y = 0.0f, z = 0.0f;       // the spindle with its tool in reach of the arm
     float  z_safe = 0.0f;                      // height to travel in X and Y
     float  longest = 0.0f;                     // tool there is room for, from the face of the spindle, mm
+    // Diameters, mm. One thicker than `wide` needs the pockets on both sides of its own empty, and
+    // `widest` is what passes everything on the arm. 0 = the file does not say: not watched.
+    float  wide = 0.0f, widest = 0.0f;
     int32_t angle_mdeg = 0;                    // of the spindle
     char   unclamp[32]{};                      // output: open the clamp
     char   clamped[32]{}, unclamped[32]{};     // inputs

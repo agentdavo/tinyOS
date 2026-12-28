@@ -3,7 +3,7 @@
 // Tests the tool changer, the tool setter and the table as a lathe spindle of the
 // simulated machine. Its chain, arm, clamp and setter know nothing of the control's
 // plans: a step in the wrong order is a crash code. Parts run on their own:
-// Usage: node scripts/wasm_tools_test.js [change|arm|picked|teach|by_hand|pot|life|stops|stops2|measure1|measure2|measure3|laser|pin|cycles1|cycles2|turning|lock|alarms|health|health2 ...]
+// Usage: node scripts/wasm_tools_test.js [change|arm|wide|picked|teach|by_hand|pot|life|stops|stops2|measure1|measure2|measure3|laser|pin|cycles1|cycles2|turning|lock|alarms|health|health2 ...]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -51,7 +51,9 @@ function panel(os) {
   return (...ids) => { for (const id of ids) { if (!at.has(id)) throw new Error(`no button ${id}`); tap(...at.get(id)); const c = os.state().changer_crash; if (c !== crash) check(`crash ${c} after ${id}`, false, `arm ${angle(os).toFixed(2)}`); crash = c; } };
 }
 const angle = (os) => { const s = os.state(); return s.enc_arm / s.cpr_arm * 360 / Tools.CHANGER.gear; };
-const pocketAt = (s) => ((Math.round(s.enc_chain / s.cpr_chain / 3) % 30) + 30) % 30 + 1;
+const POCKETS = Tools.CHANGER.pockets, pocketAt = (s) => ((Math.round(s.enc_chain / s.cpr_chain / Tools.CHANGER.turns) % POCKETS) + POCKETS) % POCKETS + 1;
+
+const WIDE = Tools.pockets.findIndex((q) => q && Tools.library[q.id].radius * 2 > Tools.CHANGER.wide) + 1;
 
 const parts = {
   // The beam: coolant in it, calibrating it, and a cutter that is not what the table says.
@@ -63,14 +65,14 @@ const parts = {
     s = run(os, "M8\nM9\nT17 M6\nM37\nM38");
     check("after M9 it measures, and M38 agrees", s.program_state === 6 && row(os, 17).measured, os.faultText());
     os = await machine();
-    s = run(os, "T30 M6\nM37 P3\nT4 M6\nM37");
+    s = run(os, "T15 M6\nM37 P3\nT4 M6\nM37");
     const real = os.tool(4, 0), got = row(os, 4);
     check("calibrated with the pin, T4 is still right", s.program_state === 6 && Math.abs(got.length - real.length) < 0.003 && Math.abs(got.radius - real.side) < 0.003,
       `length ${got.length} (${real.length}), radius ${got.radius} (${real.side}) ${os.faultText()}`);
   },
   // The beam is not where the drawing has it: the pin of 6.0000 mm finds it, nothing else may.
   async pin() {
-    const os = await machine(), PIN = 30, close = (a, b, d = 0.002) => Math.abs(a - b) < d;
+    const os = await machine(), PIN = 15, close = (a, b, d = 0.002) => Math.abs(a - b) < d;
     const off = (t) => { const real = os.tool(t, 0), got = row(os, t); return { length: got.length - real.length, radius: got.radius - real.side }; };
     const said = (s) => `state ${s.program_state} ${os.faultText()}`, mm = (o) => `length ${o.length.toFixed(4)}, radius ${o.radius.toFixed(4)} off`;
     check("the pin has the sizes of its certificate", row(os, PIN).radius === 3 && row(os, PIN).measured && os.tool(PIN, 0).side === 3);
@@ -143,37 +145,39 @@ const parts = {
   async cycles2() {
     const os = await machine(), named = (n) => Tools.library.findIndex((t) => t.name === n);
     const near = (a, b, by = 0.003) => Math.abs(a - b) < by, said = () => os.faultText() || undefined;
-    for (const [t, what] of [[21, "0.8 nose"], [25, "35 degree insert"], [28, "round insert"], [22, "boring bar"]]) {
-      if (t === 22) { run(os, "T1 M6"); os.x.sim_test_load(22, Tools.library.findIndex((i) => i.code === "C3SCLCR11070-09"), 0); os.step(5); }
+    for (const [t, what] of [[21, "0.8 nose"], [23, "35 degree insert"], [28, "round insert"], [22, "boring bar"]]) {
+      if (t === 22) { run(os, "T1 M6"); os.x.sim_test_load(22, Tools.library.findIndex((i) => i.code === "C4SCLCR11070-09"), 0); os.step(5); }
+      if (t === 23) { os.x.sim_test_load(23, Tools.library.findIndex((i) => i.code === "C4SVJCR27050-16N"), 60); os.step(5); }
       const s = run(os, `T${t} M6\nM37 P4\nM38 P4 Q0.01`), got = row(os, t), real = os.tool(t, 0);
       check(`P4: ${what}`, s.program_state === 6 && near(got.radius, real.corner, 0.01) && near(got.reach, real.side) && near(got.length, real.length), `${got.radius} (${real.corner}), reach ${got.reach} (${real.side}) ${os.faultText()}`);
       if (s.program_state === 7) { os.reset(); os.step(500); }
     }
-    let s = run(os, "T27 M6\nM37 P4");
+    run(os, "T1 M6"); os.x.sim_test_load(24, Tools.library.findIndex((i) => i.code === "C4-PSSNR-27042-12"), 60); os.step(5);
+    let s = run(os, "T24 M6\nM37 P4");
     check("P4 is refused for a square insert on its corner", s.program_state === 7 && /not with this insert/.test(os.faultText()), said());
     os.reset(); os.step(500);
     for (const [name, what] of [["GROOVE 3", "width of a grooving insert"], ["THREAD E60", "point of a threading insert"], ["COPY D55", ""]]) {
       s = run(os, "T1 M6");
-      os.x.sim_test_load(26, named(name), 60); os.step(5);
-      s = run(os, what ? "T26 M6\nM37 P6\nM38 P6 Q0.01" : "T26 M6\nM37\nM38 P1");
-      const got = row(os, 26), real = os.tool(26, 0);
+      os.x.sim_test_load(24, named(name), 60); os.step(5);
+      s = run(os, what ? "T24 M6\nM37 P6\nM38 P6 Q0.01" : "T24 M6\nM37\nM38 P1");
+      const got = row(os, 24), real = os.tool(24, 0);
       check(what ? `P6: ${what}` : "a tool with its tip on the axis", s.program_state === 6 && near(got.width, real.width, 0.005) && near(got.length, real.length), `${got.width} (${real.width}), length ${got.length} (${real.length}) ${os.faultText()}`);
       if (s.program_state === 7) { os.reset(); os.step(500); }
     }
   },
   async change() {
     const os = await machine();
-    for (const [n, held] of [[2, 2], [30, 30], [0, 0], [15, 15], [15, 15], [1, 1]]) {
+    for (const [n, held] of [[2, 2], [28, 28], [0, 0], [15, 15], [15, 15], [1, 1]]) {
       const s = run(os, `T${n} M6`);
       check(`T${n} M6`, s.program_state === 6 && s.tool_held === held && !s.changer_crash && !s.clamp_open && !s.shutter, `${s.tool_held} in the spindle, crash ${s.changer_crash}`);
     }
     let s = run(os, "T1 M6\nS3000 M3\nG4 P1000\nT5 M6");
     check("a change stops the spindle first", s.program_state === 6 && s.tool_held === 5 && !s.changer_crash && s.spindle_rpm === 0);
     // From the library into the pocket, but not into the one whose tool is out.
-    const id = Tools.library.findIndex((t) => t.code === "C3SVQBR15080-11");
+    const id = Tools.library.findIndex((t) => t.code === "C4SVQBR15080-11");
     check("no other tool for the one in the spindle", !os.x.sim_test_load(5, id, 0));
     check("a tool too long for the magazine is refused", !os.x.sim_test_load(9, Tools.library.findIndex((t) => t.name === "RMP400 PROBE"), 60));
-    check("a library tool goes into a pocket", !!os.x.sim_test_load(9, id, 35) && Math.abs(row(os, 9).length - (80 + 35 - 120)) < 1e-3 && Math.abs(row(os, 9).reach - 15) < 1e-3);
+    check("a library tool goes into a pocket", !!os.x.sim_test_load(9, id, 40) && Math.abs(row(os, 9).length - (80 + 40 - 120)) < 1e-3 && Math.abs(row(os, 9).reach - 15) < 1e-3);
     s = run(os, "T9 M6\nM37");
     const real = os.tool(9, 0);
     check("and is measured there", s.program_state === 6 && real.id === id && Math.abs(row(os, 9).length - real.length) < 0.003 && Math.abs(row(os, 9).reach - real.side) < 0.003,
@@ -183,14 +187,16 @@ const parts = {
   async arm() {
     const os = await machine();
     let s = os.state(), now = 1, bad = [], seed = 7;
+    const there = Tools.pockets.flatMap((q, i) => (q ? [i + 1] : [])), home = WIDE;
     for (let i = 0; i < 14; ++i) {
       seed = (seed * 1103515245 + 12345) % 2147483648;
-      const to = i === 6 ? 0 : 1 + (seed >> 8) % 30, at = [...s.pockets].indexOf(to) + 1;
+      const to = i === 6 ? 0 : i === 9 ? WIDE : there[(seed >> 8) % there.length], at = [...s.pockets].indexOf(to) + 1;
       s = run(os, `T${to} M6`);
       const all = [...s.pockets, s.tool_held].filter((t) => t).sort((p, q) => p - q);
-      if (s.program_state !== 6 || s.tool_held !== to || s.changer_crash || all.length !== 30 || all.some((t, k) => t !== k + 1)) bad.push(`T${to}: ${s.tool_held}, crash ${s.changer_crash}, ${os.faultText()}`);
-      // The old tool is in the pocket of the new one.
-      if (to && now && to !== now && s.pockets[at - 1] !== now) bad.push(`T${now} is not in pocket ${at}`);
+      if (s.program_state !== 6 || s.tool_held !== to || s.changer_crash || String(all) !== String(there)) bad.push(`T${to}: ${s.tool_held}, crash ${s.changer_crash}, ${os.faultText()}`);
+      // The old tool is in the pocket of the new one, unless one of the two is too wide for that.
+      if (s.pockets[home - 2] || s.pockets[home] || (to !== WIDE && s.pockets[home - 1] !== WIDE)) bad.push(`after T${to} the wide tool has a neighbour, or no pocket of its own`);
+      if (to && now && to !== now && to !== WIDE && now !== WIDE && s.pockets[at - 1] !== now) bad.push(`T${now} is not in pocket ${at}`);
       now = to;
     }
     check("14 changes at random: every tool is where the list says", !bad.length, bad.join("; ") || undefined);
@@ -205,6 +211,64 @@ const parts = {
     });
     check("a T on its own brings the pocket round while the program goes on", came === want, `pocket ${came} of ${want}`);
     check("and the M6 after it takes that tool", s.program_state === 6 && s.tool_held === 18 && !s.changer_crash, `change took ${(whole / 1000).toFixed(1)} s ${os.faultText()}`);
+  },
+  // The face mill of 80 mm: nothing stands beside it, and it only ever goes back into its own pocket.
+  async wide() {
+    const os = await machine(), mill = Tools.pockets[WIDE - 1].id;
+    let s = run(os, "T4 M6");
+    const home = [...s.pockets].indexOf(0) + 1, own = s.pockets[3] === 1 && home === 1;
+    let steps = 0, last = -1, took = 0;
+    s = run(os, `T${WIDE} M6`, (q, ms) => { if (q.changer_state === 1) { took = ms; if (q.changer_step !== last) { last = q.changer_step; ++steps; } } });
+    check("the face mill comes in, the old tool went to its own pocket first", own && s.program_state === 6 && s.tool_held === WIDE && s.pockets[home - 1] === 4 && !s.pockets[WIDE - 1] && !s.changer_crash,
+      `${steps} steps, ${(took / 1000).toFixed(1)} s, crash ${s.changer_crash} ${os.faultText()}`);
+    // Y ends before it is past the beam, so only the front is measured: the beam's place counts.
+    os.x.sim_setter(20, 0);
+    s = run(os, `T15 M6\nM37 P3\nT${WIDE} M6\nM37`);
+    const real = os.tool(WIDE, 0);
+    check("M37 measures it from one side, once the beam's place is known", s.program_state === 6 && !s.changer_crash && Math.abs(row(os, WIDE).radius - real.side) < 0.005 && Math.abs(row(os, WIDE).length - real.length) < 0.003, `radius ${row(os, WIDE).radius} (${real.side}) ${os.faultText()}`);
+    s = run(os, "M38\nM37 P4\nM38 P1");
+    check("M38, its end radius, and the quick look for breakage", s.program_state === 6 && Math.abs(row(os, WIDE).corner - real.corner) < 0.01, `${row(os, WIDE).corner} (${real.corner}) ${os.faultText()}`);
+    s = run(os, "T7 M6");
+    check("and goes back between its two empty pockets", s.program_state === 6 && s.tool_held === 7 && s.pockets[WIDE - 1] === WIDE && !s.pockets[WIDE - 2] && !s.pockets[WIDE] && !s.changer_crash, os.faultText() || undefined);
+    // Preloading it brings the pocket of the tool that has to go away first.
+    let came = 0;
+    s = run(os, `T${WIDE}\nG4 P5000\nM6`, (q) => { if (!came && q.changer_state === 1) came = pocketAt(q); });
+    check("its T alone turns the chain to the old tool's pocket", came === 7 && s.program_state === 6 && s.tool_held === WIDE && !s.changer_crash, `pocket ${came} ${os.faultText()}`);
+    // Stopped while the new tool is on its way, after the old one is gone.
+    s = run(os, "T7 M6");
+    let away = false, bad = [];
+    for (const step of [2, 5, 8]) {
+      const to = os.state().tool_held === 7 ? WIDE : 7;
+      away = false; let half = false;
+      run(os, `T${to} M6`, (q) => { if (q.changer_step === 12) half = true; if (half && q.changer_step === step) { away = true; return false; } });
+      os.estop(); os.step(700); os.reset(); os.step(600);
+      const on = os.x.sim_carry_on();
+      for (let ms = 0; ms < 20000; ms += 5) { os.step(5); s = os.state(); if (s.changer_state !== 1) break; }
+      if (!away || on !== 1 || s.tool_held !== to || s.changer_state !== 0 || s.changer_crash) bad.push(`step ${step}: holds ${s.tool_held} for ${to}, crash ${s.changer_crash}`);
+    }
+    check("an E-STOP in its second half, and on with it", !bad.length, bad.join("; ") || undefined);
+    s = run(os, `T${WIDE - 1} M6`);
+    check("there is no tool in the pocket beside it", s.program_state === 7 && /in no pocket/.test(os.faultText()), os.faultText());
+    os.reset(); os.step(500);
+    // Another one only where the operator has made room.
+    run(os, "T1 M6");
+    check("a second one is refused beside other tools", !os.x.sim_test_load(10, mill, 0) && Math.abs(row(os, 10).radius - 3) < 0.1);
+    // CHANGER page: pocket 9 and pocket 11 at the change place, target T0, the pocket holds nothing.
+    const press = panel(os);
+    press("ttab_changer");
+    for (const n of [9, 11]) {
+      press("ac_teach"); for (let k = 0; k < 40 && pocketAt(os.state()) !== n; ++k) { press("ar_hand_1"); os.step(500); }
+      press("ar_back"); for (let k = 0; k < 40 && n === 9 && k < 2; ++k) press("ac_minus_1");
+      press("ac_teach", "ar_holds", "ar_back");
+    }
+    s = os.state();
+    check("two pockets emptied on the panel", !s.pockets[8] && !s.pockets[10] && s.pockets[9] === 10, `${[...s.pockets].slice(8, 11)}`);
+    check("then it goes between them", !!os.x.sim_test_load(10, mill, 0));
+    s = run(os, "T10 M6\nT1 M6");
+    check("and is changed there", s.program_state === 6 && s.tool_held === 1 && s.pockets[9] === 10 && !s.changer_crash, `crash ${s.changer_crash} ${os.faultText()}`);
+    // A probe is no wider than others, but nothing at all may stand there.
+    s = run(os, "T9 M6");
+    check("a tool taken out of the magazine is not to be had", s.program_state === 7 && /in no pocket/.test(os.faultText()), os.faultText());
   },
   // Picking a line of the table on the panel is for editing: the tool in the spindle counts.
   async picked() {
@@ -590,13 +654,14 @@ async function stops(first, last) {
 async function measure(third) {
   const os = await machine(), bad = [];
   let n = 0;
-  for (let t = 1 + third; t <= 30; t += 3) {
+  for (let t = 1 + third; t <= POCKETS; t += 3) {
+    if (!Tools.pockets[t - 1]) continue;
     if (Tools.library[Tools.pockets[t - 1].id].kind === "probe" || Tools.library[Tools.pockets[t - 1].id].kind === "master") continue;
     const s = run(os, `T${t} M6\nM37`);
     const real = os.tool(t, 0), got = row(os, t), kind = Tools.library[Tools.pockets[t - 1].id].kind;
     const side = kind === "turn" ? got.reach : kind === "drill" ? real.side : got.radius;
     ++n;
-    if (s.program_state !== 6 || s.changer_crash || !got.measured || Math.abs(got.length - real.length) > 0.003 || Math.abs(side - real.side) > 0.003)
+    if (s.program_state !== 6 || s.changer_crash || !got.measured || Math.abs(got.length - real.length) > 0.003 || Math.abs(side - real.side) > (t === WIDE ? 0.005 : 0.003))      // that one from the front only
       bad.push(`T${t} ${kind}: length ${got.length} (${real.length}), side ${side} (${real.side}) ${os.faultText()}`);
   }
   check(`M37 measures T${1 + third}, T${4 + third}... to 3 um`, bad.length === 0, bad.join("; ") || `${n} tools`);

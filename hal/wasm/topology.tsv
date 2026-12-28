@@ -20,8 +20,8 @@
 # home: where G28 sends the axis, mm or degrees. Machine zero is the middle of the table's
 # face, so that would be no place for the tool: it goes up and to the back.
 #
-# The chain of the tool magazine moves by one of its 30 pockets, 12 of its 360 degrees, for
-# three motor turns: an 8:1 gearbox and a 3:1 belt. The arm that swaps the tools is on a
+# The chain of the tool magazine moves by one of its 28 pockets for three motor turns: an 8:1
+# gearbox and a 3:1 belt. Seven motor turns are 30 of its 360 degrees, so per_turns=7. The arm that swaps the tools is on a
 # servo with a 20:1 gearbox.
 #
 # gantry: Y has a motor and a screw on each side wall. Axis 5 follows axis 1; the
@@ -38,7 +38,7 @@ binding	role=servo	master=0	slave=3	axis=2	axis_name=Z	channel=0	units_per_rev=5
 binding	role=servo	master=0	slave=4	axis=3	axis_name=A	channel=0	units_per_rev=3600000	home=0	name=a_servo
 binding	role=servo	master=0	slave=5	axis=4	axis_name=C	channel=0	units_per_rev=3600000	turn_rpm=3000	turn_accel=900	home=0	name=c_servo
 binding	role=servo	master=0	slave=6	axis=16	axis_name=S	channel=1	units_per_rev=60	orient_steps=16	name=main_spindle
-binding	role=servo	master=0	slave=7	axis=6	axis_name=CHAIN	channel=0	units_per_rev=40000	name=chain_servo
+binding	role=servo	master=0	slave=7	axis=6	axis_name=CHAIN	channel=0	units_per_rev=300000	per_turns=7	name=chain_servo
 binding	role=servo	master=0	slave=8	axis=7	axis_name=ARM	channel=0	units_per_rev=180000	name=arm_servo
 binding	role=encoder	master=0	slave=9	axis=4	axis_name=C	input=1	bits=26	name=table_ring
 binding	role=encoder	master=0	slave=9	axis=16	axis_name=S	input=2	bits=26	name=spindle_ring

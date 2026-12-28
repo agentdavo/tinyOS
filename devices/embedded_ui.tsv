@@ -1097,7 +1097,7 @@ button	id=ac_teach	parent=ac_root	x=712	y=1416	w=328	h=74	text=ARM AND POCKETS	b
 label	id=ac_message	parent=ac_root	x=40	y=1508	w=1000	h=52	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
 panel	id=ac_info_panel	parent=ac_root	x=20	y=1570	w=1040	h=154	bg=#111827	border=#2D3B50
 label	id=ac_info_0	parent=ac_root	x=40	y=1576	w=1000	h=34	text=- After power-on, say once what the spindle holds, before the first change.	color=#94A3B8	bg=#111827	scale=1
-label	id=ac_info_1	parent=ac_root	x=40	y=1612	w=1000	h=34	text=- The arm puts the old tool in the pocket of the new one: the list follows by itself.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_info_1	parent=ac_root	x=40	y=1612	w=1000	h=34	text=- The arm puts the old tool in the pocket of the new one. A wide tool goes back to its own.	color=#94A3B8	bg=#111827	scale=1
 label	id=ac_info_2	parent=ac_root	x=40	y=1648	w=1000	h=34	text=- E-STOP, RESET and an open door stop a change. Until it is done, no axis can be jogged.	color=#94A3B8	bg=#111827	scale=1
 label	id=ac_info_3	parent=ac_root	x=40	y=1684	w=1000	h=34	text=- ARM TO TOOLS with the arm down swaps the two tools. No jogging until the arm is parked.	color=#94A3B8	bg=#111827	scale=1
 

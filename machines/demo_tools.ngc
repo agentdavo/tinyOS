@@ -13,7 +13,7 @@ G0 Z-1
 G1 X66 F2500
 G0 Z30
 T4 M6 (end mill 12: its pot is in line already, only the arm has to work)
-T19 (half a round of the chain, the longest way there is: 1.5 s)
+T19 (nearly half a round of the chain, the longest way there is)
 G43 H4
 S9000 M3 M8
 G0 X-18 Y0

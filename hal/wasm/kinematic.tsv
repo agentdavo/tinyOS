@@ -6,7 +6,7 @@
 # scripts/wasm_machine_obj.js.
 #
 # Tool side: base -> Y bridge -> X carriage -> Z ram -> spindle (tool tip).
-# Tool magazine: base -> swing arm, and a wheel of the chain with 30 pockets.
+# Tool magazine: base -> swing arm, and a wheel of the chain with 28 pockets.
 # Work side: base -> A cradle -> C table (centre of its face). The A pivot is
 # 25 mm above the face. The work side turns against the programmed angle (ISO 841).
 name,type,parent,dir_x,dir_y,dir_z,off_x,off_y,off_z,min,max,mesh,channel,motion_axis,obj_file
@@ -17,5 +17,5 @@ Z,Linear,X,0,0,1,0,0,0,-44,326,obj,0,2,mill5_z.obj
 spindle,Fixed,Z,0,0,0,0,0,0,0,0,obj,0,-1,mill5_spindle.obj
 A,Rotary,base,-1,0,0,0,0,25,-110,30,obj,0,3,mill5_b.obj
 C,Rotary,A,0,0,-1,0,0,-25,-3600,3600,obj,0,4,mill5_c.obj
-arm,Rotary,base,0,0,1,0,450,400,-5,275,obj,0,7,mill5_column.obj
-chain,Rotary,base,0,1,0,228.6,755,419.2,-36000,36000,obj,0,6,mill3_column.obj
+arm,Rotary,base,0,0,1,0,440,400,-5,275,obj,0,7,mill5_column.obj
+chain,Rotary,base,0,1,0,222.25,755,411.15,-36000,36000,obj,0,6,mill3_column.obj

@@ -11,7 +11,7 @@ const { library, pockets, ZERO_LENGTH, CHANGER: C, SETTER: S, outline } = requir
 const row = (kind, o) => [kind, ...Object.entries(o).map(([k, v]) => `${k}=${v}`)].join("\t") + "\n";
 const head = "# SPDX-License-Identifier: MIT OR Apache-2.0\n# Written by scripts/wasm_tools.js from machines/sim_tools.js, do not edit.\n";
 
-let lib = head + `# Tools with a PSC 32 shank (Capto C3, ISO 26623-1). length: from the face of the
+let lib = head + `# Tools with a PSC 40 shank (Capto C4, ISO 26623-1). length: from the face of the
 # spindle to the tip, mm, without an extension; ext: the extension it usually has;
 # reach: from the spindle axis to the edge of a turning tool; radius: of its nose, or
 # of a cutter, whose end radius is corner. width: of a grooving insert, or how high the
@@ -24,10 +24,11 @@ for (const t of library) {
 let text = head + "# position: 0.0001 degrees of a round of the chain. The arm puts the old tool where the\n# new one was, so this is only where the tools begin.\n";
 text += row("pod", { id: "magazine", title: "Magazine", axis: 6, motion: "rotary", clamp_required: 0, gauge_zero: ZERO_LENGTH, x: 0, y: C.pivot + C.reach, z: C.z + ZERO_LENGTH + C.pot });
 pockets.forEach((p, i) => {
-  text += row("station", { pod: "magazine", index: i, position: i * 3600000 / C.pockets, physical_tool: i + 1, virtual_tool: i + 1,
+  const place = { pod: "magazine", index: i, position: Math.round(i * 3600000 / C.pockets) };
+  text += row("station", !p ? { ...place, physical_tool: 0, virtual_tool: 0, name: "EMPTY" } : { ...place, physical_tool: i + 1, virtual_tool: i + 1,
     library: p.id, ext: p.ext, angle: p.angle, name: library[p.id].name });
 });
-text += row("changer", { pod: "magazine", arm_axis: 7, park: C.park, grip: C.grip, swap: C.swap, x: C.x, y: C.y, z: C.z, z_safe: C.safe, longest: C.longest, angle: C.angle,
+text += row("changer", { pod: "magazine", arm_axis: 7, park: C.park, grip: C.grip, swap: C.swap, x: C.x, y: C.y, z: C.z, z_safe: C.safe, longest: C.longest, wide: C.wide, widest: C.widest, angle: C.angle,
   lower: "arm_lower", arm_up: "arm_is_up", arm_down: "arm_is_down", pot: "pot_lower", pot_lift: "pot_lift", pot_up: "pot_is_up", pot_down: "pot_is_down", in_line: "pocket_in_line",
   unclamp: "tool_unclamp", clamped: "tool_clamped", unclamped: "tool_unclamped", empty: "tool_missing", door: "magazine_door", door_opened: "magazine_open", door_shut: "magazine_shut" });
 text += row("setter", { kind: "laser", x: S.x, y: S.y, z: S.z, radius: 0, z_safe: C.safe, signal: "tool_setter" });
@@ -52,6 +53,12 @@ for (const { code, head: h } of library) {
     console.error(`${code}: insert ${h.insert} of ${area.toFixed(1)} mm2 out to ${wide.toFixed(3)}, down to ${low.toFixed(3)}`); process.exitCode = 1;
   }
 }
+// Nothing may stand beside a wide tool, and none may be wider than the arm can swing past the walls.
+const across = (p) => (p ? 2 * (library[p.id].kind === "turn" ? library[p.id].reach : library[p.id].radius) : 0);
+pockets.forEach((p, i) => {
+  if (across(p) > C.widest || (across(p) > C.wide && [1, C.pockets - 1].some((k) => pockets[(i + k) % C.pockets]))) { console.error(`T${i + 1} is ${across(p)} mm wide: too much, or a neighbour`); process.exitCode = 1; }
+});
+if (pockets.length !== C.pockets) { console.error(`${pockets.length} pockets listed, the chain has ${C.pockets}`); process.exitCode = 1; }
 const files = { "hal/wasm/toolpods.tsv": text, "devices/embedded_tool_library.tsv": lib };
 for (const [name, want] of Object.entries(files)) {
   const file = path.join(root, name);

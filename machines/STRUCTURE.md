@@ -108,28 +108,30 @@ left and right, are two weldments of their own that are bolted on.
 - **The electric cabinet** hangs on the back of the base, over the level part of the conveyor and
   under the tool chain, on rubber. The conveyor climbs right behind its middle, so it has a door on
   each side and a panel that is screwed on between them. Its weight is not in the model.
-- **The tool chain** is a wide, low loop of 645 x 359 mm over the pots: 30 pockets, 57.15 mm apart, which is
-  three links of 12B chain. The change place is the middle of its top row. There a lever swings the pot
+- **The tool chain** is a wide loop of 656 x 402 mm over the pots: 28 pockets for PSC 40, 63.5 mm apart, which is
+  four links of 10B chain. The change place is the middle of its top row. There a lever swings the pot
   down through the loop and through a gap in the plate, and the tool hangs over the end of the arm. That
-  is what the height of the loop comes from: a tool of 185 mm passes 10 mm over the ones in the lowest
-  row, so no tool may be thicker than 50 mm, and none in the library is. A flatter loop needs shorter tools.
-  The plate and the 30 tools are not in the stress model.
+  is what the height of the loop comes from: a tool of 185 mm has to pass over the ones in the lowest
+  row. A flatter loop needs shorter tools. A tool of more than 54 mm needs the pockets on both sides
+  empty; the thickest is 80 mm, a face mill, which the arm of 205 mm swings past the walls with 5 mm of air.
+  The plate and the 28 tools are not in the stress model.
   - *Drive*: a NEMA 23 ClearPath inside the loop, a gearbox of 8:1 and a toothed belt of 3:1, so three
-    motor turns for a pocket. Sprockets of 24 teeth. The two left ones sit on a slide that a screw pushes
-    out to take up wear. At 15 pockets a second the motor runs at 2,700 rpm; it needs about 1 Nm of
+    motor turns for a pocket. Sprockets of 32 teeth. The two left ones sit on a slide that a screw pushes
+    out to take up wear. At 15 pockets a second the motor runs at 2,700 rpm; it needs about 1.5 Nm of
     its 3 to speed up, half of that an estimate for the friction in the guide.
   - *Level tools*: a groove of hard plastic round the whole loop holds the outer lip of every carrier
     from both sides. A tool therefore cannot droop, in the rows, at the ends or on the wheels.
   - *Swinging down*: each pot hangs with two pins in the forks of its carrier, which are open to the
     inside. Across its inner side it has a rail like a C. The pots of the top row roll over two cam
     rollers of 13 mm on the lever; the lips of the rail hold the pot on them once it has left the forks.
-  - *Rod end*: the rod of 10 mm carries a fork of DIN 71752 (10 x 20, M10 x 1.25) with a nut that locks
+  - *Rod end*: the rod of 12 mm carries a fork of DIN 71752 (10 x 20, M10 x 1.25) with a nut that locks
     it, and the horn of the lever stands in the fork as a tongue with a bush of bronze. The cylinder
     hangs on two trunnions of 12 mm screwed into its front head, in bushes with a collar. The rod
     uses 49.4 mm of the stroke. Two M8 screws end the swing, not the cylinder: one sets the pot
     level, the other upright.
-  - *Air*: a cylinder of 25 mm bore and 50 mm stroke pushes the pot up with 250 N at 6 bar, 2.6 times
-    what the heaviest tool needs. Its valve has two coils and stays where it is without power, and
+  - *Air*: a compact cylinder of 40 mm bore and 50 mm stroke pushes the pot up with about 750 N at 6 bar, some
+    2.8 times what the face mill of 2.6 kg needs, before friction. The cutter of 80 mm passes 3 mm below it when
+    the chain turns. No maker's part is chosen yet; it has to be short, or it meets the roof. Its valve has two coils and stays where it is without power, and
     a check valve shuts the air in. Cushions brake it over the last quarter of its way, both ways.
   - *Switches*: two look at a cam on the lever itself, for up and down, and a third sees the
     carrier that stands in line. miniOS turns the chain only while the pot is up.
@@ -333,7 +335,8 @@ moves in it. `python scripts/mill_spindle.py` prints the calculation.
   shaft is 332 mm long, because the springs of the clamp are inside it, under the rotor.
 - **Housing**: 106 mm across. Its flange closes the ram and is held by 12 screws in all four walls. The bore cuts 11 mm into the
   ram's back, and the front has a pocket of 2.5 mm; that costs the machine less than 1 % of its stiffness.
-- **Tool clamp** for Capto C3: 28 groups of three disc springs pull with 5.2 kN on a cone of 10 degrees. It spreads six segments
+- **Tool clamp**, still calculated for Capto C3 while the simulated machine already takes C4. A gripper for C4 is being
+  designed and has not passed its strength check. What follows is the C3 one: 28 groups of three disc springs pull with 5.2 kN on a cone of 10 degrees. It spreads six segments
   into the groove inside the holder, which makes about 15 kN of it. **Friction decides how much**: 12 to 19 kN with a
   coefficient from 0.14 to 0.06. Below 12 kN the springs should be changed. A tool stays in when power or pressure
   goes; 10.2 kN of oil let it go. The release cylinder hooks into claws on the shaft, so the bearings do not feel it.

@@ -86,8 +86,8 @@ const SimShop = (({ tint, finish, layers }) => {
 
     // In the electric cabinet (scripts/mill_plates.py): two rows of drives behind the left
     // door, one behind the right, below it the 24 V supply and the EtherCAT terminals.
-    const { x: X, door: D, y: [, front], z: [z0], plate } = cabinet, leds = [];
-    const slot = (n) => { const right = n > 5, k = n % 3; return [right ? D + 8 + k * 74 : -X + 14 + k * 74, n > 2 && !right ? -345 : -95]; };
+    const { x: X, door: D, y: [, front], z: [z0, z1], plate, rows: [HIGH, LOW] } = cabinet, leds = [];
+    const slot = (n) => { const right = n > 5, k = n % 3; return [right ? D + 8 + k * 74 : -X + 14 + k * 74, n > 2 && !right ? LOW : HIGH]; };
     for (let i = 0; i < 9; ++i) {                              // the emulated drives, in bus order
       const [x, z] = slot(i), y = plate + 150;
       b.box(M.black, x, plate, z, x + 66, y, z + 190); b.box(M.red, x + 5, y, z + 162, x + 61, y + 3, z + 182);
@@ -96,12 +96,12 @@ const SimShop = (({ tint, finish, layers }) => {
       if (i % 3 < 2) b.pipe(M.green, 3, [[x + 36, y, z + 118], [x + 48, y + 14, z + 104], [x + 92, y + 14, z + 104], [x + 104, y, z + 118]], 12);
       b.pipe(M.black, 6, [[x + 33, y - 30, z], [x + 33, y - 40, z - 14], [x + 33, plate + 40, z - 26]], 8);
     }
-    for (const s of [-1, 1]) for (const z of [-140, -390]) { const [a, e] = s < 0 ? [-X + 12, -D] : [D, X - 12]; b.box(M.zinc, a, plate, z, e, plate + 50, z + 28); }
-    b.box(M.zinc, D + 8, plate, -345, D + 84, plate + 120, -190); b.box(M.dark, D + 14, plate + 120, -330, D + 78, plate + 122, -260);   // 24 V
-    for (let i = 0; i < 11; ++i) { const x = D + 94 + i * 12.5; b.box(i % 6 === 5 ? M.yellow : M.cabinet, x, plate, -320, x + 11.5, plate + 70, -220); b.box(M.green, x + 2, plate + 70, -240, x + 9, plate + 72, -230); }
-    b.box(M.black, -112, front, -190, 112, front + 58, 50);                          // cooler on the panel in the middle
-    for (let k = 0; k < 12; ++k) b.box(M.dark, -96, front + 58, -180 + k * 18, 96, front + 61, -170 + k * 18);
-    b.box(M.yellow, -28, front, 62, 28, front + 3, 92); b.box(M.red, -9, front + 3, 69, 9, front + 24, 85);          // main switch
+    for (const s of [-1, 1]) for (const z of [HIGH - 40, LOW - 33]) { const [a, e] = s < 0 ? [-X + 12, -D] : [D, X - 12]; b.box(M.zinc, a, plate, z, e, plate + 50, z + 28); }
+    b.box(M.zinc, D + 8, plate, LOW, D + 84, plate + 120, LOW + 155); b.box(M.dark, D + 14, plate + 120, LOW + 15, D + 78, plate + 122, LOW + 85);   // 24 V
+    for (let i = 0; i < 11; ++i) { const x = D + 94 + i * 12.5; b.box(i % 6 === 5 ? M.yellow : M.cabinet, x, plate, LOW + 25, x + 11.5, plate + 70, LOW + 125); b.box(M.green, x + 2, plate + 70, LOW + 105, x + 9, plate + 72, LOW + 115); }
+    b.box(M.black, -112, front, z1 - 286, 112, front + 58, z1 - 46);                          // cooler on the panel in the middle
+    for (let k = 0; k < 12; ++k) b.box(M.dark, -96, front + 58, z1 - 276 + k * 18, 96, front + 61, z1 - 266 + k * 18);
+    b.box(M.yellow, -28, front, z1 - 34, 28, front + 3, z1 - 4); b.box(M.red, -9, front + 3, z1 - 27, 9, front + 24, z1 - 11);          // main switch
     for (const x of [-250, 250]) b.pipe(M.black, 20, [[x, 780, z0 + 4], [x, 780, z0 - 40], [x * 1.04, 745, z0 - 80], [x * 1.06, 702, z0 - 84]], 20);   // cables into the base
 
     // Coolant: the conveyor's trough drains into a tank behind the machine, which also

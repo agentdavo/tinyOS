@@ -299,6 +299,8 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
                 const char* v = field_value(rest, n.key, c, sizeof(c));
                 if (v) *n.to = parse_float(v); else ch.used = false;   // a guess would crash the machine
             }
+            ch.wide = parse_float(field_value(rest, "wide", c, sizeof(c)), 0.0f);
+            ch.widest = parse_float(field_value(rest, "widest", c, sizeof(c)), 0.0f);
             struct { const char* key; char* to; } names[] = {
                 {"unclamp", ch.unclamp}, {"clamped", ch.clamped}, {"unclamped", ch.unclamped}, {"empty", ch.empty},
                 {"lower", ch.lower}, {"arm_up", ch.arm_up}, {"arm_down", ch.arm_down},
@@ -384,6 +386,7 @@ bool Service::set_locked(const char* pod_id, bool locked) noexcept {
 }
 
 bool Service::lookup_virtual_tool(uint16_t virtual_tool, size_t& pod_idx, size_t& station_idx) const noexcept {
+    if (virtual_tool == 0) return false;   // an empty pocket is no tool
     kernel::core::ScopedLock lock(lock_);
     for (size_t i = 0; i < count_; ++i) {
         for (size_t j = 0; j < pods_[i].station_count; ++j) {

@@ -254,9 +254,10 @@ const tests = {
   },
   async tcp() {
     const m = await rig();
-    // The tip in the frame of the block, from the axis positions alone.
+    // The tip in the frame of the block, from the axis positions and the length of T1 alone.
+    const long = new Int32Array(m.os.x.memory.buffer, m.os.x.sim_test_offset(1), 1)[0] / 1e4;
     const tip = ([x, y, z0, a0, c0]) => {
-      const a = a0 * Math.PI / 180, c = c0 * Math.PI / 180, z = z0 + 50 - 25;
+      const a = a0 * Math.PI / 180, c = c0 * Math.PI / 180, z = z0 - long + 50 - 25;
       const y1 = y * Math.cos(a) - z * Math.sin(a), z1 = y * Math.sin(a) + z * Math.cos(a);
       return [x * Math.cos(c) - y1 * Math.sin(c), x * Math.sin(c) + y1 * Math.cos(c), z1 - 25];
     };

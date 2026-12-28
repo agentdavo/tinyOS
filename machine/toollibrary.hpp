@@ -33,8 +33,8 @@ struct Item {
 class Service {
 public:
     static constexpr size_t MAX_ITEMS = 160;
-    // The extensions there are, mm (C3-391.01-32).
-    static constexpr uint8_t EXTENSIONS[] = {0, 35, 60, 80};
+    // The extensions there are, mm (C4-391.01-40).
+    static constexpr uint8_t EXTENSIONS[] = {0, 40, 60, 80};
 
     size_t load_tsv(const char* buf, size_t len) noexcept;
     size_t count() const noexcept { return count_; }

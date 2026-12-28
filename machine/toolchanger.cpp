@@ -8,6 +8,7 @@
 #include "miniOS.hpp"
 #include "motion/motion.hpp"
 #include "spindlelock.hpp"
+#include "toollibrary.hpp"
 #include "toollife.hpp"
 #include "toolpods.hpp"
 #include "ui/operator_api.hpp"
@@ -69,6 +70,38 @@ bool still(size_t axis) noexcept {
 bool all_still() noexcept { return still(kX) && still(kY) && still(kZ) && still(chain()) && still(it().arm_axis); }
 bool shut() noexcept { return it().door[0] == '\0' || on(it().door_shut); }
 
+// Diameter of a tool, mm. The library's counts too: a radius edited in the table does not make
+// a face mill any smaller.
+float across(uint16_t tool) noexcept {
+    if (tool == 0 || tool > cnc::offsets::TOOL_OFFSET_COUNT) return 0.0f;
+    const auto& t = cnc::offsets::g_service.tool_offsets()[tool - 1];
+    const auto side = [](cnc::offsets::ToolKind kind, float radius, float reach) { return kind == cnc::offsets::ToolKind::Turn ? reach : radius; };
+    float r = side(t.kind, t.radius, t.length_x);
+    const auto* item = t.library < 0 ? nullptr : toollibrary::g_service.item(static_cast<size_t>(t.library));
+    if (item && side(item->kind, item->radius, item->reach) > r) r = side(item->kind, item->radius, item->reach);
+    return 2.0f * r;
+}
+constexpr float kMeasured = 0.5f;                            // a measured tool may be this much over its nominal size
+bool is_wide(float mm) noexcept { return it().wide > 0.0f && mm > it().wide + kMeasured; }
+
+// Null, or what is wrong with the tools in the pockets, 0 = empty. `as`: one tool that is to
+// be taken as `mm` thick.
+constexpr const char* kBeside = "the pockets beside a wide tool must be empty";
+const char* clash(const uint16_t* tools, size_t n, uint16_t as = 0, float mm = 0.0f) noexcept {
+    for (size_t i = 0; i < n; ++i) {
+        if (tools[i] == 0) continue;
+        const float d = tools[i] == as ? mm : across(tools[i]);
+        if (it().widest > 0.0f && d > it().widest + kMeasured) return "too wide for the magazine";
+        if (is_wide(d) && n > 1 && (tools[(i + 1) % n] != 0 || tools[(i + n - 1) % n] != 0)) return kBeside;
+    }
+    return nullptr;
+}
+size_t list(uint16_t (&tools)[toolpods::Pod::MAX_STATIONS]) noexcept {
+    const auto* pod = toolpods::g_service.pod(it().pod);
+    for (size_t i = 0; i < pod->station_count; ++i) tools[i] = pod->stations[i].virtual_tool;
+    return pod->station_count;
+}
+
 } // namespace
 
 size_t Service::steps() noexcept { return kSteps; }
@@ -102,12 +135,37 @@ const char* Service::declare(uint16_t tool) noexcept {
 const char* Service::pocket_holds(uint16_t tool) noexcept {
     if (!present()) return "no tool changer";
     if (busy()) return "a tool change is not finished";
-    if (tool == 0) return "empty is only the pocket of the tool in the spindle";
-    const uint16_t now = pocket_tool();
-    if (now == tool) return nullptr;
-    if (!toolpods::g_service.trade_pockets(now, tool)) return "no pocket for this tool";
+    if (tool > cnc::offsets::TOOL_OFFSET_COUNT) return "there is no such tool";
+    uint16_t tools[toolpods::Pod::MAX_STATIONS]{};
+    const size_t n = list(tools), here = pocket() - 1;
+    if (n == 0 || tools[here] == tool) return nullptr;
+    size_t from = 0;
+    while (from < n && (tool == 0 || tools[from] != tool)) ++from;
+    // Listed in another pocket, the two change places. Otherwise the one listed here leaves the magazine.
+    const uint16_t was = tools[here];
+    if (from == n && was != 0 && known() && was == tool_) return "it is kept for the tool in the spindle";
+    if (from < n) tools[from] = was;
+    tools[here] = tool;
+    if (const char* wrong = clash(tools, n)) return wrong;
+    if (from < n) (void)toolpods::g_service.assign_virtual_tool(it().pod, from, was);
+    (void)toolpods::g_service.assign_virtual_tool(it().pod, here, tool);
     changed_.store(true, std::memory_order_release);
     return nullptr;
+}
+
+bool Service::wide(uint16_t tool) const noexcept { return present() && is_wide(across(tool)); }
+uint16_t Service::beside(size_t pocket) const noexcept {
+    uint16_t tools[toolpods::Pod::MAX_STATIONS]{};
+    const size_t n = present() ? list(tools) : 0;
+    if (n < 2 || pocket == 0 || pocket > n) return 0;
+    const uint16_t a = tools[pocket % n], b = tools[(pocket + n - 2) % n];
+    return wide(a) ? a : wide(b) ? b : 0;
+}
+const char* Service::room_for(uint16_t tool, float mm) const noexcept {
+    if (!present()) return nullptr;
+    uint16_t tools[toolpods::Pod::MAX_STATIONS]{};
+    const size_t n = list(tools);
+    return clash(tools, n, tool, mm);
 }
 
 const char* Service::start(uint16_t tool) noexcept {
@@ -121,7 +179,11 @@ const char* Service::start(uint16_t tool) noexcept {
     next_.store(0, std::memory_order_release);
     if (tool == tool_) return nullptr;
     // Its own pocket is the empty one.
-    if (tool == 0 && (!toolpods::g_service.lookup_virtual_tool(tool_, pod, station_) || pod != ch.pod)) return "no pocket for the old tool";
+    const bool two = tool != 0 && tool_ != 0 && (wide(tool) || wide(tool_));
+    if ((tool == 0 || two) && (!toolpods::g_service.lookup_virtual_tool(tool_, pod, station_) || pod != ch.pod)) return "no pocket for the old tool";
+    uint16_t tools[toolpods::Pod::MAX_STATIONS]{};
+    const size_t n = list(tools);
+    if (const char* wrong = clash(tools, n)) return wrong;
     if (!motion::Kernel::cycle_permitted()) return motion::Kernel::cycle_refusal();
     for (const size_t axis : {kX, kY, kZ, chain(), static_cast<size_t>(ch.arm_axis), spindle()}) {
         const auto& a = motion::g_motion.axis(axis);
@@ -130,7 +192,8 @@ const char* Service::start(uint16_t tool) noexcept {
     if (!parked() || !arm_up()) return "the arm is not up and parked";
     if (!pot_up()) return "the pot is not up";
     if (workprobe::g_service.on()) workprobe::g_service.abort();       // no radio in the magazine
-    target_     = tool;
+    target_     = two ? 0 : tool;
+    then_       = two ? tool : 0;
     old_        = tool_;
     other_      = near(at(ch.arm_axis), park2());
     epoch_      = motion::g_motion.stop_epoch();
@@ -156,6 +219,7 @@ const char* Service::carry_on() noexcept {
 const char* Service::give_up() noexcept {
     if (state() != State::Stopped) return "no change is stopped";
     known_.store(false, std::memory_order_release);
+    then_       = 0;
     problem_[0] = '\0';
     state_.store(State::Idle, std::memory_order_release);
     changed_.store(true, std::memory_order_release);
@@ -426,6 +490,10 @@ void Service::next() noexcept {
         select(target_);
         if (target_ != 0) toollife::g_service.taken(target_ - 1u);
     }
+    if (s == Close && then_ != 0) {
+        if (!again()) stop("the tool is in no pocket");
+        return;
+    }
     if (s + 1 >= kSteps) {
         state_.store(State::Idle, std::memory_order_release);
         changed_.store(true, std::memory_order_release);
@@ -433,6 +501,20 @@ void Service::next() noexcept {
     }
     entered_ = false;
     step_.store(s + 1, std::memory_order_relaxed);
+}
+
+// The old tool is in its own pocket and the spindle empty: now the new one, from where the
+// chain begins to turn. Everything else stands as it has to.
+bool Service::again() noexcept {
+    size_t pod = 0;
+    if (!toolpods::g_service.lookup_virtual_tool(then_, pod, station_) || pod != it().pod) return false;
+    target_  = then_;
+    then_    = 0;
+    old_     = 0;
+    other_   = near(at(it().arm_axis), park2());
+    entered_ = false;
+    step_.store(ToPosition, std::memory_order_relaxed);
+    return true;
 }
 
 // Brings the next pocket round while the machine works. Nothing waits for it: the change
@@ -445,7 +527,9 @@ void Service::fetch() noexcept {
     if (m.hold_active() || !motion::Kernel::cycle_permitted()) return;
     next_.store(0, std::memory_order_release);
     if (!present() || !known() || want == tool() || m.estop_latched() || m.stop_active() || !pot_up() || !parked()) return;
-    if (toolpods::g_service.lookup_virtual_tool(want, pod, station) && pod == it().pod) (void)turn_to(station);
+    // Where a change takes two, the first pocket is that of the tool that goes away.
+    const uint16_t first = tool() != 0 && (wide(want) || wide(tool())) ? tool() : want;
+    if (toolpods::g_service.lookup_virtual_tool(first, pod, station) && pod == it().pod) (void)turn_to(station);
 }
 
 void Service::tick() noexcept {
@@ -515,6 +599,7 @@ void Service::load() noexcept {
     const auto* pod = toolpods::g_service.pod(it().pod);
     const size_t n = pod->station_count;
     uint16_t tools[toolpods::Pod::MAX_STATIONS]{};
+    bool seen[toolpods::Pod::MAX_STATIONS]{};
     long whole = 0, held = 0;
     size_t got = 0;
     for (size_t i = 0; i < size;) {
@@ -530,14 +615,16 @@ void Service::load() noexcept {
         if (key[0] == 's') { held = value; continue; }
         size_t pocket = 0;
         for (size_t k = 0; k < len && key[k] >= '0' && key[k] <= '9' && pocket < 1000; ++k) pocket = pocket * 10 + static_cast<size_t>(key[k] - '0');
-        if (pocket >= 1 && pocket <= n && value > 0 && value < 0xFFFF && tools[pocket - 1] == 0) { tools[pocket - 1] = static_cast<uint16_t>(value); ++got; }
+        if (pocket < 1 || pocket > n || value > static_cast<long>(cnc::offsets::TOOL_OFFSET_COUNT)) continue;
+        if (!seen[pocket - 1]) ++got;
+        seen[pocket - 1] = true;
+        tools[pocket - 1] = static_cast<uint16_t>(value);
     }
-    // It has to be the same tools as in the tool file, each of them once.
-    bool same = got == n;
+    // A line for every pocket, no tool twice, and nothing beside a wide one. The operator may have
+    // taken tools out of the magazine or put others in, so it need not be those of the tool file.
+    bool same = got == n && clash(tools, n) == nullptr;
     for (size_t i = 0; i < n && same; ++i) {
-        size_t times = 0;
-        for (size_t k = 0; k < n; ++k) times += tools[k] == pod->stations[i].virtual_tool;
-        same = times == 1;
+        for (size_t k = i + 1; k < n; ++k) same = same && (tools[i] == 0 || tools[k] != tools[i]);
     }
     if (!same) { early_uart_puts("[changer] magazine.cfg does not fit the tool file: the pockets are as in the tool file\n"); return; }
     for (size_t i = 0; i < n; ++i) (void)toolpods::g_service.assign_virtual_tool(it().pod, i, tools[i]);

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Moves the browser machine through its travel and reports parts that would hit
 // each other, by the corners of one link inside the solid blocks of another.
-// Usage: node scripts/wasm_mill_clearance.js [travel | slides | skiving | change]   (default all, side by side)
+// Usage: node scripts/wasm_mill_clearance.js [travel | slides | skiving | change | chain]   (default all, side by side)
 "use strict";
-const PARTS = ["travel", "slides", "skiving", "change"], part = process.argv[2];
+const PARTS = ["travel", "slides", "skiving", "change", "chain"], part = process.argv[2];
 if (!part) {
   Promise.all(PARTS.map((q) => new Promise((done) => require("child_process").execFile(process.execPath, [__filename, q], (bad, out, err) => { process.stdout.write(`${q}: ${out}${err}`); done(bad); }))))
     .then((all) => { process.exitCode = all.some(Boolean) ? 1 : 0; });
@@ -26,6 +26,8 @@ const pose = (x, y, z, a, c, arm = 0, pocket = 0) => {
   mill.pose(state);
 };
 const linkOf = new Map(Object.entries(mill.links).map(([n, [g]]) => [g, n]));
+const Solids = require(path.join(root, "machines", "sim_tools.js"));
+const radius = (n) => { const q = Solids.pockets[n - 1], t = q && Solids.library[q.id]; return t ? Math.max(...Solids.solids(t, q.ext).filter((s) => s.from < t.length + q.ext).map((s) => s.r)) : 0; };
 const parts = {};                                            // link -> meshes, without rows of screws and chain links
 const screws = new Set(Object.values(mill.screws).map((q) => q.group));
 const screwed = (o) => { for (; o; o = o.parent) if (screws.has(o)) return true; return false; };   // the nuts are on them
@@ -156,14 +158,17 @@ const change = (arm, low, held, a = 0) => {
   if (low === 1) for (const l of ["spindle", "magazine"]) check("arm", l, at);
 };
 // The pot tips down and up with the longest tool it may hold, among the longest there are.
-for (const n of [28, 29, 30, 1, 2, 3, 4]) mill.setTool(n, longest.id, most);
-Object.assign(state, { tool_held: 9, jaw_0: 0, jaw_1: 0, pockets: Array.from({ length: 30 }, (_, i) => (i === 8 ? 0 : i + 1)) });
+for (const n of [C.pockets - 2, C.pockets - 1, C.pockets, 1, 2, 3, 4]) mill.setTool(n, longest.id, most);
+Object.assign(state, { tool_held: 9, jaw_0: 0, jaw_1: 0, pockets: Array.from({ length: C.pockets }, (_, i) => (i === 8 ? 0 : i + 1)) });
 // On its way it passes the other tools and pots of the chain.
 {
   const T = require(path.join(root, "machines", "sim_tools.js"));
-  for (let n = 10; n <= 27; ++n) mill.setTool(n, longest.id, most);
-  const thick = library.reduce((a, b) => (T.solids(b, most).filter((q) => q.from < b.length + most).reduce((r, q) => Math.max(r, q.r), 0) > a[0] ? [T.solids(b, most).filter((q) => q.from < b.length + most).reduce((r, q) => Math.max(r, q.r), 0), b] : a), [0]);
-  if (!(thick[0] * 2 < C.pitch)) hits.add(`two tools of ${(2 * thick[0]).toFixed(0)} mm side by side in pockets ${C.pitch} mm apart`);
+  for (let n = 10; n <= C.pockets - 3; ++n) mill.setTool(n, longest.id, most);
+  // Beside each other only tools that are not `wide`; those have empty pockets next to them (part chain).
+  const size = (t) => 2 * Math.max(0, ...T.solids(t, most).filter((q) => q.from < t.length + most).map((q) => q.r));
+  const thick = Math.max(...library.map(size).filter((d) => d <= C.wide));
+  if (!(thick < C.pitch)) hits.add(`two tools of ${thick} mm side by side in pockets ${C.pitch} mm apart`);
+  if (Math.max(...library.map(size)) > C.widest) hits.add(`a tool in the library is thicker than ${C.widest} mm`);
 }
 for (let tip = 0; tip <= 1000; tip += 50) {
   state.pot_low = tip; if (tip % 100 === 0) change(0, 0, {}); else { pose(C.x, C.y, C.z, 0, 0, 0); collect(); }
@@ -175,9 +180,23 @@ for (let tip = 0; tip <= 1000; tip += 50) {
 for (const p of [0, 0.25, 0.5, 0.75]) { state.pot_low = 0; pose(0, 0, 300, 0, 0, 0, p); collect(); for (const l of ["base", "Y"]) check("magazine", l, `chain ${p}`); }
 state.pot_low = 1000;
 for (let q = 0; q <= 90; q += 10) change(q, 0, {});
-for (const low of [0.3, 0.6, 1]) change(90, low, { tool_held: 0, jaw_0: 9, jaw_1: 1, pockets: [0, ...Array.from({ length: 29 }, (_, i) => (i === 7 ? 0 : i + 2))] });
+for (const low of [0.3, 0.6, 1]) change(90, low, { tool_held: 0, jaw_0: 9, jaw_1: 1, pockets: [0, ...Array.from({ length: C.pockets - 1 }, (_, i) => (i === 7 ? 0 : i + 2))] });
 for (let q = 90; q <= 270; q += 10) change(q, 1, {}, [-110, -60, 0, 30][(q / 10) % 4]);
 for (let q = 270; q >= 180; q -= 10) change(q, 0, { tool_held: 1, jaw_0: 0, jaw_1: 0 });
+}
+if (part === "chain") {
+// The widest tool goes once round with the chain, past everything that stands still inside the magazine.
+const n = Object.keys(mill.tools).map(Number).reduce((a, b) => (radius(b) > radius(a) ? b : a));
+if (radius(n) * 2 !== CHANGER.widest) throw new Error(`the widest tool of the magazine is not ${CHANGER.widest} mm`);
+Object.assign(state, { tool_held: 0, jaw_0: 0, jaw_1: 0, pot_low: 0, pockets: Array.from({ length: CHANGER.pockets }, (_, i) => (i + 1 === n ? n : 0)) });
+for (let at = 0; at < CHANGER.pockets; at += 0.2) {
+  pose(0, 0, 300, 0, 0, 0, at); collect();
+  const own = new Set(), tool = new Set(), g = mill.tools[n].group;
+  g.traverse((o) => tool.add(o)); g.parent.parent.traverse((o) => own.add(o));
+  parts.wide = parts.magazine.filter((m) => tool.has(m)); parts.rest = parts.magazine.filter((m) => !own.has(m));
+  if (!parts.wide.length) throw new Error("the wide tool is not in its pot");
+  for (const l of ["rest", "base", "Y"]) check("wide", l, `chain ${at.toFixed(1)}`);
+}
 }
 for (const h of hits) console.log(`HIT ${h}`);
 console.log(hits.size ? `${hits.size} collisions` : "clear");

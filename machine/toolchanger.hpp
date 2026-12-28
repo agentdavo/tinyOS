@@ -45,15 +45,22 @@ public:
     uint16_t tool() const noexcept { return tool_.load(std::memory_order_acquire); }
     // Its line in the tool table. Not the line picked on the panel: that one is only edited.
     size_t row() const noexcept;
-    uint16_t target() const noexcept { return target_; }
+    uint16_t target() const noexcept { return then_ != 0 ? then_ : target_; }
     // miniOS cannot see which tool the spindle holds when it is switched on. The
     // operator says so once before the first change.
     bool known() const noexcept { return known_.load(std::memory_order_acquire); }
     const char* declare(uint16_t tool) noexcept;
     // What it held when the list was last kept, as a hint after power-on.
     uint16_t last() const noexcept { return last_; }
-    // The pocket at the change place holds `tool`: puts the list right.
+    // The pocket at the change place holds `tool`, 0 = nothing: puts the list right.
     const char* pocket_holds(uint16_t tool) noexcept;
+    // A tool too thick to have neighbours. The pockets beside its own stay empty, it always goes
+    // back into its own, and it never crosses the arm with another: such a change is two.
+    bool wide(uint16_t tool) const noexcept;
+    // The wide tool that keeps this pocket (from 1) empty, or 0.
+    uint16_t beside(size_t pocket) const noexcept;
+    // Null, or why the magazine cannot hold `tool` with this diameter, mm.
+    const char* room_for(uint16_t tool, float across) const noexcept;
 
     // One thing by hand, for setting up and after giving up a change. Each asks for
     // what makes it safe. Null once it has begun, or why not. ArmTools goes to the
@@ -98,6 +105,7 @@ private:
     void fetch() noexcept;
     bool move(size_t axis, float to) noexcept;
     bool turn_to(size_t station) noexcept;
+    bool again() noexcept;                                 // the second half of a change that takes two
     bool there(size_t axis) const noexcept;
     void select(uint16_t tool) noexcept;
     bool clear_of_arm() const noexcept;
@@ -115,6 +123,7 @@ private:
     std::atomic<bool>     changed_{false};
     std::atomic<size_t>   step_{0};
     uint16_t target_ = 0, old_ = 0, last_ = 0;
+    uint16_t then_ = 0;                      // what comes in once the old tool is away
     size_t   station_ = 0;                   // the pot of this change
     bool     other_ = false;                 // the arm starts with its other end
     bool     entered_ = false;

@@ -27,12 +27,14 @@ const mm = (s) => [s.pos_x / U, s.pos_y / U, s.pos_z / U];
 // 5 mm of travel is one turn of the screw, 51200 counts of its drive. `slack` is
 // how far an axis goes while its position is on the wire.
 const encoderAgrees = (s, slack = 0) => AXES.every(
-  (a) => a === "s" || Math.abs(s["enc_" + a] - s["pos_" + a] * s["cpr_" + a] / s["per_rev_" + a]) <= (129 + slack) * s["cpr_" + a] / 51200);
+  (a) => a === "s" || Math.abs(s["enc_" + a] - s["pos_" + a] * s["cpr_" + a] * (a === "chain" ? 7 : 1) / s["per_rev_" + a]) <= (129 + slack) * s["cpr_" + a] / 51200);
 // Tool tip in the frame of the block, worked out here from the axis positions
 // alone. A tilts about a line 25 mm above the table; the block is 50 mm high.
+// `long` is how much longer T1 is than the tool that Z 0 was set with.
+let long = 0;
 function tip(s) {
   const rad = (a) => s["pos_" + a] / U * Math.PI / 180;
-  const x = s.pos_x / U, y = s.pos_y / U, z = s.pos_z / U - 25, a = rad("a"), c = rad("c");
+  const x = s.pos_x / U, y = s.pos_y / U, z = s.pos_z / U - long - 25, a = rad("a"), c = rad("c");
   const y1 = y * Math.cos(a) - z * Math.sin(a), z1 = y * Math.sin(a) + z * Math.cos(a);
   return [x * Math.cos(c) - y1 * Math.sin(c), x * Math.sin(c) + y1 * Math.cos(c), z1 + 25 - 50];
 }
@@ -91,6 +93,7 @@ async function ready() {
 
   check("the demo program loads", os.loadProgram(demo));
   os.start();
+  long = new Int32Array(os.x.memory.buffer, os.x.sim_test_offset(1), 1)[0] / U;
   let rpm = 0, turned = os.state().enc_s, outside = 0;
   const took = until(os, 200000, (q) => {
     rpm = Math.max(rpm, q.spindle_rpm);
@@ -143,7 +146,7 @@ async function ready() {
 
   // Tool tip control: tilt and turn with the tip on one straight line.
   os = await ready();
-  os.loadProgram("G90\nG0 X-20 Y10 Z20\nG43.4 H1\nG1 X30 Y25 Z30 A-40 C70 F1500\nM30\n"); os.start();
+  os.loadProgram("G90\nG43.4 H1\nG0 X-20 Y10 Z20\nG1 X30 Y25 Z30 A-40 C70 F1500\nM30\n"); os.start();
   until(os, 20000, (q) => q.pos_a < 0);
   let offLine = 0, samples = 0;
   for (let i = 0; i < 10000; ++i) {

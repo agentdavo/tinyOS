@@ -421,7 +421,7 @@ bool decode_tool_key(const char* key, size_t& idx_out, int& field_out) noexcept 
     return idx_out < cnc::offsets::TOOL_OFFSET_COUNT;
 }
 
-// T5.library=60,C3-PCLNR-22040-12,TURN C80
+// T5.library=60,C4-PCLNR-27050-12,TURN C80
 bool apply_tool_library(size_t row, const char* val) noexcept {
     char text[80];
     kernel::util::safe_strcpy(text, val, sizeof(text));

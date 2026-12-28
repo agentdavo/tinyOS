@@ -101,6 +101,7 @@ private:
     int32_t  goal_[3]{};
     double   dx_ = 1.0, dy_ = 0.0;      // the way from the spindle axis to the edge
     double   nominal_ = 0.0;            // radius or reach in the table
+    bool     one_side_ = false;         // a wide cutter: the axis ends before it is past the beam
     double   z_hit_ = 0.0, first_ = 0.0, second_ = 0.0;
     double   edge_ = 0.0;               // from the beam to the spindle axis, last side touched
     double   round_[3]{};               // the end radius each height gives; < 0: no rounding there

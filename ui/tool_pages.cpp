@@ -386,7 +386,7 @@ void action(const char* verb) noexcept {
         answer(changer.teach(static_cast<machine::toolchanger::Service::Place>(rest[0] - '0')), "Taken over. SAVE keeps it after power-off");
     } else if (strcmp(verb, "pocket_holds") == 0) {
         if (program_running()) { say("Stop the program first"); return; }
-        answer(changer.pocket_holds(s.target), "Noted. The tool that was listed there is now listed where this one was");
+        answer(changer.pocket_holds(s.target), s.target == 0 ? "Noted: this pocket is empty" : "Noted. If it was listed elsewhere, the two have changed places");
     } else if (starts(verb, "lock:", rest)) {
         const int32_t n = steps(), k = static_cast<int32_t>(number(rest));
         if (n == 0) { say("This spindle cannot be locked"); return; }
@@ -585,6 +585,11 @@ void text(int bind, char* out, size_t size) noexcept {
         case Pocket: {
             const uint16_t n = changer.pocket_tool();
             if (!changer.present()) k_snprintf(out, size, "---");
+            else if (n == 0) {
+                const uint16_t w = changer.beside(changer.pocket());
+                if (w != 0) k_snprintf(out, size, "POCKET %u  STAYS EMPTY BESIDE T%u", static_cast<unsigned>(changer.pocket()), static_cast<unsigned>(w));
+                else k_snprintf(out, size, "POCKET %u  EMPTY", static_cast<unsigned>(changer.pocket()));
+            }
             else if (n == changer.tool() && changer.known()) k_snprintf(out, size, "POCKET %u  EMPTY, FOR T%u", static_cast<unsigned>(changer.pocket()), static_cast<unsigned>(n));
             else k_snprintf(out, size, "POCKET %u  T%u  %s", static_cast<unsigned>(changer.pocket()), static_cast<unsigned>(n), n >= 1 && n <= kTools ? tool(n - 1u).name : "");
             return;
@@ -605,7 +610,14 @@ void text(int bind, char* out, size_t size) noexcept {
     if (bind >= Pocket0) {
         const size_t n = static_cast<size_t>(bind - Pocket0) / 4;
         const uint16_t held = in_pocket(n);
-        if (held == 0) return;
+        if (held == 0) {
+            const auto* pod = changer.present() ? machine::toolpods::g_service.pod(machine::toolpods::g_service.changer().pod) : nullptr;
+            if (!pod || n >= pod->station_count || (bind - Pocket0) % 4 != 0) return;
+            const char mark = changer.pocket() == n + 1 ? '>' : ' ';
+            if (const uint16_t w = changer.beside(n + 1)) k_snprintf(out, size, "%2u%c BESIDE T%u", static_cast<unsigned>(n + 1), mark, static_cast<unsigned>(w));
+            else k_snprintf(out, size, "%2u%c EMPTY", static_cast<unsigned>(n + 1), mark);
+            return;
+        }
         const auto& p = tool(held - 1u);
         if ((bind - Pocket0) % 4 == 0) {
             char name[16];

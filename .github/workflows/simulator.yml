@@ -159,6 +159,7 @@ jobs:
               wasm_restart_test.js five
               wasm_restart_test.js refused
               wasm_tools_test.js arm
+              wasm_tools_test.js wide
               wasm_tools_test.js by_hand
               wasm_tools_test.js laser
               wasm_tools_test.js measure2

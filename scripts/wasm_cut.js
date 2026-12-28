@@ -78,8 +78,8 @@ function gear(b, want, fail) {
 // Every program must bring its own tool, coordinates and speed: run after others that
 // leave a wrong tool, a tilted table and other modes behind, it removes what it always
 // does. Chips in cm3. In the air it would remove nothing.
-const CHIPS = { FACING: 5.96, POCKET: 3.07, DRILL: 1.11, demo_5axis: 14.74, demo_gear: 7.29, demo_ring: 2.44, demo_millturn: 79.74, demo_gear_both: 9.76 };
-const MESS = "T14 M6\nG43 H14\nG0 A-45 C30\nG91 G18 G55 G95 G20\nG0 Z-1\nM3 S500\nM30\n";
+const CHIPS = { FACING: 5.76, POCKET: 3.07, DRILL: 1.11, demo_5axis: 14.74, demo_gear: 7.29, demo_ring: 2.44, demo_millturn: 79.74, demo_gear_both: 9.76 };
+const MESS = "T12 M6\nG43 H12\nG0 A-45 C30\nG91 G18 G55 G95 G20\nG0 Z-1\nM3 S500\nM30\n";
 const AFTER = {
   after1: ["MESS", "FACING", "MESS", "POCKET", "MESS", "DRILL", "MESS", "demo_5axis"],
   after2: ["demo_gear", "demo_5axis", "FACING", "MESS", "demo_gear", "demo_ring", "DRILL"],
@@ -112,6 +112,7 @@ async function machine() {
   const mill = Mill.build(new THREE.Scene(), null);
   for (let n = 1; n < mill.tools.length; ++n) {
     const t = os.tool(n, Tools.ZERO_LENGTH);
+    if (!t) continue;                                      // an empty pocket
     mill.setTool(n, t.id, t.ext); mill.tune(n, t.length, t.side);
   }
   os.reset(); os.step(500);

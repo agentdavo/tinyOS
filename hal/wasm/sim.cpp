@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // The browser machine: a 5-axis mill with a trunnion table that can turn like a
-// lathe, a chain of 30 tools with a swing arm, a tool setter, nine emulated EtherCAT drives, two of them
+// lathe, a chain of 28 tools with a swing arm, a tool setter, nine emulated EtherCAT drives, two of them
 // on Y, and a Beckhoff EL5042 with the angle encoder of the table. Boots miniOS, runs its services from a
 // simulated clock and is the interface to the page (machines/sim.js).
 
@@ -66,12 +66,12 @@ constexpr uint32_t CPR[NUM_DRIVES] = {ENCODER_CPR, ENCODER_CPR, ENCODER_CPR, ENC
 constexpr uint16_t PDO_BYTES = 18;                          // 0x1601 / 0x1A01
 constexpr int32_t  UNITS_PER_MM = motion::COUNTS_PER_UNIT;  // per degree too
 
-// Per axis: motion units one motor turn makes (5 mm pitch screws, a
-// direct drives on A and C, a third of a pocket of the tool chain, 20:1 on the arm that swaps tools),
+// Per axis: motion units that `turns` motor turns make (5 mm pitch screws, direct drives on
+// A and C, three turns for one of the 28 pockets of the tool chain, 20:1 on the arm that swaps tools),
 // travel, speed and acceleration in mm or degrees, and where it stands when the
 // power comes on. Absolute encoders, so nothing has to be homed. Zero is the
 // tool tip on the centre of the table face, with the table level.
-struct AxisData { int32_t per_rev, lo, hi, vmax, accel, start; };
+struct AxisData { int32_t per_rev, lo, hi, vmax, accel, start, turns = 1; };
 constexpr AxisData AXES[NUM_DRIVES] = {
     {5 * UNITS_PER_MM, -165, 165, 250, 2000, -120},
     {5 * UNITS_PER_MM, -200, 240, 250, 2000, 120},
@@ -82,7 +82,7 @@ constexpr AxisData AXES[NUM_DRIVES] = {
     {360 * UNITS_PER_MM, -110, 30, 600, 1500, 0},
     {360 * UNITS_PER_MM, -3600, 3600, 200, 1000, 0},
     {60, 0, 0, 0, 0, 0},
-    {4 * UNITS_PER_MM, -36000, 36000, 180, 360, 0},
+    {30 * UNITS_PER_MM, -36000, 36000, 193, 360, 0, 7},
     {18 * UNITS_PER_MM, -5, 275, 540, 3000, 0},
 };
 constexpr int32_t SPINDLE_MAX_RPM   = 15'000;
@@ -195,9 +195,9 @@ constexpr MotorLoad LOADS[NUM_DRIVES] = {
     {6.8e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {1.8e-4, 0.10, 4.38},
     {TABLE_INERTIA, 3.00, 118.8},                           // A: two motors on one drive, 59.4 Nm each
     {0.34, 1.50, 58.0}, {2.6e-3, 0.40, 22.0},
-    // 32 kg of chain, carriers, pots and tools on a radius of 72.8 mm, 24 motor turns for one of
-    // the wheel: 0.18 kg m2 there. Friction is a tenth of the weight.
-    {3.5e-4, 0.11, 3.0}, {9.0e-4, 0.15, 3.0}};
+    // 41 kg of chain, carriers, pots and tools on a radius of 80.9 mm, 24 motor turns for one of
+    // the wheel: 0.27 kg m2 there. Friction is a tenth of the weight.
+    {5.2e-4, 0.16, 3.0}, {9.0e-4, 0.15, 3.0}};
 static_assert(LOADS[ARM].peak > 0.0);                       // one for each
 constexpr double HEAD_NM  = 0.59;                           // 75 kg on a 5 mm pitch screw
 // What the cut asks of the motors, from the page's model of the material: Nm at the
@@ -284,21 +284,21 @@ double g_more[machine::kincal::MORE]{};
 // did. It knows nothing of the control's plans, so a wrong step shows as a crash.
 class ToolGear {
 public:
-    static constexpr int POCKETS = 30;
+    static constexpr int POCKETS = 28;
     static constexpr int EDGES = 3;
     // The pot: how far it may be from an end for the switch there still to see its lever.
     static constexpr float SEEN = 0.04f;
     static constexpr float DRAWBAR_MS = 150.0f, SHUTTER_MS = 400.0f, ARM_MS = 250.0f, POT_MS = 460.0f;   // typical, not published
     static constexpr float RELEASE_BAR = 61.5f;
     // What a tool really measures. A new one is never quite as the list says; the
-    // tool setter finds out. T1 is the one that machine zero was set with.
+    // tool setter finds out. Machine zero is the tip of a tool of 120 mm.
     struct Real { double length, side; cnc::offsets::ToolKind kind; bool known; int16_t library; uint8_t ext; double corner, width; char insert; };
 
     void fill() noexcept {
         const auto& ch = machine::toolpods::g_service.changer();
         const auto* pod = machine::toolpods::g_service.pod(ch.pod);
         if (!ch.used || !pod) return;
-        for (size_t i = 0; i < pod->station_count && i < POCKETS; ++i) pocket_[i] = static_cast<uint8_t>(i + 1);
+        for (size_t i = 0; i < pod->station_count && i < POCKETS; ++i) { pocket_[i] = static_cast<uint8_t>(pod->stations[i].physical_tool); listed_[i] = pod->stations[i].virtual_tool; }
         pocket_[0] = 0;
         held_ = 1;
         const auto& st = machine::toolpods::g_service.setter();
@@ -307,8 +307,24 @@ public:
     }
     // Where the setter really is, mm from where the tool file has it. Only a calibration finds it.
     void move_setter(double y, double z) noexcept { off_[0] = y; off_[1] = z; }
+    // Whoever says on the panel that a pocket is empty has taken the tool out, and whoever says that
+    // a tool nobody had is in it has put it there. A list that is only put right moves nothing.
+    void restock() noexcept {
+        const auto* pod = machine::toolpods::g_service.pod(machine::toolpods::g_service.changer().pod);
+        const size_t n = pod ? pod->station_count : 0;
+        const auto listed = [&](int tool) { for (size_t i = 0; i < n; ++i) if (pod->stations[i].virtual_tool == tool) return true; return false; };
+        const auto here = [&](int tool) { for (const uint8_t t : pocket_) if (t == tool) return true; return held_ == tool || jaw_[0] == tool || jaw_[1] == tool; };
+        for (size_t i = 0; i < n && i < POCKETS; ++i) {
+            const uint16_t now = pod->stations[i].virtual_tool, was = listed_[i];
+            if (now == was) continue;
+            listed_[i] = now;
+            if (was != 0 && pocket_[i] == was && !listed(was)) pocket_[i] = 0;
+            if (now != 0 && pocket_[i] == 0 && !here(now)) pocket_[i] = static_cast<uint8_t>(now);
+        }
+    }
     // Whoever loads a tool of the library on the panel also puts it in the pocket.
     void put_in() noexcept {
+        restock();
         for (size_t i = 0; i < POCKETS; ++i) {
             const auto& t = cnc::offsets::g_service.tool_offsets()[i];
             auto& r = real_[i];
@@ -348,7 +364,7 @@ public:
         if (pot_fault_ == PotFault::Leak) pot_ = step(pot_, 1.0f, 1e-4f);
         else if (pot_fault_ != PotFault::NoAir) pot_ = cushioned(pot_, valve_, POT_MS);
         const double x = at(X), y = at(Y1), z = at(Z), arm = at(ARM), chain = at(CHAIN);
-        const double at_ = chain / 12.0 + (pot_fault_ == PotFault::Belt ? 8.0 / 60.0 : 0.0);      // the belt jumped one of 60 teeth
+        const double at_ = chain * POCKETS / 360.0 + (pot_fault_ == PotFault::Belt ? 8.0 / 60.0 : 0.0);      // the belt jumped one of 60 teeth
         const double turn = at_ - static_cast<int>(at_ / POCKETS) * POCKETS;
         const int near = static_cast<int>(turn < 0 ? turn - 0.5 : turn + 0.5);
         const size_t front = static_cast<size_t>((near % POCKETS + POCKETS) % POCKETS);
@@ -381,6 +397,9 @@ public:
         if (moves && low_ <= 0.0f && ((arm > 90.3 && arm < 176.0) || arm > 270.3 || jaw_[0] != 0 || jaw_[1] != 0)) hit(4);
         if (moves && low_ <= 0.0f && !parked && pot_ > 0.0f && pot_ < 1.0f) hit(5);
         if (pot != pot_ && !parked) hit(5);
+        // Two tools side by side in the chain, 63.5 mm apart. No holder is thinner than its flange of 40.
+        const auto half = [this](int tool) { const Real* t = real(tool); return tool == 0 ? 0.0 : t && t->side > 20.0 ? t->side : 20.0; };
+        for (size_t i = 0; i < POCKETS; ++i) if (half(pocket_[i]) + half(pocket_[(i + 1) % POCKETS]) > 63.5) hit(5);
         if (turns && pot_ > 0.15f) hit(5);                      // so far it is still held in its carrier
         if (!parked && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) hit(6);
         if (clamp_ > 0.0f && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) hit(7);
@@ -551,10 +570,11 @@ private:
     }
     static bool close(double a, double b, double by) noexcept { return a - b <= by && b - a <= by; }
     static double at(size_t i) noexcept {
-        return static_cast<double>(g_drives[i]->cia_actual_pos()) * AXES[i].per_rev / CPR[i] / UNITS_PER_MM;
+        return static_cast<double>(g_drives[i]->cia_actual_pos()) * AXES[i].per_rev / AXES[i].turns / CPR[i] / UNITS_PER_MM;
     }
     Real real_[POCKETS]{};
     uint8_t pocket_[POCKETS]{};
+    uint16_t listed_[POCKETS]{};                            // miniOS's list when it was last looked at
     uint8_t held_ = 0;
     int crash_ = 0;
     uint8_t jaw_[2]{};                                      // tools in the arm
@@ -803,7 +823,7 @@ void refresh_state() {
         cw[i]    = d.cia_controlword();
         err[i]   = d.cia_error_code();
         al[i]    = d.al_state();
-        per_rev[i] = AXES[i].per_rev;
+        per_rev[i] = AXES[i].per_rev;                       // of AxisData::turns turns
         trq[i]   = a.actual_torque_permille.load(std::memory_order_relaxed);
         lo[i]    = AXES[i].lo * UNITS_PER_MM;
         hi[i]    = AXES[i].hi * UNITS_PER_MM;
@@ -889,7 +909,7 @@ void place_drives() {
     for (size_t i = 0; i < NUM_DRIVES; ++i) {
         if (i == SPINDLE) continue;
         g_drives[i]->set_shaft_position(static_cast<int32_t>(
-            static_cast<int64_t>(AXES[i].start) * UNITS_PER_MM * CPR[i] / AXES[i].per_rev));
+            static_cast<int64_t>(AXES[i].start) * UNITS_PER_MM * CPR[i] * AXES[i].turns / AXES[i].per_rev));
     }
     for (const size_t i : {Z, A}) g_drives[i]->set_brake_delay_ms(BrakedLoad::DELAY_DISABLE_MS);
 }
@@ -1211,8 +1231,9 @@ SIM_EXPORT(sim_tool) const int32_t* sim_tool(int32_t number) {
     out[4] = static_cast<int32_t>(t->corner * 1e4 + 0.5); out[5] = static_cast<int32_t>(t->width * 1e4 + 0.5);
     return out;
 }
-// Which tool is really in each pocket of the chain, 0 = none: 30 bytes.
+// Which tool is really in each pocket of the chain, 0 = none, and how many pockets.
 SIM_EXPORT(sim_pockets) const uint8_t* sim_pockets() { return g_gear.pockets(); }
+SIM_EXPORT(sim_pocket_count) int32_t sim_pocket_count() { return ToolGear::POCKETS; }
 // Test hooks: a line of the tool table, 0.1 um, and going on with a tool change.
 SIM_EXPORT(sim_test_offset) const int32_t* sim_test_offset(int32_t number) {
     static int32_t out[7];

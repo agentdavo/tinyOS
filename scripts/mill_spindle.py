@@ -3,6 +3,9 @@
 """The milling spindle of the browser machine: 15,000 rpm, Capto C3 (PSC 32), its tool
 clamp, and the face-tooth coupling that holds it still for turning.
 
+The simulated machine takes Capto C4 since December 2026. This file is still the C3 spindle: the gripper
+for C4 is being designed and has not passed its strength check.
+
   python scripts/mill_spindle.py                                    prints the calculation
   python scripts/mill_spindle.py --page machines/sim_spindle.js     and writes the section for spindle.html
 

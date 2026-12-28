@@ -139,6 +139,13 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
         kernel::util::math::sincos_d(lock_mdeg_ * kernel::util::math::kPiD / 180'000.0, s, c);
         dx_ = c; dy_ = -s;                        // the spindle turns clockwise from above
     }
+    // From both sides the place of the beam falls out. Where the axis has no room for that behind it,
+    // the tool is taken from the front alone, and the place counts that M37 P3 found.
+    const auto& across = m.axis(laser ? 1 : 0);
+    const auto& at = toolpods::g_service.setter();
+    const double behind = mm(across.sw_limit_pos_counts) - static_cast<double>(laser ? at.y : at.x);
+    one_side_ = !of_setter(job) && t.kind != ToolKind::Turn && across.sw_limits_active &&
+                behind - static_cast<double>(at.radius) - nominal_ < 2.0;
     leg_ = 0; phase_ = 0;
     epoch_ = m.stop_epoch();
     spindlelock::g_service.begin();
@@ -150,8 +157,8 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
 size_t Service::sides() const noexcept {
     const auto& t = tool(row_);
     if (job_ == Job::Length || job_ == Job::Height) return 0;
-    if (job_ == Job::Side && t.kind == ToolKind::Drill) return 2;
-    return !has_side(t) ? 0 : t.kind == ToolKind::Turn ? 1 : 2;      // a cutter from both sides
+    if (job_ == Job::Side && t.kind == ToolKind::Drill) return one_side_ ? 1 : 2;
+    return !has_side(t) ? 0 : t.kind == ToolKind::Turn || one_side_ ? 1 : 2;      // a cutter from both sides
 }
 
 Service::Place Service::place(size_t n) const noexcept {
@@ -229,7 +236,7 @@ bool Service::leg(size_t n, Leg& out) noexcept {
     }
     case Part::Side: {
         const bool sure = known || lathe || t.kind == ToolKind::Drill;
-        const double reach = s.radius + (sure ? nominal_ : kLargest), above = z_hit_ + kBeside, z = z_hit_ - beside(t);
+        const double reach = s.radius + (sure ? nominal_ : nominal_ + 2.0 > kLargest ? nominal_ + 2.0 : kLargest), above = z_hit_ + kBeside, z = z_hit_ - beside(t);
         switch (at.k) {
             case 0: out = {here[0], here[1], above, 100.0, false}; break;
             case 1: go(near(reach), above, 100.0, false); break;

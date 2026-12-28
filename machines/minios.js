@@ -44,7 +44,7 @@
       const i32 = new Int32Array(this.x.memory.buffer);
       const s = {};
       this.names.forEach((n, i) => { s[n] = i32[this.at + i]; });
-      s.pockets = new Uint8Array(this.x.memory.buffer, this.x.sim_pockets(), 30).slice();      // the tool in each pocket, 0 = none
+      s.pockets = new Uint8Array(this.x.memory.buffer, this.x.sim_pockets(), this.x.sim_pocket_count()).slice();      // the tool in each pocket, 0 = none
       return s;
     }
 

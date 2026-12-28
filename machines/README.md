@@ -309,7 +309,7 @@ on every push.
 ## The browser machine
 
 `sim.html` runs miniOS itself, compiled to WebAssembly, on a simulated five-axis
-mill with a chain of 30 tools, whose table is also a lathe spindle. The `sim_*.js` files hold
+mill with a chain of 28 tools, whose table is also a lathe spindle. The `sim_*.js` files hold
 the model, `sim.js` the page, `minios.js` the loader. The `demo_*.ngc` files are its sample
 programs: five-axis milling, turning, skived gears, probing a crooked block, and finding the
 errors of all axes with a ball. See `hal/wasm/README.md`.
