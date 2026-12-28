@@ -17,11 +17,13 @@
 "use strict";
 
 const SimTools = (() => {
-  // The outline has its size `dm` on the gauge line, 2.3 mm behind the face, and tapers 1:20 of
-  // its diameter. `receiver`: the spindle's end of it (ISO 26623-2): mouth, where the polygon
-  // begins and ends, and the pin, from the axis and from the face. The groove inside the
-  // shank is not in what is public of the standard: only its bore is, so it is drawn by eye.
-  const PSC = { flange: 32, width: 15, groove: 6, grooveBottom: 27.9, balls: 39, ball: 5, shank: 19, dm: 22, e: 0.7, bore: 16.5, gauge: 2.3,
+  // The outline has its size `dm` on the gauge line, 2.5 mm behind the face, and tapers 1:20 of
+  // its diameter (ISO 26623-1:2020, size 32, as are the sizes of the shank and its inside). `receiver`: the spindle's end of it (ISO 26623-2): mouth, where the polygon
+  // begins and ends, and the pin, from the axis and from the face; not checked against
+  // that part of the standard. `hook`: the groove inside, from the face: where its curve of radius
+  // `r` begins (the side that takes the pull) and its other edge, and how far the lip goes on.
+  const PSC = { flange: 32, width: 15, groove: 6, grooveBottom: 27.9, balls: 39, ball: 5, shank: 19, dm: 22, e: 0.7, bore: 15, gauge: 2.5,
+    hook: { d: 16.5, from: 15, to: 12.2, r: 0.75, lip: 2, lead: 3.6 }, hollow: 6, bolt: 12.3, edge: 0.3,
     receiver: { mouth: 25.2, lead: 1, land: 18.4, pin: [9.4, 16.5] } };
   /** `n` points of the polygon `z` mm above the face, larger by `more`: always as wide as its
    *  diameter, its lobes `e` further out than half of that and the flats as much closer. A
@@ -311,16 +313,19 @@ const SimTools = (() => {
     /** The polygon at `z` above the face, larger by `more`. */
     const three = (z, more = 0) => lobes(z, N, more).map(([x, y]) => [x, y, z]);
     // The shank: polygon outside, then its bore with the groove that the segments pull at.
-    const shank = skin([round(PSC.flange / 2 - 1, 0), three(0), three(PSC.shank - 0.8), three(PSC.shank, -0.8), round(PSC.bore / 2 + 0.6, PSC.shank), round(PSC.bore / 2, PSC.shank - 1),
-      round(PSC.bore / 2, 15.5), round(PSC.bore / 2 + 0.9, 14.4), round(PSC.bore / 2 + 0.9, 12.6), round(PSC.bore / 2, 11.5), round(PSC.bore / 2, 5), round(5.2, 4.4), round(5.2, 1), round(0.01, 1)]);
+    // Its mouth opens with 15 and then 30 degrees; the lip has 30, the far side of the groove 45.
+    const H = PSC.hook, B = PSC.bore / 2, out = B + (H.lead - H.lip) * Math.tan(TAU / 24);
+    const curve = [15, 30, 45, 60, 75, 90].map((a) => round(B + H.r * Math.sin(a / 360 * TAU), H.from - H.r + H.r * Math.cos(a / 360 * TAU)));
+    const shank = skin([round(PSC.flange / 2 - 1, 0), three(0), three(PSC.shank - 0.8), three(PSC.shank, -0.8), round(out + (PSC.shank - H.from - H.lead) * Math.tan(TAU / 12), PSC.shank), round(out, H.from + H.lead),
+      round(B, H.from + H.lip), round(B, H.from + 0.3), ...curve, round(H.d / 2, H.to + H.d / 2 - B), round(B, H.to), round(B, PSC.hollow), round(PSC.bolt / 2, PSC.hollow), round(PSC.bolt / 2, 1), round(0.01, 1)]);
     // The flange with its four gripper grooves: straight cuts, 45 degrees from the flats of
     // the polygon, as deep as published and as wide as makes 5 mm pins stand out to 39 mm.
     const R = PSC.flange / 2, rb = PSC.grooveBottom / 2;
     const apex = (PSC.balls - PSC.ball) / 2 - PSC.ball / 2 / Math.sin(TAU / 12);
     const half = (r) => (r - apex) * Math.tan(TAU / 12);
     const cut = (z) => Math.max(rb, apex + Math.abs(z + PSC.groove) / Math.tan(TAU / 12));                 // from the axis to the groove
-    const heights = [-0.5, ...Array.from({ length: 13 }, (_, i) => -PSC.groove + half(R) * (1 - i / 6)), -PSC.groove + half(rb), -PSC.groove - half(rb), -PSC.width].sort((a, b) => b - a);
-    const flange = skin([round(0.01, 0), round(R - 0.5, 0), ...heights.map((z) => Array.from({ length: N }, (_, i) => {
+    const heights = [-PSC.edge, ...Array.from({ length: 13 }, (_, i) => -PSC.groove + half(R) * (1 - i / 6)), -PSC.groove + half(rb), -PSC.groove - half(rb), -PSC.width].sort((a, b) => b - a);
+    const flange = skin([round(0.01, 0), round(R - PSC.edge, 0), ...heights.map((z) => Array.from({ length: N }, (_, i) => {
       const a = i / N * TAU, off = ((a / TAU * 4 + 0.5) % 1 - 0.5) * TAU / 4, r = Math.min(R, cut(z) / Math.cos(Math.abs(off) - TAU / 8));
       return [r * Math.cos(a), r * Math.sin(a), z];
     })), round(0.01, -PSC.width)], true);
@@ -331,7 +336,7 @@ const SimTools = (() => {
       add(g, skin([round(r, long), round(r, 0.4), round(r - 0.4, 0), round(S.mouth / 2, 0), round(S.mouth / 2, 0.5), three(S.lead), three(S.land), round(11.6, S.land), round(11.6, S.land + 2), round(9.5, S.land + 2), round(9.5, long)], true), M.steel);
       add(g, skin([round(9.5, long - 1), round(0.01, long - 1)], true), M.black);
       rod(g, M.ground, 5, 5, 12, long - 1);                                       // the drawbar, and the six segments round it
-      for (let i = 0; i < 6; ++i) { const a = (i + 0.5) / 6 * TAU, m = add(g, new THREE.BoxGeometry(2.6, 6.4, 14), M.ground, 15); m.position.x = 6.4 * Math.cos(a); m.position.y = 6.4 * Math.sin(a); m.rotation.z = a; }
+      for (let i = 0; i < 6; ++i) { const a = (i + 0.5) / 6 * TAU, m = add(g, new THREE.BoxGeometry(2.2, 4.4, 14), M.ground, 15); m.position.x = 6 * Math.cos(a); m.position.y = 6 * Math.sin(a); m.rotation.z = a; }
       const pin = rod(g, M.black, 1, 1, 0, 1.6, 12); pin.position.set(0, S.pin[0], S.pin[1]); pin.rotation.x = -TAU / 4;
       return g;
     }
