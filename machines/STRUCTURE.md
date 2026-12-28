@@ -115,22 +115,39 @@ left and right, are two weldments of their own that are bolted on.
   row. A flatter loop needs shorter tools. A tool of more than 54 mm needs the pockets on both sides
   empty; the thickest is 80 mm, a face mill, which the arm of 205 mm swings past the walls with 5 mm of air.
   The plate and the 28 tools are not in the stress model.
+  - *Made for heavy tools*: 5 kg with the centre of gravity 80 mm from its face, at most 60 kg in the
+    whole chain and 25 kg more on one side than on the other. `python scripts/mill_pots.py` prints
+    every load, doubled for shocks, against its limit. These are hand formulas; an engineer has to
+    check them. miniOS does not know the weight of a tool yet, so the limit is up to the operator.
   - *Drive*: a NEMA 23 ClearPath inside the loop, a gearbox of 8:1 and a toothed belt of 3:1, so three
-    motor turns for a pocket. Sprockets of 32 teeth. The two left ones sit on a slide that a screw pushes
-    out to take up wear. At 15 pockets a second the motor runs at 2,700 rpm; it needs about 1.5 Nm of
-    its 3 to speed up, half of that an estimate for the friction in the guide.
-  - *Level tools*: a groove of hard plastic round the whole loop holds the outer lip of every carrier
-    from both sides. A tool therefore cannot droop, in the rows, at the ends or on the wheels.
-  - *Swinging down*: each pot hangs with two pins in the forks of its carrier, which are open to the
-    inside. Across its inner side it has a rail like a C. The pots of the top row roll over two cam
-    rollers of 13 mm on the lever; the lips of the rail hold the pot on them once it has left the forks.
+    motor turns for a pocket. Sprockets of 32 teeth, each on two 6005 bearings inside its hub, on an axle
+    of 25 mm that stands still: chain and belt pull between the bearings, so nothing overhangs. (Bought
+    ballscrew units were looked at. In an FK15 the front bearing would take 3.8 kN, 7.6 with shocks, and
+    an FK20 has no room in front of the plate.) The two left ones sit on a slide that a screw pushes
+    out to take up wear. At 15 pockets a second the motor runs at 2,700 rpm; with 60 kg of tools and one
+    side heavier it needs about 1.7 Nm of its 3 to speed up.
+  - *Level tools*: each carrier has two track rollers of 13 mm in a steel groove outside the loop and two
+    tabs in a plastic groove inside it, 30 mm apart. A tool therefore cannot droop, in the rows, at the
+    ends or on the wheels, and the chain only has to pull.
+  - *Pot and carrier*: a curved steel key on each side of the pot sits in a slot of the carrier. Both are arcs
+    about the hinge of the lever, so the pot can move along its swing and in no other way. (The round
+    pins in straight slots that were here before would have hit the wall of the slot by 4 mm.)
+  - *Kept shut*: in the top row the weight of a tool wants to swing its pot open. A steel rail runs round the
+    inside of the loop, half a millimetre from the pots, and does not let it. It is open only over the
+    lever, and there a T-head, one piece with the lever, stands in the T-slot of the pot. So a pot is
+    always held by the rail or by the lever.
+  - *Grip on the tool*: the bore of the pot has the shape of the shank, which sets the angle of the tool. A
+    cage stands in the hollow of the shank with six balls of 4 mm; a spring of 100 N pushes them out over a
+    cone, into the groove that the spindle clamps at. They pull at its edge, not at the flank the
+    spindle uses. It takes 180 to 230 N to draw a tool off; 5 kg swinging down pull with 77 N. The
+    cylinder of the arm has 1,180 N. The balls and their edge have to be tried on real holders.
   - *Rod end*: the rod of 12 mm carries a fork of DIN 71752 (10 x 20, M10 x 1.25) with a nut that locks
     it, and the horn of the lever stands in the fork as a tongue with a bush of bronze. The cylinder
     hangs on two trunnions of 12 mm screwed into its front head, in bushes with a collar. The rod
     uses 49.4 mm of the stroke. Two M8 screws end the swing, not the cylinder: one sets the pot
     level, the other upright.
-  - *Air*: a compact cylinder of 40 mm bore and 50 mm stroke pushes the pot up with about 750 N at 6 bar, some
-    2.8 times what the face mill of 2.6 kg needs, before friction. The cutter of 80 mm passes 3 mm below it when
+  - *Air*: a compact cylinder of 40 mm bore and 50 mm stroke pushes the pot up with about 750 N at 6 bar; a
+    tool of 5 kg takes 58 % of that, before friction. The cutter of 80 mm passes 3 mm below it when
     the chain turns. No maker's part is chosen yet; it has to be short, or it meets the roof. Its valve has two coils and stays where it is without power, and
     a check valve shuts the air in. Cushions brake it over the last quarter of its way, both ways.
   - *Switches*: two look at a cam on the lever itself, for up and down, and a third sees the

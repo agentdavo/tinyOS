@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Moves the browser machine through its travel and reports parts that would hit
 // each other, by the corners of one link inside the solid blocks of another.
-// Usage: node scripts/wasm_mill_clearance.js [travel | slides | skiving | change | chain]   (default all, side by side)
+// Usage: node scripts/wasm_mill_clearance.js [travel | slides | skiving | change | arm | chain | pots | round]   (default all, side by side)
 "use strict";
-const PARTS = ["travel", "slides", "skiving", "change", "chain"], part = process.argv[2];
+const PARTS = ["travel", "slides", "skiving", "change", "arm", "chain", "pots", "round"], part = process.argv[2];
 if (!part) {
   Promise.all(PARTS.map((q) => new Promise((done) => require("child_process").execFile(process.execPath, [__filename, q], (bad, out, err) => { process.stdout.write(`${q}: ${out}${err}`); done(bad); }))))
     .then((all) => { process.exitCode = all.some(Boolean) ? 1 : 0; });
   return;
 }
 if (!PARTS.includes(part)) { console.error(`no part ${part}; there are ${PARTS.join(", ")}`); process.exit(2); }
-const path = require("path");
+const FINE = part === "pots" || part === "round", path = require("path");
 const root = path.join(__dirname, "..");
 global.THREE = require(path.join(root, "machines", "vendor", "three.min.js"));
 const Mill = require(path.join(root, "machines", "sim_mill.js"));
@@ -46,7 +46,7 @@ const world = new THREE.Box3(), other = new THREE.Box3();
 // A ray can slip through the seam of two triangles, so a second one has to agree.
 const aside = new THREE.Vector3(0.6131, -0.4177, -0.6703).normalize();
 const inside = (m, v) => [up, aside].every((d) => { ray.set(v, d); return ray.intersectObject(m, false).length % 2 === 1; });
-Object.values(mill.links).forEach(([g]) => g.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); }));
+mill.root.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); });
 const hits = new Set();
 // Corners, and points along the long edges of large faces.
 const points = new Map();
@@ -58,16 +58,15 @@ const pointsOf = (g) => {
   for (let i = 0; i < n; i += 3) {
     const t = [0, 1, 2].map((k) => corner(i + k));
     t.forEach((v, k) => {
-      const w = t[(k + 1) % 3], parts = Math.ceil(v.distanceTo(w) / 40);
+      const w = t[(k + 1) % 3], parts = Math.ceil(v.distanceTo(w) / (FINE ? 6 : 40));
       for (let q = 0; q < parts; ++q) put(v.clone().lerp(w, q / parts));
     });
   }
-  const step = Math.max(1, out.length / 600);
-  const some = out.length <= 600 ? out : Array.from({ length: 600 }, (_, i) => out[Math.floor(i * step)]);
+  const most = FINE ? 6000 : 600, step = Math.max(1, out.length / most);
+  const some = out.length <= most ? out : Array.from({ length: most }, (_, i) => out[Math.floor(i * step)]);
   points.set(g, some);
   return some;
 };
-const SHAFTS = [-1, 1].flatMap((e) => [0, CHANGER.up].map((k) => [e * CHANGER.across / 2 * CHANGER.pitch, CHANGER.row - 8 * CHANGER.pitch / (2 * Math.PI) - k * CHANGER.pitch]));
 const check = (a, b, at) => {
   for (const m of parts[a]) for (const n of parts[b]) {
     world.setFromObject(m); other.setFromObject(n);
@@ -79,9 +78,7 @@ const check = (a, b, at) => {
         // The shaft of the arm stands in its bearing, its wheel and its cylinder.
         if (a === "arm" && b === "base" && Math.hypot(p.x, p.y - CHANGER.pivot) < 46 && p.z < 352) continue;
         // The lever hangs on its pin.
-        if (a === "magazine" && b === "base" && Math.abs(p.x) < 60 && Math.hypot(p.y - CHANGER.hinge[0], p.z - CHANGER.hinge[1]) < 9.2) continue;
-        // The shafts of the chain's wheels stand in their bearings: the plates of the page are drawn without their holes.
-        if (a === "magazine" && b === "base" && p.y < 745 && SHAFTS.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 13.2)) continue;
+        if ((a === "magazine" || a === "lever") && b === "base" && Math.abs(p.x) < 60 && Math.hypot(p.y - CHANGER.hinge[0], p.z - CHANGER.hinge[1]) < 9.2) continue;
         if (box.containsPoint(p) && inside(t, p)) { hits.add(`${a} and ${b} at ${at}: ${p.toArray().map((v) => v.toFixed(0)).join(", ")}`); return; }
       }
     }
@@ -140,7 +137,7 @@ if (part === "skiving") for (const n of [6, 7, 8]) for (const a of [-20, 20]) fo
   for (const l of ["Z", "X", "Y", "spindle"]) for (const k of ["base", "A", "C"]) check(l, k, `skiving, T${n} X${x} A${a} ${h} mm above the table`);
 }
 state.tool_held = 1;
-if (part === "change") {
+if (part === "change" || part === "arm") {
 // The change: the arm to the tools, down, half a turn round, up and away. The table may
 // stand at any angle.
 state.shutter = 1000;
@@ -170,19 +167,21 @@ Object.assign(state, { tool_held: 9, jaw_0: 0, jaw_1: 0, pockets: Array.from({ l
   if (!(thick < C.pitch)) hits.add(`two tools of ${thick} mm side by side in pockets ${C.pitch} mm apart`);
   if (Math.max(...library.map(size)) > C.widest) hits.add(`a tool in the library is thicker than ${C.widest} mm`);
 }
-for (let tip = 0; tip <= 1000; tip += 50) {
+if (part === "change") for (let tip = 0; tip <= 1000; tip += 50) {
   state.pot_low = tip; if (tip % 100 === 0) change(0, 0, {}); else { pose(C.x, C.y, C.z, 0, 0, 0); collect(); }
   const own = new Set(); mill.tools[1].group.traverse((o) => own.add(o));
   parts.swinging = parts.magazine.filter((m) => own.has(m)); parts.chain = parts.magazine.filter((m) => !own.has(m) && !mill.lever.children.includes(m));
   if (!parts.swinging.length) throw new Error("the tool that swings down is not there");
   check("swinging", "chain", `the pot ${tip / 10} % down`);
 }
-for (const p of [0, 0.25, 0.5, 0.75]) { state.pot_low = 0; pose(0, 0, 300, 0, 0, 0, p); collect(); for (const l of ["base", "Y"]) check("magazine", l, `chain ${p}`); }
+if (part === "change") for (const p of [0, 0.25, 0.5, 0.75]) { state.pot_low = 0; pose(0, 0, 300, 0, 0, 0, p); collect(); for (const l of ["base", "Y"]) check("magazine", l, `chain ${p}`); }
+if (part === "arm") {
 state.pot_low = 1000;
 for (let q = 0; q <= 90; q += 10) change(q, 0, {});
 for (const low of [0.3, 0.6, 1]) change(90, low, { tool_held: 0, jaw_0: 9, jaw_1: 1, pockets: [0, ...Array.from({ length: C.pockets - 1 }, (_, i) => (i === 7 ? 0 : i + 2))] });
 for (let q = 90; q <= 270; q += 10) change(q, 1, {}, [-110, -60, 0, 30][(q / 10) % 4]);
 for (let q = 270; q >= 180; q -= 10) change(q, 0, { tool_held: 1, jaw_0: 0, jaw_1: 0 });
+}
 }
 if (part === "chain") {
 // The widest tool goes once round with the chain, past everything that stands still inside the magazine.
@@ -197,6 +196,45 @@ for (let at = 0; at < CHANGER.pockets; at += 0.2) {
   if (!parts.wide.length) throw new Error("the wide tool is not in its pot");
   for (const l of ["rest", "base", "Y"]) check("wide", l, `chain ${at.toFixed(1)}`);
 }
+}
+if (part === "pots" || part === "round") {
+// The pots, their carriers and what holds them. They are drawn many at once, which the other
+// parts leave out: here each becomes a shape of its own.
+const N = CHANGER.pockets, front = (at) => ((Math.round(at) % N) + N) % N;
+const one = (list, i) => list.map((m) => {
+  const q = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  m.getMatrixAt(i, q.matrix); m.updateWorldMatrix(true, false); q.matrix.premultiply(m.matrixWorld);
+  q.matrixAutoUpdate = false; q.updateMatrixWorld(true); q.geometry.computeBoundingBox();
+  return q;
+});
+const { pot, carrier } = mill.chainParts;
+Object.assign(state, { tool_held: 0, jaw_0: 0, jaw_1: 0, shutter: 1000, pockets: Array.from({ length: N }, (_, i) => (Solids.pockets[i] ? i + 1 : 0)) });
+const set = (at, tip, arm = 0, low = 0) => {
+  state.pot_low = tip * 1000; state.arm_low = low * 1000;
+  pose(CHANGER.x, CHANGER.y, CHANGER.z, 0, 0, arm, at); collect();
+  parts.lever = parts.magazine.filter((m) => mill.lever.children.includes(m));
+};
+// One swings down between its neighbours and out of its carrier.
+if (part === "pots") for (let tip = 0; tip <= 1.001; tip += 0.04) {
+  set(0, tip);
+  const at = `the pot ${Math.round(tip * 100)} % down`;
+  parts.pot = one(pot, 0); parts.carrier = one(carrier, 0);
+  parts.beside = [1, N - 1].flatMap((i) => [...one(pot, i), ...one(carrier, i)]);
+  for (const l of ["carrier", "beside", "base", "lever", "Y"]) check("pot", l, at);
+  for (const l of ["carrier", "beside", "base"]) check("lever", l, at);
+}
+// All of them go round: past the lever, through the guides, along the rail and round the wheels.
+if (part === "round") for (let at = 0; at < 1; at += 0.2) {
+  set(at, 0);
+  const all = Array.from({ length: N }, (_, i) => ({ pot: one(pot, i), carrier: one(carrier, i) }));
+  all.forEach((q, i) => {
+    parts.pot = q.pot; parts.carrier = q.carrier; parts.next = [...all[(i + 1) % N].pot, ...all[(i + 1) % N].carrier];
+    for (const l of ["base", "lever", "next"]) { check("pot", l, `pot ${i}, chain ${at.toFixed(1)}`); check("carrier", l, `carrier ${i}, chain ${at.toFixed(1)}`); }
+  });
+}
+// The arm takes hold of the tool in the pot and pulls it out downwards.
+if (part === "pots") for (let q = 0; q <= 90; q += 10) { set(0, 1, q); parts.pot = one(pot, 0); check("arm", "pot", `arm ${q}`); }
+if (part === "pots") for (let low = 0; low <= 1; low += 0.2) { set(0, 1, 90, low); parts.pot = one(pot, 0); check("arm", "pot", `arm down ${low.toFixed(1)}`); }
 }
 for (const h of hits) console.log(`HIT ${h}`);
 console.log(hits.size ? `${hits.size} collisions` : "clear");
