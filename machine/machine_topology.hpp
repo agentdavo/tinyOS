@@ -37,6 +37,10 @@ struct Binding {
     // Motion units one turn of the servo makes, e.g. 50000 for a 5 mm pitch screw
     // at 10,000 units per mm. 0 = the drive counts in motion units (no scaling).
     uint32_t units_per_rev = 0;
+    // The turns that units_per_rev is for, where one alone makes no whole number of
+    // units: 28 pockets of three turns on a round of 360 degrees are 300000 per 7.
+    // Rounded instead, the axis would creep with every round.
+    uint32_t per_turns = 1;
     // Where G28 sends the axis, mm or degrees.
     bool has_home = false;
     float home = 0.0f;

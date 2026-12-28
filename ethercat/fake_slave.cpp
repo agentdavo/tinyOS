@@ -36,6 +36,7 @@
 #include "pdo.hpp"
 #include "devices/device_db.hpp"
 #include "machine/machine_registry.hpp"
+#include "machine/machine_topology.hpp"
 #include "motion/motion.hpp"
 #include "miniOS.hpp"
 #include "util.hpp"
@@ -2313,6 +2314,46 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
         int32_t u = 0;
         for (; ok && u <= 20'000'000; u += 9'999) ok = d.position_from_wire(d.to_wire(u)) == u;
         report("drive_count_scale", ok);
+    }
+
+    // A turn that is no whole number of units: 28 pockets of three turns on a round of
+    // 3,600,000 units, so 300000 units per 7 turns. A round is 84 turns of the motor to the
+    // count, both ways, however often. With 42857 per turn it is not.
+    {
+        constexpr int32_t ROUND = 3'600'000;
+        constexpr int64_t COUNTS = 84 * 51'200;
+        cia402::Drive d{}, rounded{};
+        bool ok = d.set_scale(51200, 300'000, 7) && rounded.set_scale(51200, 42'857);
+        for (int32_t n = -100; ok && n <= 100; n += 5) {
+            ok = d.to_wire(n * ROUND) == static_cast<uint32_t>(n * COUNTS) && d.from_wire(n * COUNTS) == n * ROUND;
+        }
+        ok = ok && rounded.to_wire(100 * ROUND) != static_cast<uint32_t>(100 * COUNTS);
+        // Every pocket, as the table rounds it, lies within a count of its place, and is read back.
+        for (int32_t p = 0; ok && p < 28; ++p) {
+            const int32_t u = (p * ROUND + 14) / 28;
+            const int32_t off = static_cast<int32_t>(d.to_wire(u)) - p * 3 * 51'200;
+            const int32_t back = d.position_from_wire(d.to_wire(u)) - u;
+            ok = off >= -1 && off <= 1 && back >= -1 && back <= 1;
+        }
+        // Counts that do not fit are refused, and the scale stays as it was.
+        ok = ok && !d.set_scale(1u << 26, 300'000, 64) && !d.set_scale(51200, 300'000, 0) && d.to_wire(ROUND) == static_cast<uint32_t>(COUNTS);
+        report("drive_scale_turns", ok);
+
+        // And its line in the topology.
+        static machine::topology::Service lines;
+        const auto load = [](const char* text) {
+            size_t n = 0;
+            while (text[n]) ++n;
+            return lines.load_tsv(text, n);
+        };
+#define SERVO_LINE "binding\trole=servo\tmaster=0\tslave=7\taxis=6\t"
+        ok = load(SERVO_LINE "units_per_rev=300000\tper_turns=7\n") && lines.binding(0)->units_per_rev == 300'000 && lines.binding(0)->per_turns == 7 &&
+             load(SERVO_LINE "units_per_rev=40000\n") && lines.binding(0)->per_turns == 1 &&
+             !load(SERVO_LINE "units_per_rev=300000\tper_turns=0\n") && !load(SERVO_LINE "units_per_rev=300000\tper_turns=x\n") &&
+             !load(SERVO_LINE "per_turns=7\n") &&
+             !load(SERVO_LINE "units_per_rev=3600000\tper_turns=7\tturn_rpm=100\tturn_accel=100\n");
+#undef SERVO_LINE
+        report("topology_per_turns", ok);
     }
 
     g_synth_bus.init_default_cnc();

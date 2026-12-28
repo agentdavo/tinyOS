@@ -7,6 +7,8 @@
 # turn. A has two, one at each end of the cradle, aligned and wired to one drive. Such motors
 # need EtherCAT drives made for them; a ClearPath cannot run one. The spindle is commanded
 # in units per second = rpm, so one turn is 60.
+# per_turns: only where one turn makes no whole number of units. units_per_rev is then for
+# that many turns: units_per_rev=300000 per_turns=7.
 #
 # Nothing but the motor holds A, so a spring closes a brake on it when the power goes, as
 # on Z. The drive of each works its brake (0x2170 keeps the torque on until it has closed).

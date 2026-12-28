@@ -323,11 +323,22 @@ bool configure_bus_at_preop(Master& m) noexcept {
                     log(buf);
                     continue;
                 }
-                slave.drive.set_scale(cpr, binding->units_per_rev);
+                if (!slave.drive.set_scale(cpr, binding->units_per_rev, binding->per_turns)) {
+                    all_ok = false;
+                    kernel::util::k_snprintf(buf, sizeof(buf),
+                        "%sslave 0x%04x: %lu counts in %lu turns are too many to scale — refusing SafeOp\n",
+                        prefix, (unsigned)station, (unsigned long)cpr, (unsigned long)binding->per_turns);
+                    log(buf);
+                    continue;
+                }
+                char turns[24] = "rev";
+                if (binding->per_turns != 1) {
+                    kernel::util::k_snprintf(turns, sizeof(turns), "%lu revs", (unsigned long)binding->per_turns);
+                }
                 kernel::util::k_snprintf(buf, sizeof(buf),
-                    "%sslave 0x%04x: %lu drive counts = %lu motion units per rev\n",
-                    prefix, (unsigned)station, (unsigned long)cpr,
-                    (unsigned long)binding->units_per_rev);
+                    "%sslave 0x%04x: %lu drive counts = %lu motion units per %s\n",
+                    prefix, (unsigned)station, (unsigned long)slave.drive.encoder_per_rev,
+                    (unsigned long)binding->units_per_rev, turns);
                 log(buf);
             }
             if (axis_idx >= 0) {

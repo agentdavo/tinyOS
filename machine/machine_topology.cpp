@@ -122,6 +122,12 @@ void record_cb(const config::Record& rec, void* raw_ctx) noexcept {
         ctx->ok = false;   // a wrong scale moves the axis by the wrong distance
         return;
     }
+    if (!rec.get("per_turns").empty() &&
+        (!rec.get_u32("per_turns", candidate.per_turns) || candidate.per_turns == 0 || candidate.per_turns > 1000u ||
+         candidate.units_per_rev == 0)) {
+        ctx->ok = false;
+        return;
+    }
     if (!rec.get("home").empty()) {
         char number[24];
         size_t at = 0;
@@ -148,7 +154,7 @@ void record_cb(const config::Record& rec, void* raw_ctx) noexcept {
         (!rec.get("orient_steps").empty() &&
          (!rec.get_u32("orient_steps", candidate.orient_steps) || candidate.orient_steps > 360u)) ||
         // Both scales need a whole number of units per turn of the motor.
-        (candidate.turn_rpm != 0 && (candidate.units_per_rev == 0 || candidate.units_per_rev % 60000u != 0 ||
+        (candidate.turn_rpm != 0 && (candidate.units_per_rev == 0 || candidate.units_per_rev % 60000u != 0 || candidate.per_turns != 1 ||
                                      candidate.turn_accel == 0))) {
         ctx->ok = false;
         return;

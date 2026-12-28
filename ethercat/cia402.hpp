@@ -409,19 +409,23 @@ struct Drive {
     // (0x608F: 51200 per turn on a ClearPath-EC -E, 12800 on a -R). One turn of
     // the motor is `units_per_rev` motion units and `encoder_per_rev` drive
     // counts, and every position and speed is converted where the frame is
-    // packed and unpacked. 1:1 until set_scale() is called.
+    // packed and unpacked. 1:1 until set_scale() is called. Where one turn is no whole
+    // number of units both stand for several turns (`per_turns` in the topology).
     uint32_t encoder_per_rev = 1;
     uint32_t units_per_rev   = 1;
     ethercat::FramedPosition framed;   // the same, for whoever compares two drives
     int64_t  wire_position   = 0;      // 0x6064, carried on past its 32 bits
     bool     wire_seen       = false;
 
-    void set_scale(uint32_t encoder, uint32_t units) noexcept {
-        if (encoder == 0 || units == 0) return;
-        encoder_per_rev = encoder;
+    // False, and nothing changed, if a number is 0 or the counts of `turns` do not fit.
+    bool set_scale(uint32_t encoder, uint32_t units, uint32_t turns = 1) noexcept {
+        const uint64_t counts = static_cast<uint64_t>(encoder) * turns;
+        if (counts == 0 || counts > UINT32_MAX || units == 0) return false;
+        encoder_per_rev = static_cast<uint32_t>(counts);
         units_per_rev   = units;
         wire_base       = 0;
         wire_seen       = false;
+        return true;
     }
 
     // One drive, two ways to count: a table is positioned in fractions of a degree
