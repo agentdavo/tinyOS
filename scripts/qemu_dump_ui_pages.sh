@@ -298,8 +298,13 @@ try:
     fd = proc.stdout.fileno()
 
     READY_BANNER = b"miniOS CLI ready."
-    read_until(fd, READY_BANNER, 90.0)
-    read_until(fd, PROMPT, 30.0)
+    boot = read_until(fd, READY_BANNER, 90.0)
+    # The prompt follows the banner at once and may have come with it, whole or in part, and
+    # read_until gives back all it took. Then RETURN brings a new one.
+    if PROMPT not in boot[boot.index(READY_BANNER):]:
+        proc.stdin.write(b"\r")
+        proc.stdin.flush()
+        read_until(fd, PROMPT, 30.0)
     time.sleep(3.0)
     drain_quiet(fd, settle=0.4, max_wait=1.5)
 
