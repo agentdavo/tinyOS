@@ -1,67 +1,122 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
-# Locked spindle and axial gear root finishing
+# Involute gears from solid with a locked spindle
 
-Select [spur](sim.html#demo=shape&view=work) or [helical](sim.html#demo=shape_helix&view=work)
-and press RESET then START. The simulated ER holder in T19 carries an
-ideal relieved circular button, nominal Ø4. The paths and pre-cut slots
-use its simulated measured radius of 2.010 mm. The magazine and controller retain
-the T19 slot mill record. Only these two simulated stocks substitute
-the edge in the 3D model. **Never use a slot mill for this operation.**
+In [sim.html](sim.html) choose [Spur involute](sim.html#demo=shape&view=work)
+or [Helical involute](sim.html#demo=shape_helix&view=work). Both start
+with an unbored cylinder. The slider and Replay cuts show the planned top
+section independently of the machine. Teal traces the final gap, amber the
+cutter. RESET then START runs the actual streamed program. The 3D stock
+changes only when the measured tool passes through it. Fit fresh stock
+before restarting. The full simulated cycle takes many hours.
 
-## What the paths demonstrate
+**Simulation only.** In the two studies T19 represents a relieved circular
+button of measured radius 2.010 mm. The physical tool record is still a
+slot mill. Never run the program on hardware or use that mill as a shaper.
+The ideal edge has no preferred azimuth. A fixed single-sided edge cannot
+follow the same XY orbit. This is axial form shaping with a stationary
+tool. Hobbing requires rotation of the hob.
 
-X and Y move the tool around the circumference, indexing every 18°.
-A round edge has no preferred azimuth. A one-sided tool would need to
-be reoriented or the work would need to index. The spindle stays locked
-through all 40 downstrokes. This is intermittent axial shaping of
-pre-cut spaces. Conventional hobbing needs a rotating cutter.
+## Geometry and sequence
 
-The examples use a 20-space, module 4 external gear with a 4 mm face.
-G54 is at the centre of its top, 50 mm above the table. The stock already
-has its flanks and rounded slots, with 40 µm left at each root.
-The cutter feeds through Z, clears radially below the blank, rises
-outside it, then moves to the next approach. The support leaves the
-underside clear. Never assume a solid fixture has this clearance.
+| Parameter | Spur | Right-hand helix |
+|---|---:|---:|
+| Normal module / teeth / normal pressure angle | 4 / 20 / 20° | 4 / 20 / 20° |
+| Helix angle | 0° | 6° |
+| Blank OD × face, mm | 88 × 4 | 88.441 × 4 |
+| Pitch diameter, mm | 80 | 80.441 |
+| Root diameter, mm | 70 | 70.441 |
+| Mid-face stock above the end profile | 0 | 8 µm |
+| Strokes per space / gear | 1,370 / 27,400 | 1,370 / 27,400 |
+| Estimated removal, cm³ | 4.58 | 4.59 |
+| Estimated controller time at 100% | 13 h 56 min | 14 h 30 min |
 
-* The spur program holds A and C at zero. Each pass removes a nominal
-  20 µm radially.
-* The 6° right-hand example varies C by about 0.599° through the 4 mm
-  face. For height h relative to the top, C in radians is h × tan(helix)
-  divided by pitch radius. C returns at clearance after each stroke.
-  The axis signs follow this simulator's negative table rotations.
-* The helical example varies A from +0.04° to −0.04°. Y and Z compensate
-  for the 25 mm trunnion pivot. X and Y program the radial relief. The
-  centre retains 8 µm more material than the ends, with 16 µm radial
-  cuts at the centre and 20 µm at the ends. This is an example of root
-  crowning. The program does not generate or certify involute flank crown.
+G54 is at the top centre of the blank, 50 mm above the table. The stand
+leaves room for the button to exit. Per space the button opens a 9 mm
+deep central slot in 450 steps, then tracks each root corner, base tangent
+and involute flank in 460 steps per side. Each branch starts from the open
+central groove. The maximum nominal centre increment on a cutting branch
+is 20 µm. Actual chip thickness varies around the engaged arc and is
+smaller on many cuts. Branch changes and clearance motions are independent
+of this increment.
 
-The blank uses polar sections sampled at 13 heights. Measured tool
-positions intersect the sections on the downstroke. Each individual
-space records the round edge sweep. The model checks lead, overcut,
-return direction and spindle lock. It idealises the neck and corners.
-Cutting forces, chip escape, relief angles, tilt-induced contact and
-elastic deflection need independent validation. 20 µm is programmed
-infeed, not an accuracy claim or a proven chip load.
+The [normal-system gear equations](https://www.kggear.co.jp/en/wp-content/themes/bizvektor-global-edition/pdf/9.3_Calculation-for-the-Normal-standard-helical-gear_TechnicalData_KGSTOCKGEARS.pdf)
+use pitch radius r = mₙ z / (2 cos β). The transverse pressure angle
+satisfies tan αₜ = tan αₙ / cos β. Base radius rb = r cos αₜ. For each
+roll parameter t the radius is rb √(1+t²). The space half-angle is the
+base half-angle plus t − atan(t). Offset the contact point along the
+normal into the gap by the tool radius. Arc length along this offset is
+rb t²/2 + Rtool t. The path samples equal arc lengths. Below the base circle
+the model uses a tangent extension, round tool fillet and circular root.
+This root differs from a hob-generated trochoid. Check mating tip clearance,
+root strength and contact ratio for the intended pair.
 
-## Codes and verification
+C follows the helix through the face by approximately 0.599° using
+C = h tan β / r in radians, where h is signed height from the top.
+A varies from +0.04° to −0.04° around a pivot 25 mm below G54. Y and Z
+compensate this motion. Eight linear intervals approximate the parabolic
+8 µm increase in cutter offset at mid-face. This leaves extra material
+on both flanks and the root. The model assumes transverse disc contact.
+It omits edge-plane tilt, tool clearance angles, elastic deflection,
+runout, chip packing, retention and fixture compliance.
 
-| Block | Purpose |
-|---|---|
-| M85 P1 | Simulator setup guard before any motion. A native miniOS build refuses this block |
-| G90 G21 G54 G94 G61 | Absolute millimetres, work coordinates, feed per minute and exact stops |
-| M5, T19 M6, M37 | Stop, change holder and measure |
-| M19 R0 | Orient once and engage the configured toothed lock |
-| M85 | New miniOS check for a confirmed ring at the commanded angle with spindle drive off and C in positioning mode |
-| G43 H19 | Apply the measured length |
-| G0, G1 | Position clear, then interpolate X Y Z A C as posted |
-| M18 | Release only once clear of the work |
+## Force and time estimates
 
-M85 is a separate check before each downstroke. The existing ring service
-monitors engagement and trips on loss. Servo orientation alone fails M85.
-Program restart across this check is refused. Use a fresh blank and start
-from the beginning. M86–M88 remain dedicated to skiving. P1 checks only
-the virtual setup. Always use plain M85 to check engagement. Keep these
-programs off hardware. Other controllers may interpret these codes differently.
+The simulator uses the existing material inputs in [sim_physics.js](sim_physics.js).
+A [Kienzle cutting-force model](https://document.kdu.edu.ua/info_zab/131_1946.pdf#page=80)
+integrates kc1.1 × h^(1−mc) × ds along the engaged edge, with h and ds in
+mm. At 720 points around the button the local uncut thickness is the inward
+normal distance to the preceding cut, clipped to the OD and the opened slot.
+The peak is the highest predicted axial force at an end or the middle.
+The mean weights each stroke equally and uses the two ends and mid-face
+with Simpson weights. It excludes return and setup time.
+
+| Material assumption | kc1.1, N/mm² | mc | Peak Z, N | Mean Z spur / helical, N |
+|---|---:|---:|---:|---:|
+| C45 steel | 1,700 | 0.25 | 396 | 208 / 208 |
+| 6082 aluminium | 700 | 0.25 | 163 | 85 / 86 |
+
+These are screening estimates. The material constants have not been
+calibrated for this edge at 6 mm/s. At low speeds and micron-scale
+thickness, ploughing, built-up edge and edge radius can dominate.
+The force is axial. It does not give spindle holding torque or the X/Y
+reactions. The display reports planned load for the active stroke.
+The controller dynamics receive no synthetic shaping load. No stress,
+tool life or safe feed rating follows from these estimates.
+
+Each downstroke goes from Z +1 to −5 relative to the face at F360.
+At constant feed this alone takes 7 h 37 min for the gear, including
+5 h 04 min in the face. The button clears underneath at F900, first
+centring the neck on flank passes, and returns outside the OD. The time
+model interpolates miniOS exact-stop intervals measured in a sparse
+motion-only sample at one azimuth. It accounts for setup, the change
+between flanks, index moves and shutdown. These projections exclude
+manual work, wear checks, tool changes during the cut, streaming stalls
+and variation with azimuth. The displayed times are simulated machine
+time, independent of browser playback speed.
+
+## Control and verification
+
+* M85 P1 rejects the demo on native miniOS before setup. Other controllers
+  can interpret these words differently. Unexpanded templates end at M30.
+* M5, G28, T19 M6 and M37 prepare the tool. M19 R0 engages the toothed
+  coupling once. G43 H19 applies the measured length. Plain M85 checks
+  positive engagement before every stroke. The ring service monitors loss.
+  G61 selects exact stops. G0 and G1 post X Y Z A C positions. M18 releases
+  only after clearance. No servo-only holding torque is credited.
+* Save full simulation G-code in the page exports the same stream used by
+  START. The two checked-in templates expand with [sim_shape.js](sim_shape.js).
+  `node scripts/shape_demo.js` writes the full files under `build/`.
+* `node scripts/shape_demo.js --check` verifies the rounded posted vertices,
+  cutter step, swept profiles at 13 heights, crown, volume and numerical
+  force convergence. The ideal geometric profile calculation uses 5 µm
+  radial bins. The 3D display uses 50 µm bins, with angular limits obtained
+  from the encoder positions. Neither establishes machine accuracy.
+* `node scripts/sim_shape_test.js` replays every stroke on the 3D stock using ideal poses.
+* After `make wasm`, `node scripts/wasm_shape_test.js` checks an open lock
+  and the first five complete downstrokes in each full stream.
+  `node scripts/shape_time.js` repeats the sparse timing measurement without
+  stock. It deliberately skips material and cannot be used for cutting.
+  A complete multi-hour controller run has not been performed.
 
 ## Holding torque
 
@@ -85,7 +140,3 @@ not predictions of button force. The existing 48-tooth lock sizing uses
 a separate turning case of 2,000 N at 22 mm. Confirm the hardware, tooth
 contact, clamp pressure, retention and monitored loss response before any
 physical trial. The simulator cannot establish an allowable torque.
-
-Regenerate with `node scripts/shape_demo.js`. Check the files with
-`node scripts/shape_demo.js --check`. Build using `make wasm`, then
-run `node scripts/wasm_shape_test.js` to exercise both programs.

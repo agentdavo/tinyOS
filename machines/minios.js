@@ -62,6 +62,14 @@
     async loadFile(file) {
       const max = this.x.sim_text_size() - 2;
       const head = new Uint8Array(await file.slice(0, max).arrayBuffer());
+      return this.openStream(file,head);
+    }
+    /** Generated demos already have their bytes in memory. Install the head
+     * synchronously so RESET, program selection and stock changes stay atomic. */
+    loadGenerated(bytes) {
+      return this.openStream(new Blob([bytes]),bytes.subarray(0,this.x.sim_text_size()-2));
+    }
+    openStream(file,head) {
       new Uint8Array(this.x.memory.buffer, this.x.sim_text(), head.length).set(head);
       if (this.x.sim_open_file(file.size, head.length) !== 1) return false;
       this.file = file;

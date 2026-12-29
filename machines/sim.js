@@ -196,12 +196,30 @@
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
     return r;
   };
+  let expanded=null, download="";
+  function showProgram(name,template){
+    if(download) URL.revokeObjectURL(download);
+    expanded=null; download="";
+    $("shapePost").hidden=true;
+    const posted=/^demo_shape(_helix)?\.ngc$/.test(name);
+    $("program").readOnly=posted;
+    if(posted){
+      const job=SimShape.plan(name.includes("helix"));
+      const text=SimShape.post(job,template);
+      expanded=new TextEncoder().encode(text);
+      const link=$("shapePost");
+      link.hidden=false;
+      link.download=name;
+      link.href=download=URL.createObjectURL(new Blob([expanded],{type:"text/plain"}));
+      $("program").value=text.slice(0,text.lastIndexOf("\n",3500))+"\n(Excerpt only. The complete program streams during START.)";
+    }else $("program").value=template;
+  }
   let wasm, os = null, dead = "", last = null, crash = "";
   let stopped = false;                                        // miniOS calls a stopped program complete too
   try {
     const [bin, demo] = await Promise.all([get("miniOS.wasm"), get($("demo").value)]);
     wasm = await bin.arrayBuffer();
-    $("program").value = await demo.text();
+    showProgram($("demo").value,await demo.text());
     shown = $("demo").value;
   } catch (e) {
     $("hint").textContent = `miniOS did not load (${e.message}). Build it with "make wasm" and open this page through machines/serve.sh.`;
@@ -229,9 +247,9 @@
   }
   let refused = false;                                        // because a program runs: RESET ends it, then it is loaded
   function load() {
-    const ok = call((o) => o.loadProgram($("program").value));
+    const ok = call((o) => expanded ? o.loadGenerated(expanded) : o.loadProgram($("program").value));
     refused = !ok && !!os && !dead && running(call((o) => o.state()));
-    $("loaded").textContent = ok ? "Loaded." : refused ? "miniOS is still running the program before it. Press RESET: that stops it and loads this one."
+    $("loaded").textContent = ok ? (expanded ? "Streaming "+(expanded.length/1e6).toFixed(1)+" MB · simulation only." : "Loaded.") : refused ? "miniOS is still running the program before it. Press RESET: that stops it and loads this one."
       : dead || !os ? "Not loaded: miniOS is not running." : "Not loaded: the text is over 256 KB. Open it as a file.";
     return !!ok;
   }
@@ -243,7 +261,7 @@
     $("loaded").textContent = ok ? `Loaded ${file.name} (${mb < 1 ? Math.ceil(file.size / 1024) + " KB" : mb.toFixed(1) + " MB"}).`
       : file.size > 1024 * 1048576 ? "Not loaded: the file is over 1024 MB."
       : "Not loaded: a program is running, or the file cannot be read.";
-    if (ok) shown = "";
+    if (ok) { shown = ""; showProgram("",""); }
     if (ok) $("program").value = os.readProgram().slice(0, 4000) + (file.size > 4000 ? "\n(the rest is in the file)" : "");
   }
   $("open").addEventListener("click", () => $("file").click());
@@ -282,14 +300,96 @@
     $("truth").textContent = $("errors").checked ? `Really: line of A in Y ${um(0)}, Z ${um(1)} µm, tilted about Y ${um(2)}, Z ${um(3)} µrad; line of C in X ${um(4)}, Y ${um(5)} µm, tilted about X ${um(6)}, Y ${um(7)} µrad; from square X to Y ${um(8)}, X to Z ${um(9)}, Y to Z ${um(10)} µrad; the rails of X, Y and Z are bent by ${[0, 1, 2].map((a) => (1000 * Math.max(...[0, 2].map((k) => Math.abs(truth[11 + 4 * a + k])))).toFixed(1)).join(", ")} µm; at the end of its travel X has pitched by ${um(23)} and rolled by ${um(24)} µrad, Y pitched by ${um(25)}, rolled by ${um(26)} and yawed by ${um(27)}; Y is ${um(28)} and Z ${um(29)} µm in a metre longer than X; the table gives way as its own weight makes it; the laser is ${beam.map((v) => (v < 0 ? "" : "+") + Math.round(v * 1000)).join(" and ")} µm beside its place in Y and Z (M37 P3). miniOS does not know this.` : "";
   }
   $("errors").addEventListener("change", spoil);
+  // The plan view never changes encoder stock or skips controller motion.
+  // Draw both a complete disc and the tooth being cut, in a radial frame.
+  const seek=$("shapeSeek"), play=$("shapePlay"), plot=$("shapePlot").getContext("2d");
+  let frameId=0, finished;
+  function stopPreview() {
+    cancelAnimationFrame(frameId);frameId=0;play.textContent="Replay cuts";
+  }
+  function preview() {
+    const job=mill.block.job;
+    if(!job) return;
+    const {w,path}=job, done=+seek.value, per=path.length;
+    const k=Math.max(0,Math.ceil(done/per)-1), count=done-k*per, pitch=Math.PI*2/w.z;
+    const cur=SimShape.section(job);
+    for(let i=0;i<count;i++) SimShape.cut(cur,path[i].end);
+    const ctx=plot;
+    ctx.setTransform(2,0,0,2,0,0);
+    ctx.fillStyle="#102732";ctx.fillRect(0,0,288,172);
+    const polar=(r,a)=>ctx.lineTo(r*Math.cos(a),r*Math.sin(a));
+    function profile(sec) {
+      polar(w.tip,-pitch/2);
+      const low=sec?sec.lo[0]:0, high=sec?sec.hi[0]:0;
+      for(let i=1;i<=8;i++) polar(w.tip,-pitch/2+(low+pitch/2)*i/8);
+      if(sec){
+        for(let i=0;i<=sec.n;i++) polar(Math.max(sec.floor,w.tip-i*sec.dr),sec.lo[i]);
+        for(let i=sec.n;i>=0;i--) polar(Math.max(sec.floor,w.tip-i*sec.dr),sec.hi[i]);
+      }
+      for(let i=1;i<=8;i++) polar(w.tip,high+(pitch/2-high)*i/8);
+    }
+    ctx.save();ctx.translate(77,80);ctx.scale(1.56,-1.56);ctx.rotate(Math.PI/2);
+    ctx.beginPath();
+    for(let i=0;i<w.z;i++){
+      profile(i<k?finished:i===k?cur:null);
+      ctx.rotate(pitch);
+    }
+    ctx.closePath();ctx.fillStyle="#b6cbd1";ctx.fill();
+    ctx.restore();
+    ctx.save();ctx.beginPath();ctx.rect(155,8,130,138);ctx.clip();
+    ctx.translate(219,82);ctx.scale(10,-10);ctx.rotate(Math.PI/2);ctx.translate(-40,0);
+    ctx.beginPath();profile(cur);ctx.lineTo(32,8);ctx.lineTo(32,-8);ctx.closePath();
+    ctx.fillStyle="#b6cbd1";ctx.fill();
+    ctx.beginPath();profile(finished);ctx.lineWidth=.13;ctx.strokeStyle="#44d6be";ctx.stroke();
+    if(count){
+      const p=path[count-1].end;
+      ctx.beginPath();ctx.arc(p.x,p.y,SimShape.tool,0,2*Math.PI);
+      ctx.fillStyle="#ffb75e88";ctx.fill();ctx.strokeStyle="#ffc26c";ctx.stroke();
+    }
+    ctx.restore();ctx.fillStyle="#d9ecee";ctx.font="12px Segoe UI, sans-serif";
+    ctx.fillText("Top face",51,163);ctx.fillText("Space "+(k+1)+" / "+w.z,185,163);
+    $("shapeCount").textContent=done.toLocaleString()+" / "+job.total.toLocaleString();
+  }
+  seek.oninput=()=>{stopPreview();preview();};
+  play.onclick=()=>{
+    if(frameId){stopPreview();return;}
+    const start=performance.now(), first=+seek.value===+seek.max?0:+seek.value;
+    play.textContent="Pause";
+    const tick=now=>{
+      seek.value=Math.min(+seek.max,first+Math.floor((now-start)*seek.max/20000));
+      preview();
+      if(+seek.value<+seek.max) frameId=requestAnimationFrame(tick);else stopPreview();
+    };
+    frameId=requestAnimationFrame(tick);
+  };
+  const minutes=t=>Math.floor(Math.round(t/60)/60)+" h "+String(Math.round(t/60)%60).padStart(2,"0")+" min";
+  function study() {
+    stopPreview();
+    const j=mill.block.job;
+    if(!j) return;
+    finished=SimShape.section(j);
+    for(const p of j.path) SimShape.cut(finished,p.end);
+    seek.max=j.total;seek.value=j.total;
+    $("shapeTitle").textContent=(j.helix?"6° helix · 8 µm crown":"Spur involute")+" · Ø"+(2*j.w.tip).toFixed(2);
+    preview();
+    updateLoads();
+  }
+  function updateLoads(){
+    const j=mill.block.job;
+    if(!j) return;
+    const mat=SimPhysics.MATERIAL[cutting.material], force=mill.block.load=SimShape.loads(j,mat);
+    $("shapeStats").textContent=mat.name+" · estimated Z cutting force\n"+
+      Math.round(force.peak)+" N peak · "+Math.round(force.mean)+" N mean in cut\n"+
+      minutes(SimShape.seconds(j))+" estimated cycle · "+(force.volume/1000).toFixed(2)+" cm³ chips";
+  }
   const renew = () => {
     mill.stock($("stock").value, askew()); mill.forget();
     $("shapeStudy").hidden = !mill.block.shaping;
-    $("shapeStatus").textContent = "";
+    $("shapeStatus").textContent = ""; study();
   };
   $("block").addEventListener("click", renew);
   $("sweep").addEventListener("click", () => flying.clear());
-  $("material").addEventListener("change", (e) => { cutting.material = e.target.value; });
+  $("material").addEventListener("change", (e) => { cutting.material = e.target.value; updateLoads(); });
   $("fluid").addEventListener("change", (e) => { flying.group.visible = e.target.checked; });
   $("picture").addEventListener("change", (e) => { byHand = true; picture(e.target.value); resize(); });
   $("stock").addEventListener("change", renew);
@@ -297,7 +397,7 @@
   let set = null;                                             // the demo whose work is not on the table yet
   $("demo").addEventListener("change", async () => {
     const d = $("demo");
-    try { $("program").value = await (await get(d.value)).text(); } catch (e) { $("loaded").textContent = `Not loaded (${e.message}).`; return; }
+    try { const name=d.value, data=await (await get(name)).text(); if(name!==d.value) return; showProgram(name,data); } catch (e) { $("loaded").textContent = `Not loaded (${e.message}).`; return; }
     shown = d.value; ran = starting = false;
     set = d.selectedOptions[0].dataset;
     if (load()) setUp();                                      // else the work in the machine stays
@@ -461,10 +561,9 @@
     showResponse(Math.round(turning ? s.table_rpm : s.spindle_rpm), SimPhysics.toothCount(held), turning);
     if (mill.block.shaping) {
       const b=mill.block;
-      let strokes=0;
-      for (let k=0;k<b.w.z;k++) strokes+=b.visits[k];
+      const strokes=b.strokes;
       const locked=s.lock_state===3 && s.lock_ring===1000;
-      $("shapeStatus").textContent = `${locked ? "Lock engaged" : "Lock unconfirmed"} · ${strokes}/40 strokes · ${(s.pos_c/1e4).toFixed(3)}° C`;
+      $("shapeStatus").textContent = `${locked ? "Lock engaged" : "Lock open"} · ${strokes}/${b.job.total} strokes · ${(s.pos_c/1e4).toFixed(3)}° C`;
     }
     text($("skew"), `The encoders are ${(Math.abs(s.enc_y2 - s.enc_y) / 10240).toFixed(3)} mm apart. miniOS stops the machine at ${(s.max_skew / s.units_per_mm).toFixed(1)} mm.`);
     const c = cutting.out, deg = (v) => `${v.toFixed(v < 100 ? 1 : 0)} °C`;
@@ -475,6 +574,12 @@
     if (mill.block.shaping) {
       // The rotary cutting model cannot infer loads from a stationary insert.
       for (const k of ["power","force","torque","bend","tool","hot","grow","limit"]) say[k] = "Unmodelled";
+      const b=mill.block;
+      if(b.active>=0 && b.load) {
+        const f=b.load.stroke(b.active);
+        say.force="≈ "+Math.round(f)+" N axial";
+        say.power="≈ "+(f*.006).toFixed(2)+" W at 360 mm/min";
+      } else { say.force="–"; say.power="–"; }
       say.chips = mill.block.removed.toFixed(2) + " mm³";
     }
     for (const k of Object.keys(say)) text($("c_" + k), say[k]);

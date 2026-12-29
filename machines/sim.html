@@ -118,17 +118,23 @@
       <option value="demo_millturn.ngc" data-stock="round">Turning, drilling and milling</option>
       <option value="demo_gear_both.ngc" data-stock="both" data-material="steel">Steel gear, helical teeth outside and inside</option>
       <option value="demo_gear.ngc" data-stock="gear">Helical gear, skived</option>
-      <option value="demo_shape.ngc" data-stock="shape" data-look="work">Locked spindle · XY spur root finishing</option>
-      <option value="demo_shape_helix.ngc" data-stock="shape_helix" data-look="work">Locked spindle · XY helical roots + crown</option>
+      <option value="demo_shape.ngc" data-stock="shape" data-look="work" data-material="steel">Spur involute · solid blank</option>
+      <option value="demo_shape_helix.ngc" data-stock="shape_helix" data-look="work" data-material="steel">Helical involute · solid + crown</option>
       <option value="demo_ring.ngc" data-stock="ring">Ring gear, skived</option>
       <option value="demo_tools.ngc" data-stock="block" data-look="pot">Watch the tools being changed</option>
       <option value="demo_probe.ngc" data-stock="block" data-crooked="1">Probe a crooked block, mill it, check it</option>
       <option value="demo_probe_cal.ngc" data-stock="gauge">Calibrate the probe in a ring gauge</option>
       <option value="demo_ball.ngc" data-stock="ball" data-errors="1">Find the errors of all five axes with a ball (18 minutes, try 10×)</option></select></label></div>
     <div id="shapeStudy" hidden>
-      <strong>Axial root finishing · simulation only</strong>
-      <p class="note">Virtual Ø4 round button in the T19 holder. Never use the standard slot mill. XY indexes 20 pre-cut spaces. Two downstrokes remove up to 20 µm each. The helical demo adds C lead and a small compensated A rock. Cutting loads are unverified.</p>
-      <p id="shapeStatus" role="status"></p>
+      <strong id="shapeTitle"></strong>
+      <p class="note">Solid disc · 20 teeth · normal module 4 · 20° pressure angle · 4 mm face · 20 µm maximum step</p>
+      <canvas id="shapePlot" width="576" height="344" style="width:100%;display:block;margin:8px 0;border-radius:5px" aria-label="Planned top section and magnified tooth space"></canvas>
+      <label>Preview <input id="shapeSeek" type="range" min="0" max="27400" aria-label="Preview completed strokes" style="flex:1"></label>
+      <div class="row"><button id="shapePlay">Replay cuts</button><output id="shapeCount"></output></div>
+      <p id="shapeStats" style="margin:8px 0;white-space:pre-line"></p>
+      <p id="shapeStatus" class="note"></p>
+      <p class="note" style="margin:6px 0">Simulation only · virtual T19 button. Preview is independent of START. Estimates assume 100% feed. Edge wear, rubbing and machine deflection are excluded.</p>
+      <a id="shapePost">Save full simulation G-code</a>
     </div>
     <textarea id="program" spellcheck="false"></textarea>
     <div class="row" style="margin-top:8px">
@@ -141,7 +147,7 @@
     <h2>Work</h2>
     <div class="row">
       <button id="block">New workpiece</button>
-      <label>Stock <select id="stock"><option value="block">Block 80 × 80 × 50</option><option value="round">Round 96 × 50</option><option value="gear">Gear blank</option><option value="ring">Ring gear blank</option><option value="both">Blank for teeth outside and inside</option><option value="shape">Pre-slotted spur · virtual button</option><option value="shape_helix">Pre-slotted helix · virtual button</option><option value="gauge">Ring gauge 50 mm, for the probe</option><option value="ball">20 mm ball on a block, for the probe and the axes</option></select></label>
+      <label>Stock <select id="stock"><option value="block">Block 80 × 80 × 50</option><option value="round">Round 96 × 50</option><option value="gear">Gear blank</option><option value="ring">Ring gear blank</option><option value="both">Blank for teeth outside and inside</option><option value="shape">Solid spur · virtual button</option><option value="shape_helix">Solid helix · virtual button</option><option value="gauge">Ring gauge 50 mm, for the probe</option><option value="ball">20 mm ball on a block, for the probe and the axes</option></select></label>
       <label>Speed <select id="speed"><option value="1">1×</option><option value="4">4×</option><option value="10">10×</option></select></label>
     </div>
     <div style="margin-top:8px"><label><input type="checkbox" id="crooked"> Put the workpiece down crooked, for the probe to find</label>
@@ -244,6 +250,7 @@
 <script src="minios.js"></script>
 <script src="sim_tools.js"></script>
 <script src="sim_gear.js"></script>
+<script src="sim_shape.js"></script>
 <script src="sim_heat.js"></script>
 <script src="sim_stock.js"></script>
 <script src="sim_frame.js"></script>

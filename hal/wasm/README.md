@@ -189,7 +189,7 @@ Paste one into the page, or use **Open a file…** for anything over 256 KB, up 
 - At the ends of X with the tool below about 100 mm above the table, the spindle
   meets the drive or the bearing of the tilting table. miniOS does not check for
   collisions.
-- Standard gear blanks take a skiving cutter. The [axial finishing demos](../../machines/SHAPING.md)
-  use separate pre-slotted blanks and a virtual round button in T19.
+- Standard gear blanks take a skiving cutter. The [axial shaping demos](../../machines/SHAPING.md)
+  start with solid discs and use a virtual round button in T19.
 - The block is a height field with cells of 0.25 mm: the tool can cut from any angle, but not under an
   overhang.
