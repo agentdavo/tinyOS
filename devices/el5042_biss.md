@@ -6,9 +6,9 @@
 
 ## Why it pairs cleanly with ClearPath-EC
 
-- **Same DC sync scheme**. EL5042 `AssignActivate=0x0300` (DC-Sync OpMode) matches ClearPath's `0x0300`. Both terminals latch their measurement at the SYNC0 edge, so a pair of samples arriving in the same TxPDO frame correspond to the *same* instant within ~tens of nanoseconds. Without DC-Sync, the two positions would be offset by the cycle-time jitter (hundreds of µs) and the outer loop would chase that jitter instead of real error.
+- **Distributed clocks**. The [physical rotary group](../HARDWARE_PORT.md#timing-checks) uses the EL5042 DC mode with AssignActivate 0x0300. Both channels share one terminal. A common frame number and programmed SYNC0 phase do not prove the installed sample skew. Measure it during commissioning.
 - **64-bit absolute position**. BiSS-C supports multiturn absolute encoders; EL5042 reports `0x6000:17 / 0x6010:17 Position : ULINT (64 bit)` in the Standard TxPDO so there is no wrap-around bookkeeping in the master. Compact TxPDO falls back to 32-bit UDINT if bandwidth matters.
-- **Input-shift time under DC-Sync** is published in 0x1C33:3 like any EtherCAT device — the master can read it, subtract it from the host timestamp, and obtain the corrected sample instant.
+- **Input shift**. Include the terminal and encoder latencies when comparing ring readings to drive feedback. The angle monitor uses same-frame ring samples.
 
 ## Mailbox / SM / FMMU / DC (from ESI)
 

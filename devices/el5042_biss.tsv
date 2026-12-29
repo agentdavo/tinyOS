@@ -1,8 +1,7 @@
 # Beckhoff EL5042 2-channel BiSS-C encoder interface
 # Source: Beckhoff EL5xxx.xml lines ~106671-113000, RevisionNo 0x00100000 entry
 # Role: secondary (load-side) position feedback for dual-loop motion control.
-#       Pairs with ClearPath-EC - both DC-sync at AssignActivate=0x300, so their
-#       TxPDO samples are captured at the same SYNC0 instant.
+#       SYNC0 phase and cycle must be checked with the other devices.
 
 # === Device identity ===
 device	type=encoder	name=EL5042	vid=0x00000002	pid=0x13B23052	rev_min=0x00100000	profile=5001	channels=2	dc_assign=0x0300	sync_modes=DC-Sync|SM-Sync	ebus_current_ma=120
@@ -117,5 +116,6 @@ od	0x8018	0x18	8	u8	rw	0	Ch2 Mode (0=BiSS-C, 1=SSI)
 # === DC sync telemetry (read-only, ESI-defined) ===
 od	0x1C32	0x03	32	u32	ro	-	SM2 Output Shift Time (ns) - N/A, no outputs
 od	0x1C33	0x03	32	u32	ro	-	SM3 Input Shift Time (ns) - subtract to get true sample instant
+od	0x1C33	0x08	16	u16	rw	-	Command 1 requests minimum cycle calculation
 od	0x1C33	0x05	32	u32	ro	-	SM3 Minimum Cycle Time (ns)
 od	0x1C33	0x06	32	u32	ro	-	SM3 Calc+Copy Time (ns)

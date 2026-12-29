@@ -128,11 +128,11 @@ The phase loop compares the two ring readings from a common frame. The dialog
 estimates speed over 200 ms from the shaft counters. Resolution, relative
 sample delay, installed accuracy and mechanical runout need independent checks.
 
-**Physical hobbing is on hold.** The [embedded machine](../devices/embedded_topology.tsv)
-has an X scale, a main spindle labelled C and a tool spindle labelled B.
-It has no independent turning table, A tilt or mapped pair of rings.
-A terminal definition in the device database cannot establish installed wiring.
-No address from the simulator is assigned to hardware.
+**Physical hobbing is on hold.** The [physical topology](../devices/embedded_topology.tsv)
+now maps A, C and S on ec0 with both ring inputs on one EL5042 at slot 5.
+The [hardware plan](../HARDWARE_PORT.md#physical-ethercat-plan-for-the-rotary-axes)
+lists the proposed order and timing checks. Actual slave identities, feedback
+and installed timing still need verification.
 
 M85 P1 remains a simulation guard. Native M81–83 and HOBRUN.NGC generation
 require a machine-specific [qualification](../machine/hobbing.hpp) which is

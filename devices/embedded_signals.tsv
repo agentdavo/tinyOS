@@ -43,22 +43,26 @@ signal	name=probe_signal_raw	source=ec.ai_bip	master=0	slave=3	channel=0	value_t
 
 # Richer field-level PDO / drive bindings for heterogeneous EtherCAT nodes.
 signal	name=x_scale_raw	source=ec.tx_pin	master=0	slave=4	pin=ch1_position_compact	value_type=int
-signal	name=x_servo_status	source=ec.statusword	master=0	slave=5	value_type=int
-signal	name=x_servo_pos	source=ec.position_actual	master=0	slave=5	value_type=int
-signal	name=x_servo_inputs	source=ec.digital_inputs	master=0	slave=5	value_type=int
-signal	name=x_servo_outputs	source=ec.digital_outputs	master=0	slave=5	value_type=int	writable=1
-signal	name=main_spindle_status	source=ec.statusword	master=1	slave=0	value_type=int
-signal	name=main_spindle_pos	source=ec.position_actual	master=1	slave=0	value_type=int
-signal	name=tool_spindle_mode	source=ec.drive_mode	master=1	slave=1	value_type=int
+signal	name=x_servo_status	source=ec.statusword	master=0	slave=6	value_type=int
+signal	name=x_servo_pos	source=ec.position_actual	master=0	slave=6	value_type=int
+signal	name=x_servo_inputs	source=ec.digital_inputs	master=0	slave=6	value_type=int
+signal	name=x_servo_outputs	source=ec.digital_outputs	master=0	slave=6	value_type=int	writable=1
+signal	name=a_servo_status	source=ec.statusword	master=0	slave=9	value_type=int
+signal	name=a_servo_pos	source=ec.position_actual	master=0	slave=9	value_type=int
+signal	name=c_servo_status	source=ec.statusword	master=0	slave=10	value_type=int
+signal	name=c_servo_pos	source=ec.position_actual	master=0	slave=10	value_type=int
+signal	name=main_spindle_status	source=ec.statusword	master=0	slave=11	value_type=int
+signal	name=main_spindle_pos	source=ec.position_actual	master=0	slave=11	value_type=int
+signal	name=tool_spindle_mode	source=ec.drive_mode	master=1	slave=0	value_type=int
 
 # Manual pulse generator (handwheel). 32-bit signed cumulative quadrature
-# counter at byte offset 0 of slave 10's TxPDO slot. Slave 10 is a
+# counter at byte offset 0 of slave 12's TxPDO slot. Slave 12 is a
 # placeholder — operator overrides via `mpg bind` or wire_mpg_from_signal
 # resolves at runtime when a real handwheel is attached.
-signal	name=mpg_handwheel	source=ec.tx_s32	master=0	slave=10	offset=0	width=32	value_type=int
+signal	name=mpg_handwheel	source=ec.tx_s32	master=0	slave=12	offset=0	width=32	value_type=int
 
 # Hardware safety inputs on a dedicated multi-channel digital-input slave.
-# Slave 11 is a placeholder — operator overrides via TSV when wiring a real
+# Slave 13 is a placeholder — operator overrides via TSV when wiring a real
 # safety logic terminal (any safety-rated digital-input slave or a generic
 # DI terminal driven through an external safety relay). Until then the
 # registry silently skips the slave read so the symbols stay at their
@@ -70,13 +74,13 @@ signal	name=mpg_handwheel	source=ec.tx_s32	master=0	slave=10	offset=0	width=32	v
 # wire trips the safety path; the field-side adapter (or the safety relay
 # module's own NC->NO inversion) MUST present an active-high bit on the
 # EtherCAT PDO so the kernel logic stays vendor-neutral.
-signal	name=estop	source=ec.di	master=0	slave=11	bit=0	writable=1
-signal	name=door_interlock	source=ec.di	master=0	slave=11	bit=1	writable=1
-signal	name=limit_x_neg	source=ec.di	master=0	slave=11	bit=2	writable=1
-signal	name=limit_x_pos	source=ec.di	master=0	slave=11	bit=3	writable=1
-signal	name=limit_y_neg	source=ec.di	master=0	slave=11	bit=4	writable=1
-signal	name=limit_y_pos	source=ec.di	master=0	slave=11	bit=5	writable=1
-signal	name=limit_z_neg	source=ec.di	master=0	slave=11	bit=6	writable=1
-signal	name=limit_z_pos	source=ec.di	master=0	slave=11	bit=7	writable=1
-signal	name=limit_a_neg	source=ec.di	master=0	slave=11	bit=8	writable=1
-signal	name=limit_a_pos	source=ec.di	master=0	slave=11	bit=9	writable=1
+signal	name=estop	source=ec.di	master=0	slave=13	bit=0	writable=1
+signal	name=door_interlock	source=ec.di	master=0	slave=13	bit=1	writable=1
+signal	name=limit_x_neg	source=ec.di	master=0	slave=13	bit=2	writable=1
+signal	name=limit_x_pos	source=ec.di	master=0	slave=13	bit=3	writable=1
+signal	name=limit_y_neg	source=ec.di	master=0	slave=13	bit=4	writable=1
+signal	name=limit_y_pos	source=ec.di	master=0	slave=13	bit=5	writable=1
+signal	name=limit_z_neg	source=ec.di	master=0	slave=13	bit=6	writable=1
+signal	name=limit_z_pos	source=ec.di	master=0	slave=13	bit=7	writable=1
+signal	name=limit_a_neg	source=ec.di	master=0	slave=13	bit=8	writable=1
+signal	name=limit_a_pos	source=ec.di	master=0	slave=13	bit=9	writable=1

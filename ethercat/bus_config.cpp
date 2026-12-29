@@ -3,6 +3,7 @@
 
 #include "bus_config.hpp"
 #include "master.hpp"
+#include "rotary_sync.hpp"
 #include "pdo.hpp"
 #include "../devices/device_db.hpp"
 #include "../machine/machine_topology.hpp"
@@ -166,6 +167,40 @@ bool configure_bus_at_preop(Master& m) noexcept {
         prefix, n, (unsigned)m.period_us());
     log(buf);
 
+    // A physical rotary group must be complete before we write any drive settings.
+    // The in-kernel loopback deliberately presents a different test bus.
+    std::array<bool, MAX_SLAVES> rings{};
+    std::array<uint16_t, MAX_SLAVES> dc_group{};
+    rotary::Timing timing{m.period_us() * 1000u};
+    const auto& topology = machine::topology::g_service;
+    bool grouped = false;
+#if !MINIOS_FAKE_SLAVE && !defined(__wasm__)
+    for (size_t b = 0; b < topology.binding_count(); ++b) {
+        const auto* e = topology.binding(b);
+        if (!e || e->master_id != m.id() || e->role != machine::topology::Role::Encoder || !e->encoder_bits) continue;
+        const auto* drive = topology.servo_binding_for_axis(e->axis_index);
+        if (!drive || drive->master_id != m.id() || e->slave_index >= n || !m.slave(e->slave_index).station_addr) {
+            log_line(m, "angle feedback missing or on a different master from the drive");
+            return false;
+        }
+        rings[e->slave_index] = true;
+        grouped = true;
+    }
+    if (grouped) {
+        if (m.period_us() != motion::Kernel::DEFAULT_PERIOD_US) {
+            log_line(m, "rotary bus and motion periods differ");
+            return false;
+        }
+        for (size_t b = 0; b < topology.binding_count(); ++b) {
+            const auto* e = topology.binding(b);
+            if (!e || e->master_id != m.id()) continue;
+            if (e->slave_index >= n || !m.slave(e->slave_index).station_addr) {
+                log_line(m, "incomplete physical motion bus");
+                return false;
+            }
+        }
+    }
+#endif
     bool all_ok = true;
     for (size_t i = 0; i < n; ++i) {
         auto& slave = m.slave(i);
@@ -265,6 +300,15 @@ bool configure_bus_at_preop(Master& m) noexcept {
             continue;
         }
         slave.identity_mismatch = false;
+        const bool servo_slot = grouped && topology.servo_binding_for_slave(static_cast<uint8_t>(m.id()), i);
+        if (grouped && ((dev->type == devices::DeviceType::Servo) != servo_slot ||
+            (rings[i] && (dev->type != devices::DeviceType::EncoderInput ||
+                          vid != 2 || pid != 0x13B23052u || rev < 0x00100000u)))) {
+            slave.identity_mismatch = true;
+            log_line(m, "wrong device at a motion or EL5042 slot");
+            all_ok = false;
+            continue;
+        }
         // Per-vendor SM1 Mailbox-In offset: Beckhoff CoE terminals (EL5042,
         // EL3162, EL72xx) place SM1 at 0x1080; ClearPath-EC uses 0x1400.
         slave.sm1_mbox_in_addr = (vid == 0x00000002u) ? 0x1080u : 0x1400u;
@@ -409,6 +453,12 @@ bool configure_bus_at_preop(Master& m) noexcept {
                 "%sslave 0x%04x (%s): mutually exclusive TxPDO assignment detected — refusing SafeOp\n",
                 prefix, (unsigned)station, expected->name);
             log(buf);
+            continue;
+        }
+
+        if (rings[i] && (slave.pdo_layout.tx_size_bytes != 20 || !rotary::standard_pair(m, station))) {
+            log_line(m, "EL5042 requires CH1 + CH2 Standard TxPDOs in order");
+            all_ok = false;
             continue;
         }
 
@@ -568,7 +618,20 @@ bool configure_bus_at_preop(Master& m) noexcept {
         // shift_ns = calc_copy_ns + 10 us margin (fallback 15 us if unreadable).
         // PLAN 3.2 strict gate: for sub-1ms cycles, refuse SafeOp if a Servo
         // lacks DC-Sync support or DC SYNC0 programming fails.
-        if (expected->dc_assign_activate != 0) {
+        if (servo_slot || rings[i]) {
+            uint32_t minimum = 0, calc_copy = 0;
+            const bool ok = expected->dc_assign_activate == 0x0300 &&
+                rotary::measure(m, station, rings[i], minimum, calc_copy) &&
+                timing.include(minimum, calc_copy);
+            kernel::util::k_snprintf(buf, sizeof(buf),
+                "%sslave 0x%04x: %s min=%u ns calc+copy=%u ns cycle=%u ns %s\n",
+                prefix, (unsigned)station, rings[i] ? "EL5042 1C33" : "drive 1C32",
+                (unsigned)minimum, (unsigned)calc_copy, (unsigned)timing.cycle_ns,
+                ok ? "timing OK" : "DC or timing unverified - refusing SafeOp");
+            log(buf);
+            if (!ok) all_ok = false;
+            else dc_group[i] = expected->dc_assign_activate;
+        } else if (expected->dc_assign_activate != 0) {
             const uint32_t cycle_ns = m.period_us() * 1000u;
             uint32_t calc_copy_ns = 15000u;
             bool calc_measured = false;
@@ -693,6 +756,19 @@ bool configure_bus_at_preop(Master& m) noexcept {
         }
     }
 
+    // Arm as a group only after the slowest participant and bus budgets are known.
+    if (grouped && all_ok) {
+        for (size_t i = 0; i < n; ++i) {
+            if (!dc_group[i]) continue;
+            const auto station = m.slave(i).station_addr;
+            const auto sent = m.configure_dc_sync0(station, dc_group[i], timing.cycle_ns, timing.shift_ns);
+            kernel::util::k_snprintf(buf, sizeof(buf),
+                "%sslave 0x%04x: grouped SYNC0 cycle=%u ns phase=%u ns (%zu/4 writes)\n",
+                prefix, (unsigned)station, (unsigned)timing.cycle_ns, (unsigned)timing.shift_ns, sent);
+            log(buf);
+            if (sent != 4) { all_ok = false; break; }
+        }
+    }
     if (all_ok) {
         m.allow_safeop(true);
         log_line(m, "all slaves OK — gate opened, ESM may proceed to SafeOp");

@@ -86,3 +86,67 @@ If you reach step 5 with a 30-minute soak, the port is real.
 - **Hardware watchdog** wired to `WatchdogOps` so a stalled cycle trips safe outputs.
 - **Field-replaceable storage** (USB stick backup/restore in addition to SD/eMMC).
 - **Multi-language HMI string tables** and field servo-tuning/Bode plots if required by your machine.
+
+## Physical EtherCAT plan for the rotary axes
+
+The [embedded topology](devices/embedded_topology.tsv) and [signal map](devices/embedded_signals.tsv)
+are a proposed discovery order for the physical build with `FAKE_SLAVE=0`.
+No live bus inventory was available. Compare station identities, serials,
+axis ownership, polarity and every I/O point with the installed machine
+before commissioning. The X scale is separate from the rotary terminal.
+
+| Master | Zero-based slave | Device or function | Motion axis |
+|---|---:|---|---|
+| ec0 | 0–4 | Coupler, DI, DO, AI and existing X scale | X scale 0 |
+| ec0 | 5 | EL5042 CH1, RESOLUTE BiSS-C, Ø255 RESA30 | C 4 |
+| ec0 | 5 | Same EL5042 CH2, RESOLUTE BiSS-C, Ø75 RESA30 | S 16 |
+| ec0 | 6–8 | X, Y and Z servos | 0, 1, 2 |
+| ec0 | 9 | A tilt, one drive for the two aligned motors | 3 |
+| ec0 | 10 | C direct-drive turning table | 4 |
+| ec0 | 11 | S main spindle, formerly labelled C on ec1 | 16 |
+| ec0 | 12, 13 | Reserved handwheel and safety signal placeholders | none |
+| ec1 | 0 | Auxiliary tool spindle B | 17 |
+
+**Do not apply the old signal file to this bus.** XYZ shifted by one slot,
+S moved from ec1 slot 0, and B moved from ec1 slot 1. The handwheel and
+safety placeholders moved from slots 10 and 11 to 12 and 13. They do not
+provide a working safety circuit. Verify the actual safety chain independently
+with drives inhibited. These changes do not establish the installed A/C/S
+drive types, ratings, encoder directions or mechanical limits. Each drive
+needs its own supported identity, scaling, CSP mapping, torque feedback
+and DC capability. Never substitute an XYZ drive profile for a torque motor.
+
+### Timing checks
+
+* The controller and ec0 run at 250 µs (4 kHz). Both readheads use one
+  terminal, with zero multiturn bits and 26 single-turn bits. The master
+  checks the two Standard TxPDO assignments 0x1A00 then 0x1A01 and consumes
+  two 10-byte status/position records per frame. Check the 5 V supply and
+  wiring with the devices disconnected before powering the readheads.
+  The controller does not select the encoder supply voltage.
+* The EL5042 minimum depends on the selected channels, clock and data length.
+  After setting the widths the master requests recalculation with 0x1C33:08
+  and reads 0x1C33:05 and :06 in nanoseconds. See
+  [Beckhoff cycle time](https://infosys.beckhoff.com/content/1033/el5042/12438106123.html)
+  and [BiSS-C parameters](https://infosys.beckhoff.com/content/1033/el5042/12438472075.html).
+  The drive checks use 0x1C32:05 and :06 alongside 0x60C2 readback.
+* For the group, missing or zero timing values, a minimum above 250 µs,
+  a calc/copy time above half the period or an incomplete SYNC0 setup
+  keep the SafeOp gate closed. The common SYNC0 phase is the largest
+  accepted calc/copy time plus 10 µs, relative to the DC cycle boundary.
+  This scheduling allowance cannot establish actual cable delay or sample skew.
+* Record the startup timing lines for every participant. Check `ec_slaves`
+  and `ec` against the planned order, expected WKC, DC samples, drift,
+  missed cycles and sync trips under representative traffic. Measure
+  actual input latch skew and drive following error with timestamped traces.
+  Confirm fresh same-frame C/S readings, sense and scaling before any
+  powered process test. [Physical hobbing](machines/HOBBING.md) remains inhibited.
+
+The following host check exercises the production TSV parser, mock CoE replies,
+DC controller and paired encoder processing. It uses synthetic clock drift
+and backlash-free angles. It cannot measure actual network timing.
+
+```sh
+g++ -std=c++20 -O2 -I. tests/rotary_bus.cpp machine/machine_topology.cpp config/tsv.cpp -o /tmp/rotary_bus
+/tmp/rotary_bus
+```
