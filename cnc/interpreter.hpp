@@ -132,6 +132,8 @@ public:
             uint8_t chord = 0, chords = 1;
             gear::Gear  gear{};
             gear::Setup setup{};
+            bool hob = false;                // simulation-only external hob cycle
+            double finish_feed = 0.0;
             uint8_t axis[4]{};               // X, Y, Z, A
             int32_t tilt = 0;                // of A, counts
             double  base[3]{};               // axes with the cutter on the work's axis at Z0

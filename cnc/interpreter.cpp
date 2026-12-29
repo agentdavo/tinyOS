@@ -1150,6 +1150,15 @@ static void check_line(const Runtime& runtime, size_t channel, ParsedLine& parse
         machine::mcodes::Def def{};
         if (machine::mcodes::built_in(mc)) {
             char name[16];
+            if (mc >= 81 && mc <= 83) {
+#if !defined(__wasm__)
+                LINE_ERROR(parsed, "hob study requires the simulator");
+#endif
+                if (parsed.m_code_count != 1 || parsed.g_code_count || (named && mc != 82))
+                    LINE_ERROR(parsed, "hob M-code needs its own block");
+                for (size_t i = 0; i < 6; ++i) if (i != 2 && parsed.axis_words[i])
+                    LINE_ERROR(parsed, "only Z on M82");
+            }
             if (mc == 85 && (parsed.m_code_count != 1 || named || parsed.home))
                 LINE_ERROR(parsed, "M85 needs a separate block");
             if (mc == 85 && parsed.p_word > 1)
@@ -2079,7 +2088,7 @@ static void gear_place(const Runtime::ChannelState::GearState& g, double centre,
 
 // M86 I<teeth, negative = internal> K<module> J<helix> R<pressure angle> Q<sync limit, um>
 // P<angle of a tooth space>. Null, or why not.
-static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, size_t channel, const ParsedLine& parsed) noexcept {
+static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, size_t channel, const ParsedLine& parsed, bool hob = false) noexcept {
     auto& g = state.gear;
     g = Runtime::ChannelState::GearState{};
     auto& m = motion::g_motion;
@@ -2092,9 +2101,9 @@ static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, si
     if (state.inch_mode) return "G21 only";
     if (!parsed.has_i || !parsed.has_k) return "I (teeth) and K (module) are needed";
     const auto& tool = offsets::g_service.tool_offsets()[state.active_tool];
-    if (tool.kind != offsets::ToolKind::Skive) return "the tool is no skiving cutter";
+    if (!hob && tool.kind != offsets::ToolKind::Skive) return "the tool is no skiving cutter";
     const double off = parsed.k_word - tool.module;
-    if (off > 1e-4 || off < -1e-4) return "the cutter has another module";
+    if (!hob && (off > 1e-4 || off < -1e-4)) return "the cutter has another module";
     g.gear.teeth = round_to_i32(parsed.i_word);
     if (g.gear.teeth != parsed.i_word) return "I must be a whole number";
     g.gear.module = parsed.k_word;
@@ -2116,12 +2125,37 @@ static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, si
     g.clockwise = q[1] < p[1] ? 1 : -1;
     const auto& tilt = m.axis(g.axis[3]);
     const int roomy = tilt.sw_limits_active && -static_cast<int64_t>(tilt.sw_limit_neg_counts) > tilt.sw_limit_pos_counts ? -1 : 1;
-    if (const char* wrong = gear::plan(g.gear, roomy * leans, g.setup)) return wrong;
+    if (hob) {
+        // M81 I teeth K normal module J signed helix R pressure P starts.
+        // Reference only: 90 x 107 x 32 RH, 14 gashes. Starts set the
+        // electronic ratio. The gashes only affect edge-passage frequency.
+        if (g.gear.teeth < 18 || g.gear.teeth > 32 || parsed.k_word != 4 ||
+            !parsed.has_p || (parsed.p_float != 1 && parsed.p_float != 2) ||
+            (parsed.has_r && parsed.r_word != 20) || g.gear.helix < -10*kDeg || g.gear.helix > 10*kDeg)
+            return "I18..32 K4 J-10..10 R20 P1..2";
+        g.hob = true;
+        g.gear.cutter_teeth = static_cast<int>(parsed.p_word);
+        g.gear.cutter_radius = 45;
+        const double sn = parsed.p_float * 4.0 / 80.0;
+        g.gear.cutter_helix = kernel::util::math::atan2_d(sn, sqrt_d(1-sn*sn));
+        double sw, cw;
+        sincos_d(g.gear.helix,sw,cw);
+        g.setup.tilt = -90*kDeg + g.gear.cutter_helix - g.gear.helix;
+        g.setup.spindle = -1; // positive mathematical S, M4
+        g.setup.ratio_num = -g.gear.cutter_teeth;
+        g.setup.ratio_den = g.gear.teeth;
+        g.setup.pitch_radius = 2.0*g.gear.teeth/cw;
+        g.setup.centre = g.setup.pitch_radius + 40;
+        g.setup.depth = 9;
+        g.setup.overrun = 29;
+        g.setup.turns_per_mm = sw / (kPiD * 4.0 * g.gear.teeth);
+    } else if (const char* wrong = gear::plan(g.gear, roomy * leans, g.setup)) return wrong;
     g.tilt = counts(leans * g.setup.tilt / kDeg);
 
     // The work turns about the table's axis, whatever the work offset says of X and Y.
-    const int32_t tool_vec[3] = {0, 0, counts(tool.length)};
-    const int32_t zero = work_offset_counts(state, 'Z', g.axis[2]) + state.g92_offset[2];
+    // Virtual hob mid-plane at gauge length 100, work centre 50 above G54.
+    const int32_t tool_vec[3] = {0, 0, counts(hob ? 100 : tool.length)};
+    const int32_t zero = work_offset_counts(state, 'Z', g.axis[2]) + state.g92_offset[2] + (hob ? counts(50) : 0);
     runtime.compute_tcp_target(none, none, 0, 0, 0, p);
     runtime.compute_tcp_target(none, none, 0, 0, counts(180.0), q);
     const int32_t foot[3] = {(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, zero};
@@ -2135,7 +2169,7 @@ static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, si
     if (!(g.limit_um >= 0.5 && g.limit_um <= 200.0)) return "Q: 0.5 to 200 um";
     const double circle = 2.0 * kPiD * g.setup.pitch_radius * 1000.0;
     g.limit = round_to_i32(g.limit_um / circle * 60e6);
-    g.phase = (parsed.has_p ? parsed.p_float / 360.0 : 0.0) * g.clockwise + g.setup.start / (2.0 * kPiD);
+    g.phase = (!hob && parsed.has_p ? parsed.p_float / 360.0 : 0.0) * g.clockwise + g.setup.start / (2.0 * kPiD);
     g.on = true;
     return nullptr;
 }
@@ -2248,6 +2282,17 @@ static const char* begin_skiving(Runtime::ChannelState& state, size_t channel, c
     if (g.finish < 0.0 || g.finish >= g.setup.depth) return "I: the last pass is too deep";
     if (g.crown < -100.0 || g.crown > 100.0) return "Q: a crown of 100 um at most";
     if (g.allowance < -1.0 || g.allowance >= g.setup.depth - g.finish) return "K: too large";
+    if (g.hob) {
+        if (g.top != 2 || g.bottom != -2 || !parsed.has_j || parsed.j_word < .05 ||
+            parsed.j_word > 1 || parsed.feed_rate < .05 || parsed.feed_rate > 1 ||
+            parsed.has_p || parsed.has_k || parsed.has_q || !parsed.has_i || parsed.i_word != .020 ||
+            parsed.spindle < 60 || parsed.spindle > 300) return "Z-2 R2 S60..300 F/J.05..1 I.020";
+        double sa, ca;
+        sincos_d(g.gear.pressure,sa,ca);
+        g.finish = parsed.i_word / sa;
+        g.finish_feed = parsed.j_word;
+        g.passes = 2;
+    }
     g.feed = parsed.feed_rate;
     if (g.feed > 5.0) return "F: 5 mm per turn of the gear at most";
     g.rpm = parsed.spindle < 0 ? -parsed.spindle : parsed.spindle;
@@ -2378,6 +2423,7 @@ static bool advance_skiving(Runtime::ChannelState& state, size_t channel, uint64
         case 7:
             gear_place(g, beside, high, targets);
             ++g.pass;
+            if (g.hob) g.feed = g.finish_feed;
             g.step = g.pass < g.passes ? 4 : 8;
             return rapid(y | z);
         case 8:
@@ -2849,6 +2895,7 @@ static bool dry_code(Runtime::ChannelState& state, Runtime& runtime, size_t chan
             if (bool on = false; !automation::signals::get_named_signal_bool(name, on)) return true;      // not on this machine
             return note_output(state, name, mc == 62 || mc == 64, mc, false);
         }
+        case 81: case 82: case 83: return refuse("restart before the hob cycle");
         case 85:
             // A dry replay cannot prove engagement or reconstruct a partially
             // finished tooth. Re-enter from a clear approach before the check.
@@ -3491,7 +3538,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             set_fault(state, text);
             return false;
         };
-        if (state.gear.on && (mc == 3 || mc == 4 || mc == 6 || mc == 18 || mc == 19 || mc == 37 || mc == 38 || mc == 86)) {
+        if (state.gear.on && (mc == 3 || mc == 4 || mc == 6 || mc == 18 || mc == 19 || mc == 37 || mc == 38 || mc == 81 || mc == 86)) {
             char name[8];
             kernel::util::k_snprintf(name, sizeof(name), "M%ld", mc);
             return refuse(name, "the table is locked (M88 first)");
@@ -3514,9 +3561,9 @@ bool Runtime::tick_channel(size_t channel) noexcept {
                 return refuse("M85", "confirmed spindle lock required (M19)");
             continue;
         }
-        if (mc == 86) {
+        if (mc == 81 || mc == 86) {
             if (state.table_on) return refuse("M86", "the table is turning (M5 first)");
-            if (const char* wrong = begin_gear(state, *this, channel, parsed)) return refuse("M86", wrong);
+            if (const char* wrong = begin_gear(state, *this, channel, parsed, mc == 81)) return refuse(mc == 81 ? "M81" : "M86", wrong);
             (void)motion::g_motion.set_axis_velocity(static_cast<size_t>(spindle_axis()), 0, state.run_epoch);
             state.spindle = 0;
             state.spindle_on = false;
@@ -3527,13 +3574,14 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             machine::spindlelock::g_service.begin();
             return true;
         }
-        if (mc == 87) {
-            if (!state.gear.on) return refuse("M87", "M86 first");
+        if (mc == 82 || mc == 87) {
+            if (!state.gear.on || state.gear.hob != (mc == 82))
+                return mc == 82 ? refuse("M82", "M81 first") : refuse("M87", "M86 first");
             const char* wrong = begin_skiving(state, channel, parsed);
             if (!wrong) return true;
-            return wrong[0] ? refuse("M87", wrong) : false;
+            return wrong[0] ? refuse(mc == 82 ? "M82" : "M87", wrong) : false;
         }
-        if (mc == 88) {
+        if (mc == 83 || mc == 88) {
             if (!state.gear.on) continue;
             stop_spindle(state);
             return wait(ChannelState::For::TableOff);

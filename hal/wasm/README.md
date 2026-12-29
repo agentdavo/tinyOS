@@ -75,7 +75,9 @@ writes the program and puts the result to use, CHARTS shows it before and after,
 
 Table and spindle each carry a ring encoder (Renishaw RESA30, BiSS-C, 26 bits) on one
 EL5042. M86 locks the table to the spindle for gear skiving and compares the two rings;
-beyond the limit it stops both.
+beyond the limit it stops both. The [rotating hob HMI](../../machines/HOBBING.md)
+uses M81–M83 in a separate WebAssembly instance. It uses the same feedback
+link with hob starts per work tooth. Native execution is disabled.
 
 The drawbar of the spindle has three switches: released, closed on a tool, closed on nothing (`tool_missing`).
 M6 stops if the pocket was empty, and everything stops if a clamped tool comes out. [`machines/spindle.html`](../../machines/spindle.html)

@@ -3,7 +3,8 @@
 // one tooth space until the post rotates them onto the machine.
 "use strict";
 const SimShape = ((Gear) => {
-  const rad = Math.PI/180, tau = 2*Math.PI, tool = 2.010, step = .020, width = 4;
+  const rad = Math.PI/180, tau = 2*Math.PI, tool = 2.010, step = .080, width = 4;
+  const stock=.020, roughFeed=3600, finishFeed=3000, lead=.55, bottom=-4.65;
   const cache = new Map();
   const distance = (p,q) => Math.hypot(p.x-q.x,p.y-q.y);
   function plan(helix) {
@@ -25,79 +26,98 @@ const SimShape = ((Gear) => {
       return {x:p.x-length*Math.cos(a),y:p.y-sign*length*Math.sin(a)};
     }
     // Each point holds positions at the ends and middle of the face.
-    const add=(phase,fn) => path.push({phase,end:fn(0),mid:fn(crown)});
-    const count=Math.round((w.tip-w.root)/step);
-    for (let i=1;i<=count;i++) add("Slot",e=>({x:w.tip+tool-i*(step-e/count),y:0}));
-    for (const sign of [1,-1]) {
-      const phase=sign===1?"Left flank":"Right flank";
-      const arc=e=>Math.atan2(corner(sign,e).y,corner(sign,e).x);
-      const n=Math.ceil(Math.abs(arc(0))*(w.root+tool+crown)/step);
-      for (let i=1;i<=n;i++) add("Root",e=>{
-        const a=arc(e)*i/n, r=w.root+tool+e;
-        return {x:r*Math.cos(a),y:r*Math.sin(a)};
-      });
-      const m=Math.ceil(Math.max(...[0,crown].map(e=>distance(corner(sign,e),flank(0,sign,e))))/step);
-      for (let i=1;i<=m;i++) add("Base tangent",e=>{
-        const p=corner(sign,e),q=flank(0,sign,e);
-        return {x:p.x+(q.x-p.x)*i/m,y:p.y+(q.y-p.y)*i/m};
-      });
-      // Arc length along the offset involute is rb*t²/2 + d*t.
-      const limit=Math.sqrt((w.tip/w.rb)**2-1), d=tool+crown;
-      const length=w.rb*limit*limit/2+d*limit, parts=Math.ceil(length/step);
-      for(let i=1;i<=parts;i++) {
-        const t=(Math.sqrt(d*d+2*w.rb*length*i/parts)-d)/w.rb;
-        add(phase,e=>flank(t,sign,e));
+    // Offset 20 µm into the gap on the rough contour. The second contour
+    // removes this stock normal to both flanks, independently of point pitch.
+    const add=(phase,fn,finish) => path.push({phase,end:fn(0),mid:fn(crown),finish});
+    const count=Math.ceil((w.tip-w.root-stock)/step);
+    for(let i=1;i<=count;i++)
+      add("Slot",e=>({x:w.tip+tool-i*(w.tip-w.root-stock-e)/count,y:0}),false);
+    const starts=[0];
+    for(const finish of [false,true]){
+      const pitch=finish?.090:step, leave=finish?0:stock;
+      if(finish) {
+        starts.push(path.length);
+        add("Floor",e=>({x:w.root+tool+e,y:0}),true);
+      }
+      for(const sign of [1,-1]){
+        starts.push(path.length);
+        const phase=sign===1?"Left flank":"Right flank";
+        const arc=e=>Math.atan2(corner(sign,e).y,corner(sign,e).x);
+        const n=Math.ceil(Math.abs(arc(leave))*(w.root+tool+crown+leave)/pitch);
+        for(let i=1;i<=n;i++) add("Root",extra=>{
+          const e=extra+leave,a=arc(e)*i/n,r=w.root+tool+e;
+          return {x:r*Math.cos(a),y:r*Math.sin(a)};
+        },finish);
+        const m=Math.ceil(Math.max(...[leave,crown+leave].map(e=>distance(corner(sign,e),flank(0,sign,e))))/pitch);
+        for(let i=1;i<=m;i++) add("Base tangent",extra=>{
+          const e=extra+leave,p=corner(sign,e),q=flank(0,sign,e);
+          return {x:p.x+(q.x-p.x)*i/m,y:p.y+(q.y-p.y)*i/m};
+        },finish);
+        const limit=Math.sqrt((w.tip/w.rb)**2-1), d=tool+crown+leave;
+        const length=w.rb*limit*limit/2+d*limit, parts=Math.ceil(length/pitch);
+        for(let i=1;i<=parts;i++){
+          const t=(Math.sqrt(d*d+2*w.rb*length*i/parts)-d)/w.rb;
+          add(phase,e=>flank(t,sign,e+leave),finish);
+        }
       }
     }
-    const result={w,path,crown,count,total:path.length*w.z,helix};
+    const result={w,path,crown,count,starts,total:path.length*w.z,helix};
     cache.set(helix,result);
     return result;
   }
   function centre(p,h) {
-    const u=Math.max(-1,Math.min(1,1+2*h/width)), f=1-u*u;
+    const u=1+2*h/width;
+    // Extrapolate the first and last chords into air. At either face
+    // the interpolated offset is exactly zero without an extra stop.
+    const f=Math.abs(u)<=.625?1-.625*Math.abs(u):(1-Math.abs(u))*1.625;
     return {x:p.end.x+(p.mid.x-p.end.x)*f,y:p.end.y+(p.mid.y-p.end.y)*f};
   }
 
-  // Kienzle integration across the active edge. The preceding cut overlaps
-  // this one by all but <=20 um. Intersect the inward normal with that disc,
-  // clip away the OD and the previously opened centre slot on the two sides.
-  function engagement(job, h, mc=.25, samples=720) {
-    const {path,w,count}=job, da=tau/samples;
+  // Distance along each inward edge normal to the first prior disc or
+  // outside diameter. Both rough flanks matter on the finishing contour.
+  function engagement(job,h,mc=.25,samples=720) {
+    const {path,w}=job, da=tau/samples;
     const edge=Array.from({length:samples},(_,i)=>[Math.cos((i+.5)*da),Math.sin((i+.5)*da)]);
-    const strokes=[], floor=centre(path[count-1],h).x;
-    let prev={x:w.tip+tool,y:0}, peak=0, sum=0, area=0, maxStep=0;
-    for(let i=0;i<path.length;i++){
-      if(i===(path.length+count)/2) prev=centre(path[count-1],h);
-      const p=centre(path[i],h), dx=p.x-prev.x, dy=p.y-prev.y, dd=dx*dx+dy*dy;
-      maxStep=Math.max(maxStep,Math.sqrt(dd));
+    const strokes=[], prior=[], R2=tool*tool;
+    let peak=0, sum=0, area=0, maxStep=0, maxFinish=0, finishPeak=0;
+    for(const q of path){
+      const p=centre(q,h);
+      // Any point in the disc is at most 'nearest' outside an old disc.
+      // Cull distant circles before sampling. The first step starts at OD.
+      const near=[];
+      let nearest=w.tip+tool-Math.hypot(p.x,p.y);
+      for(let i=prior.length-1;i>=0;i--){
+        const x=prior[i].x-p.x,y=prior[i].y-p.y,d=x*x+y*y;
+        if(d>4*R2) continue;
+        nearest=Math.min(nearest,Math.sqrt(d));
+        near.push({x,y,d});
+      }
+      prior.push(p);
       let force=0, chip=0;
-      for(const [nx,ny] of edge) {
-        const x=p.x+tool*nx, y=p.y+tool*ny;
-        if(x*x+y*y>w.tip*w.tip) continue;
-        const v=dx*nx+dy*ny;
-        let thick=v+tool-Math.sqrt(tool*tool-dd+v*v);
-        if(thick<=0) continue;
-        const inside=w.tip*w.tip-x*x-y*y;
-        if(inside<2*w.tip*thick) {
-          const proj=x*nx+y*ny;
-          thick=Math.min(thick,proj+Math.sqrt(proj*proj+inside));
+      sample: for(const [nx,ny] of edge){
+        const x=p.x+tool*nx,y=p.y+tool*ny, inside=w.tip*w.tip-x*x-y*y;
+        if(inside<=0) continue;
+        const v=x*nx+y*ny;
+        let thick=v+Math.sqrt(v*v+inside);
+        for(let i=0;i<near.length;i++){
+          const c=near[i], dot=c.x*nx+c.y*ny, gap=c.d-2*tool*dot;
+          if(gap<=0) continue sample;
+          const proj=tool-dot;
+          if(proj<=0 || gap>2*proj*Math.min(thick,nearest+.01)) continue;
+          const disc=proj*proj-gap;
+          if(disc>=0) thick=Math.min(thick,proj-Math.sqrt(disc));
         }
-        if(i>=count){
-          const gap=Math.hypot(Math.min(0,x-floor),y);
-          if(gap<=tool) continue;
-          if(gap<tool+thick){
-            const cx=Math.min(0,x-floor);
-            const proj=cx*nx+y*ny, disc=proj*proj-(gap*gap-tool*tool);
-            if(proj>0 && disc>=0) thick=Math.min(thick,proj-Math.sqrt(disc));
-          }
-        }
+        if(thick>nearest+.01) throw Error("Unopened cutting path");
+        maxStep=Math.max(maxStep,thick);
+        if(q.finish) maxFinish=Math.max(maxFinish,thick);
         chip+=thick*(tool-thick/2)*da;
         force+=Math.pow(thick,1-mc)*tool*da;
       }
       strokes.push(force);
-      area+=chip; sum+=force; peak=Math.max(peak,force); prev=p;
+      area+=chip;sum+=force;peak=Math.max(peak,force);
+      if(q.finish) finishPeak=Math.max(finishPeak,force);
     }
-    return {strokes,peak,mean:sum/path.length,area,maxStep};
+    return {strokes,peak,finishPeak,maxFinish,mean:sum/path.length,area,maxStep};
   }
   function loads(job,material) {
     if(!job.curve || job.curve.mc!==material.mc){
@@ -107,6 +127,7 @@ const SimShape = ((Gear) => {
     }
     const {end,mid}=job.curve;
     return {peak:material.kc*Math.max(end.peak,mid.peak),
+      finishPeak:material.kc*Math.max(end.finishPeak,mid.finishPeak),
       mean:material.kc*(end.mean+2*mid.mean)/3,
       volume:job.w.z*width*(end.area+2*mid.area)/3,
       stroke:i=>material.kc*Math.max(end.strokes[i],mid.strokes[i])};
@@ -118,29 +139,31 @@ const SimShape = ((Gear) => {
   function post(job,template,selection) {
     const [begin,end]=template.replace(/\r/g,"").replace("M30 (UNEXPANDED TEMPLATE)\n","").split(marker);
     if(!end || !begin.includes("M85 P1")) throw Error("Missing shaping setup");
-    const {w,path,helix}=job, clear=w.tip+tool+2;
+    const {w,path,helix}=job, clear=w.tip+tool+.55;
     const f=v=>Number(v.toFixed(5)), lines=[begin.trimEnd()];
     const spaces=selection || Array.from({length:w.z},(_,k)=>({k,indices:path.keys()}));
     for(const {k,indices} of spaces) {
       const phi=tau*k/w.z, co=Math.cos(phi), si=Math.sin(phi);
       function point({x,y},h) {
-        const a=(helix?.04:0)*Math.max(-1,Math.min(1,1+2*h/width))*rad;
+        const a=(helix?.04:0)*(1+2*h/width)*rad;
         const Y=x*si+y*co, Z=25+h;
         const xyz="X"+f(x*co-y*si)+" Y"+f(Y*Math.cos(a)+Z*Math.sin(a))+" Z"+f(Z*Math.cos(a)-Y*Math.sin(a)-25);
         return helix?xyz+" A"+f(a/rad)+" C"+f(h*w.twist/rad):xyz;
       }
-      const escape={x:clear,y:0}, up="G0 "+point(escape,1), out="G1 "+point(escape,-5)+" F900";
+      const escape={x:clear,y:0}, up="G0 "+point(escape,lead);
       lines.push("(Space "+(k+1)+")",up);
       for(const i of indices) {
         const p=path[i], at=h=>point(centre(p,h),h);
-        lines.push("G0 "+at(1),"M85","G1 "+at(0)+" F360");
-        const segments=helix?8:1;
-        for(let j=1;j<=segments;j++) lines.push("G1 "+at(-width*j/segments));
-        lines.push("G1 "+at(-5));
-        // The button has fully exited. Return the relieved neck through
-        // the opened centre slot before lifting outside the blank.
-        if(p.end.y!==0) lines.push("G1 "+point({x:p.end.x,y:0},-5)+" F900");
-        lines.push(out,up);
+        const feed=p.finish?finishFeed:roughFeed;
+        lines.push("G0 "+at(lead),"M85");
+        if(helix){
+          lines.push("G1 "+at(-.75)+" F"+feed,"G1 "+at(-2),"G1 "+at(-3.25));
+          lines.push("G1 "+at(bottom));
+        }else lines.push("G1 "+at(bottom)+" F"+feed);
+        // Exit the 0.25 mm edge below the blank. The 1 mm neck goes to
+        // centre first on wider offsets. Always lift clear of the OD.
+        if(Math.abs(p.end.y)>.40) lines.push("G0 "+point({x:p.end.x,y:0},bottom));
+        lines.push("G0 "+point(escape,bottom),up);
       }
     }
     lines.push(end.trimStart());
@@ -167,25 +190,33 @@ const SimShape = ((Gear) => {
     }
     return area;
   }
-  // Milliseconds between first feed blocks, sampled by scripts/shape_time.js
-  // on the simulated controller. Interpolate each branch separately. Index
-  // and opposite-side changes have different approaches from ordinary cuts.
+  // Milliseconds between feed blocks at quarter points of each branch.
+  // scripts/shape_time.js uses the same indices. Count the last interval
+  // separately since it can include a flank change or an 18 degree index.
   function seconds(job) {
-    const ix=[0,56,112,168,224,280,336,392,449,450,468,490,540,590,640,690,740,790,840,890,909];
-    const t=job.helix
-      ? [1456,1548,1632,1716,1800,1884,1968,2048,2128,2136,2160,2128,2064,2012,1964,1924,1888,1860,1836,1820,1820]
-      : [1384,1472,1560,1644,1728,1812,1892,1976,2056,2064,2088,2052,1988,1936,1892,1852,1816,1784,1760,1748,1748];
-    if(job.path.length!==1370) throw Error("Resample controller timing for this post");
+    const sample=job.helix?[
+      [486,554,598,636,654],[638,650,630,630,672],[638,650,630,630,672],
+      [654],[638,650,630,632,672],[638,650,630,632,748]
+    ]:[
+      [370,436,480,520,536],[522,534,512,514,554],[522,532,512,514,554],
+      [550],[534,546,524,526,568],[534,546,524,526,642]
+    ];
+    if(job.path.length!==(job.helix?554:552)) throw Error("Resample timing for this post");
     let space=0;
-    for(let i=0,k=1;i<909;i++){
-      while(i>ix[k]) k++;
-      const u=(i-ix[k-1])/(ix[k]-ix[k-1]);
-      space+=(t[k-1]+u*(t[k]-t[k-1]))*(i<450?1:2);
+    for(let i=0;i<sample.length;i++){
+      const n=(job.starts[i+1]||job.path.length)-job.starts[i];
+      const t=sample[i];
+      if(n===1){space+=t[0];continue;}
+      for(let k=0;k<4;k++){
+        const a=Math.round(k*(n-1)/4), b=Math.round((k+1)*(n-1)/4);
+        const last=k===3&&i>0?t[k]:t[k+1];
+        space+=(b-a)*t[k]+(b-a-1)*(last-t[k])/2;
+      }
+      space+=t[4];
     }
-    const change=job.helix?1880:1804, index=job.helix?1976:1900;
-    const stop=(job.helix?3836:3740)-t[0];
-    return (36048+job.w.z*(space+change)+(job.w.z-1)*index+t.at(-1)+stop)/1000;
+    const stop=(job.helix?2874:2734)-sample[0][0];
+    return (36022+job.w.z*space-sample[5][4]+sample[5][3]+stop)/1000;
   }
-  return {seconds,section,cut,plan,centre,post,loads,engagement,tool,step,width,marker};
+  return {roughFeed,finishFeed,lead,bottom,stock,seconds,section,cut,plan,centre,post,loads,engagement,tool,step,width,marker};
 })(typeof SimGear!=="undefined"?SimGear:require("./sim_gear.js"));
 if(typeof module!=="undefined") module.exports=SimShape;

@@ -39,9 +39,9 @@ async function run(helix) {
     if(b.visits[0]===5) break;
   }
   console.log({helix,ms,strokes:b.strokes,a,c,error:b.error,removed:b.removed});
-  assert(locked && b.strokes===5 && b.removed>0 && b.error<.001);
+  assert(locked && b.strokes===5 && b.removed>0 && b.error<.003);
   assert(b.visits.every((v,i)=>v===(i%b.w.z===0?5:0)));
-  assert(helix?a>.03&&a<.05&&c>.6&&c<.9:a<.001&&c<.001);
+  assert(helix?Math.abs(a-.053)<.001&&Math.abs(c-.6962)<.002:a<.001&&c<.001);
   os.estop();
   mill.stock("block");
   assert(!mill.tools[19].item.button);

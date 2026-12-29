@@ -1,13 +1,15 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Involute gears from solid with a locked spindle
 
+For the rotating cutter, see [Hob HMI and M81–M83](HOBBING.md).
+
 In [sim.html](sim.html) choose [Spur involute](sim.html#demo=shape&view=work)
 or [Helical involute](sim.html#demo=shape_helix&view=work). Both start
 with an unbored cylinder. The slider and Replay cuts show the planned top
 section independently of the machine. Teal traces the final gap, amber the
 cutter. RESET then START runs the actual streamed program. The 3D stock
 changes only when the measured tool passes through it. Fit fresh stock
-before restarting. The full simulated cycle takes many hours.
+before restarting. The full simulated cycle is estimated at under two hours.
 
 **Simulation only.** In the two studies T19 represents a relieved circular
 button of measured radius 2.010 mm. The physical tool record is still a
@@ -26,18 +28,18 @@ tool. Hobbing requires rotation of the hob.
 | Pitch diameter, mm | 80 | 80.441 |
 | Root diameter, mm | 70 | 70.441 |
 | Mid-face stock above the end profile | 0 | 8 µm |
-| Strokes per space / gear | 1,370 / 27,400 | 1,370 / 27,400 |
-| Estimated removal, cm³ | 4.58 | 4.59 |
-| Estimated controller time at 100% | 13 h 56 min | 14 h 30 min |
+| Strokes per space / gear | 552 / 11,040 | 554 / 11,080 |
+| Estimated removal, cm³ | 4.57 | 4.58 |
+| Estimated controller time at 100% | 1 h 35 min | 1 h 56 min |
 
 G54 is at the top centre of the blank, 50 mm above the table. The stand
-leaves room for the button to exit. Per space the button opens a 9 mm
-deep central slot in 450 steps, then tracks each root corner, base tangent
-and involute flank in 460 steps per side. Each branch starts from the open
-central groove. The maximum nominal centre increment on a cutting branch
-is 20 µm. Actual chip thickness varies around the engaged arc and is
-smaller on many cuts. Branch changes and clearance motions are independent
-of this increment.
+leaves room for the button to exit. The central groove and both sides are roughed with
+up to 80 µm centre spacing and 20 µm of normal stock remaining. A separate
+contour finishes the root, tangent and both flanks. The finishing locations
+are spaced at up to 90 µm along the offset curve. A 20 µm normal allowance
+is different from a 20 µm limit on instantaneous chip thickness. At the root
+transition the calculated local thickness reaches about 28 µm. Resetting
+from one branch to the next happens above the work.
 
 The [normal-system gear equations](https://www.kggear.co.jp/en/wp-content/themes/bizvektor-global-edition/pdf/9.3_Calculation-for-the-Normal-standard-helical-gear_TechnicalData_KGSTOCKGEARS.pdf)
 use pitch radius r = mₙ z / (2 cos β). The transverse pressure angle
@@ -52,8 +54,8 @@ root strength and contact ratio for the intended pair.
 
 C follows the helix through the face by approximately 0.599° using
 C = h tan β / r in radians, where h is signed height from the top.
-A varies from +0.04° to −0.04° around a pivot 25 mm below G54. Y and Z
-compensate this motion. Eight linear intervals approximate the parabolic
+Across the face A varies from +0.04° to −0.04° (the exit reaches −0.053°) around a pivot 25 mm below G54. Y and Z
+compensate this motion. Four linear intervals approximate the parabolic
 8 µm increase in cutter offset at mid-face. This leaves extra material
 on both flanks and the root. The model assumes transverse disc contact.
 It omits edge-plane tilt, tool clearance angles, elastic deflection,
@@ -65,33 +67,39 @@ The simulator uses the existing material inputs in [sim_physics.js](sim_physics.
 A [Kienzle cutting-force model](https://document.kdu.edu.ua/info_zab/131_1946.pdf#page=80)
 integrates kc1.1 × h^(1−mc) × ds along the engaged edge, with h and ds in
 mm. At 720 points around the button the local uncut thickness is the inward
-normal distance to the preceding cut, clipped to the OD and the opened slot.
+normal distance to the nearest previous disc, clipped to the OD.
 The peak is the highest predicted axial force at an end or the middle.
 The mean weights each stroke equally and uses the two ends and mid-face
 with Simpson weights. It excludes return and setup time.
 
-| Material assumption | kc1.1, N/mm² | mc | Peak Z, N | Mean Z spur / helical, N |
+| Material assumption | kc1.1, N/mm² | mc | Rough / finish peak Z, N | Mean Z spur / helical, N |
 |---|---:|---:|---:|---:|
-| C45 steel | 1,700 | 0.25 | 396 | 208 / 208 |
-| 6082 aluminium | 700 | 0.25 | 163 | 85 / 86 |
+| C45 steel | 1,700 | 0.25 | 1,128 / 327 | 370 / 370 |
+| 6082 aluminium | 700 | 0.25 | 465 / 135 | 153 / 152 |
 
 These are screening estimates. The material constants have not been
-calibrated for this edge at 6 mm/s. At low speeds and micron-scale
+calibrated for this edge at 50–60 mm/s. At low speeds and micron-scale
 thickness, ploughing, built-up edge and edge radius can dominate.
 The force is axial. It does not give spindle holding torque or the X/Y
 reactions. The display reports planned load for the active stroke.
 The controller dynamics receive no synthetic shaping load. No stress,
 tool life or safe feed rating follows from these estimates.
 
-Each downstroke goes from Z +1 to −5 relative to the face at F360.
-At constant feed this alone takes 7 h 37 min for the gear, including
-5 h 04 min in the face. The button clears underneath at F900, first
-centring the neck on flank passes, and returns outside the OD. The time
-model interpolates miniOS exact-stop intervals measured in a sparse
-motion-only sample at one azimuth. It accounts for setup, the change
+The feed stroke is 5.2 mm, from +0.55 to −4.65. F3600 roughs and
+F3000 finishes. At a 5 mm screw lead this requests 720 and 600 motor
+rpm before acceleration limits. Nominal Z deflection under a 1,128 N
+load at 34.84 N/µm would be 32 µm. The 327 N finish estimate gives 9 µm.
+Validate load, duty, fixture, impact, edge and axis capacity separately.
+The 0.25 mm edge leaves 0.4 mm below the face. G0 centres the neck on
+wide-offset passes before radial withdrawal. Otherwise it goes directly
+to 0.55 mm outside the blank. All upstrokes remain outside the OD.
+
+The time model interpolates miniOS exact-stop intervals measured in a sparse
+motion-only sample at one azimuth using quarter points of each branch. It accounts for setup, the change
 between flanks, index moves and shutdown. These projections exclude
 manual work, wear checks, tool changes during the cut, streaming stalls
-and variation with azimuth. The displayed times are simulated machine
+and variation with azimuth. The helix has only 3.5 minutes of margin against a two-hour target.
+The displayed times are simulated machine
 time, independent of browser playback speed.
 
 ## Control and verification
@@ -111,7 +119,7 @@ time, independent of browser playback speed.
   force convergence. The ideal geometric profile calculation uses 5 µm
   radial bins. The 3D display uses 50 µm bins, with angular limits obtained
   from the encoder positions. Neither establishes machine accuracy.
-* `node scripts/sim_shape_test.js` replays every stroke on the 3D stock using ideal poses.
+* Use `node scripts/sim_shape_test.js` to replay all cuts on the 3D stock.
 * After `make wasm`, `node scripts/wasm_shape_test.js` checks an open lock
   and the first five complete downstrokes in each full stream.
   `node scripts/shape_time.js` repeats the sparse timing measurement without

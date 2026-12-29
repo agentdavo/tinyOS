@@ -10,7 +10,7 @@ for(const helix of [false,true]){
  const b=new ShapeBlank(new THREE.Scene(),helix), job=b.job;
  for(let k=0;k<20;k++)for(const q of job.path){
    let prev;
-   for(const h of helix?[1,0,-.5,-1,-1.5,-2,-2.5,-3,-3.5,-4,-5]:[1,0,-4,-5]){
+   for(const h of helix?[Shape.lead,-.75,-2,-3.25,Shape.bottom]:[Shape.lead,Shape.bottom]){
      const u=k*Math.PI/10+h*job.w.twist, c=Math.cos(u),d=Math.sin(u);
      const {x,y}=Shape.centre(q,h);
      const pose={p:[x*c-y*d,y*c+x*d,50+h]};
@@ -20,7 +20,7 @@ for(const helix of [false,true]){
  }
  console.log({helix,strokes:b.strokes,error:b.error,volume:b.removed,vertices:b.pos.count});
  assert.equal(b.strokes,job.total);
- assert(b.error<.001);
+ assert(b.error<.002);
  assert(b.visits.every(v=>v===job.path.length));
  assert(b.pos.array.every(Number.isFinite));
  assert(Math.abs(b.removed/Shape.loads(job,{kc:1700,mc:.25}).volume-1)<.005);

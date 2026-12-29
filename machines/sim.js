@@ -363,6 +363,12 @@
     frameId=requestAnimationFrame(tick);
   };
   const minutes=t=>Math.floor(Math.round(t/60)/60)+" h "+String(Math.round(t/60)%60).padStart(2,"0")+" min";
+  $("hobOpen").onclick=()=>{
+    const b=mill.block;
+    if(!b.shaping || (last && running(last))) return;
+    stopPreview();
+    SimHob.open(b.job,SimPhysics.MATERIAL[cutting.material],b.load.volume,wasm);
+  };
   function study() {
     stopPreview();
     const j=mill.block.job;
@@ -379,7 +385,7 @@
     if(!j) return;
     const mat=SimPhysics.MATERIAL[cutting.material], force=mill.block.load=SimShape.loads(j,mat);
     $("shapeStats").textContent=mat.name+" · estimated Z cutting force\n"+
-      Math.round(force.peak)+" N peak · "+Math.round(force.mean)+" N mean in cut\n"+
+      Math.round(force.peak)+" N rough peak · "+Math.round(force.finishPeak)+" N finish peak\n"+
       minutes(SimShape.seconds(j))+" estimated cycle · "+(force.volume/1000).toFixed(2)+" cm³ chips";
   }
   const renew = () => {
@@ -562,6 +568,7 @@
     if (mill.block.shaping) {
       const b=mill.block;
       const strokes=b.strokes;
+      $("hobOpen").disabled=running(s);
       const locked=s.lock_state===3 && s.lock_ring===1000;
       $("shapeStatus").textContent = `${locked ? "Lock engaged" : "Lock open"} · ${strokes}/${b.job.total} strokes · ${(s.pos_c/1e4).toFixed(3)}° C`;
     }
@@ -578,7 +585,8 @@
       if(b.active>=0 && b.load) {
         const f=b.load.stroke(b.active);
         say.force="≈ "+Math.round(f)+" N axial";
-        say.power="≈ "+(f*.006).toFixed(2)+" W at 360 mm/min";
+        const feed=b.job.path[b.active].finish?SimShape.finishFeed:SimShape.roughFeed;
+        say.power="≈ "+(f*feed/60000).toFixed(2)+" W at "+feed+" mm/min";
       } else { say.force="–"; say.power="–"; }
       say.chips = mill.block.removed.toFixed(2) + " mm³";
     }

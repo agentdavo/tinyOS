@@ -1,7 +1,7 @@
 (Right helix 6 deg with 8 um mid-face crown)
 (SIMULATION ONLY - virtual T19 relieved round button R2.010)
 (Solid disc, normal module 4, 20 teeth, 20 deg pressure angle, 4 mm face)
-(G54 centre of top, 20 um maximum centre step. Expand in sim.html.)
+(G54 centre of top, 80 um max rough step. Leave 20 um for finish. Expand in sim.html.)
 M85 P1
 M30 (UNEXPANDED TEMPLATE)
 G90 G21 G17 G54 G94 G40 G49 G80 G61
