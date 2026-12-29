@@ -538,16 +538,38 @@
     if (s.program_state === 6 && (mill.path.n || mill.lathePath.n) && !stopped) return ["The program is finished. Press START to run it again, or get a new workpiece first.", false];
     return ["Ready. Press START, or operate miniOS on its touchscreen.", false];
   }
-  const rows = AXES.map((a, i) => {
+  const rows = ["x","y","z","a","c","s","y2","chain","arm"].map(a => {
     const tr = document.createElement("tr");
     for (let c = 0; c < 8; ++c) tr.appendChild(document.createElement("td"));
-    tr.children[0].textContent = ["X", "Y left", "Y right", "Z", "A", "C", "Spindle", "Tool chain", "Tool arm"][i];
+    const td = [...tr.children], slot = document.createElement("td");
+    slot.className="slot";
+    tr.prepend(slot);
+    td[0].dataset.axis=a;
+    td[0].textContent = {x:"X",y:"Y1 left",y2:"Y2 right",z:"Z",a:"A tilt",c:"C table",s:"S spindle",chain:"Tool chain",arm:"Tool arm"}[a];
+    if (a==="y" || a==="y2") tr.dataset.group="gantry";
+    if (a==="chain" || a==="arm") tr.dataset.group="changer";
     document.querySelector("#drives tbody").appendChild(tr);
-    return { a, td: [...tr.children] };
+    return { a, tr, slot, td };
   });
   const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
   function driveTable(s) {
-    for (const { a, td } of rows) {
+    const ok = s.mains && s.bus_state===8 && !s.bus_fault;
+    const show = (id,label,bad) => {
+      const el = $(id);
+      text(el,label);
+      el.classList.toggle("bad",!!bad);
+    };
+    show("busState", "ec0 · " + (s.mains ? MiniOS.BUS_STATES[s.bus_state] || "Offline" : "Power off") + " · " + s.slaves + " slaves", !ok);
+    show("busTiming", s.period_us + " µs", s.period_us!==250);
+    show("busWkc", ok ? "WKC "+s.lrw_wkc+"/"+s.lrw_expected : "WKC —", !ok || !s.lrw_expected || s.lrw_wkc!==s.lrw_expected);
+    const pair = ok && s.rings_paired;
+    show("busRings", "05 EL5042 · " + (pair ? "C + S paired" : !ok ? "Offline" :
+      !s.ring_c_ok && !s.ring_s_ok ? "No feedback" : !s.ring_c_ok ? "C missing" : !s.ring_s_ok ? "S missing" : "Frame mismatch"), !pair);
+    for (const { a, tr, slot, td } of rows) {
+      text(slot,String(s["slot_"+a]).padStart(2,"0"));
+      tr.toggleAttribute("data-moving",ok && tr.dataset.group==="changer" &&
+        tr.lastCount!==undefined && tr.lastCount!==s["enc_"+a]);
+      tr.lastCount=s["enc_"+a];
       const spindle = a === "s", cia = s["cia_" + a], turns = s["enc_" + a] / s["cpr_" + a];
       text(td[1], s.mains ? MiniOS.DRIVE_STATES[cia] || "Unknown" : "No power");
       td[1].className = cia === 7 || !s.mains ? "bad" : "";

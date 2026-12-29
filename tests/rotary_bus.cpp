@@ -35,6 +35,9 @@ static void signals(const config::Record& r, void*) noexcept {
     }
     assert(b);
     if (name.starts_with("x_servo")) assert(b->axis_index == 0);
+    else if (name.starts_with("y2_servo")) assert(b->axis_index == 5);
+    else if (name.starts_with("chain_servo")) assert(b->axis_index == 6);
+    else if (name.starts_with("arm_servo")) assert(b->axis_index == 7);
     else if (name.starts_with("a_servo")) assert(b->axis_index == 3);
     else if (name.starts_with("c_servo")) assert(b->axis_index == 4);
     else if (name.starts_with("main_spindle")) assert(b->axis_index == 16);
@@ -50,8 +53,28 @@ static void topology() {
     assert(a && c && s && a->units_per_rev == 3600000 && c->units_per_rev == 3600000);
     assert(c->turn_rpm == 3000 && c->turn_accel == 900 && s->units_per_rev == 60 && s->orient_steps == 16);
     assert(std::string_view(a->axis_name)=="A" && std::string_view(c->axis_name)=="C" && std::string_view(s->axis_name)=="S");
+    const auto* y = g_service.servo_binding_for_axis(1);
+    const auto* y2 = g_service.servo_binding_for_axis(5);
+    const auto* chain = g_service.servo_binding_for_axis(6);
+    const auto* arm = g_service.servo_binding_for_axis(7);
+    assert(y && y2 && y->units_per_rev == 50000 && y2->units_per_rev == y->units_per_rev);
+    assert(y2->gantry_axis == 1 && y2->max_skew == 3000 && !y2->has_home);
+    assert(chain && chain->units_per_rev * 3 * 28 == 3600000 * chain->per_turns);
+    assert(arm && arm->units_per_rev * 20 == 3600000 && arm->per_turns==1);
+    assert(!arm->has_home && !chain->has_home);
+    Service browser;
+    const auto virt = file("hal/wasm/topology.tsv");
+    assert(browser.load_tsv(virt.data(), virt.size()));
+    for (size_t i=0; i<g_service.binding_count(); ++i) {
+        const auto& b = *g_service.binding(i);
+        if (b.master_id != 0 || b.role != Role::Servo) continue;
+        const auto* v = browser.servo_binding_for_slave(0,b.slave_index);
+        assert(v && v->axis_index==b.axis_index && v->channel==b.channel);
+        assert(std::string_view(v->axis_name)==b.axis_name);
+        if (b.units_per_rev) assert(v->units_per_rev==b.units_per_rev && v->per_turns==b.per_turns);
+    }
     int slot = 6;
-    for (int axis : {0,1,2,3,4,16}) assert(g_service.axis_for_slave(0,slot++) == axis);
+    for (int axis : {0,1,2,3,4,16,5,6,7}) assert(g_service.axis_for_slave(0,slot++) == axis);
     assert(g_service.axis_for_slave(1,0)==17);
     int rings = 0;
     for (size_t i=0; i<g_service.binding_count(); ++i) {
@@ -104,7 +127,7 @@ int main() {
     assert(!standard_pair(bus,5));
     Timing timing{period};
     uint32_t minimum, calc;
-    for (int slot=5;slot<=11;slot++) {
+    for (int slot=5;slot<=14;slot++) {
         assert(measure(bus,slot,slot==5,minimum,calc));
         assert(timing.include(minimum,calc));
     }

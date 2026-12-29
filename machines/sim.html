@@ -43,6 +43,17 @@
             border:1px solid var(--rule); border-radius:4px; overflow-x:auto; }
   aside > #drives { position:static; flex:none; min-width:0; max-width:100%; -webkit-overflow-scrolling:touch; }
   aside > #drives table { font-size:11px; }
+  #busSummary { position:sticky; left:0; display:flex; flex-wrap:wrap; align-items:center; gap:3px 14px;
+    padding:6px 8px; border-bottom:1px solid var(--rule); font:11px/1.35 var(--mono); }
+  #busSummary strong { color:var(--ink); }
+  #busSummary .bad { color:var(--stop); }
+  #drives .slot { color:var(--muted); text-align:center; }
+  #drives td[data-axis] { text-align:left; }
+  #drives tr[data-group="gantry"] td[data-axis], #drives tr[data-group="changer"] td[data-axis] { font-weight:650; }
+  #drives tr[data-group="changer"] { background:#1275680a; }
+  #drives tr[data-group="gantry"] { background:#2a60a509; }
+  #drives tr[data-moving] { background:#bee9de; }
+  #drives tbody tr:hover { background:#dbe7f0; }
   /* Fixed columns, each as wide as the longest text it can hold (all counts are 32 bits), so
      nothing moves when a number gets longer or a minus sign. */
   table { border-collapse:collapse; table-layout:fixed; width:100%; min-width:max-content; font-size:12px; }
@@ -107,7 +118,7 @@
 <aside>
   <div class="intro">
     <h1>miniOS mill</h1>
-    <p class="note">The real kernel, compiled to WebAssembly, drives nine emulated ClearPath-EC servos over EtherCAT. The table is also a lathe spindle. <a href="frame.html">Frame and parts list</a>, <a href="spindle.html">the spindle, cut open</a>, <a href="index.html">machine editor</a></p>
+    <p class="note">The WebAssembly controller runs nine simulated drives on ec0, including both Y motors, the magazine chain and the tool arm. The table is also a lathe spindle. <a href="frame.html">Frame and parts list</a>, <a href="spindle.html">the spindle, cut open</a>, <a href="index.html">machine editor</a></p>
     <p class="note" id="version" data-version="">A local copy.</p>
   </div>
   <p id="hint" role="status" aria-live="polite">Starting miniOS…</p>
@@ -248,9 +259,15 @@
     <button data-view="tools">Tool changer</button>
     <button data-view="change">Tool change</button><button data-view="pot">Pot and sensors</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
   </div>
-  <div id="drives" role="region" aria-label="EtherCAT drives" tabindex="0"><table>
-    <colgroup><col style="width:calc(10ch + 8px)"><col style="width:calc(14ch + 8px)"><col style="width:calc(9ch + 8px)"><col style="width:calc(6ch + 8px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(9ch + 14px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(11ch + 14px)"></colgroup>
-    <thead><tr><th>Axis</th><th>Drive</th><th>EtherCAT</th><th title="CiA 402 statusword">Status</th><th>Position</th><th>Lag</th><th>Encoder counts</th><th>Motor turns</th></tr></thead>
+  <div id="drives" role="region" aria-label="Simulated EtherCAT drives" tabindex="0">
+    <div id="busSummary">
+      <strong id="busState">ec0 · Starting</strong>
+      <span id="busTiming"></span><span id="busWkc" title="Received / expected EtherCAT working counter"></span>
+      <span id="busRings" title="EL5042 at slot 5 · C on CH1, S on CH2 · 26-bit BiSS-C"></span>
+    </div>
+    <table>
+    <colgroup><col style="width:5ch"><col style="width:calc(11ch + 8px)"><col style="width:calc(14ch + 8px)"><col style="width:calc(9ch + 8px)"><col style="width:calc(6ch + 8px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(9ch + 14px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(11ch + 14px)"></colgroup>
+    <thead><tr><th title="Zero-based ec0 slave index">Slot</th><th>Axis</th><th>Drive</th><th>EtherCAT</th><th title="CiA 402 statusword">Status</th><th>Position</th><th>Lag</th><th>Encoder counts</th><th>Motor turns</th></tr></thead>
     <tbody></tbody></table></div>
 </main>
 <dialog id="hob" aria-labelledby="hobName" style="max-width:760px;width:92%;max-height:90vh;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:var(--ink)">

@@ -94,8 +94,12 @@ ethercat::FakeSlave g_drive_y1{1}, g_drive_y2{1}, g_drive_z{1}, g_drive_a{1}, g_
 ethercat::FakeSlave* const g_drives[NUM_DRIVES] = {
     &ethercat::g_fake_slave, &g_drive_y1, &g_drive_y2, &g_drive_z, &g_drive_a, &g_drive_c, &g_drive_s,
     &g_drive_chain, &g_drive_arm};
+// Slots follow the ec0 discovery order. Keep the motion array in UI order.
+constexpr uint16_t SLOT[NUM_DRIVES] = {6,7,12,8,9,10,11,13,14};
+ethercat::FakeSlave g_coupler{1}, g_di{1}, g_do{1}, g_ai{1}, g_scale{1};
+ethercat::FakeSlave* const g_io[] = {&g_coupler, &g_di, &g_do, &g_ai, &g_scale};
 // The ring on the table, a Renishaw RESOLUTE RESA30 with BiSS-C, 26 bits: read by an
-// EL5042 at the end of the bus. It was not mounted with its zero at that of the axis.
+// EL5042 in slot 5. It was not mounted with its zero at that of the axis.
 ethercat::FakeSlave g_terminal{1};
 bool g_ring_dead[2]{};
 bool read_ring(size_t input, uint8_t bits, uint64_t& at) noexcept {
@@ -798,6 +802,7 @@ Door g_door;
 // ----- state for the page ----------------------------------------------------
 
 #define SIM_FIELDS(X) \
+    X(period_us) X(ring_c_ok) X(ring_s_ok) X(rings_paired) X(slot_x) X(slot_y) X(slot_y2) X(slot_z) X(slot_a) X(slot_c) X(slot_s) X(slot_chain) X(slot_arm) \
     X(time_ms) X(bus_state) X(slaves) X(lrw_wkc) X(lrw_expected) X(bus_fault) \
     X(estop) X(hold) X(stopping) X(queued) X(feed_override) X(program_state) X(program_line) X(program_fault_line) \
     X(feed) X(spindle_rpm) X(tool) X(mode) X(units_per_mm) \
@@ -834,6 +839,15 @@ void refresh_state() {
     auto& s = g_state;
     s.time_ms       = static_cast<int32_t>(hal::wasm::now_ns() / 1'000'000ULL);
     s.bus_state     = static_cast<int32_t>(m.state());
+    s.period_us = static_cast<int32_t>(m.period_us());
+    const auto& cr = motion::g_motion.axis(AXIS_OF[C]).ring;
+    const auto& sr = motion::g_motion.axis(AXIS_OF[SPINDLE]).ring;
+    s.ring_c_ok = cr.good() && !cr.stale;
+    s.ring_s_ok = sr.good() && !sr.stale;
+    s.rings_paired = s.ring_c_ok && s.ring_s_ok && cr.frame && cr.frame == sr.frame;
+    s.slot_x = SLOT[X]; s.slot_y = SLOT[Y1]; s.slot_y2 = SLOT[Y2]; s.slot_z = SLOT[Z];
+    s.slot_a = SLOT[A]; s.slot_c = SLOT[C]; s.slot_s = SLOT[SPINDLE];
+    s.slot_chain = SLOT[CHAIN]; s.slot_arm = SLOT[ARM];
     s.slaves        = static_cast<int32_t>(m.slave_count());
     s.lrw_wkc       = static_cast<int32_t>(m.stats().lrw_last_wkc.load(std::memory_order_relaxed));
     s.lrw_expected  = static_cast<int32_t>(m.stats().lrw_expected_wkc.load(std::memory_order_relaxed));
@@ -975,10 +989,17 @@ void refresh_state() {
 }
 
 void place_drives() {
+    g_coupler.place_io(0, 0x044C2C52, 0, 0, 0);
+    g_di.place_io(1, 0x07113052, 0, 2, 1);
+    g_do.place_io(2, 0x0AF93052, 2, 2, 2);
+    g_ai.place_io(3, 0x0C5A3052, 4, 8, 1);
+    // Reserve the X scale's process image without inventing independent metrology.
+    g_scale.place_io(4, 0x13B23052, 12, 20, 1);
+    g_terminal.place_terminal(5, 32, &read_ring);
     for (size_t i = 0; i < NUM_DRIVES; ++i) {
-        g_drives[i]->place_on_bus(static_cast<uint16_t>(i), PDO_BYTES, CPR[i]);
+        g_drives[i]->place_on_bus(SLOT[i], PDO_BYTES, CPR[i]);
+        g_drives[i]->set_process_offset(52 + (SLOT[i] - 6) * PDO_BYTES);
     }
-    g_terminal.place_terminal(NUM_DRIVES, NUM_DRIVES * PDO_BYTES, &read_ring);
     for (size_t i = 0; i < NUM_DRIVES; ++i) {
         if (i == SPINDLE) continue;
         g_drives[i]->set_shaft_position(static_cast<int32_t>(
@@ -1006,6 +1027,7 @@ namespace hal::wasm {
 
 bool pass_through_drives(uint8_t* frame, size_t len) noexcept {
     if (!g_mains_on) return false;
+    for (auto* d : g_io) if (!d->process_frame_in_place(frame, len)) return false;
     for (auto* d : g_drives) {
         if (!d->process_frame_in_place(frame, len)) return false;   // lost on the way
     }
@@ -1016,6 +1038,7 @@ bool pass_through_drives(uint8_t* frame, size_t len) noexcept {
 void run_services(uint64_t tick) noexcept {
     motion::g_motion.sim_cycle();
     if (g_bus_on) ethercat::g_master_a.sim_cycle();
+    for (auto* d : g_io) d->service_pending();
     for (auto* d : g_drives) d->service_pending();
     g_head.tick(*g_drives[Z]);
     g_tilt.tick(*g_drives[A]);

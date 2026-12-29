@@ -168,13 +168,13 @@ bool configure_bus_at_preop(Master& m) noexcept {
     log(buf);
 
     // A physical rotary group must be complete before we write any drive settings.
-    // The in-kernel loopback deliberately presents a different test bus.
+    // The single-drive kernel loopback skips this. The browser exercises the full group.
     std::array<bool, MAX_SLAVES> rings{};
     std::array<uint16_t, MAX_SLAVES> dc_group{};
     rotary::Timing timing{m.period_us() * 1000u};
     const auto& topology = machine::topology::g_service;
     bool grouped = false;
-#if !MINIOS_FAKE_SLAVE && !defined(__wasm__)
+#if !MINIOS_FAKE_SLAVE || defined(__wasm__)
     for (size_t b = 0; b < topology.binding_count(); ++b) {
         const auto* e = topology.binding(b);
         if (!e || e->master_id != m.id() || e->role != machine::topology::Role::Encoder || !e->encoder_bits) continue;
@@ -194,6 +194,18 @@ bool configure_bus_at_preop(Master& m) noexcept {
         for (size_t b = 0; b < topology.binding_count(); ++b) {
             const auto* e = topology.binding(b);
             if (!e || e->master_id != m.id()) continue;
+            if (e->role == machine::topology::Role::Servo && e->gantry_axis != 0xFF) {
+                const auto* primary = topology.servo_binding_for_axis(e->gantry_axis);
+                const auto* link = motion::g_motion.gantry_of(e->axis_index);
+                if (!primary || primary->master_id != m.id() || primary->channel != e->channel ||
+                    primary->axis_index == e->axis_index || primary->units_per_rev != e->units_per_rev ||
+                    primary->per_turns != e->per_turns || !link || link->primary_axis != e->gantry_axis ||
+                    link->secondary_axis != e->axis_index || link->ratio_num != link->ratio_den ||
+                    (e->max_skew && link->max_skew != static_cast<int32_t>(e->max_skew))) {
+                    log_line(m, "gantry pairing, scale or skew limit invalid - refusing SafeOp");
+                    return false;
+                }
+            }
             if (e->slave_index >= n || !m.slave(e->slave_index).station_addr) {
                 log_line(m, "incomplete physical motion bus");
                 return false;

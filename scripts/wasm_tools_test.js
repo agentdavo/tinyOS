@@ -168,7 +168,20 @@ const parts = {
   async change() {
     const os = await machine();
     for (const [n, held] of [[2, 2], [28, 28], [0, 0], [15, 15], [15, 15], [1, 1]]) {
-      const s = run(os, `T${n} M6`);
+      const initial = os.state();
+      let armTravel = 0, feedback = true;
+      const s = run(os, `T${n} M6`, q => {
+        feedback &&= q.cia_chain === 4 && q.cia_arm === 4 && q.al_chain === 8 && q.al_arm === 8 &&
+          !q.bus_fault && q.lrw_wkc === q.lrw_expected && q.lrw_expected === 33;
+        armTravel = Math.max(armTravel, Math.abs(q.enc_arm - initial.enc_arm) / q.cpr_arm);
+      });
+      check(`T${n} magazine drives stay enabled with full WKC`, feedback);
+      if (n === 2) {
+        const turns = Math.abs(s.enc_chain - initial.enc_chain) / s.cpr_chain;
+        const park = Math.abs(s.enc_arm - initial.enc_arm) / s.cpr_arm;
+        check("one pocket is three motor turns", Math.abs(turns - 3) < .001, turns.toFixed(5));
+        check("arm reaches 270 degrees then parks at 180", Math.abs(armTravel - 15) < .001 && Math.abs(park - 10) < .001);
+      }
       check(`T${n} M6`, s.program_state === 6 && s.tool_held === held && !s.changer_crash && !s.clamp_open && !s.shutter, `${s.tool_held} in the spindle, crash ${s.changer_crash}`);
     }
     let s = run(os, "T1 M6\nS3000 M3\nG4 P1000\nT5 M6");

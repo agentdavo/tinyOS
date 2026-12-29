@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Bus of the browser machine: nine servo drives and an encoder terminal on master 0.
+# Bus of the browser machine: nine drives, coupler, I/O, scale and rotary terminal on master 0.
 #
 # units_per_rev: miniOS motion units one motor turn makes. A linear axis has 10000
 # units per mm and a 5 mm pitch screw on the motor shaft: 50000. A rotary axis
@@ -31,14 +31,20 @@
 # under the table at input 1 of a Beckhoff EL5042, 75 mm on the spindle at input 2.
 # Gear skiving (M86) checks the two angles with them. reversed=1 if it counts the other way round than the axis. On a real bus an EK1100
 # coupler goes in front of the terminal and is a slave of its own: count it.
-binding	role=servo	master=0	slave=0	axis=0	axis_name=X	channel=0	units_per_rev=50000	home=0	name=x_servo
-binding	role=servo	master=0	slave=1	axis=1	axis_name=Y	channel=0	units_per_rev=50000	home=190	name=y_servo
-binding	role=servo	master=0	slave=2	axis=5	axis_name=Y2	channel=0	units_per_rev=50000	gantry=1	max_skew=3000	name=y2_servo
-binding	role=servo	master=0	slave=3	axis=2	axis_name=Z	channel=0	units_per_rev=50000	home=326	name=z_servo
-binding	role=servo	master=0	slave=4	axis=3	axis_name=A	channel=0	units_per_rev=3600000	home=0	name=a_servo
-binding	role=servo	master=0	slave=5	axis=4	axis_name=C	channel=0	units_per_rev=3600000	turn_rpm=3000	turn_accel=900	home=0	name=c_servo
-binding	role=servo	master=0	slave=6	axis=16	axis_name=S	channel=1	units_per_rev=60	orient_steps=16	name=main_spindle
-binding	role=servo	master=0	slave=7	axis=6	axis_name=CHAIN	channel=0	units_per_rev=300000	per_turns=7	name=chain_servo
-binding	role=servo	master=0	slave=8	axis=7	axis_name=ARM	channel=0	units_per_rev=180000	name=arm_servo
-binding	role=encoder	master=0	slave=9	axis=4	axis_name=C	input=1	bits=26	name=table_ring
-binding	role=encoder	master=0	slave=9	axis=16	axis_name=S	input=2	bits=26	name=spindle_ring
+# Discovery slots follow devices/embedded_topology.tsv. The first five are bus models.
+binding	role=coupler	master=0	slave=0	name=main_coupler
+binding	role=din	master=0	slave=1	name=machine_din
+binding	role=dout	master=0	slave=2	name=machine_dout
+binding	role=ain	master=0	slave=3	name=machine_ain
+binding	role=encoder	master=0	slave=4	axis=0	axis_name=X	name=x_scale
+binding	role=encoder	master=0	slave=5	axis=4	axis_name=C	input=1	bits=26	name=table_ring
+binding	role=encoder	master=0	slave=5	axis=16	axis_name=S	input=2	bits=26	name=spindle_ring
+binding	role=servo	master=0	slave=6	axis=0	axis_name=X	channel=0	units_per_rev=50000	home=0	name=x_servo
+binding	role=servo	master=0	slave=7	axis=1	axis_name=Y	channel=0	units_per_rev=50000	home=190	name=y_servo
+binding	role=servo	master=0	slave=8	axis=2	axis_name=Z	channel=0	units_per_rev=50000	home=326	name=z_servo
+binding	role=servo	master=0	slave=9	axis=3	axis_name=A	channel=0	units_per_rev=3600000	home=0	name=a_servo
+binding	role=servo	master=0	slave=10	axis=4	axis_name=C	channel=0	units_per_rev=3600000	turn_rpm=3000	turn_accel=900	home=0	name=c_servo
+binding	role=servo	master=0	slave=11	axis=16	axis_name=S	channel=1	units_per_rev=60	orient_steps=16	name=main_spindle
+binding	role=servo	master=0	slave=12	axis=5	axis_name=Y2	channel=0	units_per_rev=50000	gantry=1	max_skew=3000	name=y2_servo
+binding	role=servo	master=0	slave=13	axis=6	axis_name=CHAIN	channel=0	units_per_rev=300000	per_turns=7	name=chain_servo
+binding	role=servo	master=0	slave=14	axis=7	axis_name=ARM	channel=0	units_per_rev=180000	name=arm_servo

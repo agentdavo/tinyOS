@@ -22,12 +22,27 @@ for whoever opens the link. `machines/sim_link.js` lists the other parts.
 | Real miniOS code | Emulated in the page |
 |---|---|
 | Motion kernel, path planner, G-code, ladder | Time: one call is one 250 µs cycle |
-| EtherCAT master, CiA-402 state machines, PDOs | Nine drives and an EL5042 encoder terminal (`ethercat/fake_slave.cpp`) that answer its frames |
+| EtherCAT master, CiA-402 state machines, PDOs | 15 ec0 stations including nine drives and the dual-channel EL5042 (`ethercat/fake_slave.cpp`) |
 | The operator panel and its touch handling | The 19 inch screen: the page shows the framebuffer and sends touches back |
 | Tool change, tool setter, gear skiving, the table as a lathe spindle | Tool chain, arm, drawbar and the laser of the tool setter, which know nothing of the control's plans: every tool is a little off its list size, and an edge breaks the beam only while it points across |
 | Workpiece probing (`machine/workprobe.cpp`) and the calibration with a ball (`machine/kincal.cpp`) | The radio probe, which feels the work as the page has cut it, 10 ms late, with its ball a little off centre. The axes, which can run beside where they were drawn, out of square and along bent rails |
 | Machine view on the panel | Gravity, the brakes on Z and A, a slipping coupling on Y |
 | | The cut: material removed, force, heat, chips and coolant (in the page) |
+
+The [ec0 slot plan](../../HARDWARE_PORT.md#physical-ethercat-plan-for-the-rotary-axes)
+matches the physical motion bus. Slots 0–4 model the coupler, digital and
+analogue I/O and a reserved X-scale region. Their process data are passive.
+The machine simulation still supplies its sensor and actuator signals
+separately. Slot 5 carries the two working BiSS-C inputs. Slots 6–11 carry
+X, Y1, Z, A, C and S. Slots 12–14 carry Y2, the chain and the arm. The
+physical auxiliary spindle on ec1 is outside this simulation.
+
+The drive panel shows the slot, EtherCAT state, drive state, working
+counter and paired-ring status. The 214-byte simulated process image
+expects WKC 33, comprising 27 for the drives, 1 for the rotary EL5042 and
+5 for the I/O and scale models. The simulated group uses a 250 µs cycle
+and a 25 µs SYNC0 phase based on synthetic 15 µs calc/copy time. Actual
+hardware timings and WKC depend on the installed terminals and PDO maps.
 
 The page draws every screw, nut and table from the **positions the drives report**,
 not from what the program asked for.

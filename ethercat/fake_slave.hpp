@@ -67,6 +67,16 @@ public:
         slot_off_   = static_cast<uint32_t>(position) * slot_bytes;
         encoder_counts_per_rev_ = counts_per_rev;
     }
+    // Mixed buses have variable-length PDO regions preceding the drives.
+    void set_process_offset(uint32_t offset) noexcept { slot_off_ = offset; }
+    void place_io(uint16_t position, uint32_t product, uint32_t offset,
+                  uint16_t bytes, uint8_t wkc) noexcept {
+        station_ = static_cast<uint16_t>(STATION_ADDR + position);
+        io_product_ = product;
+        slot_bytes_ = bytes;
+        slot_off_ = offset;
+        io_wkc_ = wkc;
+    }
     uint16_t station() const noexcept { return station_; }
     // Instead of a drive: a Beckhoff EL5042 whose two BiSS-C inputs `read` gives, false
     // for an encoder that does not answer. `offset`: where its 20 bytes are.
@@ -220,6 +230,8 @@ private:
     uint16_t station_    = STATION_ADDR;
     uint16_t slot_bytes_ = 0;      // 0 = the whole frame
     uint32_t slot_off_   = 0;
+    uint32_t io_product_ = 0;
+    uint8_t io_wkc_ = 0;
     ReadEncoder read_    = nullptr;
     uint8_t  settings_[2][0x20]{};       // 0x8008 and 0x8018
     uint8_t  tx_count_   = 0;

@@ -60,7 +60,12 @@ async function ready() {
 (async () => {
   let os = await boot();
   let s = os.state();
-  check("nine drives and the encoder terminal reach OP", os.ok && s.slaves === 10 && s.bus_state === 8);
+  check("15 ec0 devices reach OP", os.ok && s.slaves === 15 && s.bus_state === 8);
+  check("motion bus slot order", AXES.map(a=>s["slot_"+a]).join() === "6,7,12,8,9,10,11,13,14");
+  check("EL5042 and all nine drives share SYNC0", s.period_us === 250 &&
+    log.filter(l=>l.includes("grouped SYNC0 cycle=250000 ns phase=25000 ns (4/4 writes)")).length===10);
+  check("Y2 follows Y and trips at 0.30 mm", s.max_skew===3000 && s.per_rev_y===50000 && s.per_rev_y2===50000);
+  check("transmissions", s.per_rev_chain===300000 && s.per_rev_arm===180000);
   check("no drive is on before RESET", AXES.every((a) => s["cia_" + a] === 1));
   check("no garbled numbers in the log", !log.some((l) => /\d{12}/.test(l)));
 
@@ -71,6 +76,9 @@ async function ready() {
   os = await ready(); s = os.state();
   check("RESET switches the drives on where they stand",
     AXES.every((a) => s["cia_" + a] === 4) && mm(s).join() === "-120,120,300", mm(s).join(" "));
+
+  check("fresh ring pair and mixed-bus working counter", s.rings_paired &&
+    !s.bus_fault && s.lrw_wkc===33 && s.lrw_expected===33);
 
   // A straight diagonal, looked at every millisecond.
   check("a program loads", os.loadProgram("G90\nG0 X0 Y0 Z50\nG1 X100 Y50 Z0 F6000\nM30\n"));

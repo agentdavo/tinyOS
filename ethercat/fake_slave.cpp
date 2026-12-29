@@ -114,7 +114,13 @@ bool FakeSlave::build_sdo_upload_response(uint16_t index, uint8_t sub,
     uint32_t value = 0;
     uint8_t  bytes = 0;
 
-    if (read_ && index == 0x1018 && (sub == 1 || sub == 2)) {
+    if (io_product_ && index == 0x1018 && (sub == 1 || sub == 2)) {
+        value = sub == 1 ? 2u : io_product_;
+        bytes = 4;
+    } else if (read_ && index == 0x1C13 && sub <= 2) {
+        value = sub == 0 ? 2 : 0x1A00u + sub - 1;
+        bytes = sub == 0 ? 1 : 2;
+    } else if (read_ && index == 0x1018 && (sub == 1 || sub == 2)) {
         value = sub == 1 ? 0x00000002u : 0x13B23052u;
         bytes = 4;
     } else if (read_ && index == 0x1018 && sub == 3) {
@@ -815,7 +821,7 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
                 const int64_t diff = static_cast<int64_t>(dc_sys_time_diff_ns_.load(std::memory_order_relaxed))
                                    + dc_drift_inject_ns_.load(std::memory_order_relaxed);
                 put_u32_le(dg.data, encode_dc_sys_time_diff(diff));
-            } else if (off == (read_ ? 0x1080 : 0x1400) && dg.data_len >= SDO_MAILBOX_LEN) {
+            } else if (off == ((read_ || io_product_) ? 0x1080 : 0x1400) && dg.data_len >= SDO_MAILBOX_LEN) {
                 if (sdo_response_ready_) {
                     std::memcpy(dg.data, sdo_response_buf_, SDO_MAILBOX_LEN);
                     sdo_response_ready_ = false;
@@ -925,6 +931,16 @@ bool FakeSlave::process_frame_in_place(uint8_t* buf, size_t len) noexcept {
                 if (slot_off_ + slot_bytes_ > dg.data_len) break;
                 dg.data    += slot_off_;
                 dg.data_len = slot_bytes_;
+            }
+            if (io_product_) {
+                // Passive I/O slots preserve discovery and LRW byte offsets.
+                // The machine model supplies the panel signals separately.
+                if (io_wkc_ == 1) {
+                    for (size_t i = 0; i < slot_bytes_; ++i) dg.data[i] = 0;
+                }
+                MutableFrameParser::inc_wkc(dg.wkc_ptr, io_wkc_);
+                any_serviced = true;
+                break;
             }
             if (read_) {                                 // only sends
                 ++tx_count_;

@@ -104,17 +104,44 @@ before commissioning. The X scale is separate from the rotary terminal.
 | ec0 | 9 | A tilt, one drive for the two aligned motors | 3 |
 | ec0 | 10 | C direct-drive turning table | 4 |
 | ec0 | 11 | S main spindle, formerly labelled C on ec1 | 16 |
-| ec0 | 12, 13 | Reserved handwheel and safety signal placeholders | none |
+| ec0 | 12 | Y2, right side of the gantry, coupled to Y1 | 5 |
+| ec0 | 13 | 28-pocket magazine chain | 6 |
+| ec0 | 14 | Tool exchange arm | 7 |
+| ec0 | 15, 16 | Reserved handwheel and safety signal placeholders | none |
 | ec1 | 0 | Auxiliary tool spindle B | 17 |
 
 **Do not apply the old signal file to this bus.** XYZ shifted by one slot,
 S moved from ec1 slot 0, and B moved from ec1 slot 1. The handwheel and
-safety placeholders moved from slots 10 and 11 to 12 and 13. They do not
+safety placeholders moved from slots 12 and 13 to 15 and 16. They do not
 provide a working safety circuit. Verify the actual safety chain independently
 with drives inhibited. These changes do not establish the installed A/C/S
 drive types, ratings, encoder directions or mechanical limits. Each drive
 needs its own supported identity, scaling, CSP mapping, torque feedback
 and DC capability. Never substitute an XYZ drive profile for a torque motor.
+
+### Gantry and magazine drives
+
+Keep the signal and topology files together. The previous handwheel slot now
+belongs to Y2 and the previous safety slot belongs to the magazine chain.
+Verify the actual input terminal and polarity before commissioning. Never
+use a motor's PDO bytes as an input for the handwheel or safety circuit.
+
+* Left Y1 (slot 7) and right Y2 (slot 12) are a 1:1 pair on channel 0.
+  Both use 50,000 motion units per motor turn (5 mm screw lead). The gantry
+  skew limit is 3,000 units (0.30 mm). Verify the feedback direction,
+  reference and squareness of both sides with the bridge stationary. Y2 has
+  no independent G28 destination. The group cannot enter SafeOp if the
+  configured gantry pairing, scale or skew setting disagrees with the link.
+* Chain axis 6 uses 300,000 units per seven motor turns, exactly three
+  motor turns per pocket and 84 per loop. Arm axis 7 uses 180,000 units per
+  motor turn, or 20 motor turns per full revolution. Both are auxiliary
+  servo axes without independent G28 destinations.
+* These are drive bindings. The physical tool pods are still the legacy
+  configuration. No automatic magazine exchange has been commissioned.
+  Establish the pocket reference, arm park and swap positions, transfer
+  clearances, interlocks and real clamp, pot, door and arm feedback before
+  enabling automatic changes. The browser's simulated inventory, actuator
+  outputs and sensor states are excluded from the physical configuration.
 
 ### Timing checks
 
