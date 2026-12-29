@@ -116,8 +116,33 @@ const devices::DeviceEntry* claim_nomailbox_device(std::array<bool, devices::MAX
     return nullptr;
 }
 
-} // namespace
+// Says which setting a slave did not take. Without all of them it stays in PreOp.
+void log_unset(const char* prefix, uint16_t station, const SdoResult& r) noexcept {
+    char b[192];
+    if (r.abort != 0) {
+        kernel::util::k_snprintf(b, sizeof(b), "%sslave 0x%04x refuses setting 0x%04x:%02x (abort 0x%08lx)\n",
+            prefix, (unsigned)station, (unsigned)r.index, (unsigned)r.sub, (unsigned long)r.abort);
+    } else {
+        kernel::util::k_snprintf(b, sizeof(b), "%sslave 0x%04x does not confirm setting 0x%04x:%02x\n",
+            prefix, (unsigned)station, (unsigned)r.index, (unsigned)r.sub);
+    }
+    log(b);
+}
 
+// Whether the topology has something here that can tell its identity. Then no
+// answer is a fault, not a sign of a plain terminal.
+bool must_identify(const Master& m, size_t slave) noexcept {
+    using machine::topology::Role;
+    for (size_t b = 0; b < machine::topology::g_service.binding_count(); ++b) {
+        const auto* e = machine::topology::g_service.binding(b);
+        if (!e || !e->used || e->master_id != m.id() || e->slave_index != slave) continue;
+        if (e->role == Role::Servo || e->role == Role::Encoder ||
+            e->role == Role::AnalogInput || e->role == Role::AnalogOutput) return true;
+    }
+    return false;
+}
+
+// Returns true iff every check passed and the gate to SafeOp was opened.
 bool configure_bus_at_preop(Master& m) noexcept {
     std::array<bool, devices::MAX_DEVICES> claimed_db{};
     char prefix[32];
@@ -169,6 +194,16 @@ bool configure_bus_at_preop(Master& m) noexcept {
         slave.product_code = pid;
 
         if (!id_ok) {
+            if (must_identify(m, i)) {
+                slave.identity_mismatch = true;
+                all_ok = false;
+                kernel::util::k_snprintf(buf, sizeof(buf),
+                    "%sslave 0x%04x does not say what it is, and the topology has a drive, "
+                    "encoder or analog terminal here\n",
+                    prefix, (unsigned)station);
+                log(buf);
+                continue;
+            }
             const devices::DeviceEntry* guessed = claim_nomailbox_device(claimed_db);
             if (!guessed) {
                 slave.identity_mismatch = true;
@@ -380,7 +415,13 @@ bool configure_bus_at_preop(Master& m) noexcept {
         // Phase 4 + 7.2: push TSV sdo_init block. For servos this carries
         // 0x605E / 0x6065 / 0x231A / 0x2170 / 0x60C2. For EL5042 it carries
         // 0x8008 / 0x8018 (BiSS-C clock + bit counts) + PDO assignment.
-        size_t inits = configure_from_db(m, station, expected->id);
+        const SdoResult init = configure_from_db(m, station, expected->id);
+        size_t inits = init.written;
+        if (!init.ok) {
+            log_unset(prefix, station, init);
+            all_ok = false;
+            continue;
+        }
         // An encoder that gives an axis its angle: the topology says how many bits it
         // sends (the ESI cannot know), 0x80n8:15 (of turns) and :16 (within a turn).
         // Mind the neighbours: 0x8008:12 is the voltage of the encoders.
@@ -395,7 +436,7 @@ bool configure_bus_at_preop(Master& m) noexcept {
                 bool told = true;
                 for (const auto [sub, value] : {std::pair<uint8_t, const uint8_t*>{0x15, &none}, {0x16, &bits}}) {
                     uint8_t back[4] = {}, got = 0;
-                    told = m.send_sdo_download(station, block, sub, value, 1) &&
+                    told = m.download_sdo(station, block, sub, value, 1) &&
                            m.upload_sdo(station, block, sub, back, &got, 250000) && got >= 1 && back[0] == *value && told;
                     ++inits;
                 }
@@ -406,7 +447,7 @@ bool configure_bus_at_preop(Master& m) noexcept {
             }
         }
         kernel::util::k_snprintf(buf, sizeof(buf),
-            "%sslave 0x%04x: %zu sdo_init writes queued from DB\n",
+            "%sslave 0x%04x: %zu settings from the DB confirmed\n",
             prefix, (unsigned)station, inits);
         log(buf);
 
@@ -414,21 +455,25 @@ bool configure_bus_at_preop(Master& m) noexcept {
         // so 250 us, 500 us (0.5 ms), 1000 us, etc. stay in lockstep with the slave
         // regardless of the static TSV default.
         if (expected->type == devices::DeviceType::Servo) {
-            const size_t itp_sent = push_interpolation_time_period(m, station, m.period_us());
-            if (itp_sent < 2) {
-                kernel::util::k_snprintf(buf, sizeof(buf),
-                    "%sslave 0x%04x: failed to push 0x60C2 for cycle=%uus\n",
-                    prefix, (unsigned)station, (unsigned)m.period_us());
-                log(buf);
+            const SdoResult itp = push_interpolation_time_period(m, station, m.period_us());
+            if (!itp.ok) {
+                log_unset(prefix, station, itp);
                 all_ok = false;
+                continue;
             }
         }
 
         // --- 1.1 PDO map dispatch (servo-only) ------------------------------
-        const size_t downloads = (expected->type == devices::DeviceType::Servo)
+        const SdoResult pdo_map = (expected->type == devices::DeviceType::Servo)
             ? configure_cia402_axis_for_mode(m, station, expected->id,
                                              cia402::Mode::CyclicSyncPosition)
-            : 0;
+            : SdoResult{};
+        const size_t downloads = pdo_map.written;
+        if (!pdo_map.ok) {
+            log_unset(prefix, station, pdo_map);
+            all_ok = false;
+            continue;
+        }
         if (expected->type == devices::DeviceType::Servo) {
             PdoLayout layout;
             if (compute_pdo_layout(expected->id, cia402::Mode::CyclicSyncPosition, layout)) {
@@ -443,8 +488,9 @@ bool configure_bus_at_preop(Master& m) noexcept {
             uint8_t e_bytes    = 0;
             uint32_t v_abort   = 0;
             uint32_t e_abort   = 0;
-            const bool got_v = m.upload_sdo(station, 0x60C2, 1, v_buf, &v_bytes, 250000, &v_abort);
-            const bool got_e = m.upload_sdo(station, 0x60C2, 2, e_buf, &e_bytes, 250000, &e_abort);
+            bool got_v = false, got_e = false;   // an answer can get lost
+            for (int t = 0; !got_v && t < 3; ++t) got_v = m.upload_sdo(station, 0x60C2, 1, v_buf, &v_bytes, 250000, &v_abort);
+            for (int t = 0; !got_e && t < 3; ++t) got_e = m.upload_sdo(station, 0x60C2, 2, e_buf, &e_bytes, 250000, &e_abort);
             if (!got_v || !got_e || v_bytes < 1 || e_bytes < 1) {
                 kernel::util::k_snprintf(buf, sizeof(buf),
                     "%sslave 0x%04x: 0x60C2 readback FAILED (cannot verify cycle time)\n",
@@ -507,6 +553,13 @@ bool configure_bus_at_preop(Master& m) noexcept {
                 "%sslave 0x%04x: SM watchdog 100ms (%zu/3 FPWRs)\n",
                 prefix, (unsigned)station, wd_sent);
             log(buf);
+            if (wd_sent < 3) {
+                kernel::util::k_snprintf(buf, sizeof(buf),
+                    "%sslave 0x%04x would not stop by itself if the cable is cut — refusing SafeOp\n",
+                    prefix, (unsigned)station);
+                log(buf);
+                all_ok = false;
+            }
         }
 
         // --- Phase 3.2/3.3/3.4: Distributed Clocks ---------------------------
@@ -648,6 +701,8 @@ bool configure_bus_at_preop(Master& m) noexcept {
     log_line(m, "one or more slaves failed bring-up check — gate stays closed");
     return false;
 }
+
+} // namespace
 
 void bus_config_entry(void* arg) {
     auto& m = arg ? *static_cast<Master*>(arg) : g_master_a;

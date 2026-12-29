@@ -30,19 +30,19 @@ function modes(os) {
   return Object.fromEntries(new TextDecoder().decode(all.slice(at, end)).trim().split("\n").map((l) => { const [k, v] = l.split("="); return [k, +v]; }));
 }
 /** Steps until the program waits, ends or stops, or each(state) returns false. */
-function follow(os, each, limitS = 600) {
+function follow(os, each, limitS = 600, every = 2) {   // every = 0.25 ms sees each cycle
   let s;
-  for (let ms = 0; ms < limitS * 1000; ms += 2) {
-    os.step(2); s = os.state();
+  for (let ms = 0; ms < limitS * 1000; ms += every) {
+    os.step(every); s = os.state();
     if (each && each(s, ms) === false) break;
     if (s.program_state >= COMPLETE) break;
   }
   return s;
 }
-function run(os, program, each) {
+function run(os, program, each, every) {
   if (!os.loadProgram(program + "\nM30\n")) throw new Error("program not loaded");
   os.start();
-  return follow(os, each);
+  return follow(os, each, 600, every);
 }
 const OUTPUTS = ["coolant_flood", "coolant_mist", "chuck_clamp", "aux_dout_0", "aux_dout_1", "aux_dout_3", "air_blast_cmd", "work_light"];
 const AXES = ["x", "y", "z", "a", "c"];
@@ -161,7 +161,7 @@ const parts = {
     const os = await machine(), at = (s) => [s.cmd_x, s.cmd_y, s.cmd_z, s.cmd_a, s.cmd_c].map((v) => v / 1e4).join();
     let low = 1e9, s = run(os, "G90 G54\nG0 X20 Y30 Z100 A10 C20\nG91 G28 Z0\nG90");
     check("G91 G28 Z0: only Z, straight to its reference", s.program_state === COMPLETE && at(s) === "20,30,326,10,20", at(s) + os.faultText());
-    s = run(os, "G90 G54\nG0 X20 Y30 Z100\nG28 X50 Y10\nG0 Z90", (q) => { if (q.cmd_x === 500000 && q.cmd_y === 100000) low = 0; });
+    s = run(os, "G90 G54\nG0 X20 Y30 Z100\nG28 X50 Y10\nG0 Z90", (q) => { if (q.cmd_x === 500000 && q.cmd_y === 100000) low = 0; }, 0.25);   // it is there for one cycle
     check("through the point on the line", s.program_state === COMPLETE && low === 0 && s.cmd_x === 0 && s.cmd_y === 1900000 && s.cmd_z === 1400000, at(s));
     let first = true;
     s = run(os, "G90 G54\nG0 X20 Y30 Z100 A10 C20\nG28", (q) => { if (q.program_line === 3 && q.cmd_z < 3260000 && (q.cmd_x !== 200000 || q.cmd_a !== 100000)) first = false; });

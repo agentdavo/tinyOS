@@ -438,7 +438,7 @@ static int cmd_ec_watchdog(const char* args, kernel::hal::UARTDriverOps* uart) {
         static_cast<uint16_t>(station), static_cast<uint16_t>(ms));
     char buf[96];
     kernel::util::k_snprintf(buf, sizeof(buf),
-        "ec_watchdog @ 0x%04lx timeout=%ld ms => %zu FPWRs queued\n",
+        "ec_watchdog @ 0x%04lx timeout=%ld ms => %zu of 3 registers written\n",
         station, ms, n);
     uart->puts(buf);
     return n == 3 ? 0 : 1;

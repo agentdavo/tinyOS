@@ -176,20 +176,29 @@ constexpr uint32_t pdo_map_entry(uint16_t index, uint8_t sub, uint8_t bits) noex
 // when no TSV entry exists; prefer configure_cia402_axis_for_mode.
 size_t configure_cia402_axis(Master& master, uint16_t station_addr) noexcept;
 
-// Look up a device by VID/PID in g_device_db and issue its sdo_init sequence
-// via m.send_sdo_download(). Returns the number of SDO frames transmitted
-// (0 if no matching device entry exists). This supersedes the hardcoded
-// configure_cia402_axis when a TSV entry is present.
-size_t configure_from_db(Master& master, uint16_t station_addr,
+// How a group of settings went. It ends at the first one that the drive refuses
+// (`abort` says why) or never confirms (`abort` 0): `ok` is false then, and
+// `index`:`sub` is that object.
+struct SdoResult {
+    size_t   written = 0;
+    bool     ok      = true;
+    uint16_t index   = 0;
+    uint8_t  sub     = 0;
+    uint32_t abort   = 0;
+};
+
+// Look up a device by VID/PID in g_device_db and write its sdo_init sequence,
+// each confirmed by the device. Nothing written if there is no such entry. This
+// supersedes the hardcoded configure_cia402_axis when a TSV entry is present.
+[[nodiscard]] SdoResult configure_from_db(Master& master, uint16_t station_addr,
                          devices::DeviceId id) noexcept;
 
 // Install the TSV-defined PDO pair for the given CiA-402 `mode` on the drive
 // at `station_addr`. Walks the device's `pdo[]` table, filters entries by the
-// selected pair (select_pdo_for_mode), and issues the clear / map / assign
-// sequence for both directions. Returns the number of SDO downloads sent
-// (0 if the device is not in g_device_db or the pair is empty, in which
-// case the caller should fall back to configure_cia402_axis).
-size_t configure_cia402_axis_for_mode(Master& master, uint16_t station_addr,
+// selected pair (select_pdo_for_mode), and writes the clear / map / assign
+// sequence for both directions, each step confirmed by the drive. Nothing is
+// written if the device is not in g_device_db.
+[[nodiscard]] SdoResult configure_cia402_axis_for_mode(Master& master, uint16_t station_addr,
                                       devices::DeviceId id,
                                       cia402::Mode mode) noexcept;
 
@@ -285,8 +294,8 @@ constexpr bool encode_interpolation_period(uint32_t period_us, ItpEncoding& out)
 }
 
 // Push 0x60C2:01 (value) and 0x60C2:02 (index) derived from `period_us` to the
-// slave at `station_addr`. Returns number of SDO frames sent (0 or 2).
-size_t push_interpolation_time_period(Master& master, uint16_t station_addr,
+// slave at `station_addr`. Not ok either if no code says `period_us` exactly.
+[[nodiscard]] SdoResult push_interpolation_time_period(Master& master, uint16_t station_addr,
                                       uint32_t period_us) noexcept;
 
 // PLAN 7.2 — Beckhoff EL5042 TxPDO mutual-exclusion check. Returns false if an

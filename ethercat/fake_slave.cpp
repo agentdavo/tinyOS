@@ -29,7 +29,6 @@
 // behaviourally no-ops — CSP is the only mode with working setpoint echo.
 
 #include "fake_slave.hpp"
-#include "bus_config.hpp"
 #include "cia402.hpp"
 #include "frame.hpp"
 #include "master.hpp"
@@ -2715,45 +2714,91 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
     }
 
     // 11. Live loopback end-to-end bring-up (bus_config -> SafeOp -> Op -> LRW WKC=3/3).
-    // Only exercised when ec0 has discovered g_fake_slave over the loopback NICs;
-    // gracefully passes in --no-ec-loopback environments.
+    // Passes without testing anything where there is no loopback (--no-ec-loopback).
     {
         bool live_ok = true;
-        auto* tm = kernel::g_platform ? kernel::g_platform->get_timer_ops() : nullptr;
-        auto yield_wait = []() {
-            if (kernel::g_scheduler_ptr && kernel::g_platform) {
-                kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
-            }
+        // ": FAILED" as in the line of the test itself: CI prints those.
+        auto need = [&](bool ok, const char* what, unsigned long is, unsigned long wanted) {
+            if (ok) return;
+            live_ok = false;
+            if (!uart) return;
+            char b[128];
+            kernel::util::k_snprintf(b, sizeof(b), "    live_loopback_op: FAILED on %s: %lu, not %lu\n", what, is, wanted);
+            uart->puts(b);
         };
-        if (g_master_a.slave_count() > 0) {
+        auto* tm = kernel::g_platform ? kernel::g_platform->get_timer_ops() : nullptr;
+        if (tm && kernel::g_scheduler_ptr && kernel::g_platform->get_num_nets() > g_fake_slave.nic_idx()) {
             // This is about the way to Op, not about timing: a busy host makes cycles late.
             g_master_a.waive_timing(true);
-            // Under slower TCG runs (e.g. rv64), ec0 may still be advancing
-            // Init -> PreOp when `test ec_synth` begins; wait briefly for PreOp+.
-            const uint64_t preop_dl = (tm ? tm->get_system_time_us() : 0) + 10'000'000ULL;
-            while (tm && tm->get_system_time_us() < preop_dl &&
-                   g_master_a.state() == State::Init) {
-                yield_wait();
-            }
-            if (g_master_a.state() == State::PreOp && !g_master_a.allow_safeop_set()) {
-                live_ok = configure_bus_at_preop(g_master_a);
-            }
-            if (live_ok) {
-                const uint64_t deadline = (tm ? tm->get_system_time_us() : 0) + 15'000'000ULL;
+            // miniOS's own setup of the bus may still be at work. Only watch it: a
+            // second setup would take the drive's answers away from the first.
+            constexpr uint64_t WAIT_US = 25'000'000ULL;
+            const uint64_t start = tm->get_system_time_us();
+            const auto& st = g_master_a.stats();
+            State state = State::Init;
+            uint16_t answered = 0, expected = 0;
+            bool all_answered = false;
+            for (;;) {
                 // Read once: the next frame may be late again.
-                bool all_answered = false;
-                while (tm && tm->get_system_time_us() < deadline && !all_answered) {
-                    const uint16_t last_wkc = g_master_a.stats().lrw_last_wkc.load(std::memory_order_relaxed);
-                    const uint16_t exp_wkc  = g_master_a.stats().lrw_expected_wkc.load(std::memory_order_relaxed);
-                    all_answered = g_master_a.state() == State::Op && exp_wkc > 0 && last_wkc >= exp_wkc;
-                    if (!all_answered) yield_wait();
-                }
-                live_ok = all_answered && g_master_a.allow_safeop_set() &&
-                          (g_fake_slave.assigned_rx_pdo() == 0x1601u) &&
-                          (g_fake_slave.dc_sync0_cycle_ns() == g_master_a.period_us() * 1000u) &&
-                          (g_fake_slave.cia_itp_period_us() == g_master_a.period_us());
+                state    = g_master_a.state();
+                answered = st.lrw_last_wkc.load(std::memory_order_relaxed);
+                expected = st.lrw_expected_wkc.load(std::memory_order_relaxed);
+                all_answered = state == State::Op && expected > 0 && answered >= expected;
+                if (all_answered || tm->get_system_time_us() - start >= WAIT_US) break;
+                kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
+            }
+            const uint32_t period = g_master_a.period_us();
+            need(g_master_a.slave_count() > 0, "slaves found", g_master_a.slave_count(), 1);
+            need(g_master_a.allow_safeop_set(), "gate to SafeOp open", 0, 1);
+            need(state == State::Op, "master state", static_cast<unsigned long>(state), static_cast<unsigned long>(State::Op));
+            need(expected > 0, "working counter wanted", expected, 3);
+            need(expected == 0 || answered >= expected, "working counter", answered, expected);
+            need(g_fake_slave.assigned_rx_pdo() == 0x1601u, "RxPDO (0x1601 = 5633)", g_fake_slave.assigned_rx_pdo(), 0x1601u);
+            need(g_fake_slave.dc_sync0_cycle_ns() == period * 1000u, "SYNC0 ns", g_fake_slave.dc_sync0_cycle_ns(), period * 1000u);
+            need(g_fake_slave.cia_itp_period_us() == period, "0x60C2 us", g_fake_slave.cia_itp_period_us(), period);
+            if (!live_ok && uart) {
+                char b[96];
+                kernel::util::k_snprintf(b, sizeof(b), "    live_loopback_op: FAILED after %lu ms\n",
+                                         static_cast<unsigned long>((tm->get_system_time_us() - start) / 1000u));
+                uart->puts(b);
+            }
+            // The drive's mailbox. A busy host delivers frames seconds late, so a try that
+            // ran out of time is made again; one that was turned away at once is a fault.
+            if (live_ok) {
+                const uint16_t station = g_master_a.slave(0).station_addr;
+                constexpr uint32_t READ_US = 500'000;
+                auto yield = []() { kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id()); };
+                auto in_the_end = [&](auto&& attempt) {
+                    const uint64_t t0 = tm->get_system_time_us();
+                    while (!attempt()) if (tm->get_system_time_us() - t0 >= WAIT_US) return false;
+                    return true;
+                };
+                // Three lost frames: the write itself, or its answer.
+                const uint8_t method = 37;                 // as the TSV has it
+                g_fake_slave.set_drop_next_frames(3);
+                need(in_the_end([&] { return g_master_a.download_sdo(station, 0x6098, 0, &method, 1); }),
+                     "write confirmed after lost frames", 0, 1);
+                // Two readers: the second one waits for the first.
+                bool turned_away = false;
+                need(in_the_end([&] {
+                         uint8_t first[4]{}, second[4]{}, n1 = 0, n2 = 0;
+                         std::atomic<uint8_t> done{0};
+                         Master::SdoRequest req{};
+                         req.station = station; req.index = 0x1018; req.sub = 1; req.timeout_us = READ_US;
+                         req.out_data = first; req.out_bytes = &n1; req.completion_state = &done;
+                         if (!g_master_a.enqueue_sdo_upload(req)) return false;
+                         while (g_master_a.sdo_queue_depth() != 0) yield();   // now it is on its way
+                         const uint64_t t0 = tm->get_system_time_us();
+                         const bool ok = g_master_a.upload_sdo(station, 0x1018, 2, second, &n2, READ_US);
+                         if (!ok && tm->get_system_time_us() - t0 < READ_US) turned_away = true;
+                         while (done.load(std::memory_order_acquire) == 0) yield();
+                         return ok && done.load() == 1 && get_u32_le(first) == 0x0C96u && get_u32_le(second) == 1u;
+                     }), "two reads at once", 0, 1);
+                need(!turned_away, "second read turned away at once", 1, 0);
             }
             g_master_a.waive_timing(false);
+        } else if (uart) {
+            uart->puts("    live_loopback_op: no loopback here, nothing tested\n");
         }
         report("live_loopback_op", live_ok);
     }

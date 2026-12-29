@@ -202,15 +202,24 @@ public:
         uint32_t* abort_code,
         uint32_t timeout_us) noexcept;
 
+    // An SDO write that waits until the drive has confirmed it, and asks again if
+    // there is no answer. The drive's mailbox holds one request, so writes sent
+    // back to back get lost without a trace: whatever has to arrive goes through
+    // this. False = refused (`abort_code` says why) or never answered (0). Blocks;
+    // not for the cyclic thread or a panel handler.
+    [[nodiscard]] bool download_sdo(uint16_t station_addr, uint16_t index, uint8_t sub,
+                                    const uint8_t* data, uint8_t len_bytes,
+                                    uint32_t* abort_code = nullptr) noexcept;
+
     // Task 1.2 — blocking SDO upload (expedited only, ≤ 4 bytes). Sends an
     // "initiate upload request" into SM0 and polls SM1 via FPRD every cycle
     // until either the response arrives (returns true, fills `out`/`out_bytes`)
     // or `timeout_us` elapses (returns false; `abort_code` contains the slave's
     // SDO abort code when non-zero, 0 on plain timeout).
     //
-    // Thread-safety: one upload in flight per Master. Callers on different
-    // threads serialise through `upload_busy_`; a concurrent attempt returns
-    // false with abort_code=0 immediately.
+    // Thread-safety: one upload in flight per Master. A caller on another
+    // thread waits its turn, for `timeout_us` at most; then its own read has
+    // `timeout_us` again.
     [[nodiscard]] bool upload_sdo(uint16_t station_addr, uint16_t index, uint8_t sub,
                                   uint8_t out[4], uint8_t* out_bytes,
                                   uint32_t timeout_us,
@@ -315,7 +324,8 @@ public:
     //   0x0410 (u16) watchdog time process data  (in divider units)
     //   0x0420 (u16) watchdog time SM            (in divider units)
     // For a 100 ms timeout at a 100 µs divider (2500 ticks), both
-    // counters = 1000.
+    // counters = 1000. Returns how many of the three registers the slave has
+    // acknowledged; blocks.
     [[nodiscard]] size_t configure_sm_watchdog(uint16_t station_addr,
                                                uint16_t timeout_ms) noexcept;
 
@@ -326,9 +336,7 @@ public:
     //   0x09A8 (u32, ns): SYNC1 cycle time (0 = disabled)
     //   0x0980 (u16):     DC Sync Activate — AssignActivate from ESI
     //                      (0x0300 for ClearPath-EC DC-Sync OpMode)
-    // Writes are queued via fire-and-forget FPWR, same contract as
-    // `send_sdo_download` — CI should grep the boot banner, not the
-    // SDO responses, to confirm completion.
+    // Returns how many of the four the slave has acknowledged; blocks.
     [[nodiscard]] size_t configure_dc_sync0(uint16_t station_addr,
                                             uint16_t assign_activate,
                                             uint32_t sync0_cycle_time_ns,
@@ -656,6 +664,7 @@ private:
     static constexpr size_t UPLOAD_RESULT_CAP = 256;
     alignas(64) std::atomic<UploadState> upload_state_{UploadState::Idle};
     std::atomic<bool>        upload_busy_{false};
+    [[nodiscard]] bool claim_upload(uint32_t timeout_us) noexcept;
     uint16_t upload_station_ = 0;
     uint16_t upload_index_   = 0;
     uint8_t  upload_sub_     = 0;
@@ -696,6 +705,7 @@ private:
     std::atomic<uint8_t>*   dl_completion_  = nullptr;
     uint32_t*               dl_abort_code_  = nullptr;
     void service_sdo_download() noexcept;
+    void finish_sdo_download(uint8_t result, uint32_t abort_code) noexcept;
     [[nodiscard]] bool on_sdo_download_response(uint16_t station, uint8_t cmd,
                                                 uint16_t index, uint8_t sub,
                                                 uint32_t abort_code) noexcept;
@@ -703,7 +713,8 @@ private:
     uint8_t  next_sdo_counter() noexcept;
     uint16_t sm1_mbox_in_for(uint16_t station) const noexcept;
 
-    // --- Blocking ESC register read support --------------------------------
+    // --- Blocking ESC register access ---------------------------------------
+    // One read or write at a time; `esc_write_` says which.
     enum class EscReadState : uint8_t {
         Idle = 0, Pending, Done, Error
     };
@@ -713,6 +724,7 @@ private:
     uint16_t esc_read_reg_     = 0;
     uint8_t  esc_read_len_     = 0;
     uint8_t  esc_read_buf_[8]{};
+    bool     esc_write_        = false;
     uint64_t esc_read_deadline_us_ = 0;
 
     // Non-blocking ESC-read primitives. begin_esc_read claims the single
@@ -723,8 +735,14 @@ private:
     // DC-drift sampler uses begin/poll across cycles instead so it never
     // blocks the cycle waiting on its own RX drain.
     [[nodiscard]] bool begin_esc_read(uint16_t station, uint16_t reg,
-                                      uint8_t len, uint32_t timeout_us) noexcept;
+                                      uint8_t len, uint32_t timeout_us,
+                                      const uint8_t* write = nullptr) noexcept;
     int poll_esc_read(uint8_t* out, uint8_t len) noexcept;
+    static constexpr uint32_t ESC_ANSWER_US = 2'000'000;
+    [[nodiscard]] bool write_esc_register(uint16_t station, uint16_t reg,
+                                          const uint8_t* data, uint8_t len) noexcept;
+    [[nodiscard]] bool esc_access(uint16_t station, uint16_t reg, uint8_t* out,
+                                  const uint8_t* write, uint8_t len, uint32_t timeout_us) noexcept;
 
     // service_dc_drift's cross-cycle state for its non-blocking ESC read.
     bool   dc_sample_in_flight_ = false;

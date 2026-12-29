@@ -22,13 +22,9 @@ namespace ethercat {
 class Master;
 
 // Scheduler entry point. `arg` may be null (defaults to g_master_a) or a
-// `Master*` selecting which EtherCAT segment to configure.
+// `Master*` selecting which EtherCAT segment to configure. The only way to set
+// up a bus: a second setup at the same time would spoil the first.
 void bus_config_entry(void* arg);
-
-// Run the PreOp->SafeOp configuration & validation pass once against `m`
-// (master must already be in State::PreOp). Returns true iff every check
-// passed and `m.allow_safeop(true)` was opened.
-[[nodiscard]] bool configure_bus_at_preop(Master& m) noexcept;
 
 } // namespace ethercat
 

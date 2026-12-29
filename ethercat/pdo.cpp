@@ -475,83 +475,69 @@ bool compute_pdo_layout(devices::DeviceId id, cia402::Mode mode,
     return true;
 }
 
-size_t configure_cia402_axis_for_mode(Master& master, uint16_t station_addr,
-                                      devices::DeviceId id,
-                                      cia402::Mode mode) noexcept {
+namespace {
+
+// Writes one setting, unless one before it has failed already.
+bool write_setting(Master& master, uint16_t station_addr, uint16_t index, uint8_t sub,
+                   uint32_t value, uint8_t bytes, SdoResult& r) noexcept {
+    if (!r.ok) return false;
+    uint8_t data[4] = {};
+    put_u32_le(data, value);
+    r.ok = master.download_sdo(station_addr, index, sub, data, bytes, &r.abort);
+    if (r.ok) { ++r.written; return true; }
+    r.index = index;
+    r.sub = sub;
+    return false;
+}
+
+} // namespace
+
+SdoResult configure_cia402_axis_for_mode(Master& master, uint16_t station_addr,
+                                         devices::DeviceId id,
+                                         cia402::Mode mode) noexcept {
+    SdoResult r;
     const auto* dev = devices::g_device_db.find(id);
-    if (!dev) return 0;
+    if (!dev) return r;
 
     const PdoSet pair = resolve_pdo_pair(*dev, mode);
 
-    // Walk the TSV pdo table twice — once for Rx, once for Tx. For each
-    // direction we:
-    //   1. Clear the assignment count (0x1C12:00 = 0 / 0x1C13:00 = 0).
-    //   2. Clear the mapping-object entry count (0x160N:00 = 0).
-    //   3. Write each entry (0x160N:01.. = pdo_map_entry(...)).
-    //   4. Write the entry count back.
-    //   5. Assign the mapping object into the SyncManager slot.
-    //   6. Set the assignment count to 1.
-    //
-    // We don't block on ACKs — send_sdo_download returns as soon as the
-    // frame is queued. If a step's TX succeeds we bump `sent`; if it fails
-    // (NIC backpressure etc.) we give up on that leg and let the caller
-    // observe the short count.
-    auto program = [&](uint8_t sm, uint16_t pdo_idx, uint16_t assign_idx,
-                       uint8_t dir_wanted, size_t& sent_out) noexcept {
-        uint8_t data[4] = {};
+    // Walk the TSV pdo table twice — once for Rx, once for Tx. A drive that has
+    // missed one of these steps would read its target from the wrong bytes.
+    auto program = [&](uint8_t sm, uint16_t pdo_idx, uint16_t assign_idx, uint8_t dir_wanted) noexcept {
+        auto write = [&](uint16_t index, uint8_t sub, uint32_t value, uint8_t bytes) noexcept {
+            return write_setting(master, station_addr, index, sub, value, bytes, r);
+        };
+        if (!write(assign_idx, 0x00, 0, 1)) return;   // assign nothing
+        if (!write(pdo_idx, 0x00, 0, 1)) return;      // map nothing
 
-        // Step 1: clear assignment count.
-        data[0] = 0;
-        if (!master.send_sdo_download(station_addr, assign_idx, 0x00, data, 1)) return;
-        ++sent_out;
-
-        // Step 2: clear mapping entry count.
-        if (!master.send_sdo_download(station_addr, pdo_idx, 0x00, data, 1)) return;
-        ++sent_out;
-
-        // Step 3: write each matching TSV entry as a pdo_map_entry.
+        // Each matching TSV entry as a pdo_map_entry.
         uint8_t entry_sub = 1;
         for (size_t i = 0; i < dev->num_pdo; ++i) {
             const auto& e = dev->pdo[i];
             if (e.sm != sm || e.dir != dir_wanted || e.pdo_idx != pdo_idx) continue;
-            const uint32_t v = pdo_map_entry(e.entry_idx, e.sub, e.bits);
-            put_u32_le(data, v);
-            if (!master.send_sdo_download(station_addr, pdo_idx, entry_sub, data, 4)) return;
-            ++sent_out;
+            if (!write(pdo_idx, entry_sub, pdo_map_entry(e.entry_idx, e.sub, e.bits), 4)) return;
             if (entry_sub == 0xFF) break; // defensive: 0x160N is u8-subindexed
             ++entry_sub;
         }
         const uint8_t entry_count = static_cast<uint8_t>(entry_sub - 1);
         if (entry_count == 0) return; // nothing mapped — nothing to assign
 
-        // Step 4: write entry count back to subindex 0.
-        data[0] = entry_count;
-        if (!master.send_sdo_download(station_addr, pdo_idx, 0x00, data, 1)) return;
-        ++sent_out;
-
-        // Step 5: assign the mapping object into subindex 1.
-        put_u32_le(data, pdo_idx);
-        if (!master.send_sdo_download(station_addr, assign_idx, 0x01, data, 2)) return;
-        ++sent_out;
-
-        // Step 6: set assignment count to 1.
-        data[0] = 1;
-        if (!master.send_sdo_download(station_addr, assign_idx, 0x00, data, 1)) return;
-        ++sent_out;
+        if (!write(pdo_idx, 0x00, entry_count, 1)) return;
+        if (!write(assign_idx, 0x01, pdo_idx, 2)) return;
+        (void)write(assign_idx, 0x00, 1, 1);
     };
 
-    size_t sent = 0;
-    program(2, pair.rx_index, OD_RXPDO_ASSIGN, /*dir=out*/0, sent);
-    program(3, pair.tx_index, OD_TXPDO_ASSIGN, /*dir=in*/ 1, sent);
-    return sent;
+    program(2, pair.rx_index, OD_RXPDO_ASSIGN, /*dir=out*/0);
+    program(3, pair.tx_index, OD_TXPDO_ASSIGN, /*dir=in*/ 1);
+    return r;
 }
 
-size_t configure_from_db(Master& master, uint16_t station_addr,
-                         devices::DeviceId id) noexcept {
+SdoResult configure_from_db(Master& master, uint16_t station_addr,
+                            devices::DeviceId id) noexcept {
+    SdoResult r;
     const auto* dev = devices::g_device_db.find(id);
-    if (!dev) return 0;
+    if (!dev) return r;
 
-    size_t sent = 0;
     for (size_t i = 0; i < dev->num_sdo_init; ++i) {
         const auto& s = dev->sdo_init[i];
         uint8_t bytes = 0;
@@ -559,30 +545,23 @@ size_t configure_from_db(Master& master, uint16_t station_addr,
         else if (s.bits <= 16) bytes = 2;
         else if (s.bits <= 32) bytes = 4;
         else continue; // wider SDO writes need segmented transfer — skip.
-
-        uint8_t data[4] = {};
-        // Little-endian pack, masked to `bytes`.
-        uint64_t v = s.value;
-        for (uint8_t b = 0; b < bytes; ++b) {
-            data[b] = static_cast<uint8_t>((v >> (8 * b)) & 0xFF);
-        }
-        if (master.send_sdo_download(station_addr, s.index, s.sub, data, bytes)) {
-            ++sent;
-        }
+        if (!write_setting(master, station_addr, s.index, s.sub, static_cast<uint32_t>(s.value), bytes, r)) break;
     }
-    return sent;
+    return r;
 }
 
-size_t push_interpolation_time_period(Master& master, uint16_t station_addr,
-                                      uint32_t period_us) noexcept {
+SdoResult push_interpolation_time_period(Master& master, uint16_t station_addr,
+                                         uint32_t period_us) noexcept {
+    SdoResult r;
     ItpEncoding enc{};
-    if (!encode_interpolation_period(period_us, enc)) return 0;
-    size_t sent = 0;
-    uint8_t v = enc.value;
-    if (master.send_sdo_download(station_addr, 0x60C2, 0x01, &v, 1)) ++sent;
-    uint8_t e = static_cast<uint8_t>(enc.index);
-    if (master.send_sdo_download(station_addr, 0x60C2, 0x02, &e, 1)) ++sent;
-    return sent;
+    if (!encode_interpolation_period(period_us, enc)) {
+        r.ok = false;
+        r.index = 0x60C2;
+        return r;
+    }
+    (void)write_setting(master, station_addr, 0x60C2, 0x01, enc.value, 1, r);
+    (void)write_setting(master, station_addr, 0x60C2, 0x02, static_cast<uint8_t>(enc.index), 1, r);
+    return r;
 }
 
 bool check_el5042_txpdo_exclusions(const uint16_t* pdo_indices,

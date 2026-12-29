@@ -47,8 +47,17 @@ bool upload_scalar(Master& m, uint16_t station, uint16_t index, uint8_t sub,
     uint8_t buf[4] = {};
     uint8_t bytes  = 0;
     uint32_t abort = 0;
-    if (!m.upload_sdo(station, index, sub, buf, &bytes, /*timeout=*/100000, &abort))
-        return false;
+    // No answer may be a lost frame; a refusal (abort code) stays one. Three tries,
+    // short because a plain terminal never answers. Those in which not one frame came
+    // back do not count: they say something about the line, not about the slave.
+    bool ok = false;
+    const auto& received = m.stats().rx_frames;
+    for (int tries = 0, silent = 0; !ok && tries < 3 && silent < 20 && abort == 0;) {
+        const uint64_t before = received.load(std::memory_order_relaxed);
+        ok = m.upload_sdo(station, index, sub, buf, &bytes, /*timeout=*/100000, &abort);
+        if (received.load(std::memory_order_relaxed) == before) ++silent; else ++tries;
+    }
+    if (!ok) return false;
     if (bytes != expect_bytes) return false;
     uint32_t v = 0;
     for (uint8_t i = 0; i < bytes; ++i) {
@@ -321,11 +330,21 @@ void Master::handle_rx_frame(const uint8_t* data, size_t len) noexcept {
             && dg.wkc > 0
             && dg.data != nullptr
             && esc_read_state_.load(std::memory_order_acquire) == EscReadState::Pending
+            && !esc_write_
             && (dg.address & 0xFFFFu) == esc_read_reg_
             && static_cast<uint16_t>(dg.address >> 16) == esc_read_station_) {
             const uint8_t take = (dg.data_len < esc_read_len_) ? static_cast<uint8_t>(dg.data_len)
                                                                : esc_read_len_;
             std::memcpy(esc_read_buf_, dg.data, take);
+            esc_read_state_.store(EscReadState::Done, std::memory_order_release);
+        }
+
+        // A register write that somebody waits for: the slave has counted itself in.
+        if (dg.cmd == Cmd::FPWR && dg.wkc > 0
+            && esc_read_state_.load(std::memory_order_acquire) == EscReadState::Pending
+            && esc_write_
+            && (dg.address & 0xFFFFu) == esc_read_reg_
+            && static_cast<uint16_t>(dg.address >> 16) == esc_read_station_) {
             esc_read_state_.store(EscReadState::Done, std::memory_order_release);
         }
 
@@ -654,16 +673,25 @@ constexpr uint16_t SM1_MAILBOX_IN_OFFS  = 0x1400; // slave -> master
 constexpr uint16_t SDO_MAILBOX_LEN      = 16;     // [hdr 6][coe 2][sdo 8]
 } // namespace
 
+// A drive has one mailbox, so reads take turns. Failing at once instead made the
+// bus setup take a drive for a coupler when somebody else was just reading.
+bool Master::claim_upload(uint32_t timeout_us) noexcept {
+    const uint64_t give_up_us = now_us() + timeout_us;
+    for (;;) {
+        bool expected = false;
+        if (upload_busy_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) return true;
+        if (!kernel::g_scheduler_ptr || !kernel::g_platform || now_us() > give_up_us) return false;
+        kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
+    }
+}
+
 bool Master::upload_sdo(uint16_t station_addr, uint16_t index, uint8_t sub,
                         uint8_t out[4], uint8_t* out_bytes,
                         uint32_t timeout_us,
                         uint32_t* abort_code) noexcept {
     if (!out || !out_bytes) return false;
 
-    // Serialise concurrent callers — one upload in flight per Master.
-    bool expected = false;
-    if (!upload_busy_.compare_exchange_strong(expected, true,
-                                              std::memory_order_acq_rel)) {
+    if (!claim_upload(timeout_us)) {
         if (abort_code) *abort_code = 0;
         return false;
     }
@@ -806,6 +834,44 @@ bool Master::send_sdo_download_tracked(uint16_t station_addr,
     return true;
 }
 
+bool Master::download_sdo(uint16_t station_addr, uint16_t index, uint8_t sub,
+                          const uint8_t* data, uint8_t len_bytes, uint32_t* abort_code) noexcept {
+    constexpr uint32_t ANSWER_US = 500'000;
+    if (abort_code) *abort_code = 0;
+    if (!kernel::g_scheduler_ptr || !kernel::g_platform) return false;
+    for (int tries = 0; tries < 3; ++tries) {
+        std::atomic<uint8_t> state{0};
+        uint32_t refused = 0;
+        const uint64_t give_up_us = now_us() + ANSWER_US;   // for somebody else's write to end
+        while (!send_sdo_download_tracked(station_addr, index, sub, data, len_bytes,
+                                          &state, &refused, ANSWER_US)) {
+            if (now_us() > give_up_us) return false;
+            kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
+        }
+        // The cyclic thread always ends this, by its own time limit if need be.
+        while (state.load(std::memory_order_acquire) == 0) {
+            kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
+        }
+        if (state.load(std::memory_order_acquire) == 1) return true;
+        if (refused != 0) {
+            if (abort_code) *abort_code = refused;
+            return false;
+        }
+    }
+    return false;
+}
+
+// The caller may be gone as soon as it sees the result, so that comes last.
+void Master::finish_sdo_download(uint8_t result, uint32_t abort_code) noexcept {
+    auto* done = dl_completion_;
+    if (dl_abort_code_) *dl_abort_code_ = abort_code;
+    dl_completion_ = nullptr;
+    dl_abort_code_ = nullptr;
+    dl_armed_.store(false, std::memory_order_release);
+    dl_busy_.store(false, std::memory_order_release);
+    if (done) done->store(result, std::memory_order_release);
+}
+
 void Master::service_sdo_download() noexcept {
     if (!dl_armed_.load(std::memory_order_acquire)) return;
     // Poll SM1 mailbox for the slave's CoE response. Most slaves answer
@@ -822,12 +888,7 @@ void Master::service_sdo_download() noexcept {
         }
     }
     if (now_us() <= dl_deadline_us_) return;
-    if (dl_completion_) dl_completion_->store(2, std::memory_order_release);
-    if (dl_abort_code_) *dl_abort_code_ = 0; // 0 = timeout
-    dl_completion_  = nullptr;
-    dl_abort_code_  = nullptr;
-    dl_armed_.store(false, std::memory_order_release);
-    dl_busy_.store(false, std::memory_order_release);
+    finish_sdo_download(2, 0);   // 0 = no answer
 }
 
 bool Master::on_sdo_download_response(uint16_t station, uint8_t cmd,
@@ -836,16 +897,8 @@ bool Master::on_sdo_download_response(uint16_t station, uint8_t cmd,
     if (!dl_armed_.load(std::memory_order_acquire)) return false;
     if (station != dl_station_ || index != dl_index_ || sub != dl_sub_) return false;
     // CoE: cmd 0x60 = download confirm; cmd 0x80 = abort.
-    if ((cmd & 0xE0) == 0x60) {
-        if (dl_completion_) dl_completion_->store(1, std::memory_order_release);
-    } else {
-        if (dl_completion_) dl_completion_->store(2, std::memory_order_release);
-        if (dl_abort_code_) *dl_abort_code_ = abort_code;
-    }
-    dl_completion_  = nullptr;
-    dl_abort_code_  = nullptr;
-    dl_armed_.store(false, std::memory_order_release);
-    dl_busy_.store(false, std::memory_order_release);
+    const bool confirmed = (cmd & 0xE0) == 0x60;
+    finish_sdo_download(confirmed ? 1 : 2, confirmed ? 0 : abort_code);
     return true;
 }
 
@@ -948,9 +1001,7 @@ size_t Master::upload_sdo_segmented(uint16_t station_addr,
     if (!out || cap == 0) return 0;
     if (cap > UPLOAD_RESULT_CAP) cap = UPLOAD_RESULT_CAP;
 
-    bool expected = false;
-    if (!upload_busy_.compare_exchange_strong(expected, true,
-                                              std::memory_order_acq_rel)) {
+    if (!claim_upload(timeout_us)) {
         if (abort_code) *abort_code = 0;
         return 0;
     }
@@ -1487,13 +1538,9 @@ size_t Master::configure_sm_watchdog(uint16_t station_addr,
     const uint16_t t = static_cast<uint16_t>(ticks);
 
     auto write_u16 = [&](uint16_t reg, uint16_t val) -> bool {
-        uint8_t frame[128];
-        FrameBuilder fb(frame, sizeof(frame), BROADCAST_MAC, SRC_MAC);
         uint8_t data[2] = {};
         put_u16_le(data, val);
-        const uint32_t addr = (static_cast<uint32_t>(station_addr) << 16) | reg;
-        if (!fb.add_datagram(Cmd::FPWR, next_dgram_idx(), addr, data, 2)) return false;
-        return send_frame(frame, fb.finalize());
+        return write_esc_register(station_addr, reg, data, 2);
     };
 
     size_t sent = 0;
@@ -1503,9 +1550,8 @@ size_t Master::configure_sm_watchdog(uint16_t station_addr,
     return sent;
 }
 
-// Task 3.3 — Distributed Clocks SYNC0 configuration via raw ESC register
-// FPWRs. Uses stack-local frames (callable from bus_config on core 0 without
-// racing against run_loop's tx_scratch_ on core 2).
+// Task 3.3 — Distributed Clocks SYNC0 configuration via ESC registers, each
+// write acknowledged by the slave.
 size_t Master::configure_dc_sync0(uint16_t station_addr,
                                   uint16_t assign_activate,
                                   uint32_t sync0_cycle_time_ns,
@@ -1516,12 +1562,8 @@ size_t Master::configure_dc_sync0(uint16_t station_addr,
     constexpr uint16_t REG_DC_SYNC0_CYCLE   = 0x09A0; // u32 ns
     constexpr uint16_t REG_DC_SYNC1_CYCLE   = 0x09A4; // u32 ns (0 = disable)
 
-    auto write_fpwr = [&](uint16_t reg, const uint8_t* data, uint16_t len) -> bool {
-        uint8_t frame[128];
-        FrameBuilder fb(frame, sizeof(frame), BROADCAST_MAC, SRC_MAC);
-        const uint32_t addr = (static_cast<uint32_t>(station_addr) << 16) | reg;
-        if (!fb.add_datagram(Cmd::FPWR, next_dgram_idx(), addr, data, len)) return false;
-        return send_frame(frame, fb.finalize());
+    auto write_fpwr = [&](uint16_t reg, const uint8_t* data, uint8_t len) -> bool {
+        return write_esc_register(station_addr, reg, data, len);
     };
 
     size_t sent = 0;
@@ -1531,33 +1573,38 @@ size_t Master::configure_dc_sync0(uint16_t station_addr,
     put_u32_le(buf4, sync0_cycle_time_ns);
     if (write_fpwr(REG_DC_SYNC0_CYCLE, buf4, 4)) ++sent;
 
-    // SYNC0 start time must be an absolute DC system time. Read the slave's
-    // local DC clock, then round forward to the next cycle boundary and add
-    // the requested shift margin.
-    uint8_t dc_raw[8] = {};
-    if (!read_esc_register(station_addr, 0x0910, dc_raw, sizeof(dc_raw), 100000)) {
-        return sent;
-    }
-    uint64_t dc_now = 0;
-    for (uint8_t i = 0; i < sizeof(dc_raw); ++i) {
-        dc_now |= static_cast<uint64_t>(dc_raw[i]) << (8u * i);
-    }
-    const uint64_t cycle = sync0_cycle_time_ns ? sync0_cycle_time_ns : 1u;
-    const uint64_t start = ((dc_now / cycle) + 1u) * cycle + shift_time_ns;
-    uint8_t buf8[8] = {};
-    put_u64_le(buf8, start);   // full 64-bit absolute start time
-    if (write_fpwr(REG_DC_SYNC0_START, buf8, 8)) ++sent;
-
     // SYNC1 disabled — cycle time 0.
     put_u32_le(buf4, 0);
     if (write_fpwr(REG_DC_SYNC1_CYCLE, buf4, 4)) ++sent;
 
-    // DC Sync Activate — AssignActivate from ESI (0x0300 for ClearPath-EC
-    // DC-Sync OpMode). Must come last so the other registers are already
-    // programmed when the sync pulse generator turns on.
-    uint8_t buf2[2] = {};
-    put_u16_le(buf2, assign_activate);
-    if (write_fpwr(REG_DC_SYNC_ACT, buf2, 2)) ++sent;
+    // SYNC0 start time must be an absolute DC system time, and still ahead when the
+    // pulses are switched on, or they never come. Read the slave's local DC clock,
+    // go forward by the lead, round up to a cycle boundary and add the shift margin.
+    // Switching on (AssignActivate from ESI, 0x0300 for the ClearPath-EC DC-Sync
+    // OpMode) comes last, when the other registers are programmed. If the answers
+    // took longer than the lead, again with a longer one.
+    uint64_t lead_us = 100'000;
+    bool started = false;
+    for (int tries = 0; !started && tries < 3; ++tries, lead_us *= 4) {
+        uint8_t buf2[2] = {};
+        if (tries > 0 && !write_fpwr(REG_DC_SYNC_ACT, buf2, 2)) break;
+        const uint64_t asked_us = now_us();
+        uint8_t dc_raw[8] = {};
+        if (!read_esc_register(station_addr, 0x0910, dc_raw, sizeof(dc_raw), ESC_ANSWER_US)) break;
+        uint64_t dc_now = 0;
+        for (uint8_t i = 0; i < sizeof(dc_raw); ++i) {
+            dc_now |= static_cast<uint64_t>(dc_raw[i]) << (8u * i);
+        }
+        const uint64_t cycle = sync0_cycle_time_ns ? sync0_cycle_time_ns : 1u;
+        const uint64_t start = ((dc_now + lead_us * 1000u) / cycle + 1u) * cycle + shift_time_ns;
+        uint8_t buf8[8] = {};
+        put_u64_le(buf8, start);   // full 64-bit absolute start time
+        if (!write_fpwr(REG_DC_SYNC0_START, buf8, 8)) break;
+        put_u16_le(buf2, assign_activate);
+        if (!write_fpwr(REG_DC_SYNC_ACT, buf2, 2)) break;
+        started = now_us() - asked_us < lead_us;
+    }
+    if (started) sent += 2;
 
     // Latch dc_enabled on the matching slave so the cyclic drift sampler
     // knows to round-robin this slave. Designate the first DC-capable slave
@@ -1630,14 +1677,16 @@ void Master::service_esc_read() noexcept {
     uint8_t pad[8] = {};
     const uint32_t addr = (static_cast<uint32_t>(esc_read_station_) << 16)
                         | esc_read_reg_;
-    if (!fb.add_datagram(Cmd::FPRD, next_dgram_idx(), addr, pad, esc_read_len_)) {
+    // Sent again every cycle until it is answered, so a lost frame costs nothing.
+    if (!fb.add_datagram(esc_write_ ? Cmd::FPWR : Cmd::FPRD, next_dgram_idx(), addr,
+                         esc_write_ ? esc_read_buf_ : pad, esc_read_len_)) {
         return;
     }
     send_frame(tx_scratch_.data(), fb.finalize());
 }
 
 bool Master::begin_esc_read(uint16_t station_addr, uint16_t reg,
-                            uint8_t len, uint32_t timeout_us) noexcept {
+                            uint8_t len, uint32_t timeout_us, const uint8_t* write) noexcept {
     if (len == 0 || len > sizeof(esc_read_buf_)) return false;
     bool expected = false;
     if (!esc_read_busy_.compare_exchange_strong(expected, true,
@@ -1648,6 +1697,8 @@ bool Master::begin_esc_read(uint16_t station_addr, uint16_t reg,
     esc_read_reg_ = reg;
     esc_read_len_ = len;
     std::memset(esc_read_buf_, 0, sizeof(esc_read_buf_));
+    esc_write_ = write != nullptr;
+    if (write) std::memcpy(esc_read_buf_, write, len);
     esc_read_deadline_us_ = now_us() + timeout_us;
     esc_read_state_.store(EscReadState::Pending, std::memory_order_release);
     return true;
@@ -1676,14 +1727,27 @@ bool Master::read_esc_register(uint16_t station_addr, uint16_t reg,
     // homing). MUST NOT be used from run_loop: the RX that flips the read to
     // Done is drained by run_loop itself, so spinning here would deadlock the
     // cycle. The cyclic DC-drift sampler uses begin/poll across cycles instead.
-    if (!out) return false;
-    if (!begin_esc_read(station_addr, reg, len, timeout_us)) return false;
+    return out && esc_access(station_addr, reg, out, nullptr, len, timeout_us);
+}
+
+bool Master::write_esc_register(uint16_t station_addr, uint16_t reg,
+                                const uint8_t* data, uint8_t len) noexcept {
+    return data && esc_access(station_addr, reg, nullptr, data, len, ESC_ANSWER_US);
+}
+
+bool Master::esc_access(uint16_t station_addr, uint16_t reg, uint8_t* out,
+                        const uint8_t* write, uint8_t len, uint32_t timeout_us) noexcept {
+    if (len == 0 || len > sizeof(esc_read_buf_)) return false;
+    if (!kernel::g_scheduler_ptr || !kernel::g_platform) return false;
+    const uint64_t give_up_us = now_us() + timeout_us;   // for somebody else's access to end
+    while (!begin_esc_read(station_addr, reg, len, timeout_us, write)) {
+        if (now_us() > give_up_us) return false;
+        kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
+    }
     for (;;) {
         const int r = poll_esc_read(out, len);
-        if (r == 1) return true;
-        if (r == -1) return false;
-        if (kernel::g_scheduler_ptr && kernel::g_platform)
-            kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
+        if (r != 0) return r == 1;
+        kernel::g_scheduler_ptr->yield(kernel::g_platform->get_core_id());
     }
 }
 
