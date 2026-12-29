@@ -72,8 +72,27 @@ const SimHob=((Gear)=>{
     return {pass,axial,spindle,c,tableRPM:j.base-p.speed*j.w.twist/tau,
       x:j.w.r+j.pitch+p.leave};
   }
+  // Per-cycle maxima from the controller survive release. Never infer them
+  // from display-rate samples, which alias the tooth-passing frequency.
+  function report(el,s) {
+    el.hidden=!s.gear_model;
+    if(el.hidden)return;
+    const value=x=>(x/1000).toFixed(3);
+    const status=s.gear_lost?"SYNC LOST":s.gear_overload?"TORQUE LIMIT":
+      s.gear_phase_nm>s.gear_limit_nm?"PHASE EXCURSION":s.sync_on?"SYNC ON":"LAST CYCLE";
+    el.dataset.alert=String(!!(s.gear_lost||s.gear_overload||s.gear_phase_nm>s.gear_limit_nm));
+    el.textContent=[
+      (s.gear_model===1?"HOBBING":"POWER SKIVING")+"  /  "+status,
+      "Peak motor torque · S "+value(s.gear_s_peak)+" / C "+value(s.gear_c_peak)+" N·m",
+      "Peak cut torque · S "+value(s.gear_s_cut)+" / C "+value(s.gear_c_cut)+" N·m",
+      "S droop · "+value(s.gear_now_drop)+" rpm  /  peak "+value(s.gear_drop)+" rpm",
+      "Peak phase · "+value(s.gear_phase_nm)+" µm  /  limit "+value(s.gear_limit_nm)+" µm",
+      "Simulated during feed · S 160 Hz · C 80 Hz"
+    ].join("\n");
+  }
   function open(job,material,wasm,opts){
     const j=study(job.helix,material,opts), w=j.w, $=id=>document.getElementById(id);
+    $("hobLoad").hidden=true;
     const dialog=$("hob"), slider=$("hobPosition"), play=$("hobRun");
     $("hobName").textContent=w.z+"T · m"+w.m+(j.cfg.beta?" · "+j.cfg.beta+"° helix":" · spur");
     $("hobInfo").textContent="S "+j.rpm+" rpm · C "+Number(j.base.toFixed(4))+" rpm nominal · A "+j.tilt.toFixed(2)+"° · "+j.starts+" start(s) · 14 gashes";
@@ -215,6 +234,7 @@ const SimHob=((Gear)=>{
         const newOS=await MiniOS.load(wasm,()=>{});
         if(disposed) return;
         os=newOS;os.reset();os.step(800);
+        if(!os.x.sim_gear_model(material.kc,100,160,80,15))throw Error("Gear load configuration refused");
         if(!os.loadProgram(nc)) throw Error("Hob program refused");
         os.start();start.disabled=false;start.textContent="Stop miniOS";play.disabled=slider.disabled=true;
         let sample=os.state(), speeds="Sampling encoders…";
@@ -222,14 +242,15 @@ const SimHob=((Gear)=>{
           try{
             os.step(20);
             const s=os.state();
+            report($("hobLoad"),s);
             if(s.program_state===7 || s.changer_crash)throw Error(os.faultText()||"Tool interference");
             if(s.program_state===6){stop();elapsed=j.minutes;slider.value=elapsed*60;draw();telemetry.textContent="Program complete. Synchronisation released.";return;}
             // The integer rpm fields are commands. Measure the signed speeds
-            // from 200 ms of ring counts, including fractional work rpm.
+            // from 200 ms of shaft counts, including fractional work rpm.
             const dt=s.time_ms-sample.time_ms;
             if(dt>=200){
               const rate=(axis)=>60000*((s["enc_"+axis]-sample["enc_"+axis])|0)/s["cpr_"+axis]/dt;
-              speeds="Encoders S "+rate("s").toFixed(1)+" / C "+rate("c").toFixed(3)+" rpm";
+              speeds="Shaft encoders S "+rate("s").toFixed(1)+" / C "+rate("c").toFixed(3)+" rpm";
               sample=s;
             }
             telemetry.textContent="Line "+s.program_line+" · "+(s.sync_on?"C synchronised":"waiting for sync")+
@@ -245,9 +266,6 @@ const SimHob=((Gear)=>{
               const x=s.pos_x/1e4;
               if(s.gear_step===5||s.gear_step===6){
                 const pass=x<j.w.r+j.pitch+j.allowance/2?1:0;
-                // sim_cut_load expires after 50 ms. Renew only on feed.
-                // The work-axis cutting moment cannot be inferred from spindle power.
-                if(s.gear_step===6)os.cutLoad(j.cuttingTorque(pass,axial),0,[0,0,0]);
                 elapsed=(pass?j.passes[0].minutes:0)+(j.travel/2-axial)/j.passes[pass].speed;
                 slider.value=elapsed*60;
                 live={pass,axial,x,c:s.enc_c/s.cpr_c*tau,spindle:-s.enc_s/s.cpr_s*tau,tableRPM:j.passes[pass].speed/(pass?j.cfg.finish:j.cfg.rough)};
@@ -268,6 +286,6 @@ const SimHob=((Gear)=>{
     dialog.onclose=dispose;
     draw();play.click();
   }
-  return {study,state,open,program};
+  return {study,state,open,program,report};
 })(typeof SimGear!=="undefined"?SimGear:require("./sim_gear.js"));
 if(typeof module!=="undefined")module.exports=SimHob;

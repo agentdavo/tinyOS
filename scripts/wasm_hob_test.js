@@ -5,7 +5,7 @@
 const fs=require("fs"),assert=require("node:assert/strict");
 const Hob=require("../machines/sim_hob.js"),MiniOS=require("../machines/minios.js");
 const wasm=fs.readFileSync("machines/miniOS.wasm");
-async function run(j,invalid){
+async function run(j,invalid,disconnect){
  const os=await MiniOS.load(wasm,()=>{});os.reset();os.step(800);
  assert(os.loadProgram(invalid||Hob.program(j)));os.start();
  let first=null,s,ms;
@@ -32,6 +32,15 @@ async function run(j,invalid){
  assert(Math.abs(ds)>5 && Math.abs(dc)>.15 && distance<-.05);
  assert(Math.abs(-distance/dc-j.cfg.rough)<.002, "feed per actual table revolution");
  assert(Math.abs(phase)*2*Math.PI*j.w.r*1000<j.cfg.sync*2);
+ if (disconnect) {
+   os.x[disconnect](0);
+   os.step(20);
+   const fault=os.state();
+   assert.equal(fault.program_state,7);
+   assert.match(os.faultText(),/ring|encoder/);
+   assert(fault.gear_lost);
+   console.log(disconnect,os.faultText());
+ }
  os.estop();
 }
 (async()=>{
@@ -40,5 +49,5 @@ async function run(j,invalid){
  for(const m of [2.01,4])await run(null,"M81 I20 K"+m+" J0 P1 R20 Q10\nM30\n");
  await run(null,"M81 I20 K2 J0 P1 R20 Q10\nM30\n"); // wrong tool
  await run(Hob.study(true,{kc:1700,mc:.25},{module:1.5,beta:-6}));
- for(const h of [true,false])await run(Hob.study(h,{kc:1700,mc:.25}));
+ for(const h of [true,false])await run(Hob.study(h,{kc:1700,mc:.25}),null,h?"sim_test_ring":"sim_test_spindle_ring");
 })().catch(e=>{console.error(e);process.exitCode=1;});

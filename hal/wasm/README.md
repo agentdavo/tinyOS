@@ -79,7 +79,7 @@ beyond the limit it stops both. The [rotating hob HMI](../../machines/HOBBING.md
 uses M81–M83 with T18 (Ø50 mm, 22 mm bore, module 0.5–2). Use OFFSETS →
 HOBBING to write HOB.NGC or OFFSETS → SKIVE to write SKIVE.NGC. The sim.html
 hob dialog runs in a separate WebAssembly instance. It uses the same feedback
-link with hob starts per work tooth. Native execution is disabled.
+link with hob starts per work tooth. The shipped native setup is unqualified and inhibits hobbing.
 
 The drawbar of the spindle has three switches: released, closed on a tool, closed on nothing (`tool_missing`).
 M6 stops if the pocket was empty, and everything stops if a clamped tool comes out. [`machines/spindle.html`](../../machines/spindle.html)
@@ -151,6 +151,7 @@ says how to change it and what the stress model found.
 make wasm && node scripts/wasm_test.js     # the control
 node scripts/wasm_motion_test.js           # positions, feeds, look-ahead, large programs
 node scripts/wasm_tools_test.js            # tool change, tool setter and its cycles, turning
+node scripts/wasm_gear_load_test.js        # loaded S and C, air reference and phase trip
 node scripts/wasm_gear_test.js             # skives gears and measures them; the panel's page GEAR
 node scripts/wasm_probe_test.js            # workpiece probing, the calibration with a ball, straightness, tilts
 node scripts/wasm_restart_test.js          # M0, M1, G28 and starting again at every line of a program
@@ -175,7 +176,9 @@ Paste one into the page, or use **Open a file…** for anything over 256 KB, up 
 ## Known limits
 
 - The drives, the brake and the loads behind the torque readings are models. Torque
-  includes the cutting force the page estimates. A program that runs here is not proven
+  includes the cutting force the page estimates. Hobbing and power skiving use a separate
+  4 kHz shaft load model that disturbs both encoder positions and reports peak phase,
+  droop and torque during feed. A program that runs here is not proven
   safe on a real machine.
 - Force, heat, chips and coolant use textbook formulas and values (`sim_physics.js`). They
   show cause and effect and do not move the tool: do not take cutting data from them.

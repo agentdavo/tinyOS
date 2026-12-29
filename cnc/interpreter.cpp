@@ -23,6 +23,8 @@
 #include "../machine/toolsetter.hpp"
 #include "../machine/workprobe.hpp"
 #include "../machine/spindlelock.hpp"
+#include "../machine/spindlehealth.hpp"
+#include "../machine/hobbing.hpp"
 #include "../util.hpp"
 #include "../util_math.hpp"
 
@@ -1153,7 +1155,7 @@ static void check_line(const Runtime& runtime, size_t channel, ParsedLine& parse
             char name[16];
             if (mc >= 81 && mc <= 83) {
 #if !defined(__wasm__)
-                LINE_ERROR(parsed, "hob study requires the simulator");
+                if (!machine::hobbing::setup.valid()) LINE_ERROR(parsed, "physical hob setup is not qualified");
 #endif
                 if (parsed.m_code_count != 1 || parsed.g_code_count || (named && mc != 82))
                     LINE_ERROR(parsed, "hob M-code needs its own block");
@@ -2089,6 +2091,42 @@ static void gear_place(const Runtime::ChannelState::GearState& g, double centre,
 
 // M86 I<teeth, negative = internal> K<module> J<helix> R<pressure angle> Q<sync limit, um>
 // P<angle of a tooth space>. Null, or why not.
+#ifndef __wasm__
+static const char* hob_ready(const Runtime::ChannelState& state, size_t channel) noexcept {
+    auto& m = motion::g_motion;
+    const int s = spindle_axis(), c = table_axis();
+    if (const char* why = machine::hobbing::mapping(s < 0 ? nullptr : &m.axis(s), c < 0 ? nullptr : &m.axis(c))) return why;
+    if (!motion::Kernel::cycle_permitted() || channel != 0 || channel >= m.channel_count()) return "hob cycle inhibited";
+    const auto& overrides = m.channel(channel).overrides;
+    if (overrides.spindle_permille != 1000 || overrides.feed_permille != 1000) return "hob overrides must be 100 percent";
+    const auto& changer = machine::toolchanger::g_service;
+    if (!changer.present() || changer.in_the_way() || !changer.known() || changer.tool() != 18 ||
+        changer.row() != state.active_tool || changer.clamp_open()) return "verify T18 clamped and changer parked";
+    const auto sense = [](const char* name, bool expected) {
+        bool value = false;
+        return automation::signals::get_named_signal_bool(name, value) && value == expected;
+    };
+    const auto& pod = machine::toolpods::g_service.changer();
+    const auto& ring = machine::toolpods::g_service.lock();
+    if (!sense("door_closed", true) || !sense(pod.clamped, true) || !sense(pod.unclamped, false) ||
+        !sense(pod.empty, false)) return "check guard and tool retention";
+    if (!machine::spindlelock::g_service.present() ||
+        machine::spindlelock::g_service.state() != machine::spindlelock::State::Up ||
+        !sense(ring.unlocked, true) || !sense(ring.locked, false)) return "verify spindle coupling released";
+    const auto health = machine::spindlehealth::g_service.snapshot();
+    if (!health.present || health.inhibit) return "spindle health not confirmed";
+    if (state.active_work || state.tool_length_active || state.inch_mode || state.tcp_active) return "G54 G49 G21 required";
+    for (auto d : state.g92_offset) if (d) return "remove G92 before hobbing";
+    const auto& q = machine::hobbing::setup;
+    const auto& t = offsets::g_service.tool_offsets()[state.active_tool];
+    if (t.kind != offsets::ToolKind::Hob || t.radius != 25 || t.module != 2 || t.teeth != 1 ||
+        t.length_x || t.length_y || t.length + pod.gauge_zero != q.tip_from_gauge ||
+        pod.z_safe != q.safe_z || offsets::g_service.zero(0, 2) != q.work_z)
+        return "hob tool or fixture differs from qualification";
+    return nullptr;
+}
+#endif
+
 static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, size_t channel, const ParsedLine& parsed, bool hob = false) noexcept {
     auto& g = state.gear;
     g = Runtime::ChannelState::GearState{};
@@ -2128,16 +2166,27 @@ static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, si
     const int roomy = tilt.sw_limits_active && -static_cast<int64_t>(tilt.sw_limit_neg_counts) > tilt.sw_limit_pos_counts ? -1 : 1;
     if (hob) {
         if (const char* wrong = gear::plan_hob(g.gear, parsed.has_p ? parsed.p_float : 0, g.setup)) return wrong;
+#ifdef __wasm__
         if (tool.kind != offsets::ToolKind::Hob || tool.radius != gear::kHobDiameter / 2 || tool.length + machine::toolpods::g_service.changer().gauge_zero != 120)
             return "load the 50 mm simulation hob (T18 M6)";
+#else
+        if (const char* why = hob_ready(state, channel)) return why;
+        if (g.gear.teeth != 20 || g.gear.module != 2 || g.gear.helix != 0 || g.gear.cutter_teeth != 1 ||
+            !parsed.has_q || parsed.q_float != machine::hobbing::setup.phase_um) return "unqualified hob geometry or phase limit";
+        for (const auto ax : g.axis) if (!m.axis(ax).drive || !m.axis(ax).sw_limits_active) return "verify XYZA limits";
+#endif
         g.hob = true;
     } else if (const char* wrong = gear::plan(g.gear, roomy * leans, g.setup)) return wrong;
     g.tilt = counts(leans * g.setup.tilt / kDeg);
 
     // The work turns about the table's axis, whatever the work offset says of X and Y.
-    // T18 mid-plane is 20 mm above its tip. Tool offsets already subtract the gauge zero.
-    const int32_t tool_vec[3] = {0, 0, counts(hob ? tool.length - 20 : tool.length)};
-    const int32_t zero = work_offset_counts(state, 'Z', g.axis[2]) + state.g92_offset[2] + (hob ? counts(50) : 0);
+#ifdef __wasm__
+    constexpr double centre = 20, fixture = 50; // virtual elevated blank
+#else
+    constexpr double centre = machine::hobbing::setup.centre_from_tip, fixture = 0; // G54 at face centre
+#endif
+    const int32_t tool_vec[3] = {0, 0, counts(hob ? tool.length - centre : tool.length)};
+    const int32_t zero = work_offset_counts(state, 'Z', g.axis[2]) + state.g92_offset[2] + (hob ? counts(fixture) : 0);
     runtime.compute_tcp_target(none, none, 0, 0, 0, p);
     runtime.compute_tcp_target(none, none, 0, 0, counts(180.0), q);
     const int32_t foot[3] = {(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, zero};
@@ -2224,6 +2273,13 @@ static bool lock_gear(Runtime::ChannelState& state, size_t channel) noexcept {
             r.num = g.setup.ratio_num * g.clockwise;
             r.den = g.setup.ratio_den;
             r.limit = g.limit * 20;
+            r.require_rings = g.hob;
+#ifndef __wasm__
+            if (g.hob) {
+                r.torque_trip[0] = machine::hobbing::setup.spindle_trip_permille;
+                r.torque_trip[1] = machine::hobbing::setup.table_trip_permille;
+            }
+#endif
             for (size_t i = 0; i < 2; ++i) {
                 r.slide[i] = g.axis[i + 1];
                 r.per_count[i] = helix_per_count(g, i + 1) * g.clockwise * 60e6;
@@ -2272,6 +2328,12 @@ static const char* begin_skiving(Runtime::ChannelState& state, size_t channel, c
         double sa, ca;
         sincos_d(g.gear.pressure,sa,ca);
         g.finish = parsed.i_word / sa;
+#ifndef __wasm__
+        if (const char* why = hob_ready(state, channel)) return why;
+        const auto& profile = machine::hobbing::setup;
+        if (parsed.spindle != profile.rpm || parsed.feed_rate != profile.rough || parsed.j_word != profile.finish)
+            return "unqualified hob speed or feed";
+#endif
         g.finish_feed = parsed.j_word;
         g.passes = 2;
     }
@@ -3324,6 +3386,15 @@ bool Runtime::tick_channel(size_t channel) noexcept {
     if (state.state == State::Idle || state.state == State::Complete || state.state == State::Fault) return true;
     if (state.scan_target != 0) return true;
 
+#ifndef __wasm__
+    if (state.gear.on && state.gear.hob) {
+        if (const char* why = hob_ready(state, channel)) {
+            motion::g_motion.stop_all();
+            set_fault(state, why);
+            return false;
+        }
+    }
+#endif
     // A faulted axis has dropped the moves; the program cannot go on.
     if (state.state != State::Ready && channel < motion::g_motion.channel_count() &&
         motion::g_motion.channel(channel).state == motion::ChannelState::Fault) {
@@ -3570,6 +3641,7 @@ bool Runtime::tick_channel(size_t channel) noexcept {
         }
         if (mc == 83 || mc == 88) {
             if (!state.gear.on) continue;
+            if (state.gear.hob != (mc == 83)) return refuse("release", state.gear.hob ? "use M83" : "use M88");
             stop_spindle(state);
             return wait(ChannelState::For::TableOff);
         }

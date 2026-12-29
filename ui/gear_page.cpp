@@ -10,10 +10,14 @@
 #include "../cnc/programs.hpp"
 #include "../miniOS.hpp"
 #include "../motion/motion.hpp"
+#include "../machine/hobbing.hpp"
 #include "../util.hpp"
 #include "../util_math.hpp"
 
 #include <cstring>
+#ifdef __wasm__
+#include "../hal/wasm/gear_load.hpp"
+#endif
 
 namespace kernel::ui::gear_page {
 
@@ -26,9 +30,9 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr const char* kProgram = "SKIVE.NGC";
 
 enum Bind : int { Selected = 0, Value, Cutter, Check, Tolerance, Lock, Error, Peak, Limit, Spindle, Table, Progress, Message,
-                  Code1, Code2, Set0, Set1, Use0, Use1, Hint, Estimate, MotorLoad, Field0 };
+                  Code1, Code2, Set0, Set1, Use0, Use1, Hint, Estimate, MotorLoad, Trace, Field0 };
 constexpr const char* kNames[] = {"selected", "value", "cutter", "check", "tolerance", "lock", "error", "peak", "limit", "spindle", "table", "progress", "message",
-                                  "code1", "code2", "set0", "set1", "use0", "use1", "hint", "estimate", "load"};
+                                  "code1", "code2", "set0", "set1", "use0", "use1", "hint", "estimate", "load", "trace"};
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == Field0);
 static_assert(Field0 + static_cast<int>(kFields) * 2 == kHobBase);
 
@@ -47,8 +51,8 @@ constexpr FieldInfo kField[kFields] = {
     {"CUTTER: DIAMETER OVER THE TIPS, mm", 2, 400, 3},
 };
 constexpr double kStart[2][kGearFields] = {
-    {40, 1, 2, 20, 20, 6, 0, -12, 1200, 0.3, 7, 0.1, 8, 0},                     // outside
-    {61, 1, 1, 8, 20, 7, 0, -12, 3000, 0.3, 6, 0.1, 5, 0},                      // inside
+    {40, 1, 2, 20, 20, 6, 0, -12, 1200, 0.06, 10, 0.1, 8, 0},                     // outside
+    {61, 1, 1, 8, 20, 7, 0, -12, 3000, 0.06, 8, 0.1, 5, 0},                      // inside
 };
 
 struct State {
@@ -316,8 +320,17 @@ struct Job {
     }
 };
 
+#ifndef __wasm__
+const char* hold() noexcept {
+    const int i = operator_api::spindle_axis_index();
+    return machine::hobbing::mapping(i < 0 ? nullptr : &motion::g_motion.axis(i), table());
+}
+#endif
+
 void write() noexcept {
-#ifdef __wasm__
+#ifndef __wasm__
+    if (const char* why = hold()) { editor.message = why; return; }
+#endif
     const size_t ch = cnc::mdi::Service::channel();
     if (cnc::interp::g_runtime.executing(ch)) { editor.message = "Stop the program first"; return; }
     Job job;
@@ -325,12 +338,22 @@ void write() noexcept {
     char a[80], b[80], program[320];
     job.setup(a, sizeof(a));
     job.cut(b, sizeof(b));
+#ifdef __wasm__
     k_snprintf(program, sizeof(program),
                "(SIM ONLY - 50 OD 22 BORE RH HOB)\nM85 P1\nG90 G21 G54 G94 G49 G80\nM5\nG28\nT18 M6\nM18\n%s\n%s\nM83\nG28\nM30\n", a, b);
     editor.message = cnc::programs::g_store.write_program("HOB.NGC", program) && operator_api::select_program_by_name(ch, "HOB.NGC")
         ? "HOB.NGC selected for simulation. Review before starting." : "Cannot write or select HOB.NGC";
 #else
-    editor.message = "Simulation only. Use the WASM panel to write HOB.NGC.";
+    const auto& p = machine::hobbing::setup;
+    if (ch != 0 || job.g.teeth != 20 || job.g.module != 2 || job.g.helix != 0 || job.g.cutter_teeth != 1 ||
+        job.rpm != p.rpm || editor.q[Rough] != p.rough || editor.q[Finish] != p.finish || editor.q[LimitUm] != p.phase_um) {
+        editor.message = "Job differs from qualified first article";
+        return;
+    }
+    k_snprintf(program, sizeof(program),
+               "(PRESTAGED T18 - VERIFY G54 BLANK CENTRE)\nG90 G21 G54 G94 G49 G80\n%s\n%s\nM83\nM30\n", a, b);
+    editor.message = cnc::programs::g_store.write_program("HOBRUN.NGC", program)
+        ? "HOBRUN.NGC saved for review" : "Cannot write HOBRUN.NGC";
 #endif
 }
 
@@ -485,6 +508,22 @@ void text(int bind, char* out, size_t size) noexcept {
             if (plan(g_state.set, g, s)) { k_snprintf(out, size, "---"); return; }
             const auto t = cnc::gear::grade5(g.module, 2.0 * s.pitch_radius, v(Top) - v(Bottom));
             k_snprintf(out, size, "PITCH %.1f   TOTAL %.1f   PROFILE %.1f   LEAD %.1f", t.pitch, t.total_pitch, t.profile, t.lead);
+            return;
+        }
+        case Trace: {
+#ifdef __wasm__
+            const auto& p = ::hal::wasm::gear_load::model;
+            if (p.limit) {
+                k_snprintf(out,size,"%s S%.2f C%.2f Nm  DROP %.2f rpm  ERR %.3f um",
+                    p.failed ? "LOST" : p.saturated ? "SAT" : p.hob ? "HOB PK" : "SKIVE PK",
+                    p.s.peak,p.c.peak,p.s.droop,p.phase_peak*p.radius*2*kPi/60000);
+                return;
+            }
+#endif
+#ifndef __wasm__
+            if (!state.on) if (const char* why = hob::hold()) { k_snprintf(out, size, "%s", why); return; }
+#endif
+            k_snprintf(out,size,"S + C LOAD IN %% OF PEAK   /   ERROR AT PITCH CIRCLE");
             return;
         }
         case MotorLoad: {

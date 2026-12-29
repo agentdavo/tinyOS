@@ -6,7 +6,7 @@ T7 M6 (skiving cutter, module 1, 17 teeth at 20 degrees)
 M37 (measure length and tip radius)
 M86 I-61 K1 (a minus sign: internal teeth)
 M8 M31
-M87 Z-12 R0 S3000 F0.4 P5 I0.1 Q5
+M87 Z-12 R0 S3000 F0.10 P5 I0.1 Q5
 M9
 M88
 M30

@@ -879,6 +879,8 @@ struct MachineGeometry {
 // tooth zero, in whole numbers, so no error adds up. For a helical gear the way along
 // its axis turns it too. Angles here are millionths of a unit, 60 units a turn.
 struct SyncLink {
+    bool require_rings = false;
+    int torque_trip[2]{};
     static constexpr int64_t kTurn = 60'000'000;
     std::atomic<bool> on{false};
     uint8_t  cutter = 0, work = 0;             // axes: the spindle, the table
@@ -1336,6 +1338,8 @@ public:
     // `phase`: the table's angle, millionths of a unit, with the spindle at zero and
     // the slides at slide_zero; it has to stand where that puts it. Null, or why not.
     struct SyncRequest {
+        bool require_rings = false;
+        int torque_trip[2]{};
         uint8_t cutter, work, slide[2];
         int32_t num, den, limit;
         double  per_count[2];

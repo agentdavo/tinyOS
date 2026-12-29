@@ -3085,6 +3085,22 @@ static int64_t gear_turn(int64_t turned, int32_t num, int32_t den) noexcept {
     return q - (p % den < 0 ? 1 : 0);
 }
 
+// A rotating hob must never silently fall back to motor angles. Check at
+// admission and during every linked servo cycle, including speed changes.
+static const char* hob_feedback(const Axis& s, const Axis& c, const int (&trip)[2]) noexcept {
+    if (!s.ring.fitted() || !c.ring.fitted() || s.ring.input == c.ring.input ||
+        s.ring.bits != 26 || c.ring.bits != 26 || !s.ring.good() || !c.ring.good() ||
+        s.ring.stale || c.ring.stale || !s.ring.frame || s.ring.frame != c.ring.frame)
+        return "hob requires fresh paired S/C rings";
+    for (int i = 0; i < 2; ++i) {
+        const auto& axis = i ? c : s;
+        if (!axis.torque_known.load()) return "hob lost drive torque feedback";
+        const int load = axis.actual_torque_permille.load();
+        if (trip[i] && (load >= trip[i] || load <= -trip[i])) return "hob drive torque limit";
+    }
+    return nullptr;
+}
+
 const char* Kernel::lock_table(const SyncRequest& r, uint32_t epoch) noexcept {
     if (r.cutter >= MAX_AXES || r.work >= MAX_AXES || r.cutter == r.work || r.slide[0] >= MAX_AXES || r.slide[1] >= MAX_AXES ||
         r.num == 0 || r.den <= 0 || r.num > 2000 || r.num < -2000 || r.den > 2000 || r.limit <= 0) return "wrong numbers";
@@ -3097,6 +3113,11 @@ const char* Kernel::lock_table(const SyncRequest& r, uint32_t epoch) noexcept {
     if (!w.turn.on.load(std::memory_order_acquire) || w.mode == Mode::CSV || w.target_velocity != 0) return "the table is not ready";
     for (const Axis* a : {&c, &w}) if (a->ring.fitted() && !a->ring.good()) return "an angle encoder does not answer";
     SyncLink& l = sync_;
+    if (r.require_rings) {
+        if (const char* why = hob_feedback(c, w, r.torque_trip)) return why;
+    }
+    l.require_rings = r.require_rings;
+    for (int i = 0; i < 2; ++i) l.torque_trip[i] = r.torque_trip[i];
     l.cutter = r.cutter; l.work = r.work;
     l.num = r.num; l.den = r.den;
     l.limit.store(r.limit, std::memory_order_relaxed);
@@ -3172,6 +3193,7 @@ void Kernel::cycle_sync() noexcept {
         return;
     }
     const char* wrong = nullptr;
+    if (l.require_rings) wrong = hob_feedback(c, w, l.torque_trip);
     if (c.fault_latched || w.fault_latched) wrong = "an axis has a fault";
 
     // The command. The spindle's own, this cycle.

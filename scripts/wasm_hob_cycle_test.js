@@ -21,7 +21,7 @@ const MiniOS=require("../machines/minios.js"),Hob=require("../machines/sim_hob.j
      const axial=-(s.pos_y/1e4)*Math.cos(j.delta)+(s.pos_z/1e4-5)*Math.sin(j.delta)-75;
      if(passes===1 && axial>16)unloaded=Math.abs(s.trq_s);
      if(passes===1 && axial>0 && axial<15)loaded=Math.max(loaded,Math.abs(s.trq_s));
-     os.cutLoad(j.cuttingTorque(passes-1,axial),0,[0,0,0]);
+     assert(!s.gear_lost && !s.gear_overload);
    }
    prev=s.gear_step;if(s.program_state===6)break;
  }

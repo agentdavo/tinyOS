@@ -33,6 +33,7 @@
 #include "machine/kincal.hpp"
 #include "machine/workprobe.hpp"
 #include "sim_work.hpp"
+#include "gear_load.hpp"
 #include "machine/spindlelock.hpp"
 #include "miniOS.hpp"
 #include "motion/motion.hpp"
@@ -96,9 +97,9 @@ ethercat::FakeSlave* const g_drives[NUM_DRIVES] = {
 // The ring on the table, a Renishaw RESOLUTE RESA30 with BiSS-C, 26 bits: read by an
 // EL5042 at the end of the bus. It was not mounted with its zero at that of the axis.
 ethercat::FakeSlave g_terminal{1};
-bool g_ring_dead = false;
+bool g_ring_dead[2]{};
 bool read_ring(size_t input, uint8_t bits, uint64_t& at) noexcept {
-    if (input > 1 || bits != 26 || (input == 0 && g_ring_dead)) return false;
+    if (input > 1 || bits != 26 || g_ring_dead[input]) return false;
     const auto& on = input == 0 ? g_drive_c : g_drive_s;
     at = ((static_cast<uint64_t>(static_cast<uint32_t>(on.cia_actual_pos())) << 3) + (input == 0 ? 12'345'678u : 54'321'987u)) & ((1u << 26) - 1u);
     return true;
@@ -209,7 +210,43 @@ struct CutLoad { double spindle, table, x, y, z; uint32_t cycles; };
 CutLoad g_cut{};
 
 double g_spindle_nm = 0.0;                                      // what the spindle motor gives, for its heat
+// The two shaft errors are applied to the next CSP sample, before the
+// encoder rings and the existing phase monitor read it. No reference offset
+// is added to the commands or to the phase error calculation.
+void tick_gear_load() noexcept {
+    namespace gl = hal::wasm::gear_load;
+    auto& p = gl::model;
+    const auto& g = cnc::interp::g_runtime.gear(0);
+    if (!g.cutting && !p.active) return;
+    const auto& link = motion::g_motion.sync_link();
+    double axial = 0;
+    if (g.cutting) {
+        double norm = 0;
+        for (size_t i=0;i<3;++i) {
+            axial += (motion::g_motion.axis(g.axis[i]).actual_position_feedback-g.base[i])*g.along[i];
+            norm += g.along[i]*g.along[i];
+        }
+        if (norm>0) axial /= norm;
+    }
+    const double angle = gl::tau*(g_drive_s.cia_actual_pos()%static_cast<int32_t>(FINE_CPR))/FINE_CPR;
+    p.advance(g,axial,angle,link.error.load(std::memory_order_relaxed),link.lost.load(std::memory_order_acquire)!=nullptr);
+    if (!p.feeding || !g_mains_on || !link.on.load(std::memory_order_acquire)) {
+        g_drive_c.cut_lag = g_drive_s.cut_lag = 0;
+        p.s.rate = p.c.rate = p.s.lag = p.c.lag = 0;
+        return;
+    }
+    const auto response = [&](Drive i, gl::Servo& motor, double load, double sign, double hz, double rpm) {
+        const auto& axis = LOADS[i];
+        const double drag = sign*axis.friction*gl::clip(rpm*gl::tau/120,1);
+        g_drives[i]->cut_lag = motor.step(load,sign,axis.inertia,hz,drag,axis.peak,FINE_CPR);
+        if (gl::mag(motor.request)>axis.peak) p.saturated = true;
+    };
+    response(SPINDLE,p.s,p.spindle_cut,p.s_sign,p.s_hz,g.rpm);
+    response(C,p.c,p.work_cut,p.c_sign,p.c_hz,p.c_rpm);
+}
+
 void tick_torque() noexcept {
+    tick_gear_load();
     if (g_cut.cycles != 0 && --g_cut.cycles == 0) g_cut = {};
     constexpr double SCREW = 0.005 / 6.283185307179586 / 0.9;  // Nm per N, 5 mm pitch
     constexpr double DT = 250e-6, TWO_PI = 6.283185307179586;
@@ -234,6 +271,11 @@ void tick_torque() noexcept {
             if (i == Y1 || i == Y2) nm -= g_cut.y * SCREW * 0.5;
             if (i == SPINDLE || i == C) nm += (i == C ? g_cut.table : g_cut.spindle) * (m[i].speed > 1.0 ? 1.0 : m[i].speed < -1.0 ? -1.0 : 0.0);
             if (i == A) nm += TABLE_NM * kernel::util::math::sin_approx(static_cast<float>(pos / static_cast<double>(FINE_CPR) * TWO_PI)) + g_cut.y * CUT_ARM;
+        }
+        const auto& load = hal::wasm::gear_load::model;
+        if (load.feeding && g_mains_on && d.cia_state()==cia402::State::OperationEnabled) {
+            if (i == SPINDLE) nm = load.s.motor;
+            if (i == C) nm = load.c.motor;
         }
         if (i == SPINDLE) g_spindle_nm += (nm - g_spindle_nm) * 0.05;
         const double permille = nm / LOADS[i].peak * 1000.0;
@@ -765,6 +807,7 @@ Door g_door;
     X(brake_fitted) X(brake_closed) X(brake_a_closed) X(torque_z) X(torque_a) X(mains) \
     X(tool_held) X(tool_known) X(clamp_open) X(shutter) X(arm_low) X(arm_bolts) X(pot_low) X(jaw_0) X(jaw_1) X(changer_state) X(changer_step) X(changer_crash) \
     X(setter_on) X(setter_state) X(probe_on) X(probe_touch) X(probe_state) X(lock_mdeg) X(lock_ring) X(lock_state) X(table_turning) X(table_rpm) X(css) X(per_rev) \
+    X(gear_model) X(gear_overload) X(gear_lost) X(gear_s_peak) X(gear_c_peak) X(gear_s_cut) X(gear_c_cut) X(gear_drop) X(gear_phase_nm) X(gear_limit_nm) X(gear_now_s) X(gear_now_c) X(gear_now_drop) \
     X(sync_on) X(sync_error) X(sync_peak) X(sync_limit) \
     X(gear_teeth) X(gear_module) X(gear_helix) X(gear_pressure) X(gear_side) X(gear_top) X(gear_bottom) X(gear_phase) X(gear_step) \
     X(coolant) X(door) X(door_locked) \
@@ -904,6 +947,21 @@ void refresh_state() {
     // Lengths in um, angles in 0.001 degrees.
     const auto& g   = cnc::interp::g_runtime.gear(0);
     const auto whole = [](double v) { return static_cast<int32_t>(v < 0.0 ? v - 0.5 : v + 0.5); };
+    const auto& load = hal::wasm::gear_load::model;
+    const double nm = load.radius*6.283185307179586/60; // 60 million units/rev
+    s.gear_model = load.limit ? (load.hob ? 1 : 2) : 0;
+    s.gear_overload = load.saturated;
+    s.gear_lost = load.failed;
+    s.gear_s_peak = whole(load.s.peak*1000);
+    s.gear_c_peak = whole(load.c.peak*1000);
+    s.gear_s_cut = whole(load.s.peak_cut*1000);
+    s.gear_c_cut = whole(load.c.peak_cut*1000);
+    s.gear_drop = whole(load.s.droop*1000);
+    s.gear_phase_nm = whole(load.phase_peak*nm);
+    s.gear_limit_nm = whole(load.limit*nm);
+    s.gear_now_s = load.feeding ? whole(load.spindle_cut*1000) : 0;
+    s.gear_now_c = load.feeding ? whole(load.work_cut*1000) : 0;
+    s.gear_now_drop = load.feeding ? whole(load.s.rate*load.s_sign*60000/6.283185307179586) : 0;
     s.gear_teeth    = g.on ? g.gear.teeth : 0;
     s.gear_module   = whole(g.gear.module * 1000.0);
     s.gear_helix    = whole(g.gear.helix * 57295.779513);
@@ -1151,7 +1209,14 @@ SIM_EXPORT(sim_screen) const uint8_t* sim_screen() {
 }
 SIM_EXPORT(sim_damage) const uint32_t* sim_damage() { return &g_damage.x; }
 
-// The head without its brake, to see what the brake is for.
+// Simulation experiments only. Changing assumptions mid-cut would mix peaks.
+SIM_EXPORT(sim_gear_model) int sim_gear_model(int kc, int scale_pc, int s_hz, int c_hz, int transverse_pc) {
+    auto& p = hal::wasm::gear_load::model;
+    if (p.active || kc<100 || kc>4000 || scale_pc<0 || scale_pc>500 || s_hz<20 || s_hz>350 ||
+        c_hz<20 || c_hz>250 || transverse_pc < -100 || transverse_pc>100) return 0;
+    p.kc = kc; p.load_scale = scale_pc*.01; p.s_hz = s_hz; p.c_hz = c_hz; p.transverse = transverse_pc*.01;
+    return 1;
+}
 // Torque in 0.001 Nm, force in 0.1 N. Holds for 50 ms.
 SIM_EXPORT(sim_cut_load) void sim_cut_load(int32_t spindle, int32_t table, int32_t x, int32_t y, int32_t z) {
     g_cut = {spindle * 1e-3, table * 1e-3, x * 0.1, y * 0.1, z * 0.1, 200};
@@ -1413,7 +1478,8 @@ SIM_EXPORT(sim_test_lock) void sim_test_lock(int32_t how) { g_lock.break_it(how)
 // Test hooks: the table hangs behind its target by some counts, as under a heavy cut;
 // its angle encoder goes silent.
 SIM_EXPORT(sim_test_table_lag) void sim_test_table_lag(int32_t counts) { g_drives[C]->cia_set_sag(counts); }
-SIM_EXPORT(sim_test_ring) void sim_test_ring(int32_t alive) { g_ring_dead = alive == 0; }
+SIM_EXPORT(sim_test_ring) void sim_test_ring(int32_t alive) { g_ring_dead[0] = alive == 0; }
+SIM_EXPORT(sim_test_spindle_ring) void sim_test_spindle_ring(int32_t alive) { g_ring_dead[1] = alive == 0; }
 SIM_EXPORT(sim_test_slip) void sim_test_slip() { g_slip = true; }
 SIM_EXPORT(sim_test_drop_frames) void sim_test_drop_frames(uint32_t n) {
     ethercat::g_fake_slave.set_drop_next_frames(static_cast<uint16_t>(n));

@@ -23,6 +23,9 @@ function check(name, ok, detail) {
 async function machine() {
   const os = await MiniOS.load(wasm, () => {});
   os.reset(); os.step(800);
+  // Isolate geometric accuracy and deliberately injected encoder errors.
+  // Full load and overload are checked by wasm_gear_load_test.js.
+  if(!os.x.sim_gear_model(1700,0,160,80,15)) throw Error("no unloaded baseline");
   return os;
 }
 function run(os, text, each, limitS = 200, step = 2) {
@@ -173,7 +176,7 @@ const parts = {
     let os = await machine(), press = panel(os);
     press("ge_write");
     let text = read(os);
-    check("the page writes the teeth outside", /M86 I40 K2\.000 J20\.0000 R20\.000\nM8\nM87 Z-12\.000 R0\.000 S1200 F0\.300 P7 I0\.100 Q8\.0\nM88/.test(text) && !/I-61/.test(text), text.split("\n").filter((l) => /M8[67]/.test(l)).join(" / "));
+    check("the page writes the teeth outside", /M86 I40 K2\.000 J20\.0000 R20\.000\nM8\nM87 Z-12\.000 R0\.000 S1200 F0\.060 P10 I0\.100 Q8\.0\nM88/.test(text) && !/I-61/.test(text), text.split("\n").filter((l) => /M8[67]/.test(l)).join(" / "));
     // Straight teeth do not cross the straight cutter T6; T8 does, and the page finds it.
     press("ge_f_1", "ge_s_2", "ge_write");
     check("a cutter that does not suit is refused", read(os) === text);
@@ -191,9 +194,14 @@ const parts = {
     check("an own cutter is accepted", /T7 M6/.test(text) && was > 0);
     os = await machine(); press = panel(os);
     press("ge_f_10", "ge_s_2", "ge_s_2", "ge_s_2", "ge_s_2", "ge_use_1", "ge_f_10", "ge_s_2", "ge_s_2", "ge_s_2", "ge_write");
+    // Speed up the dual-program smoke test via the feed fields.
+    for (const set of [0,1]) {
+      press("ge_set_"+set, "ge_f_9", "ge_s_4", "ge_s_4", "ge_s_4");
+    }
+    press("ge_write");
     os.start();
     let s, locks = 0, on = false, ms = 0;
-    for (; ms < 200000; ms += 5) { os.step(5); s = os.state(); if (s.sync_on && !on) ++locks; on = !!s.sync_on; if (s.program_state > 5) break; }
+    for (; ms < 300000; ms += 5) { os.step(5); s = os.state(); if (s.sync_on && !on) ++locks; on = !!s.sync_on; if (s.program_state > 5) break; }
     check("the written program cuts both and ends", s.program_state === 6 && locks === 2 && !s.sync_on, `${(ms / 1000).toFixed(0)} s, ${locks} gears ${os.faultText()}`);
   },
   spur: () => cut("spur Z40 M2", { teeth: 40, tool: 8, rpm: 1500, feed: 0.4 }),

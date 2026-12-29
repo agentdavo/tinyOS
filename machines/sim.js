@@ -566,6 +566,8 @@
     const turning = !!s.table_turning, held = mill.held;
     showResponse(Math.round(turning ? s.table_rpm : s.spindle_rpm), SimPhysics.toothCount(held), turning);
     $("hobOpen").disabled=running(s);
+    SimHob.report($("gearLoad"),s);
+    $("material").disabled=!!s.gear_step;
     if (mill.block.shaping) {
       const b=mill.block;
       const strokes=b.strokes;
@@ -578,6 +580,7 @@
       limit: c.limit ? `${c.limit.toFixed(1)} mm${c.ap > c.limit ? ", now over it" : ""}` : "–", scale: $("heat").value === "2" ? `white is ${deg(20 + (cutting.full || 0))}` : "",
       torque: `${c.torque.toFixed(2)} Nm`, bend: `${c.bend.toFixed(1)} µm`, tool: deg(c.tool), hot: deg(c.hot), grow: `${c.grow.toFixed(1)} µm`,
       chips: `${(cutting.chipVolume / 1000).toFixed(1)} cm³`, coolant: ["off", "flood", "mist", "flood and mist"][s.coolant & 3] };
+    if(s.gear_step) say.torque="S "+(s.gear_now_s/1000).toFixed(2)+" / C "+(s.gear_now_c/1000).toFixed(2)+" N·m";
     if (mill.block.shaping) {
       // The rotary cutting model cannot infer loads from a stationary insert.
       for (const k of ["power","force","torque","bend","tool","hot","grow","limit"]) say[k] = "Unmodelled";
@@ -611,7 +614,10 @@
     owed += ms;
     while (owed >= SLICE && os && !dead) {
       owed -= SLICE;
-      call((o) => { o.step(SLICE); o.feedFile(); });
+      call((o) => {
+        if(!last?.gear_step) o.x.sim_gear_model(SimPhysics.MATERIAL[cutting.material].kc,100,160,80,15);
+        o.step(SLICE); o.feedFile();
+      });
       const before = last;
       last = call((o) => o.state()) || last;
       if (last && last.estop && running(before)) stopped = true;
@@ -621,7 +627,7 @@
       call((o) => mill.feel(o, last));
       // The cut loads the motors, and miniOS's panel shows their torque.
       const c = cutting.step(SLICE / 1000, last, mill.block, mill.held, mill.tip);
-      if (c.power > 0 || loaded) { loaded = c.power > 0; call((o) => o.cutLoad(c.onTable ? 0 : c.torque, c.onTable ? c.torque : 0, c.f)); if (!c.onTable) call((o) => o.shake(c.shake)); }
+      if (c.power > 0 || loaded) { loaded = c.power > 0; call((o) => o.cutLoad(c.onTable || last.gear_step ? 0 : c.torque, c.onTable && !last.gear_step ? c.torque : 0, c.f)); if (!c.onTable) call((o) => o.shake(c.shake)); }
     }
   }
   // Whoever loads a tool of the library on the panel also puts it in the pocket.

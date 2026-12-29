@@ -693,7 +693,11 @@ void FakeSlave::tick_cia402() noexcept {
             peak_csp_step_.store(ajump, std::memory_order_relaxed);
         }
         actual_pos_.store(static_cast<uint32_t>(
-            pending - sag_.load(std::memory_order_relaxed)), std::memory_order_relaxed);
+            static_cast<uint32_t>(pending)
+#ifdef __wasm__
+            - static_cast<uint32_t>(cut_lag)
+#endif
+            - static_cast<uint32_t>(sag_.load(std::memory_order_relaxed))), std::memory_order_relaxed);
         csp_pending_.store(static_cast<uint32_t>(tpos), std::memory_order_relaxed);
 
         const int64_t delta = static_cast<int64_t>(pending) - static_cast<int64_t>(old_apos);

@@ -255,7 +255,7 @@ const BIND_GROUPS = {
             "program:6:name","program:6:size","program:6:selected","program:6:loaded",
             "program:7:name","program:7:size","program:7:selected","program:7:loaded"],
   Hobbing: ["gear:estimate","gear:hob:field:0:selected","gear:hob:field:0:value","gear:hob:field:1:selected","gear:hob:field:1:value","gear:hob:field:2:selected","gear:hob:field:2:value","gear:hob:field:3:selected","gear:hob:field:3:value","gear:hob:field:4:selected","gear:hob:field:4:value","gear:hob:field:5:selected","gear:hob:field:5:value","gear:hob:field:6:selected","gear:hob:field:6:value","gear:hob:field:7:selected","gear:hob:field:7:value","gear:hob:name","gear:hob:current","gear:hob:blank","gear:hob:motion","gear:hob:speed","gear:hob:ratio","gear:hob:rates","gear:hob:times","gear:hob:first","gear:hob:second","gear:hob:status"],
-  Gear:    ["gear:load","gear:selected","gear:value","gear:cutter","gear:check","gear:tolerance","gear:lock","gear:error",
+  Gear:    ["gear:trace","gear:load","gear:selected","gear:value","gear:cutter","gear:check","gear:tolerance","gear:lock","gear:error",
             "gear:peak","gear:limit","gear:spindle","gear:table","gear:progress","gear:message","gear:code1",
             "gear:code2","gear:set0","gear:set1","gear:use0","gear:use1","gear:hint","gear:field:0:value",
             "gear:field:0:selected","gear:field:1:value","gear:field:1:selected","gear:field:2:value","gear:field:2:selected","gear:field:3:value","gear:field:3:selected",
@@ -2098,12 +2098,11 @@ label	id=ge_spindle	parent=ge_root	x=750	y=1452	w=290	h=42	text=---	color=#38BDF
 label	id=ge_l_table	parent=ge_root	x=610	y=1504	w=130	h=28	text=TABLE	color=#CBD5E1	bg=#111827	scale=2
 label	id=ge_table	parent=ge_root	x=750	y=1496	w=290	h=42	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:table	align=center	scale=2
 button	id=ge_clear	parent=ge_root	x=610	y=1540	w=430	h=42	text=CLEAR PEAK	bg=#334155	color=#F8FAFC	scale=2	focus=1362
-label	id=ge_l_tol	parent=ge_root	x=40	y=1590	w=170	h=28	text=GRADE 5 um	color=#CBD5E1	bg=#111827	scale=2
+label	id=ge_l_tol	parent=ge_root	x=40	y=1590	w=170	h=28	text=EST G5 um	color=#CBD5E1	bg=#111827	scale=2
 label	id=ge_tol	parent=ge_root	x=220	y=1584	w=820	h=38	text=---	color=#94A3B8	bg=#0A101D	border=#2D3B50	bind=gear:tolerance	align=center	scale=2
 label	id=ge_message	parent=ge_root	x=40	y=1632	w=1000	h=44	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=gear:message	align=center	scale=2
 panel	id=ge_info_panel	parent=ge_root	x=20	y=1684	w=1040	h=44	bg=#111827	border=#2D3B50
-label	id=ge_info_0	parent=ge_root	x=40	y=1688	w=1000	h=18	text=- ERROR: table against spindle, by their encoders, at the pitch circle. PEAK: in the cut.	color=#94A3B8	bg=#111827	scale=1
-label	id=ge_info_1	parent=ge_root	x=40	y=1708	w=1000	h=18	text=- The grade 5 limits are ISO 1328-1:1995, written from memory: compare them with your standard.	color=#94A3B8	bg=#111827	scale=1
+label	id=ge_info_0	parent=ge_root	x=40	y=1686	w=1000	h=38	text=---	bind=gear:trace	align=center	color=#94A3B8	bg=#111827	scale=2
 action	widget=ge_set_0	event=click	target=gear:set:0
 action	widget=ge_use_0	event=click	target=gear:use:0
 action	widget=ge_set_1	event=click	target=gear:set:1
@@ -2138,10 +2137,10 @@ action	widget=ge_write	event=click	target=gear:write
 action	widget=ge_clear	event=click	target=gear:clear_peak
 include	page=bottom_nav
 
-# External gear hobbing, simulator only.
+# External gear hobbing. Hardware qualification is checked in the controller.
 page	id=hob	title=Hobbing
 panel	id=ho_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
-label	id=ho_title	parent=ho_root	x=40	y=20	w=1000	h=40	text=HOBBING    /    M81   M82   M83    /    SIM ONLY	color=#F8FAFC	bg=#080D18	align=center	scale=2
+label	id=ho_title	parent=ho_root	x=40	y=20	w=1000	h=40	text=HOBBING    /    M81   M82   M83    /    HARDWARE CHECK	color=#F8FAFC	bg=#080D18	align=center	scale=2
 include	page=tool_tabs
 label	id=ho_tool	parent=ho_root	x=40	y=164	w=1000	h=52	text=T18   RH HOB   /   OD 50   BORE 22 mm   /   14 GASHES	color=#5EEAD4	bg=#102F39	align=center	scale=2
 label	id=ho_work	parent=ho_root	x=40	y=217	w=1000	h=46	text=EXTERNAL   /   MODULE 2 MAX   /   20 DEG   /   4 mm FACE	color=#CBD5E1	bg=#0A101D	align=center	scale=2
@@ -2178,10 +2177,10 @@ label	id=ho_speed	parent=ho_root	x=40	y=924	w=1000	h=44	text=---	color=#38BDF8	b
 label	id=ho_ratio	parent=ho_root	x=40	y=972	w=1000	h=44	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:ratio
 label	id=ho_rates	parent=ho_root	x=40	y=1020	w=1000	h=44	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:rates
 label	id=ho_times	parent=ho_root	x=40	y=1068	w=1000	h=44	text=---	color=#86EFAC	bg=#0A101D	align=center	scale=2	bind=gear:hob:times
-label	id=ho_sequence	parent=ho_root	x=40	y=1128	w=1000	h=42	text=M85 P1   /   M18 RELEASE   /   M81 + M82   /   M83 END	color=#CBD5E1	bg=#182234	align=center	scale=2
+label	id=ho_sequence	parent=ho_root	x=40	y=1128	w=1000	h=42	text=PRESTAGED T18   /   M81 + M82   /   M83 END	color=#CBD5E1	bg=#182234	align=center	scale=2
 label	id=ho_first	parent=ho_root	x=40	y=1174	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	align=center	scale=2	bind=gear:hob:first
 label	id=ho_second	parent=ho_root	x=40	y=1222	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	align=center	scale=2	bind=gear:hob:second
-button	id=ho_write	parent=ho_root	x=40	y=1276	w=1000	h=66	text=WRITE HOB.NGC   /   SIMULATION ONLY	bg=#0F766E	color=#F8FAFC	scale=2	focus=2816
+button	id=ho_write	parent=ho_root	x=40	y=1276	w=1000	h=66	text=CHECK SETUP   /   WRITE HOBRUN.NGC	bg=#0F766E	color=#F8FAFC	scale=2	focus=2816
 label	id=ho_status	parent=ho_root	x=40	y=1348	w=1000	h=44	text=---	color=#FBBF24	bg=#0A101D	align=center	scale=2	bind=gear:hob:status
 panel	id=ho_lock_panel	parent=ho_root	x=20	y=1398	w=1040	h=226	bg=#111827	border=#2D3B50
 label	id=ho_lock	parent=ho_root	x=40	y=1404	w=294	h=44	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:lock	align=center	scale=2
@@ -2198,8 +2197,8 @@ label	id=ho_spindle	parent=ho_root	x=750	y=1452	w=290	h=42	text=---	color=#38BDF
 label	id=ho_l_table	parent=ho_root	x=610	y=1504	w=130	h=28	text=TABLE	color=#CBD5E1	bg=#111827	scale=2
 label	id=ho_table	parent=ho_root	x=750	y=1496	w=290	h=42	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:table	align=center	scale=2
 button	id=ho_clear	parent=ho_root	x=610	y=1540	w=430	h=42	text=CLEAR PEAK	bg=#334155	color=#F8FAFC	scale=2	focus=2820
-label	id=ho_monitor	parent=ho_root	x=40	y=1590	w=1000	h=44	text=LIVE S + C   /   PHASE ERROR AT WORK PITCH CIRCLE	color=#94A3B8	bg=#0A101D	align=center	scale=2
-label	id=ho_note	parent=ho_root	x=40	y=1640	w=1000	h=76	text=VIRTUAL FIXTURE   /   ARBOR AND HEAD CLEARANCE UNVERIFIED	color=#FBBF24	bg=#281D17	align=center	scale=2
+label	id=ho_monitor	parent=ho_root	x=40	y=1590	w=1000	h=44	text=---	bind=gear:trace	color=#94A3B8	bg=#0A101D	align=center	scale=2
+label	id=ho_note	parent=ho_root	x=40	y=1640	w=1000	h=76	text=VERIFY G54 MID-PLANE   /   QUALIFIED SETUP REQUIRED	color=#FBBF24	bg=#281D17	align=center	scale=2
 action	widget=ho_spur	event=click	target=gear:hob:spur
 action	widget=ho_helix	event=click	target=gear:hob:helix
 action	widget=ho_f_0	event=click	target=gear:hob:field:0

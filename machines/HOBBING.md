@@ -116,18 +116,88 @@ search across the hob cycle is refused. M86–M88 are for skiving only.
   Check the whole spindle, arbor, support, clamps, tilt sweep and trunnion
   against a measured assembly before considering any hardware implementation.
 
-## Speed and torque
+## Feedback and hardware status
 
-The dialog samples S and C ring counts over 200 ms. The commanded spindle
-speed is shown separately. Compare C to the expected ratio including the
-helix term, and monitor the phase error throughout both passes. At a
-constant target speed, changing engagement changes the torque demand.
-The dedicated dialog injects the estimated cut into the simulated spindle
-load. C shows inertia and friction only. The signed drive percentages
-include motor losses. The WASM load model uses peak references of 22 N·m
-for S and 58 N·m for C. This telemetry does not simulate loss of speed
-under torque saturation or establish the actual machine's capacity.
-The touchscreen alone has no material model.
+The [design](STRUCTURE.md) calls for a Renishaw RESOLUTE readhead on each RESA30 ring.
+The C table uses Ø255 mm on channel 1 and S uses Ø75 mm on channel 2. Each
+26-bit BiSS-C link terminates at a two-channel [Beckhoff EL5042](https://www.beckhoff.com/en-en/products/i-o/ethercat-terminals/el-ed5xxx-position-measurement/el5042.html).
+The terminal supplies the EtherCAT process data. See the [Renishaw ordering table](https://www.renishaw.com/resourcecentre/download/%286b1c98777ab2431a88f7e02cdc70d9d0%29?userLanguage=en#page=16)
+and [simulator bindings](../hal/wasm/topology.tsv). The simulated readheads
+use the 23-bit shaft counts shifted by three bits with distinct fixed offsets.
+The phase loop compares the two ring readings from a common frame. The dialog
+estimates speed over 200 ms from the shaft counters. Resolution, relative
+sample delay, installed accuracy and mechanical runout need independent checks.
+
+**Physical hobbing is on hold.** The [embedded machine](../devices/embedded_topology.tsv)
+has an X scale, a main spindle labelled C and a tool spindle labelled B.
+It has no independent turning table, A tilt or mapped pair of rings.
+A terminal definition in the device database cannot establish installed wiring.
+No address from the simulator is assigned to hardware.
+
+M85 P1 remains a simulation guard. Native M81–83 and HOBRUN.NGC generation
+require a machine-specific [qualification](../machine/hobbing.hpp) which is
+empty in this build. The first-article path is limited to a pre-staged T18,
+Ø50 × Ø22, RH single start, module 2, 20 teeth, 20° pressure angle, straight
+teeth, 4 mm face. G54 Z is the blank mid-plane. The physical path uses a
+measured cutter mid-plane and has no virtual riser. It checks the guard,
+clamp, parked changer, released coupling, spindle health, axis limits, job,
+offsets and overrides. A hob link requires two fresh 26-bit feedback inputs
+and torque telemetry every servo cycle. A missing pair or a qualified torque
+trip requests a coordinated stop. Safety-rated guarding and stopping are
+independent of these software checks.
+
+Before release, capture a live bus inventory and verify physical input
+assignment, polarity, status, timing, drive scaling and stop behaviour.
+Verify spindle release and retention under load, tooling, measured runout,
+fixture and complete swept envelope, including entry and withdrawal.
+[Spindle review](spindle_3a2.md) and [gripper study](spindle_4a7.md)
+leave physical evidence outstanding. Validate unloaded tracking, then
+compare recorded drive and ring traces with a qualified first article.
+No real motion, tooling qualification or production feed approval occurred here.
+
+## Loaded simulation
+
+Both simulator views and the WASM touchscreen run the same 4 kHz model.
+Each pass integrates the change in involute space over 384 radial bins.
+Estimated removal rate follows measured axial motion and engagement.
+For C45, kc1.1 = 1700 N/mm², mc = 0.25 and assumed chip thickness 0.020 mm.
+A ±20% sinusoid at gash or cutter-tooth frequency approximates ripple.
+Resolving power along the relative pitch velocity with an assumed transverse
+force of 15% gives signed cutting torques. A shaft can assist the cut.
+The rough traverse mean above includes air. Peaks below are independent
+absolute maxima during feed, including drag for motor torque.
+
+S and C use a second-order disturbance response with damping ratio 0.8,
+assumed natural frequencies 160 and 80 Hz and torque caps 22 and 58 N·m.
+The unloaded motion is ideal. Modelled lag moves the simulated encoders
+before the controller reads them. Peak speed loss is the largest modelled
+underspeed relative to unloaded motion, independent of the 200 ms display
+average. The trip thresholds have not been relaxed. Results depend on
+the assumed gains, chip geometry and force direction. They exclude drive
+latency, structural modes, bearing compliance, start-up torque and real
+chip-by-chip peaks. For context see [hobbing work torque](https://www.jstage.jst.go.jp/article/jjspe1986/54/1/54_1_132/_article/-char/en)
+and [skiving forces](https://eprints.whiterose.ac.uk/id/eprint/174381/1/machines-09-00095-v2.pdf#page=4).
+
+| C45 program | Cycle s | Motor S / C N·m | Cut S / C N·m | S drop rpm | Phase / limit µm |
+|---|---:|---:|---:|---:|---:|
+| demo_hob | 1139.65 | 4.408 / 1.393 | 4.004 / 0.538 | 0.811 | 0.237 / 10.001 |
+| demo_hob_helix | 1140.80 | 4.408 / 1.777 | 4.010 / 0.916 | 0.810 | 0.227 / 9.999 |
+| demo_gear | 377.15 | 0.695 / 9.683 | 1.140 / 9.197 | 0.310 | 1.284 / 2.853 |
+| demo_ring | 108.50 | 1.244 / 3.523 | 0.931 / 2.343 | 0.146 | 0.399 / 2.619 |
+
+Cycle time includes setup and release, sampled at 50 ms. Q10 is rounded
+to whole phase counts. Combined demo_gear_both completed 18 passes in
+664.9 s. Peaks reset on each new cutting operation. The old external
+and internal F0.4 examples tripped at 4.034 and 2.728 µm respectively.
+The standalone replacements use F0.06 P10 and F0.10 P5. The external
+unloaded reference gave 0.027 µm with zero droop. With 5× cutting load
+and S at 30 Hz the revised external program tripped at 3.851 µm.
+These are sensitivity checks on the model.
+
+Run `node scripts/wasm_gear_load_test.js` for complete loaded programs,
+an unloaded reference and deliberate loss of sync. The optional WASM hook
+`sim_gear_model(kc, scalePercent, sHz, cHz, transversePercent)` only accepts
+changes between operations. Geometry regressions explicitly use zero load.
 
 Run `node scripts/sim_hob_test.js` for the geometry and post. With a fresh
 `make wasm`, test the panel with `node scripts/wasm_gear_test.js hobpage page`.

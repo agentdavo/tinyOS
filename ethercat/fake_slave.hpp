@@ -167,6 +167,10 @@ public:
     // A load pulls the axis this far below its target in CSP.
     // 0x6077, 0.1 % of peak: what the load asks of the motor.
     void     cia_set_torque(int16_t permille) noexcept { actual_torque_.store(permille, std::memory_order_relaxed); }
+#ifdef __wasm__
+    // Keep the simulated cutting disturbance independent of injected test faults.
+    int32_t cut_lag = 0;
+#endif
     void     cia_set_sag(int32_t counts) noexcept { sag_.store(counts, std::memory_order_relaxed); }
 
     // Force the FSA into Fault for `cycles` consecutive ticks (each tick is

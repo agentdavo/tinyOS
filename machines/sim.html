@@ -97,6 +97,8 @@
     .keys { grid-template-columns:repeat(4,1fr); gap:6px; position:sticky; top:0; z-index:2; } .keys button { padding:12px 2px; font-size:13px; }
     #hint { min-height:0; } button,select,textarea { font-size:16px; }
   }
+.gear-load { margin:10px 0; padding:10px; color:#d7eaf4; background:#112432; border-radius:6px; font:12px/1.5 var(--mono); white-space:pre-line; font-variant-numeric:tabular-nums }
+.gear-load[data-alert="true"] { background:#53241d; color:#ffe2ac }
 #hobSettings input { width:70px; min-width:0; padding:4px; font:inherit }
 #hobSettings label { font-size:13px; justify-content:space-between }
 </style>
@@ -119,10 +121,10 @@
       <option value="demo_5axis.ngc" data-stock="block">5-axis milling</option>
       <option value="demo_millturn.ngc" data-stock="round">Turning, drilling and milling</option>
       <option value="demo_gear_both.ngc" data-stock="both" data-material="steel">Power skiving · steel gear, outside + inside</option>
-      <option value="demo_gear.ngc" data-stock="gear">Power skiving · helical gear</option>
+      <option value="demo_gear.ngc" data-stock="gear" data-material="steel">Power skiving · helical gear</option>
       <option value="demo_shape.ngc" data-stock="shape" data-look="work" data-material="steel">Spur involute · solid blank</option>
       <option value="demo_shape_helix.ngc" data-stock="shape_helix" data-look="work" data-material="steel">Helical involute · solid + crown</option>
-      <option value="demo_ring.ngc" data-stock="ring">Power skiving · ring gear</option>
+      <option value="demo_ring.ngc" data-stock="ring" data-material="steel">Power skiving · ring gear</option>
       <option value="demo_tools.ngc" data-stock="block" data-look="pot">Watch the tools being changed</option>
       <option value="demo_probe.ngc" data-stock="block" data-crooked="1">Probe a crooked block, mill it, check it</option>
       <option value="demo_probe_cal.ngc" data-stock="gauge">Calibrate the probe in a ring gauge</option>
@@ -168,6 +170,7 @@
     <div class="row" style="margin-top:8px"><label>Picture <select id="picture"><option value="full">Full</option><option value="fast">Faster</option></select></label></div>
   </div>
   <div>
+    <section id="gearLoad" class="gear-load" hidden></section>
     <h2>The cut</h2>
     <div class="row">
       <label>Material <select id="material"><option value="aluminium">Aluminium 6082</option><option value="steel">Steel C45</option></select></label>
@@ -273,6 +276,7 @@
     <div><div class="row"><button id="hobStart">Run miniOS</button><button id="hobSave">Save .ngc</button></div>
     <p id="hobTelemetry" role="status" style="font:12px/1.6 var(--mono);margin-top:8px"></p></div>
   </div>
+  <section id="hobLoad" class="gear-load" hidden></section>
   <canvas id="hobView" style="width:100%;display:block;margin:12px 0;border-radius:6px" aria-label="Rotating RH hob and synchronised workpiece"></canvas>
   <div class="row"><button id="hobRun">Rotate</button>
     <input id="hobPosition" aria-label="Traverse time in seconds" type="range" min="0" step="0.1" style="flex:1">
@@ -280,7 +284,7 @@
   <p id="hobReadout" style="font-family:var(--mono);margin:8px 0"></p>
   <p id="hobTime"></p>
   <p id="hobFit" style="margin:8px 0;color:#8a3c18"></p>
-  <p class="note">Simulation only · coupling released · Ø50 × 40 mm virtual hob with 22 mm bore. Drag the time slider to inspect the two traverses. Preview excludes returns. Run miniOS starts a separate controller with a virtual 100 mm fixture. Drive load is simulated. S includes estimated cutting torque. C shows friction and acceleration only. No speed droop, crown or peak gash load model.</p>
+  <p class="note">Simulation only · coupling released · Ø50 × 40 mm virtual hob with 22 mm bore. Drag the time slider to inspect the two traverses. Preview excludes returns. Run miniOS starts a separate controller with a virtual 100 mm fixture. S and C respond to simulated cutting loads. The model assumes servo gains and a transverse cutting force. No hardware release or individual chip-impact prediction.</p>
 </dialog>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/OrbitControls.js"></script>
