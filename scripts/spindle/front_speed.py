@@ -21,7 +21,7 @@ def run():
               (24.92,60,28),(2,60,30),(16.68,60,28),(2,60,30),(12.4,60,28),
               (10,56,28),(164-p.recess,44,28.5),*beam.new[-2:]]
     tools=list(beam.inventory())
-    pockets={(t['id'],t['ext']):i+1 for i,t in enumerate(p.b.stock)}
+    pockets={(t['id'],t['ext']):i+1 for i,t in enumerate(p.b.stock) if t is not None}
     with beam.installed(1):
         # Uniform front insert allowance calculated from steel volumes of jaw/cage, hardware and cam.
         # Retain the legacy drawbar allowance aft, removing the first 116.4 mm to avoid double counting.

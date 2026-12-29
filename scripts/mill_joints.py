@@ -164,7 +164,7 @@ def keep_clear(flat, boxes):
             flat.keep.append([(min(u), min(v)), (max(u), min(v)), (max(u), max(v)), (min(u), max(v))])
 
 
-def mate(a, b, only_open):
+def mate(a, b, only_open, locating=False):
     """Tabs on the edges of a that stand on a face of b."""
     n_out = 0
     ccw = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(a.outline, a.outline[1:] + a.outline[:1])) > 0
@@ -218,7 +218,13 @@ def mate(a, b, only_open):
         half = size[0]
         span = good[-1] - good[0]
         goals = [(good[0] + good[-1]) / 2] if span < 90 else [good[0], good[-1]] if span < 420 else [good[0], (good[0] + good[-1]) / 2, good[-1]]
+        if locating and len(goals)>2:
+            goals = [goals[0],goals[-1]]
         for goal in goals:
+            # A fixture holds the free edge. Keep two locators on each of
+            # the leg web's two interfaces so the foot still keys to the box.
+            if locating and (n_out if a.piece.name=="Web of the leg" else len(a.tabs))>=2:
+                return n_out
             got = next(((s, f) for s in sorted(good, key=lambda s: (round(abs(s - goal), 3), where(s))) if (f := fits(s, *size))), None)
             if not got or abs(got[0] - goal) > 60:
                 continue
@@ -332,7 +338,7 @@ def same(a, b):
     return False
 
 
-def join(pieces, boxes):
+def join(pieces, boxes, locating=False):
     """Cuts the joints into a list of pieces. Returns how many tabs there are per part."""
     done = {}
     for part, rules in MATE.items():
@@ -356,7 +362,7 @@ def join(pieces, boxes):
                 if re.fullmatch(mine, a.piece.name) and not (only_open == "spare" and a.tabs):
                     for b in flats:
                         if b is not a and re.fullmatch(others, b.piece.name):
-                            n += mate(a, b, only_open is True)
+                            n += mate(a, b, only_open is True, locating)
         for f in flats:
             if not f.moves:
                 continue

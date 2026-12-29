@@ -78,7 +78,7 @@ def extremes():
           [1000*b.F*b.arm**2/(K*pi/4*(b.edge**4-b.ri**4)) for K in b.foundation])
 
 def milling_cases():
-    stocked = {(p['id'],p['ext']) for p in b.stock}
+    stocked = {(p['id'],p['ext']) for p in b.stock if p is not None}
     for kind,case in [('mill',b.duty[0]),('skive',b.duty[2])]:
         for only_stock in (True,False):
             l = max(t[4] for t in b.items if t[2]==kind and t[4]<=b.cap and

@@ -199,14 +199,23 @@
   {
     const body = document.createElement("tbody"), s = result.stiffness || {}, y = result.dynamic || {}, fact = (a, b) => { const r = rowOf([[a], [b]]); body.append(r); };
     const xyz = (o, g) => ["x", "y", "z"].map((k) => `${k.toUpperCase()} ${g(o[k])}`).join(", ");
+    if (design.clear5) {
+      fact("Z guides", design.stiff ? "4 × THK SPS20LR · 2 × 820 mm rails · 128 mm across · 288 mm between blocks" :
+        "4 × THK SPS20LR · 2 × 760 mm rails · 128 mm across · 228 mm between blocks");
+      fact("Bridge attachment", "Three plates per side · two SPS25LR blocks per Y rail");
+    }
     if (s.x) {
       const chain = (v, k) => 1 / (1 / v + 1 / k);
       fact("Frame between spindle and table", `${xyz(s, f1)} N/µm`);
-      fact("With the spindle turning on its bearings", `X ${f1(chain(s.x, spindle.k_face))}, Y ${f1(chain(s.y, spindle.k_face))}, Z ${f1(chain(s.z, spindle.k_axial))} N/µm`);
+      fact("With the simulator's spindle springs at rest", `X ${f1(chain(s.x, spindle.k_face))}, Y ${f1(chain(s.y, spindle.k_face))}, Z ${f1(chain(s.z, spindle.k_axial))} N/µm`);
+      if (result.psc40) {
+        const k = result.psc40;
+        fact("With PSC 40 at rest, 120 mm above the table", `X ${chain(s.x, k.side).toFixed(2)}, Y ${chain(s.y, k.side).toFixed(2)}, Z ${chain(s.z, k.along).toFixed(2)} N/µm`);
+      }
+    }
+    if (result.modes) {
       fact("First natural frequencies", result.modes.slice(0, 4).map((m) => Math.round(m[0])).join(", ") + " Hz");
-      fact("Weakest against a swinging force", `${xyz(y, (v) => v[0].toFixed(1))} N/µm`);
-      const damped = result.damper && result.damper[Object.keys(result.damper).find((k) => /behind/.test(k))];
-      if (damped) fact(`The same with the ${design.damper} kg damper`, `X ${damped.x[0].toFixed(1)}, Y ${damped.y[0].toFixed(1)} N/µm`);
+      fact("Minimum dynamic frame stiffness, 0.5 Hz steps", `${xyz(y, (v) => v[0].toFixed(2))} N/µm`);
       fact("Highest stress in the steel", `${f1(result.stress_weight[1])} MPa from its weight, ${f1(result.stress_cut[1])} MPa from 1,000 N at the tool`);
       fact("A axis with the table on its side", `${Math.round(result.hold)} Nm to hold`);
     }

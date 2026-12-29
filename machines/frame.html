@@ -70,11 +70,32 @@
   <header>
     <h1>Frame, spindle and parts list</h1>
     <p class="note">The mill of the <a href="sim.html">simulator</a>, welded from laser-cut plate. Drawn and calculated by
-      <code>scripts/mill_structure.py</code>. A design study: nobody has built it.
-      <a href="spindle.html">The spindle, cut open</a> shows how that works.</p>
+      <code>scripts/mill_structure.py</code>. Four SPS20LR blocks run on two 820 mm Z rails.
+      <a href="spindle.html">Spindle cutaway</a> · <a href="#damper">Damper study</a></p>
+    <p class="note">Design review only. The 20 N/µm lateral target remains open.
+      The calculations predate the 18 mm cheek trim for shutter clearance.
+      Check the spindle flange fixings and overtravel before cutting steel.</p>
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
   <section><h2>What the calculation says</h2><div class="wide"><table id="facts"></table></div></section>
+  <section id="damper">
+    <h2>Optional tuned mass behind the spindle</h2>
+    <p class="note">The ram carries no damper in this design. A suspended mass moves relative to the ram.
+      Its supports dissipate vibration. Static stiffness stays the same.</p>
+    <table>
+      <caption>Minimum dynamic frame stiffness in N/µm</caption>
+      <thead><tr><th>Ram configuration</th><th class="n">X</th><th class="n">Y</th></tr></thead>
+      <tbody>
+        <tr><td>No added mass</td><td class="n">1.15</td><td class="n">1.65</td></tr>
+        <tr><td>10 kg fixed steel</td><td class="n">1.20</td><td class="n">1.57</td></tr>
+        <tr><td>4 kg tuned mass</td><td class="n">1.89</td><td class="n">2.82</td></tr>
+        <tr><td>10 kg tuned mass</td><td class="n">2.30</td><td class="n">3.70</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Model sweep to 394.4 Hz in 0.05 Hz steps, with each direction tuned separately.
+      The 4 kg trial targets 131 Hz in X and 98 Hz in Y. Confirm both by impact testing the assembled machine.
+      Z already carries an estimated 11.33 kg more than the 690 mm design.</p>
+  </section>
   <section><h2>Steel to order</h2><div class="wide"><table id="steel"></table></div>
     <p class="note">Weight is the finished part, without the offcuts.</p></section>
   <section>

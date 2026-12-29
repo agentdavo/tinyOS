@@ -25,7 +25,9 @@ const s=require('./machines/sim_tools.js');
 console.log(JSON.stringify([s.PSC,s.pockets,s.library.flatMap(t=>s.EXTENSIONS.map(e=>
  [t.id,t.name,t.kind,e,t.length+e,t.radius,t.reach,s.solids(t,e)]))]))
 """],cwd=root))
-assert [(p['id'],p['ext']) for p in stock]==[(int(r['library']),int(r['ext'])) for r in rows[:-1]]
+# The wide face mill leaves both neighbouring stations empty. Preserve pocket numbers.
+assert [(p['id'],p['ext']) if p is not None else None for p in stock]==[
+    (int(r['library']),int(r['ext'])) if int(r['physical_tool']) else None for r in rows[:-1]]
 study('PSC',psc,'mm',src)
 study('library combinations before length cut',len(items),'count',src,'calculated')
 ri, ro = psc['receiver']['mouth']/2, psc['flange']/2

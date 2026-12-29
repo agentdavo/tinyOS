@@ -157,6 +157,16 @@ void draw(Framebuffer& fb, int which, int32_t x, int32_t y, uint32_t w, uint32_t
     fb.draw_text(left, foot + 8, "1 h ago", kQuiet, kSurface);
     write_right(fb, right, foot + 8, "now", kQuiet, 1);
     if (!health().present()) return;
+    if (which == 3 && w >= 480) {
+        // Excitation orders from speed only, separate from the vibration sensor.
+        const int rpm = static_cast<int>(health().snapshot().rpm);
+        const int magnitude = rpm < 0 ? -rpm : rpm;
+        char orders[48];
+        k_snprintf(orders, sizeof(orders), "1x %d.%d   2x %d.%d   3x %d.%d Hz",
+                   magnitude / 60, magnitude / 6 % 10, magnitude / 30, magnitude / 3 % 10,
+                   magnitude / 20, magnitude / 2 % 10);
+        write_right(fb, right, y + 14, orders, kInk, 1);
+    }
     for (const auto& [at, colour] : {std::pair{warn, kWarn}, std::pair{stop, kStop}}) {
         if (at > 0) for (int32_t px = left; px + 8 <= right; px += 16) fb.fill_rect(px, py(at) - 1, 8, 2, colour);
     }

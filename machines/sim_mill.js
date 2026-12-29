@@ -215,7 +215,11 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
       g.setAttribute("position", new THREE.BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.BufferAttribute(n, 3));
       return g;
     };
-    return add(parent, geometry(Frame[name]), material);
+    const mesh = add(parent, geometry(Frame[name]), material);
+    // The panel has a 1024 vertex budget per link. Omit the 32 recesses
+    // there, keeping the rail lands, feet and continuous webs.
+    if (name === "bridge" && Frame.bridgePanel) mesh.userData.os = geometry(Frame.bridgePanel);
+    return mesh;
   }
 
   // ----- linear guides THK SPS20LR on Z, and SPS25LR on X and Y; sizes from scripts/mill_plates.py. In both, the cross
@@ -246,12 +250,14 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
       const at = (z, ccw) => (ccw === left ? [a, b, c] : [a, c, b]).map((q) => [q.x, q.y, z]);
       tris.push(at(long, true), at(0, false));
     }
-    const w = half[half.length - 1][0], N = 20, r = LM.D2 / 2, deep = LM.M1 - LM.H, n = Math.round(long / LM.F), F = long / n;
+    const w = half[half.length - 1][0], N = 20, r = LM.D2 / 2, deep = LM.M1 - LM.H;
+    const n = 1 + Math.round((long - 2 * LM.G) / LM.F);
     const ring = Array.from({ length: N }, (_, i) => new THREE.Vector2(r * Math.cos(-i / N * TAU), r * Math.sin(-i / N * TAU)));
-    const cell = [[-w, -F / 2], [w, -F / 2], [w, F / 2], [-w, F / 2]].map((q) => new THREE.Vector2(...q)), all = [...cell, ...ring];
-    const top = THREE.ShapeUtils.triangulateShape(cell, [ring]);
     for (let k = 0; k < n; ++k) {
-      const at = (q, y) => [q.x, y, (k + 0.5) * F + q.y];
+      const lo = k ? -LM.F / 2 : -LM.G, hi = k === n - 1 ? LM.G : LM.F / 2;
+      const cell = [[-w, lo], [w, lo], [w, hi], [-w, hi]].map((q) => new THREE.Vector2(...q)), all = [...cell, ...ring];
+      const top = THREE.ShapeUtils.triangulateShape(cell, [ring]);
+      const at = (q, y) => [q.x, y, LM.G + k * LM.F + q.y];
       for (const t of top) tris.push([...t].reverse().map((i) => at(all[i], LM.M1)));
       ring.forEach((q, i) => {
         const p = ring[(i + 1) % N];
@@ -281,7 +287,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     const g = stand(new THREE.Group(), up, along, x, y, z);
     parent.add(g);
     add(g, railGeometry(long, guide), M.rail).userData.os = osBox(-LM.W1 / 2, 0, 0, LM.W1 / 2, LM.M1, long);
-    many(g, screwHead(LM.D2 * 0.42), M.steel, Array.from({ length: Math.round(long / LM.F) }, (_, i) => [0, LM.M1 - LM.H, (i + 0.5) * LM.F]), VY);
+    many(g, screwHead(LM.D2 * 0.42), M.steel, Array.from({ length: 1 + Math.round((long - 2 * LM.G) / LM.F) }, (_, i) => [0, LM.M1 - LM.H, LM.G + i * LM.F]), VY);
   }
   /** A block with its middle at the point: steel over the balls, end plates with seals. */
   function block(parent, up, along, x, y, z, guide = SMALL) {
@@ -624,7 +630,7 @@ void main() {
     for (const side of [-1, 1]) {
       for (const y of GY.blocks) block(bridge, VZ, VY, side * GY.at, y, TOP, LARGE);
       const n = ballnut(bridge, true); point(n, VY); n.position.set(side * SCREW, GY.nut - 16, GY.high);
-      many(bridge, screwHead(6.5), M.steel, GY.bolts.flatMap((y) => [-1, 1].map((q) => [side * GY.at + q * GY.size.B / 2, y, GY.foot])));
+      many(bridge, screwHead(6.5), M.steel, GY.bolts.flatMap((y) => [-1, 1].map((q) => [side * GY.at + q * GY.size.B / 2, y, GY.foot - GY.recess])));
     }
     cast(bridge, "bridge");
     cast(bridge, "bridge covers", 0, M.castingDark).userData.os = false;
@@ -653,15 +659,15 @@ void main() {
     cast(ram, "ram");
     for (const s of [-1, 1]) {
       rail(ram, VY, VZ, s * GZ.at, GZ.base, GZ.ends[0], GZ.ends[1] - GZ.ends[0]);
-      for (let k = 0; k < 9; ++k) box(ram, M.castingDark, s * 72.6 - 2, -50, N + 70 + k * 66, s * 72.6 + 2, 46, N + 100 + k * 66);
+      for (let k = 0; k < 9; ++k) box(ram, M.castingDark, s * (GZ.width / 2 - 1.4) - 2, GZ.front + 16, N + 70 + k * 66, s * (GZ.width / 2 - 1.4) + 2, 46, N + 100 + k * 66);
     }
-    const znut = ballnut(ram); znut.position.set(0, 101, N + 464);
-    box(ram, M.casting, -26, 60, N + 442, 26, 84, N + 480);
+    const znut = ballnut(ram); znut.position.set(0, zy, GZ.nut - 16);
+    if (!GZ.holder) box(ram, M.casting, -26, 60, N + 442, 26, 84, N + 480);
     rod(ram, M.ground, 50, N + 24, N + 36); rod(ram, M.ground, 57.5, N + 30, N + 36);      // the nose, with the lock in it
     // The flange of the spindle closes the ram; twelve screws hold it in the four walls.
     box(ram, M.ground, -74, -66, N + 36, 74, 62, N + 46);
     many(ram, screwHead(8), M.steel, [-1, 1].flatMap((q) => [-45, -15, 15, 41].map((y) => [q * 66.5, y, N + 36]).concat([-58.5, 57].map((y) => [q * 28, y, N + 36]))), VZ.clone().negate());
-    // Spindle, motor, tool clamp and damper are all inside (scripts/mill_spindle.py).
+    // The tuned mass is a study option only. No damper hardware is installed.
     rod(ram, M.black, 30, N + 690, N + 722); rod(ram, M.steel, 15, N + 722, N + 740);      // oil, air and coolant
     // Eight coolant nozzles in the face of the nose, aimed at the tip, and their pipe.
     for (let i = 0; i < 8; ++i) {
@@ -669,7 +675,7 @@ void main() {
       rod(q, M.brass, 2.8, N + 23.85, N + 27); rod(q, M.black, 1.1, N + 23.8, N + 24);
     }
     hose(ram, M.copper, 4, [[-45, -60, N + 60], [-60, -72, N + 90], [-60, -73, N + 380], [-60, -72, N + 660], [-52, -56, N + 716], [-24, -14, N + 712]]);
-    many(ram, screwHead(4), M.steel, [-1, 1].flatMap((q) => [0, 1, 2, 3, 4, 5].map((i) => [q * 50, -66, N + 70 + i * 116])), VY.clone().negate());
+    many(ram, screwHead(4), M.steel, [-1, 1].flatMap((q) => [0, 1, 2, 3, 4, 5].map((i) => [q * 50, GZ.front, N + 70 + i * 116])), VY.clone().negate());
     // Spring-applied brake (mayr ROBA-stop-M, size 2): the disc turns with the screw. Springs in the
     // coil's body push the armature down on it, and it on the wall of the lantern.
     const brake = group(z.group);

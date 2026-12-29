@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const chassis = require("../machines/sim_response.js");
+const harmonic = require("../machines/sim_harmonics.js");
+const physics = require("../machines/sim_physics.js");
+const { guides: g } = require("../machines/sim_frame.js");
+const parts = JSON.parse(fs.readFileSync(require.resolve("../machines/sim_parts.js"), "utf8").split("const Parts = ")[1].trim().slice(0,-1));
+assert.equal(parts.design.guide, "SPS20LR");
+const sum = name => parts.lines.filter(p => p.name === name).reduce((s,p) => s + p.n,0);
+assert.equal(sum("Block, Z"),4);
+assert.equal(sum("Rail, Z"),2);
+assert.equal(sum("Web of the leg"),2);
+assert.equal(sum("Rib of the leg"),0);
+assert.deepEqual(g.z.blocks,[573,861]);
+assert.equal(2*g.z.at,128);
+assert.equal(g.size.W,60);
+assert.equal(g.size.L,150.5);
+assert.equal(g.size.G,20);
+assert.equal(g.z.ends[1]-g.z.ends[0],2*g.size.G+26*g.size.F);
+assert.equal(g.z.at-g.size.W/2-27,7);
+assert.deepEqual(g.y.thread,[-30,503]);
+assert.equal(g.y.recess,20);
+assert.equal(g.x.nut,-4);
+assert.equal(g.z.nut,602);
+assert.equal(2*g.z.blocks.length,4);
+assert.equal(chassis.frequency.length,24);
+assert.deepEqual(chassis.frame,parts.result.stiffness);
+const base = require("./mill_baseline.json");
+for (const [i,a] of ["x","y","z"].entries()) {
+  assert.ok(Math.abs(harmonic.compliance(chassis,0,i)*chassis.frame[a]-1)<1e-7);
+  if (i<2) assert.ok(chassis.frame[a]>base.stiffness[a]);
+  assert.ok(Math.abs(physics.FRAME[a]-chassis.frame[a])<.01);
+  const [hz,k] = chassis.peaks[i];
+  assert.ok(Math.abs(k*harmonic.compliance(chassis,hz,i)-1)<.005);
+  assert.equal(harmonic.compliance(chassis,chassis.limitHz+1,i),null);
+}
+assert.equal(harmonic.orders(0,4).size,0);
+assert.equal(harmonic.orders(-2400,4).get("Tooth pass"),160);
+assert.equal(harmonic.orders(2400,4).get("2× tooth"),320);
+assert.equal(harmonic.orders(2400,0).size,3);
+console.log("Chassis, guide layout, parts list, static flexibility and harmonic response agree.");

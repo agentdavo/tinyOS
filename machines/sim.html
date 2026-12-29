@@ -41,6 +41,8 @@
   #views { position:absolute; top:12px; left:12px; display:flex; gap:6px; flex-wrap:wrap; }
   #drives { position:absolute; left:12px; bottom:12px; max-width:calc(100% - 24px); background:rgba(248,249,247,.93);
             border:1px solid var(--rule); border-radius:4px; overflow-x:auto; }
+  aside > #drives { position:static; flex:none; min-width:0; max-width:100%; -webkit-overflow-scrolling:touch; }
+  aside > #drives table { font-size:11px; }
   /* Fixed columns, each as wide as the longest text it can hold (all counts are 32 bits), so
      nothing moves when a number gets longer or a minus sign. */
   table { border-collapse:collapse; table-layout:fixed; width:100%; min-width:max-content; font-size:12px; }
@@ -49,6 +51,7 @@
   th { font-weight:600; color:var(--muted); border-bottom:1px solid var(--rule); }
   th:first-child,td:first-child,th:nth-child(2),td:nth-child(2) { text-align:left; }
   td { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  #drives :is(th,td):nth-child(-n+4) { padding-inline:4px; }
   .cut { display:grid; grid-template-columns:1fr auto; gap:2px 12px; margin:8px 0; font-size:12.5px; }
   .cut dt { color:var(--muted); } .cut dd { margin:0; text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; }
   .bad { color:var(--stop); font-weight:650; }
@@ -87,7 +90,6 @@
              flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
     #views::-webkit-scrollbar { display:none; }
     #views button { flex:none; min-height:44px; background:rgba(248,249,247,.9); }
-    #drives { position:static; max-width:100%; -webkit-overflow-scrolling:touch; }
   }
   @media (max-height:480px) and (min-width:821px) {
     body { grid-template-columns:minmax(280px,38%) 1fr; }
@@ -162,7 +164,7 @@
       <dt>Cutting force</dt><dd id="c_force"></dd>
       <dt>Torque at the spindle or table</dt><dd id="c_torque"></dd>
       <dt>Tool pushed aside by</dt><dd id="c_bend"></dd>
-      <dt>No chatter at any speed up to</dt><dd id="c_limit"></dd>
+      <dt>Estimated chatter limit</dt><dd id="c_limit"></dd>
       <dt>Cutting edge</dt><dd id="c_edge"></dd>
       <dt>Tool and holder</dt><dd id="c_tool"></dd>
       <dt>Hottest place on the work</dt><dd id="c_hot"></dd>
@@ -171,6 +173,26 @@
       <dt>Coolant (M8, M7, M9)</dt><dd id="c_coolant"></dd>
     </dl>
     <p class="note">Textbook formulas with the stiffness this frame and spindle were designed for, to show cause and effect. Not for choosing cutting data. The program does not feel the bending or the heat.</p>
+  </div>
+  <div>
+    <h2>Chassis response</h2>
+    <p class="note">Z uses four SPS20LR blocks on two 820 mm rails. <a href="frame.html">Frame and parts</a></p>
+    <dl class="cut">
+      <dt>PSC 40 face</dt><dd id="responseStatic"></dd>
+      <dt>Peak response</dt><dd id="responsePeaks"></dd>
+    </dl>
+    <label>Damping study
+      <select id="responseDamping">
+        <option value="1">Model estimate</option>
+        <option value="0.5">Half damping</option>
+        <option value="2">Double damping</option>
+      </select>
+    </label>
+    <canvas id="responsePlot" width="600" height="324" style="width:100%;height:auto;display:block;margin:9px 0" role="img" aria-label="Frame displacement per newton in X and Y against excitation frequency, with rotation and tooth pass orders"></canvas>
+    <p id="responseOrder"></p>
+    <p class="note" id="responseText"></p>
+    <p class="note">The static target is 20 N/µm in X and Y at the spindle face. The plot predicts frame motion at centre travel and Z zero with no added mass. The damping selector changes only the plot.</p>
+    <p class="note"><a href="frame.html#damper">Compare a 4 kg tuned damper with 10 kg of fixed steel</a></p>
   </div>
   <div>
     <h2>Two motors on Y</h2>
@@ -204,9 +226,9 @@
     <button data-view="tools">Tool changer</button>
     <button data-view="change">Tool change</button><button data-view="pot">Pot and sensors</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
   </div>
-  <div id="drives"><table>
-    <colgroup><col style="width:calc(10ch + 14px)"><col style="width:calc(11ch + 14px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(9ch + 14px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(11ch + 14px)"><col style="width:calc(7ch + 14px)"><col style="width:calc(8ch + 14px)"></colgroup>
-    <thead><tr><th>Axis</th><th>Drive</th><th>Position</th><th>Lag</th><th>Encoder counts</th><th>Motor turns</th><th>Status</th><th>EtherCAT</th></tr></thead>
+  <div id="drives" role="region" aria-label="EtherCAT drives" tabindex="0"><table>
+    <colgroup><col style="width:calc(10ch + 8px)"><col style="width:calc(14ch + 8px)"><col style="width:calc(9ch + 8px)"><col style="width:calc(6ch + 8px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(9ch + 14px)"><col style="width:calc(14ch + 14px)"><col style="width:calc(11ch + 14px)"></colgroup>
+    <thead><tr><th>Axis</th><th>Drive</th><th>EtherCAT</th><th title="CiA 402 statusword">Status</th><th>Position</th><th>Lag</th><th>Encoder counts</th><th>Motor turns</th></tr></thead>
     <tbody></tbody></table></div>
 </main>
 <script src="vendor/three.min.js"></script>
@@ -219,6 +241,8 @@
 <script src="sim_frame.js"></script>
 <script src="sim_surface.js"></script>
 <script src="sim_mill.js"></script>
+<script src="sim_response.js"></script>
+<script src="sim_harmonics.js"></script>
 <script src="sim_physics.js"></script>
 <script src="sim_water.js"></script>
 <script src="sim_shop.js"></script>

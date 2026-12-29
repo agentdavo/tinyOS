@@ -5,6 +5,13 @@ A design study in CAD (Open CASCADE), with a finite element model of the whole
 machine. Nobody has built it. [Pull it apart on screen](https://agentdavo.github.io/tinyOS/machines/frame.html):
 that page has every plate with its flat pattern, the parts list and the weights.
 
+**Current revision.** The [four-block Z design](HEAD_STUDY.md) supersedes the
+earlier head, rail spans, five-piece legs, enclosure height and tab counts
+described in the historical comparisons below. The selected design uses
+820 mm SPS20LR guides on Z and a 174 mm vertical X rail pitch. The nominal
+PSC 40 face stiffness at rest is 15.51 / 15.31 / 34.84 N/µm in X / Y / Z.
+See [the original stiffness comparison](STIFFNESS.md) for the baseline.
+
 ## How it is made
 
 - **Weldments** of laser-cut S355J2 plate for base, two side walls, bridge, X carriage, Z ram and tilting
@@ -16,10 +23,12 @@ that page has every plate with its flat pattern, the parts list and the weights.
 - **Folded sheet**, 2 and 3 mm, for slides, covers, hoods, shutter, the electric cabinet and the
   trough of the chip conveyor, which runs under the table and out at the back. It carries no load. Flat lengths take the neutral line at 0.42 of the thickness.
 - **Polymer concrete** in the two side walls and in the base below them, poured after stress relief.
-- A **tuned damper**, 10 kg of lead on rubber, inside the ram above the spindle.
+- An **optional tuned mass damper** inside the ram. The original 10 kg lead
+  and rubber concept is a comparison. The [mass sweep](HEAD_STUDY.md)
+  includes 2–10 kg options. No ballast is fitted to the current CAD.
 
 - **Guides**: THK SPS with caged balls. X and Y have SPS25LR: rails 35 mm wide
-  and 720 and 840 mm long, blocks 31 mm high and 180.1 mm long. Z has SPS20LR:
+  and 760 and 840 mm long, blocks 31 mm high and 180.1 mm long. Z has SPS20LR:
   rails 30 mm wide, blocks 28 mm high and 150.5 mm long. They carry the same load in all four
   directions, which the flatter SPR does not. The sizes are from THK's catalogue and pages, not from
   its CAD files, and the shape of the ball grooves is only drawn after its pictures.
@@ -218,6 +227,9 @@ the model.
 
 ## Where the bridge stands on the Y guides
 
+The following describes the reference design. See the [ram and bridge study](HEAD_STUDY.md)
+for the three-plate alternative, revised screw access and X rail end-clearance check.
+
 - **A leg at each end**: a foot of 35 mm on the two blocks, a web of 20 mm over the middle of the
   rail, and across it two ribs and the nut plate, right under the front and the back of the bridge.
   The pockets between them are open to both sides, 38 mm high. They were 62 until bridge, carriage and
@@ -322,9 +334,12 @@ millimetre. 20 in X and Y and 30 to 40 in Z was the aim.
 | | X | Y | Z |
 | --- | --- | --- | --- |
 | Stiffness, N/µm | 16.9 | 17.7 | 39.9 |
-| The same with the spindle turning on its bearings | 14.1 | 14.6 | 34.5 |
+| With the simulator's spindle springs at rest | 14.1 | 14.6 | 34.5 |
 | Weakest against a swinging force, N/µm | 1.0 | 1.3 | 2.9 |
 | The same with the 10 kg damper | 2.0 | 4.3 | not worked out |
+
+See the [static stiffness check](STIFFNESS.md) for the PSC 40 shaft, the effect of tool reach and
+the deflection at the cutting point. The table above uses the simulator's earlier spindle model.
 
 - Natural frequencies: 76, 85, 111 and 143 Hz.
 - **Screws of 32 mm on X and Y and SPS25LR on X did most for it**: before, it was 13.9 in X, 15.5 in Y and
@@ -428,7 +443,7 @@ Data: [Siemens 1FE1 manual](https://cache.industry.siemens.com/dl/files/294/1097
 pip install netgen-mesher ngsolve scipy numpy
 python scripts/mill_structure.py                          # solve it, two to five minutes
 python scripts/mill_structure.py --set ram=20 --set fill=none   # the same with other sizes
-python scripts/mill_structure.py --page machines/sim_parts.js   # solve it and write the parts page
+python scripts/mill_response.py --solve                    # solve and write parts and response data
 python scripts/mill_structure.py --mesh machines/sim_frame.js   # the frame for the simulator
 python scripts/mill_structure.py --step machines/cad            # the weldments as STEP
 node scripts/wasm_machine_obj.js && make wasm             # the machine on miniOS's own screen

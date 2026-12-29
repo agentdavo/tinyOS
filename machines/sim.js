@@ -101,7 +101,7 @@
     doorsTo = name === "cabinet" ? 1 : 0;
     mill.openChain(name === "pot"); shop.tower.visible = name !== "pot"; renderer.shadowMap.needsUpdate = true;
     near = !["machine", "cabinet", "screen"].includes(name); stood = 0;
-    $("drives").hidden = name === "screen" && !phone.matches;  // it would cover the keys
+    settle();
     document.body.classList.toggle("screen", name === "screen");
     if (phone.matches && !now) { resize(); scrollTo(0, 0); }
     const [eye, target] = VIEWS[name]().map((v) => new THREE.Vector3(...v));
@@ -121,8 +121,12 @@
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(() => { resize(); draw(0); }).observe(canvas.parentElement);
-  // On a phone the table of the drives has no room in the picture.
-  const settle = () => (phone.matches ? document.querySelector("aside") : document.querySelector("main")).append($("drives"));
+  // Keep status beside the controls when an overlay would cover the touchscreen.
+  function settle() {
+    const drives = $("drives");
+    if (phone.matches || place === "screen") document.querySelector("aside > .keys").after(drives);
+    else document.querySelector("main").append(drives);
+  }
   phone.addEventListener("change", settle);
   settle();
   /** The picture as it is now. Every picture comes from here, so that none looks different. */
@@ -432,18 +436,25 @@
     return { a, td: [...tr.children] };
   });
   const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
-  function table(s) {
+  function driveTable(s) {
     for (const { a, td } of rows) {
       const spindle = a === "s", cia = s["cia_" + a], turns = s["enc_" + a] / s["cpr_" + a];
-      text(td[1], s.mains ? MiniOS.DRIVE_STATES[cia] : "No power");
+      text(td[1], s.mains ? MiniOS.DRIVE_STATES[cia] || "Unknown" : "No power");
       td[1].className = cia === 7 || !s.mains ? "bad" : "";
-      text(td[2], spindle ? (s.lock_ring >= 1000 ? `held at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : a === "chain" ? `pocket ${((Math.round(s.pos_chain / s.units_per_mm * s.pockets.length / 360) % s.pockets.length) + s.pockets.length) % s.pockets.length + 1}` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "arm" ? "°" : "mm"}`);
-      text(td[3], spindle ? "" : `${((s["cmd_" + a] - s["pos_" + a]) / s.units_per_mm).toFixed(4)}`);
-      text(td[4], s["enc_" + a].toLocaleString("en"));
-      text(td[5], turns.toFixed(2));
-      text(td[6], "0x" + (s["sw_" + a] & 0xffff).toString(16).padStart(4, "0"));
-      text(td[7], !s.mains ? "" : MiniOS.BUS_STATES[s["al_" + a] & 15] || "?");
+      const al = s.mains ? s["al_" + a] : 0;
+      text(td[2], (MiniOS.BUS_STATES[al & 15] || "?") + (al & 16 ? "!" : ""));
+      td[2].className = al === 8 ? "" : "bad";
+      text(td[3], s.mains ? "0x" + (s["sw_" + a] & 0xffff).toString(16).padStart(4, "0") : "–");
+      text(td[4], spindle ? (s.lock_ring >= 1000 ? `held at ${(s.lock_mdeg < 0 ? (((turns % 1) + 1) % 1) * 360 : s.lock_mdeg / 1000).toFixed(1)}°` : `${Math.abs(s.spindle_rpm)} rpm`) : a === "chain" ? `pocket ${((Math.round(s.pos_chain / s.units_per_mm * s.pockets.length / 360) % s.pockets.length) + s.pockets.length) % s.pockets.length + 1}` : `${(s["pos_" + a] / s.units_per_mm).toFixed(4)} ${a === "a" || a === "c" || a === "arm" ? "°" : "mm"}`);
+      text(td[5], spindle ? "" : `${((s["cmd_" + a] - s["pos_" + a]) / s.units_per_mm).toFixed(4)}`);
+      text(td[6], s["enc_" + a].toLocaleString("en"));
+      text(td[7], turns.toFixed(2));
     }
+  }
+  const showResponse = Harmonics.panel(ChassisData, document);
+  function table(s) {
+    const turning = !!s.table_turning, held = mill.held;
+    showResponse(Math.round(turning ? s.table_rpm : s.spindle_rpm), SimPhysics.toothCount(held), turning);
     text($("skew"), `The encoders are ${(Math.abs(s.enc_y2 - s.enc_y) / 10240).toFixed(3)} mm apart. miniOS stops the machine at ${(s.max_skew / s.units_per_mm).toFixed(1)} mm.`);
     const c = cutting.out, deg = (v) => `${v.toFixed(v < 100 ? 1 : 0)} °C`;
     const say = { rate: `${(c.rate * 0.06).toFixed(1)} cm³/min`, power: `${c.power.toFixed(0)} W`, force: c.power ? `${c.force.toFixed(0)} N, up to ${c.peak.toFixed(0)}` : "0 N", grip: c.power && c.ae >= 0.05 ? `${c.ap.toFixed(1)} × ${c.ae.toFixed(1)} mm` : "–", chip: c.power ? `${(c.h * 1000).toFixed(0)} µm, ${deg(c.chip)}` : "–", edge: c.power ? deg(c.edge) : "–",
@@ -462,7 +473,7 @@
 
   // ----- every frame
   const SLICE = 4;                                           // ms of machine time per look
-  let before = performance.now(), owed = 0, nextTable = 0, loaded = false;
+  let before = performance.now(), owed = 0, nextTable = 0, nextDrives = 0, loaded = false;
   let quick = 0, grown = -1e9, patience = 12000;
   const shadowAt = {};
   const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, arm_bolts: 4, pot_low: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
@@ -511,6 +522,8 @@
     if (os) {
       const began = performance.now();
       runMachine(step * Number($("speed").value));
+      // Read the bus at 10 Hz even while the GPU is still drawing the mill.
+      if (last && now >= nextDrives) { nextDrives = now + 100; driveTable(last); }
       busy += performance.now() - began;
     }
     if (cardBusy(now)) return;

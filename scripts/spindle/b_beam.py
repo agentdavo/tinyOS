@@ -100,7 +100,7 @@ def crossing(mats,sign=-1):
 
 def run():
     alltools = list(inventory())
-    pockets = {(p['id'],p['ext']) for p in b.stock}
+    pockets = {(p['id'],p['ext']) for p in b.stock if p is not None}
     stocked = [t for t in alltools if (t[0],t[3]) in pockets]
     assert len(stocked)==len(pockets)
     print('GEOMETRY',new,'disc mass kg',md)

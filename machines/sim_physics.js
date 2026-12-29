@@ -26,9 +26,12 @@ const SimPhysics = ((Stock, Heat) => {
     steel: { name: "Steel C45", kc: 1700, mc: 0.25, kr: 0.45, ka: 0.15, cap: 3.7e-3, alpha: 12, grow: 11.5e-6, rho: 7.85e-3 },
   };
   const TEETH = { mill: 4, ball: 2, drill: 2, shell: 6 }, HELIX = Math.tan(35 / 360 * TAU), POINT = Math.sin(59 / 360 * TAU);
-  // What gives way under the tool, N/um: the frame between spindle and table, the least it
-  // takes to swing it (both as in sim_parts.js), and the spindle on its bearings.
-  const FRAME = { x: 16.87, y: 17.69, z: 39.85 }, SWING = 1.00, NOSE_K = { side: 85, along: 255 };
+  // Frame and force-response minima from the same solve as the parts page.
+  // Retain the simulator's own spindle. The panel separately reports PSC 40.
+  const model = typeof ChassisData !== "undefined" ? ChassisData : require("./sim_response.js");
+  const FRAME = model.frame, SWING = Math.min(model.peaks[0][1],model.peaks[1][1]), NOSE_K = { side: 85, along: 255 };
+  const toothCount = held => held && held.item && held.solids?.[0] ?
+    held.item.teeth || TEETH[held.solids[0].shape] || (held.item.kind === "mill" ? 4 : 0) : 0;
   const CARBIDE = { E: 6e5, rho: 14.5e-6 }, STEEL = { E: 2.1e5, rho: 7.85e-6 }, DAMP = 0.03;      // N/mm2, kg/mm3
   const DROPS = 5000, CHIPS = 1400, NOZZLES = 8, NOSE = { r: 46.5, z: 23 };       // in the rim of the nose, above the spindle face
 
@@ -117,7 +120,7 @@ const SimPhysics = ((Stock, Heat) => {
       let power = 0, torque = 0, force = 0, peak = 0, vc = 0, h = 0, ap = 0, ae = 0, limit = 0, share = 0, kc = m.kc, f = [0, 0, 0], source = null;
       if (this.rate > 0 && rpm > 1 && held && tip) {
         const u = tip.lathe.u, D = turn ? 2 * Math.hypot(at[0], at[1]) : 2 * cutter.r, turnsBy = Math.max(this.speed * 60 / rpm, 1e-4);        // mm for each turn
-        const z = turn ? 1 : item.teeth || TEETH[cutter.shape] || 4, w = this.way;
+        const z = turn ? 1 : toothCount(held) || 4, w = this.way;
         const kinds = (v) => { kc = m.kc * Math.pow(v, -m.mc); power = kc * this.rate / 1000; torque = power / (rpm * TAU / 60); };
         this.bar = this.bar || beam(held);
         if (turn || item.kind === "skive") {
@@ -404,6 +407,6 @@ const SimPhysics = ((Stock, Heat) => {
       this.mistGeo.attributes.position.needsUpdate = true;
     }
   }
-  return { Cutting, Flying, MATERIAL, NOZZLES, NOSE, FRAME, SWING, NOSE_K, beam, teeth };
+  return { Cutting, Flying, MATERIAL, NOZZLES, NOSE, FRAME, SWING, NOSE_K, beam, teeth, toothCount };
 })(typeof SimStock !== "undefined" ? SimStock : require("./sim_stock.js"), typeof SimHeat !== "undefined" ? SimHeat : require("./sim_heat.js"));
 if (typeof module !== "undefined") module.exports = SimPhysics;

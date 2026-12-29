@@ -325,6 +325,19 @@ def base(shop, d):
                 shop.rect(P, f"Side of the A {name} saddle", s, "y", y, x, -90, x + (x1 - x0 - 3 * s) / 2, top)
 
 
+def y_thread(d):
+    extension = 10 if d.get("clear5") else 0
+    return (Y_THREAD[0]-extension, Y_THREAD[1]+extension)
+
+
+def x_nut(d):
+    return X_NUT + (2 if d.get("clear5") else 0)
+
+
+def z_nut(d):
+    return 600 + (2 if d.get("clear5") else 0)
+
+
 def walls(shop, d):
     """The two side walls that carry the Y rails: closed boxes, bolted to the base from five
     pockets that open to the outside of the machine, four bolts in each."""
@@ -354,8 +367,11 @@ def walls(shop, d):
         shop.rect(P, "Joint plate", t, "z", JOINT, a, 92, b, 700, [(side * x, y, 6.75) for x in BOLT_X for y in BOLT_Y] + [(side * PIN_X, y, 5.9) for y in PIN_Y] if shop.gap else [],
                   "milled after stress relief and filling; twenty hexagon bolts M12 x 50, 10.9, and two pins of 12, their holes reamed in the same clamping")
         shop.rect(P, "Rail pad", d["pad"], "z", pad, a, -150, b, 700, note="milled with its shoulder while the wall stands on its joint face and pins")
+        if d.get("clear5"):
+            u, v = rng(324, HALF+1)
+            shop.pieces[-1].solid -= box(u, 0, TOP-3, v, 494, TOP+1)
     # Bearings and motor of the Y screws stand on the pad beside the blocks, screwed from above.
-    y0, y1 = Y_THREAD
+    y0, y1 = y_thread(d)
     for side in (-1, 1):
         x, w, m = side * Y_SCREW, y1 + SEAT["y"], y1 + MOTOR["y"]
         r, wide = FIXED["y"][0], FIXED["y"][1]
@@ -393,7 +409,16 @@ def walls(shop, d):
 def bridge(shop, d):
     P, t, n = "bridge", d["bridge"], int(d["cells"])
     L = reach(d)
-    shop.rect(P, "Front, for the rails", d["face"], "y", 205, -L, 438, L, 656, note="milled after welding")
+    if d.get("long_x"):
+        # Only the front plate grows. The recess between lands clears the X servo mount.
+        shop.plate(P, "Front, for the rails", d["face"], "y", 205,
+                   [(-380,438),(380,438),(380,496),(L,496),(L,596),(380,596),
+                    (380,656),(-380,656),(-380,596),(-L,596),(-L,496),(-380,496)],
+                   note="760 mm rail seats, finish together after stress relief")
+    else:
+        shop.rect(P, "Front, for the rails", d["face"], "y", 205, -L, 438, L, 656, note="milled after welding")
+    if d.get("clear5"):
+        shop.pieces[-1].solid -= box(-180,204,500,180,209,592)
     shop.rect(P, "Back", t, "y", 350 - t, -L, 438, L, 656, [(-L + (i + 0.5) * 2 * L / n, 547, 42) for i in range(n)], "holes under the covers")
     y0, y1 = 205 + d["face"], 350 - t
     shop.rect(P, "Top", t, "z", 656 - t, -L, y0, L, y1)
@@ -440,12 +465,22 @@ def bridge(shop, d):
     y0, y1 = Y_BLOCKS[0] - LY["L1"] / 2 - 1, Y_BLOCKS[1] + LY["L1"] / 2 + 1
     for s in (-1, 1):
         m, w, web = s * Y_RAIL, LY["W"] / 2, d["web"]
-        shop.rect(P, "Foot", d["foot"], "z", low, m - w, y0, m + w, y1, [(m + x, y, 4.5) for x, y in Y_BOLTS] if shop.gap else [], "milled after welding, with a shoulder for the blocks; M8 x 45 from above")
-        shop.plate(P, "Web of the leg", web, "x", m - web / 2, [(y0, foot), (y1, foot), (y1, foot + 25), (350, 556), (350, 438), (205, 438), (205, 430), (y0, 430)])      # lower in front, under the X blocks
-        for y in (96, 336):
+        simple = d.get("simple_legs", False)
+        note = ("pre-machine 16 counterbores diameter 15 x 20 from top, finish mill underside to 15 grip after welding; trial M8 x 25"
+                if simple else "milled after welding, with a shoulder for the blocks; M8 x 45 from above")
+        shop.rect(P, "Foot", d["foot"], "z", low, m - w, y0, m + w, y1, [(m + x, y, 4.5) for x, y in Y_BOLTS] if shop.gap else [], note)
+        if simple and (shop.gap or (not shop.cut and not d.get("panel"))):
+            for x,y in Y_BOLTS:
+                shop.pieces[-1].solid -= rod("z", (m+x,y), 7.5, foot-20, foot+1)
+        shelf = 418 if d.get("stiff") else 430
+        shop.plate(P, "Web of the leg", web, "x", m - web / 2, [(y0, foot), (y1, foot), (y1, foot + 25), (350, 556), (350, 438), (205, 438), (205, shelf), (y0, shelf)])
+        # Trial saddle: continuous web, no cross laps. The nut ear butts against
+        # the outside of the web, bearing on the foot and the front of the box.
+        for y in (() if simple else (96, 336)):
             shop.rect(P, "Rib of the leg", 12, "y", y, m - w, foot, m + w, 438 if y > 205 else 430)
         q = lambda x, z: (s * x, z)
-        shop.plate(P, "Nut plate", Y_NUT[1] - Y_NUT[0], "y", Y_NUT[0], [q(Y_RAIL - w, foot), q(Y_RAIL + w, foot), q(Y_RAIL + w, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH + 42), q(Y_SCREW + 14, 438), q(Y_RAIL - w, 438)],
+        inner = Y_RAIL + web / 2 if simple else Y_RAIL - w
+        shop.plate(P, "Nut plate", Y_NUT[1] - Y_NUT[0], "y", Y_NUT[0], [q(inner, foot), q(Y_RAIL + w, foot), q(Y_RAIL + w, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH + 42), q(Y_SCREW + 14, 438), q(inner, 438)],
                    [(s * Y_SCREW, Y_HIGH, 25.2)] + ([(s * Y_SCREW + 32.5 * math.cos(math.radians(k)), Y_HIGH + 32.5 * math.sin(math.radians(k)), 3.4) for k in (60, 90, 120, 240, 270, 300)] if shop.gap else []),
                    "the push of the screw goes straight into the front plate; bored after welding, six M8 for the nut, whose flats stand upright")
 
@@ -455,28 +490,57 @@ def reach(d):
     return 165 + d["apart"] + 83
 
 
+def z_layout(d):
+    """Block dimensions, rail offset, blocks, rail ends and ram top for the study.
+    Keep the legacy stiffness-only guide switch independent of CAD dimensions.
+    """
+    if d.get("clear5"):
+        top = 990. if d.get("stiff") else 930.
+        return LM, 64., (573., d["upper"]), (166., top-4), top
+    if d.get("z25"):
+        return LY, 64., (585., d["upper"]), (166., 926.), 930.
+    if d.get("long_z"):
+        return LM, d["ramw"] - Z_IN, (569., d["upper"]), (166., 946.), 950.
+    return LM, d["ramw"] - Z_IN, (Z_LOW, d["upper"]), Z_ENDS, RAM_TOP
+
+
 def carriage(shop, d):
     P, c, W, wide = "carriage", d["carriage"], d["ramw"], d["apart"] + 82
     L = reach(d)
-    shop.rect(P, "Main plate", c, "y", 124, -wide, 451, wide, 716, note="milled after welding; pockets for the X motor's bolts and the Z nut")
+    block, zr, centers, _, _ = z_layout(d)
+    clear = d.get("clear5")
+    stiff = d.get("stiff")
+    left, bottom, tie = (-26,423,674) if stiff else (-55,451,666)
+    window = [[(left,500),(22,500),(22,592),(left,592)]] if clear else []
+    shop.plate(P, "Main plate", c, "y", 124, [(-wide,bottom),(wide,bottom),(wide,716),(-wide,716)],
+               note="milled after welding, pockets for the X motor's bolts and the Z nut", windows=window)
     for s in (-1, 1):
         for z in (546 - d["rails"], 546 + d["rails"]):
             m = s * d["apart"]
             shop.milled(P, "Spacer of the X block", "x", m - LY["L1"] / 2, m + LY["L1"] / 2, [(124 + c, z - 36), (205 - LY["M"], z - 36), (205 - LY["M"], z + 36), (124 + c, z + 36)], "both faces ground; bolted")
-        for z in (Z_LOW, d["upper"]):
-            m = s * (W - Z_IN)
-            shop.milled(P, "Spacer of the Z block", "z", z - LM["L1"] / 2, z + LM["L1"] / 2, [(m - 30, 90), (m + 30, 90), (m + 30, 124), (m - 30, 124)], "both faces ground; bolted")
+        for z in centers:
+            m, w, h, y = s * zr, block["W"]/2, block["L1"]/2, 62 + block["M"]
+            shop.milled(P, "Spacer of the Z block", "z", z-h, z+h, [(m-w, y), (m+w, y), (m+w, 124), (m-w, 124)], "both faces ground; bolted")
     t = d["tower"]
-    shop.rect(P, "Tower plate", t, "y", 124, -100, 716, 100, 986, note="milled after welding; groove for the Z nut")
-    for x in (-W - 16 - d["cheek"], W + 16):
-        shop.rect(P, "Cheek", d["cheek"], "x", x, 124 - d["flange"], 451, 124, 716)
+    edge = max(W + 16, zr + block["W"]/2 + 2)
+    tw = edge+d["cheek"] if stiff else 100
+    shop.rect(P, "Tower plate", t, "y", 124, -tw, 716, tw, 986, note="milled after welding, groove for the Z nut")
+    for x in (-edge - d["cheek"], edge):
+        # Keep the flat edge clear of the closed magazine shutter at full Y.
+        shop.rect(P, "Cheek", d["cheek"], "x", x, 124 - d["flange"], 441 if stiff else bottom, 124, 934 if stiff else 716)
     # Above the bridge there is room to go deep.
-    shop.rect(P, "Tie", 15, "z", 666, -wide, 124 + c, wide, 230)
+    shop.rect(P, "Tie", 15, "z", tie, -wide, 124 + c, wide, 230)
     shop.rect(P, "Tie, upper", 15, "z", 971, -100, 124 + t, 100, 170)
     y, z = X_SCREW
-    shop.milled(P, "Holder of the X nut", "x", X_NUT - 16, X_NUT, [(124 + c, z - 40), (202, z - 40), (202, z + 40), (124 + c, z + 40)], "between the X blocks; the push of the screw goes straight into the main plate; four M8 from the front, six M8 for the nut")
-    if shop.cut:
-        shop.pieces[-1].solid -= rod("x", (y, z), 25.2, X_NUT - 17, X_NUT + 1)
+    face = x_nut(d)
+    profile = ([(149,480),(180,480),(180,495),(199,495),(199,597),(180,597),
+                (180,612),(149,612),(149,590),(138,590),(138,502),(149,502)]
+               if clear else [(124+c,z-40),(202,z-40),(202,z+40),(124+c,z+40)])
+    shop.milled(P, "Holder of the X nut", "x", face-16, face, profile,
+                "stepped insert spans the window, detail fasteners before release" if clear else
+                "between the X blocks; the push of the screw goes straight into the main plate; four M8 from the front, six M8 for the nut")
+    if shop.cut or clear:
+        shop.pieces[-1].solid -= rod("x", (y, z), 25.2, face-17, face+1)
     # Servo end of Z: a head across the top of the tower holds the bearing, right over the
     # middle of its plate; in front it passes between the rails of the ram.
     h, m = Z_THREAD[1] + SEAT["z"], Z_THREAD[1] + MOTOR["z"]
@@ -496,10 +560,15 @@ def carriage(shop, d):
     if shop.cut:
         shop.pieces[-1].solid -= rod("z", (0, Z_SCREW), 16, Z_THREAD[0] - 25, Z_THREAD[0] - 7) + rod("z", (0, Z_SCREW), 11, Z_THREAD[0] - 8, Z_THREAD[0])
     for x in (-85.5, -7.5, 70.5):
-        shop.plate(P, "Tower rib", 15, "x", x, [(124 + c, 681), (230, 681), (230, 716), (170, 971), (124 + t, 971), (124 + t, 716), (124 + c, 716)])
+        shop.plate(P, "Tower rib", 15, "x", x, [(124 + c, tie+15), (230, tie+15), (230, 716), (170, 971), (124 + t, 971), (124 + t, 716), (124 + c, 716)])
     for x in (-wide, wide - 15):
-        shop.plate(P, "Side gusset", 15, "x", x, [(124 + c, 681), (225, 681), (165, 716), (124 + c, 716)])
-    cut = [box(L - 105 - 165, 114 + c, 506, wide + 1, 125 + c, 586), box(X_NUT - 2, 116 + c, 505, X_NUT + 14, 125 + c, 587), box(-32, 123, 511, 32, 130, 961)]
+        shop.plate(P, "Side gusset", 15, "x", x, [(124 + c, tie+15), (225, tie+15), (165, 716), (124 + c, 716)])
+    cut = [box(L - 105 - 165, 114 + c, 506, wide + 1, 125 + c, 586),
+           box(-33,123,511,33,134,961) if clear else box(-32,123,511,32,130,961)]
+    if not clear:
+        cut.append(box(X_NUT - 2, 116 + c, 505, X_NUT + 14, 125 + c, 587))
+    if stiff:
+        cut.append(box(-55,141,515,-25,150,577))
     for q in shop.pieces:
         if q.name in ("Main plate", "Tower plate"):
             for k in cut:
@@ -508,24 +577,33 @@ def carriage(shop, d):
 
 def ram(shop, d):
     P, t, W = "ram", d["ram"], d["ramw"]
-    back = d["back"]
+    back, front = d["back"], -d.get("front_extent", 66.)
+    top = z_layout(d)[-1]
     at_back = len(shop.pieces)
-    shop.rect(P, "Back, for the rails", back, "y", 62 - back, -W, 166, W, RAM_TOP, note="milled after welding, with a groove for the spindle and a shallow one behind for the brake of Z")
-    shop.pieces[-1].solid -= box(-16, 60, 700, 16, 63, RAM_TOP + 1)
-    shop.rect(P, "Front", t, "y", -66, -W, 166, W, RAM_TOP, note="with a pocket of 30 x 300 inside, 2.5 deep, that the spindle's housing passes without touching")
-    shop.pieces[-1].solid -= box(-15, -53.5, 165, 15, -50, 465)
+    shop.rect(P, "Back, for the rails", back, "y", 62 - back, -W, 166, W, top, note="milled after welding, with a groove for the spindle and a shallow one behind for the brake of Z")
+    shop.pieces[-1].solid -= box(-16, 60, 700, 16, 63, top + 1)
+    pocket = front + t > -53.5
+    shop.rect(P, "Front", t, "y", front, -W, 166, W, top, note="with a pocket of 30 x 300 inside, 2.5 deep, that the spindle's housing passes without touching" if pocket else "plain front")
+    if pocket:
+        shop.pieces[-1].solid -= box(-15, -53.5, 165, 15, front+t+1, 465)
     for x in (-W, W - t):
-        shop.rect(P, "Side", t, "x", x, -66 + t, 166, 62 - back, RAM_TOP)
+        shop.rect(P, "Side", t, "x", x, front + t, 166, 62 - back, top)
     a, b = -W + t, W - t
-    shop.rect(P, "Nose", 40, "z", 166, a, -66 + t, b, 62 - back, [(0, 0, 36)], "bored to 106 for the spindle after welding, together with the walls")
-    shop.rect(P, "Head", t, "z", RAM_TOP - t, a, -66 + t, b, 62 - back, [(0, 0, 30)])
+    shop.rect(P, "Nose", d.get("nose_plate",40), "z", 166, a, front + t, b, 62 - back, [(0, 0, 36)], "bored to 106 for the spindle after welding, together with the walls")
+    shop.rect(P, "Head", t, "z", top - t, a, front + t, b, 62 - back, [(0, 0, 30)])
     for z in (236, 400):
-        shop.rect(P, "Motor seat", 25, "z", z, a, -66 + t, b, 62 - back, [(0, 0, 36)], "bored to 106 after welding")
+        shop.rect(P, "Motor seat", d.get("motor_seat",25), "z", z, a, front + t, b, 62 - back, [(0, 0, 36)], "bored to 106 after welding")
     for q in shop.pieces[at_back:]:                    # one bore through nose and seats, and into the back
         if q.name in ("Nose", "Motor seat"):
             q.bores.append((0, 0, CARTRIDGE))
         if q.name not in ("Head", "Front") and shop.cut:
             q.solid -= rod("z", (0, 0), CARTRIDGE, 165, 465)
+    if d.get("clear5"):
+        face = z_nut(d)
+        shop.milled(P,"Holder of the Z nut","z",face-32,face,
+                    [(-26,62),(26,62),(26,125),(-26,125)],
+                    "finish the bore and flange seat together, attachment detail pending")
+        shop.pieces[-1].solid -= rod("z",(0,Z_SCREW),18.2,face-33,face+1)
 
 
 def cradle(shop, d):
@@ -734,9 +812,13 @@ CABIN = {"front": -470.0, "left": -430.0, "right": 526.0, "back": 766.0, "top": 
          "window": (-430.0, -196.0, 60.0, 440.0)}
 
 
-def enclosure(shop):
+def cabin(d):
+    return dict(CABIN,top=1350.,chamfer=(1176.,-312.)) if d.get("stiff") else CABIN
+
+
+def enclosure(shop,d):
     """Sheet, 2 mm, folded at its edges; panes of polycarbonate, 12 mm, held by 28 mm all round."""
-    C = CABIN
+    C = cabin(d)
     t, y0, y1, top, S, sh = 2, C["front"], C["back"], C["top"], C["side"], C["shoulder"]
     n, side_, o = SLIDE[0], BED - 2, HALF - 3
     a, za, b, zb = C["apron"]
@@ -856,7 +938,8 @@ TEKNIC = "Teknic CPM-ECHP-3436J-ELNB, NEMA 34"
 def bought(d):
     """Guides, screws and drives, as plain bodies: they give the drawing its scale."""
     shop = Shop()
-    zs, xs, zr, end = (546 - d["rails"], 546 + d["rails"]), d["apart"], d["ramw"] - Z_IN, 360
+    zs, xs, end = (546 - d["rails"], 546 + d["rails"]), d["apart"], 380 if d.get("long_x") else 360
+    zblock, zr, centers, ends, _ = z_layout(d)
 
     def add(name, solid, stock, note="", part="bought"):
         shop.pieces.append(Piece(part, name, "bought", 0, solid, [(0, 0), (1, 0), (1, 1), (0, 1)], stock=stock, note=note))
@@ -868,7 +951,7 @@ def bought(d):
         solid = poly([(at + x, base + up * z) for x, z in half] if axis != "x" else [(base + up * z, at + x) for x, z in half], axis, a, long)
         add(name, solid, f"{guide}, rail {long:g} long", f"{long / LM['F']:.0f} bolts {bolt}, {LM['F']:g} apart")
 
-    def block(name, axis, at, base, up, mid, LM=LM, line=LM_RAIL, guide="THK SPS20LR", note="26 kN dynamic, 65 kN static in each direction; preload C0; eight bolts M6"):
+    def block(name, axis, at, base, up, mid, LM=LM, line=LM_RAIL, guide="THK SPS20LR", note="26 kN dynamic, 65.3 kN static in each direction; preload C0; six bolts M6"):
         w, h, l, f, k = LM["W"] / 2, LM["M"], LM["L"] / 2, LM["H3"], LM["M1"] / 16
         hole = [(x + 0.8, z) if z < 13.2 * k else (x + 0.3, z + 0.9) for x, z in line if z > 4.2 * k]
         out = [(w, f), (w, h), (-w, h), (-w, f), (-hole[0][0], f)] + [(-x, z) for x, z in hole] + hole[::-1] + [(hole[0][0], f)]
@@ -899,15 +982,20 @@ def bought(d):
         rail("Rail, Y", "y", s * Y_RAIL, TOP, 1, *Y_ENDS, LY, LY_RAIL, "THK SPS25LR", "M8")
         for y in Y_BLOCKS:
             block("Block, Y", "y", s * Y_RAIL, TOP, 1, y, LY, LY_RAIL, "THK SPS25LR", "42.4 kN dynamic, 110 kN static in each direction; preload C0; eight bolts M8")
-        x, (a, b) = s * Y_SCREW, Y_THREAD
+        x, (a, b) = s * Y_SCREW, y_thread(d)
         add("Ballscrew, Y", screw("y", (x, Y_HIGH), a, b), f"32 x 5, {b - a:g} threaded", "two of them move the bridge together; ends turned to 15 in front and 20 at the motor")
         servo_end("y", (x, Y_HIGH), a, b)
         add("Nut, Y", nut("y", (x, Y_HIGH), Y_NUT[1], (31, 40)), "32 x 5, DIN 69051, preloaded", "its flange lies on the back of the nut plate")
         h, m = SERVO["half"], b + MOTOR["y"]
         add("Servo motor, Y", box(x - h, m, Y_HIGH - h, x + h, m + SERVO["long"], Y_HIGH + h) + box(x - 35, m + SERVO["long"] - 50, Y_HIGH, x + 35, m + SERVO["long"] - 8, Y_HIGH + SERVO["plug"]), TEKNIC, "4.27 Nm at its peak, 1.7 Nm for good; four M5 into its mount; with the shaft seal where it can get wet")
-        for z in (Z_LOW, d["upper"]):
-            block("Block, Z", "z", s * zr, 62, 1, z)
-        rail("Rail, Z", "z", s * zr, 62, 1, *Z_ENDS)
+        if zblock is LY:
+            for z in centers:
+                block("Block, Z", "z", s * zr, 62, 1, z, LY, LY_RAIL, "THK SPS25LR", "study, eight M8")
+            rail("Rail, Z", "z", s * zr, 62, 1, *ends, LY, LY_RAIL, "THK SPS25LR", "M8")
+        else:
+            for z in centers:
+                block("Block, Z", "z", s * zr, 62, 1, z)
+            rail("Rail, Z", "z", s * zr, 62, 1, *ends, dict(LM,G=20.) if d.get("clear5") else LM)
         for z in zs:
             block("Block, X", "x", z, 205, -1, s * xs, LY, LY_RAIL, "THK SPS25LR", "42.4 kN dynamic, 110 kN static in each direction; preload C0; eight bolts M8")
     for z in zs:
@@ -916,6 +1004,11 @@ def bought(d):
         add(f"Ballscrew, {axis.upper()}", screw(axis, at, a, b), f"{SCREW[axis]:g} x 5, {b - a:g} threaded", note)
         servo_end(axis, at, a, b)
     h, m, (y, z) = SERVO["half"], X_THREAD[1] + MOTOR["x"], X_SCREW
+    if d.get("clear5"):
+        add("Nut, X", nut("x",(y,z),x_nut(d),(31,40)), "32 x 5, preloaded", "flats front and back")
+        f = z_nut(d)
+        body = rod("z",(0,Z_SCREW),18,f-40,f)+rod("z",(0,Z_SCREW),27,f,f+11)
+        add("Nut, Z", body-rod("z",(0,Z_SCREW),10,f-41,f+12), "20 x 5", "confirm flange, return and grease fittings")
     add("Servo motor, X", box(m, y - h, z - h, m + SERVO["long"], y + h, z + h) + box(m + SERVO["long"] - 50, y - 35, z, m + SERVO["long"] - 8, y + 35, z + SERVO["plug"]), TEKNIC, "as on Y")
     h, m, k = SERVO_Z["half"], Z_THREAD[1] + MOTOR["z"], Z_THREAD[1] + BRAKE["from"]
     add("Servo motor, Z", box(-h, Z_SCREW - h, m, h, Z_SCREW + h, m + SERVO_Z["long"]) + box(-h, Z_SCREW, m + SERVO_Z["long"] - 51, h, Z_SCREW + SERVO_Z["plug"], m + SERVO_Z["long"]), "Teknic CPM-ECHP-2346F-ELNB, NEMA 23", "4.38 Nm at its peak, 0.99 Nm for good; the head asks 0.6 to stand still")
@@ -1019,23 +1112,30 @@ PARTS = ("base", "walls", "bridge", "carriage", "ram", "cradle", "rack", "arm", 
 
 def seats(d):
     """Boxes round everything that sits on a milled face: no slot may lie under it."""
-    zs, xs, zr = (546 - d["rails"], 546 + d["rails"]), d["apart"], d["ramw"] - Z_IN
+    zs, xs = (546 - d["rails"], 546 + d["rails"]), d["apart"]
+    block, zr, centers, _, top = z_layout(d)
+    rw, bw, half = block["W1"]/2 + 2, block["W"]/2 + 2, math.ceil(block["L1"]/2 + 2)
     out = []
     for s in (-1, 1):
         m, w = s * Y_RAIL, LY["W1"] / 2 + 3
         out.append(((m - w, -160, TOP - 10), (m + w, 710, TOP + 20)))
         out += [((m - 38, y - 80, TOP + 20), (m + 38, y + 80, TOP + LY["M"] + 60)) for y in Y_BLOCKS]
-        for a, b in ((Y_THREAD[0] - 46, Y_THREAD[0] + 12), (Y_THREAD[1] - 8, Y_THREAD[1] + MOTOR["y"] + 2)):
+        ys, ye = y_thread(d)
+        for a, b in ((ys - 46, ys + 12), (ye - 8, ye + MOTOR["y"] + 2)):
             out.append(((s * Y_SCREW - 32, a, TOP - 10), (s * Y_SCREW + 32, b, TOP + 16)))
-        out.append(((s * zr - 17, 50, 160), (s * zr + 17, 78, RAM_TOP + 2)))
+        out.append(((s * zr - rw, 50, 160), (s * zr + rw, 62 + block["M1"], top + 2)))
         for z in zs:
             out.append(((s * xs - 82, 140, z - 38), (s * xs + 82, 195, z + 38)))
-        for z in (Z_LOW, d["upper"]):
-            out.append(((s * zr - 32, 66, z - 68), (s * zr + 32, 126, z + 68)))
+        for z in centers:
+            out.append(((s * zr - bw, 66, z - half), (s * zr + bw, 126, z + half)))
     for x in BOLT_X + (PIN_X,):
         for y in BOLT_Y if x != PIN_X else PIN_Y:
             out += [((s * x - 14, y - 14, JOINT - 40), (s * x + 14, y + 14, JOINT + 40)) for s in (-1, 1)]
-    out += [((-362, 185, z - 20), (362, 207, z + 20)) for z in zs]
+    end = 382 if d.get("long_x") else 362
+    out += [((-end, 185, z - 20), (end, 207, z + 20)) for z in zs]
+    if d.get("clear5"):
+        out.extend([((-182,204,498),(182,211,594)), ((-57,122,498),(24,151,594)),
+                    ((-28,58,568),(28,66,604))])
     out += [((-36, 110, 456), (36, 126, 966)), ((reach(d) - 274, 110, 500), (d["apart"] + 86, 126, 592)), ((-26, 110, 500), (12, 126, 592))]      # nut of Z; bolts of the X motor
     return out
 
@@ -1056,10 +1156,10 @@ def pieces(d, holes=True, joints=False):
     conveyor(shop)
     cabinet(shop)
     covers(shop, d)
-    enclosure(shop)
+    enclosure(shop,d)
     if joints:
         import mill_joints
-        mill_joints.join(shop.pieces, seats(d))
+        mill_joints.join(shop.pieces, seats(d), locating=d.get("locating",False))
     return shop.pieces
 
 

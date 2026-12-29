@@ -32,7 +32,7 @@ import mill_spindle
 from mill_plates import BOLT_X, BOLT_Y, HALF, JOINT, LM, LY, PIVOT, TOP, Y_BLOCKS, Y_ENDS, Y_RAIL, Z_ENDS, Z_IN, Z_LOW, WALL, box, filling, rod, welded
 
 # ----- sizes, mm. The outside keeps to what machines/sim_mill.js leaves room for.
-DESIGN = {
+BASELINE = {
     # Base
     "skin": 15.0,             # its plates
     "rib": 12.0,
@@ -75,6 +75,12 @@ DESIGN = {
     "xguide": "SPS25LR",
 }
 
+# Four SPS20LR blocks on two standard 820 mm Z rails. BASELINE retains the
+# earlier machine for the stiffness comparison and sensitivity study.
+FIRST_CLEAR = dict(BASELINE, clear5=True, long_x=True, simple_legs=True, locating=True, upper=801.,
+                   ramw=82., front_extent=110., ram=10., back=16., nose_plate=30., motor_seat=15.)
+DESIGN = dict(FIRST_CLEAR, stiff=True, upper=861., rails=87., back=20., cheek=16., front_extent=104.)
+
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
 STEEL = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.0015)
@@ -96,12 +102,17 @@ SPAN = {"y": 285.0, "x": 282.0, "z": 230.0}          # free length of each screw
 MOUNT = {"y": 710.0, "x": 4250.0, "z": 470.0}         # the seat of its fixed bearing along the screw, N/um, each solved as a part of its own
 
 
-def screw_stiffness(d, axis):
+def screw_stiffness(d, axis, extra=0):
     """One ballscrew along its axis, N/um: shaft, nut, bearing and what holds the bearing,
     one behind the other. ZKLN2052 from 30 mm on, or the ZKLF1560 that a 20 mm screw can take."""
     core = math.pi / 4 * (d - 3.2) ** 2
-    shaft, nut, bearing = 210e3 * core / SPAN[axis] / 1e3, 14.0 * d, 650.0 if d >= 30 else 400.0
+    shaft, nut, bearing = 210e3 * core / (SPAN[axis]+extra) / 1e3, 14.0 * d, 650.0 if d >= 30 else 400.0
     return 1 / (1 / shaft + 1 / nut + 1 / bearing + 1 / MOUNT[axis])
+
+
+def spindle_envelope():
+    return (rod("z", (0, 0), plates.CARTRIDGE, 166, 430) - rod("z", (0, 0), 42.5, 180, 431) + box(-74, -66, 156, 74, 62, 166)
+            + rod("z", (0, 0), 50, 144, 157) + rod("z", (0, 0), 23, 120, 144))
 
 
 def build(d, bare=False):
@@ -125,9 +136,10 @@ def build(d, bare=False):
             for y in BOLT_Y if d["bolts"] == 20 else plates.PITS:
                 q += rod("z", (s * x, y), 12 + 0.6 * d["joint"], JOINT, JOINT + 4)
         made["wallR" if s > 0 else "wallL"] = q
-    zs, xs, W, c = (546 - d["rails"], 546 + d["rails"]), d["apart"], d["ramw"], d["carriage"]
-    zr, end, k = W - Z_IN, 360, d["cradle"]
-    half, up = LM["L1"] / 2, LM["M1"]                  # a block over its balls; height of a rail
+    zs, xs = (546 - d["rails"], 546 + d["rails"]), d["apart"]
+    block, zr, centers, ends, _ = plates.z_layout(d)
+    end, bw, rw = 380 if d.get("long_x") else 360, block["W"]/2, block["W1"]/2
+    half, up = block["L1"] / 2, block["M1"]            # a block over its balls; height of a rail
     long, high, wide = LY["L1"] / 2, LY["M1"], LY["W1"] / 2          # the same on X and Y
     for a, b in (plates.A_LEFT, plates.A_RIGHT):       # the motors, with the nose that the bearing sits on
         nose = (b, -STUB) if a < 0 else (STUB, a)
@@ -139,14 +151,13 @@ def build(d, bare=False):
             made["bridge"] += box(s * Y_RAIL - 36, y - long, TOP + high + THIN, s * Y_RAIL + 36, y + long, TOP + LY["M"])
         for z in zs:
             made["carriage"] += box(s * xs - long, 205 - LY["M"], z - 36, s * xs + long, 205 - high - THIN, z + 36)
-        for z in (Z_LOW, d["upper"]):
-            made["carriage"] += box(s * zr - 30, 62 + up + THIN, z - half, s * zr + 30, 62 + LM["M"], z + half)
-        made["ram"] += box(s * zr - 15, 62, Z_ENDS[0], s * zr + 15, 62 + up, Z_ENDS[1])
+        for z in centers:
+            made["carriage"] += box(s * zr - bw, 62 + up + THIN, z - half, s * zr + bw, 62 + block["M"], z + half)
+        made["ram"] += box(s * zr - rw, 62, ends[0], s * zr + rw, 62 + up, ends[1])
     at = plates.Z_THREAD[1] + plates.MOTOR["z"]
     zmotor = box(-29.5, 71.5, at, 29.5, 130.5, at + 148)          # with the brake: 2.3 kg
     # The spindle's housing is a tube; the shaft in it is only weight here. How its bearings give comes on top (NOSE_K in sim_physics.js).
-    spindle = (rod("z", (0, 0), plates.CARTRIDGE, 166, 430) - rod("z", (0, 0), 42.5, 180, 431) + box(-74, -66, 156, 74, 62, 166)
-               + rod("z", (0, 0), 50, 144, 157) + rod("z", (0, 0), 23, 120, 144))
+    spindle = spindle_envelope()
     heavy = (sum(q.kg() for q in mill_spindle.pieces()) + 0.9) / spindle.mass * 1e-3       # with a tool, t/mm3
     housing = rod("z", (0, 0), plates.C_R, -d["depth"] + d["floor"] + PIVOT, -32)
     made["cradle"] += housing + rod("x", (0, PIVOT), plates.A_SEAT[0], -STUB + 2, -plates.ARM_OUT) + rod("x", (0, PIVOT), plates.A_SEAT[0], plates.ARM_OUT, STUB - 2)
@@ -159,15 +170,17 @@ def build(d, bare=False):
         parts[name] = ([box(s * Y_RAIL - wide, Y_ENDS[0], TOP, s * Y_RAIL + wide, Y_ENDS[1], TOP + high)], STEEL)
     # Layers: solid, direction across it, direction of travel, height, stiffness of one.
     layers = {}
-    drive = {a: screw_stiffness(d["zscrew" if a == "z" else "screw"], a) for a in SPAN}
+    shift = {"x": plates.X_NUT-plates.x_nut(d), "y": plates.y_thread(d)[1]-plates.Y_THREAD[1],
+             "z": 600-plates.z_nut(d)}
+    drive = {a: screw_stiffness(d["zscrew" if a == "z" else "screw"], a, shift[a]) for a in SPAN}
     X_BLOCK, Y_BLOCK, Z_BLOCK = (GUIDES[d[k]][i] for i, k in enumerate(("xguide", "yguide", "guide")))
     for s in (-1, 1):
         for y in Y_BLOCKS:
             layers[f"y{s}{y}"] = (box(s * Y_RAIL - wide, y - long, TOP + high, s * Y_RAIL + wide, y + long, TOP + high + THIN), "z", "y", Y_BLOCK, drive["y"] / 2)
         for z in zs:
             layers[f"x{s}{z}"] = (box(s * xs - long, 205 - high - THIN, z - wide, s * xs + long, 205 - high, z + wide), "y", "x", X_BLOCK, drive["x"] / 4)
-        for z in (Z_LOW, d["upper"]):
-            layers[f"z{s}{z}"] = (box(s * zr - 15, 62 + up, z - half, s * zr + 15, 62 + up + THIN, z + half), "y", "z", Z_BLOCK, drive["z"] / 4)
+        for z in centers:
+            layers[f"z{s}{z}"] = (box(s * zr - rw, 62 + up, z - half, s * zr + rw, 62 + up + THIN, z + half), "y", "z", Z_BLOCK, drive["z"] / 4)
     for name, a in (("aL", -STUB), ("aR", STUB - 2)):  # a ring, as the bearing is: that is what keeps it from tilting
         layers[name] = (rod("x", (0, PIVOT), plates.A_SEAT[0], a, a + 2) - rod("x", (0, PIVOT), 2 * plates.A_STUB - plates.A_SEAT[0], a - 1, a + 3), "x", None, A_BEARING, 0)
     layers["c"] = (rod("z", (0, 0), plates.C_R, -32, -30), "z", None, C_BEARING, 0)
@@ -188,7 +201,7 @@ def layer_law(solid, across, travel, k, drive):
     return m
 
 
-def solve(d, size=42.0, modes=24, quiet=False, where=False):
+def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, spectrum=False):
     import ngsolve as ng
     import scipy.sparse as sp
     import scipy.sparse.linalg as sla
@@ -257,6 +270,8 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False):
     m += rho * u * v * ng.dx
     m.Assemble()
     inv = a.mat.Inverse(V.FreeDofs(), inverse="sparsecholesky")
+    if spectrum:
+        print("Factored",V.ndof,"degrees of freedom",flush=True)
     area = {n: ng.Integrate(ng.CoefficientFunction(1) * ng.ds(n), mesh) for n in ("nose", "face")}
 
     def form(load):
@@ -273,6 +288,8 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False):
     # force and its reaction, and by reciprocity they read any other load's answer.
     unit = [ng.CoefficientFunction(tuple(1.0 if j == i else 0.0 for j in range(3))) for i in range(3)]
     ask = [form(e / area["nose"] * v * ng.ds("nose") - e / area["face"] * v * ng.ds("face")) for e in unit]
+    if static_check is not None:
+        return static_check(mesh, v, form, answer, ask)
     shape = [answer(f) for f in ask]                   # mm for 1 N
     names = mesh.GetMaterials()
     gap = lambda f: [float(ng.InnerProduct(g.vec, f)) * 1e3 for g in shape]
@@ -286,6 +303,10 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False):
         return {n: q / total for n, q in sorted(got.items(), key=lambda q: -q[1]) if q / total > 0.03}
 
     out = {"mass": mass, "hold": hold, "dofs": V.ndof, "stiffness": {}, "share": {}, "heat": {}}
+    if spectrum:
+        from mill_stiffness import compliance
+        out["compliance"] = compliance(mesh,v,form,answer,ask).tolist()
+        print("Static",1/np.diag(out["compliance"])[:3],flush=True)
     for i, axis in enumerate("xyz"):
         out["stiffness"][axis] = 1 / (float(ng.InnerProduct(shape[i].vec, ask[i])) * 1e3)
         # Where the energy sits is where it gives way.
@@ -324,6 +345,8 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False):
         return q.FV().NumPy().copy()
     w, vec = sla.eigsh(K, k=modes, M=M, sigma=0, OPinv=sla.LinearOperator(K.shape, matvec=apply), tol=1e-6)
     order = np.argsort(w)
+    if spectrum:
+        print("Modes Hz",np.sqrt(w[order])/(2*math.pi),flush=True)
     out["modes"], lively = [], []
     # Where a damper could sit: how far that place moves, in each mode.
     places = {"tower, at its top": ("carriage", ng.IfPos(ng.z - 930, 1, 0)), "ram, behind the spindle": ("ram", ng.IfPos(ng.z - 500, ng.IfPos(625 - ng.z, 1, 0), 0)),
@@ -359,6 +382,9 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False):
         out["dynamic"][axis] = (float(1 / abs(g[k]) / 1e3), float(om[k] / 2 / math.pi))
     if d["damper"]:
         out["damper"] = tune(d["damper"], om, lively, {i: rest_of(i) for i in (0, 1)}, touch)
+    if spectrum:
+        out["participation"] = [r for _,_,r in lively]
+        out["touch"] = {key: data[1:] for key,data in touch.items()}
     if not quiet:
         report(d, out)
     return out
@@ -560,25 +586,33 @@ def write_mesh(d, name):
     list_ = plates.pieces(d, holes=False)
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The frame of the machine, welded from the plates of scripts/mill_plates.py; made by\n"
             "// scripts/mill_structure.py --mesh. Do not edit. p: points in 0.01 mm, t: triangles.\n\"use strict\";\n\nconst Frame = {\n")
-    for n in SHOWN:
+    panel = plates.Shop(holes=False)
+    plates.bridge(panel,dict(d,panel=True))
+    for n in (*SHOWN, "bridgePanel"):
         p, t = [], []
-        for solid in welded(list_, n).solids:
+        part = welded(panel.pieces,"bridge") if n=="bridgePanel" else welded(list_,n)
+        for solid in part.solids:
             q, own = triangles(solid, outside=True)
             t += [[k + len(p) for k in c] for c in own]
             p += q
         text += f"  {json.dumps(n)}: {{ p: {json.dumps([c for q in p for c in q], separators=(',', ':'))}, t: {json.dumps([c for q in t for c in q], separators=(',', ':'))} }},\n"
         print(f"{n:<14}{len(p):6} points {len(t):6} triangles")
-    zs, xs, zr = (546 - d["rails"], 546 + d["rails"]), d["apart"], d["ramw"] - Z_IN
-    guides = {"size": LM, "rail": plates.LM_RAIL, "y": {"at": Y_RAIL, "base": TOP, "ends": Y_ENDS, "blocks": Y_BLOCKS, "size": LY, "rail": plates.LY_RAIL, "bolts": [y for x, y in plates.Y_BOLTS if x > 0],
-              "foot": TOP + LY["M"] + d["foot"], "screw": plates.Y_SCREW, "high": plates.Y_HIGH, "thread": plates.Y_THREAD, "nut": plates.Y_NUT[1]},
-              "x": {"at": zs, "base": 205, "ends": (-360, 360), "blocks": (-xs, xs), "nut": plates.X_NUT}, "z": {"at": zr, "base": 62, "ends": Z_ENDS, "blocks": (Z_LOW, d["upper"])},
+    zs, xs = (546 - d["rails"], 546 + d["rails"]), d["apart"]
+    block, zr, centers, ends, _ = plates.z_layout(d)
+    guides = {"size": block, "rail": plates.LY_RAIL if block is LY else plates.LM_RAIL, "y": {"at": Y_RAIL, "base": TOP, "ends": Y_ENDS, "blocks": Y_BLOCKS, "size": LY, "rail": plates.LY_RAIL, "bolts": [y for x, y in plates.Y_BOLTS if x > 0],
+              "foot": TOP + LY["M"] + d["foot"], "screw": plates.Y_SCREW, "high": plates.Y_HIGH, "thread": plates.y_thread(d), "nut": plates.Y_NUT[1]},
+              "x": {"at": zs, "base": 205, "ends": (-380, 380) if d.get("long_x") else (-360, 360), "blocks": (-xs, xs), "nut": plates.x_nut(d)}, "z": {"at": zr, "base": 62, "ends": ends, "blocks": centers, "nut": plates.z_nut(d), "front": -d.get("front_extent",66), "width": 2*d["ramw"]},
               "screws": {"seat": plates.SEAT, "motor": plates.MOTOR, "coupling": plates.COUPLING, "servo": plates.SERVO, "servoZ": plates.SERVO_Z, "brake": plates.BRAKE, "d": plates.SCREW, "fixed": plates.FIXED, "x": (*plates.X_SCREW, *plates.X_THREAD), "z": (plates.Z_SCREW, *plates.Z_THREAD)}}
+    guides["y"]["recess"] = 20 if d.get("simple_legs") else 0
+    guides["z"]["holder"] = bool(d.get("clear5"))
+    if d.get("clear5"):
+        guides["size"] = dict(block,G=20.)
     joint = {"plane": JOINT, "top": JOINT + d["joint"], "x": BOLT_X, "y": BOLT_Y}
     tilt = {"arm": plates.ARM_OUT, "bed": plates.BED, "centre": plates.CENTRE, "table": plates.TABLE, "r": plates.A_R, "left": plates.A_LEFT, "right": plates.A_RIGHT, "stub": plates.A_STUB, "flange": plates.A_FLANGE, "seat": plates.A_SEAT,
             "motor": plates.C_R, "low": -d["depth"], "floor": -d["depth"] + d["floor"], "yoke": d["yoke"], "slide": (*plates.SLIDE, plates.SLIDE_IN)}
     text += f"  joint: {json.dumps(joint, separators=(',', ':'))},\n"
     text += f"  drives: {json.dumps(plates.CABINET, separators=(',', ':'))},\n"
-    text += f"  room: {json.dumps(plates.CABIN, separators=(',', ':'))},\n"
+    text += f"  room: {json.dumps(plates.cabin(d), separators=(',', ':'))},\n"
     text += f"  tilt: {json.dumps(tilt, separators=(',', ':'))},\n"
     text += f"  chain: {json.dumps({'motor': plates.CHAIN_MOTOR, 'lever': plates.LEVER, 'guide': plates.GUIDE, 'posts': [[round(v, 1) for v in q] for q in plates.GUIDE_POSTS], 'inner': [[round(v, 1) for v in q] for q in plates.INNER_POSTS], 'pot': plates.pots.page(), 'house': (plates.MAG_X, plates.MAG_Y, *plates.MAG_Z)}, separators=(',', ':'))},\n"
     text += f"  swing: {json.dumps(plates.swing.page(), separators=(',', ':'))},\n"
@@ -626,6 +660,9 @@ def write_page(d, r, name):
     fill = filling(d, [welded(bare, "base"), welded(bare, "walls")]) if d["fill"] != "none" else []
     out = {"design": d, "result": r, "spindle": mill_spindle.figures(), "groups": GROUPS, "order": mill_joints.ORDER, "fill": round(sum(q.mass for q in fill) / 1e6, 1),
            "lines": [{k: v for k, v in q.items() if k != "i"} for q in lines.values()], "shapes": shapes}
+    if d.get("simple_legs"):
+        out["order"] = dict(mill_joints.ORDER, bridge=mill_joints.ORDER["bridge"][:2]+[
+            "Fit each continuous web to the foot and bridge. Butt the nut plate against the outboard side of the web. Check bolt access before welding."])
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The parts of the frame and the spindle, made by scripts/mill_structure.py --page. Do not edit.\n"
             "// shapes: line of the parts list, points in 0.1 mm, triangles.\n\"use strict\";\n\nconst Parts = ")
     with open(name, "w", encoding="utf-8", newline="\n") as f:
@@ -636,6 +673,7 @@ def write_page(d, r, name):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
+    ap.add_argument("--baseline", action="store_true", help="Original 690 mm Z rails and five-piece feet")
     ap.add_argument("--size", type=float, default=42.0, help="largest element, mm")
     ap.add_argument("--step", metavar="DIR")
     ap.add_argument("--mesh", metavar="FILE")
@@ -644,7 +682,7 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--result", metavar="FILE", help="with --page: take what --json printed instead of solving again")
     q = ap.parse_args()
-    d = dict(DESIGN)
+    d = dict(BASELINE if q.baseline else DESIGN)
     for s in q.set:
         k, v = s.split("=")
         if k not in d:
