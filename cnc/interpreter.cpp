@@ -2167,8 +2167,15 @@ static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, si
     if (hob) {
         if (const char* wrong = gear::plan_hob(g.gear, parsed.has_p ? parsed.p_float : 0, g.setup)) return wrong;
 #ifdef __wasm__
-        if (tool.kind != offsets::ToolKind::Hob || tool.radius != gear::kHobDiameter / 2 || tool.length + machine::toolpods::g_service.changer().gauge_zero != 120)
+        // M37 measures up to 0.15 mm gauge and 0.03 mm radius variation
+        // on the virtual holder. Allow setter resolution only on measured tools.
+        const double dr = tool.radius - gear::kHobDiameter / 2;
+        const double dl = tool.length + machine::toolpods::g_service.changer().gauge_zero - 120;
+        if (tool.kind != offsets::ToolKind::Hob ||
+            !(tool.measured ? dr >= -0.033 && dr <= 0.033 && dl >= -0.153 && dl <= 0.153 : dr == 0 && dl == 0))
             return "load the 50 mm simulation hob (T18 M6)";
+        g.setup.centre += dr;
+        g.gear.cutter_radius = tool.radius;
 #else
         if (const char* why = hob_ready(state, channel)) return why;
         if (g.gear.teeth != 20 || g.gear.module != 2 || g.gear.helix != 0 || g.gear.cutter_teeth != 1 ||

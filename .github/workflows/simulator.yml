@@ -62,6 +62,11 @@ jobs:
           node scripts/sim_link_test.js
           node scripts/wasm_mill_clearance.js
 
+      - name: Check hob measurement, paired encoders and skiving overload
+        run: |
+          node scripts/wasm_hob_test.js
+          node scripts/wasm_gear_load_test.js overload
+
       - uses: actions/upload-artifact@v4
         with:
           name: simulator-wasm

@@ -43,6 +43,10 @@ async function bad() {
     const mill = Mill.build(new THREE.Scene(), null);
     mill.stock(stock);
     os.reset(); os.step(500);
+    // The rectangular stock has no gear tooth load. Isolate the geometry
+    // diagnostic here and exercise the loaded phase trip in wasm_gear_load_test.
+    if (name === "skiving a block" && !os.x.sim_gear_model(1700, 0, 160, 80, 15))
+      throw new Error("could not set unloaded skiving baseline");
     os.loadProgram(`G90 G17 G54 G94\n${text}`); os.start();
     let s, said = "";
     for (let ms = 0; ms < 60000; ms += 4) { os.step(4); s = os.state(); said = mill.run(s) || said; if (s.program_state > 5) break; }

@@ -44,9 +44,18 @@ int32_t whole(double c) noexcept { return static_cast<int32_t>(c < 0 ? c - 0.5 :
 size_t spindle() noexcept { return static_cast<size_t>(kernel::ui::operator_api::spindle_axis_index()); }
 const cnc::offsets::ToolOffset& tool(size_t row) noexcept { return cnc::offsets::g_service.tool_offsets()[row]; }
 
+bool rotary_cutter(ToolKind kind) noexcept {
+#ifdef __wasm__
+    // The virtual setter models the hob's swept envelope. Physical hob
+    // probing needs a qualified approach to the teeth and arbor first.
+    if (kind == ToolKind::Hob) return true;
+#endif
+    return kind == ToolKind::Mill || kind == ToolKind::Skive || kind == ToolKind::Master;
+}
+
 // A turning tool that reaches nowhere has its tip on the spindle axis.
 bool has_side(const cnc::offsets::ToolOffset& t) noexcept {
-    return t.kind == ToolKind::Mill || t.kind == ToolKind::Skive || t.kind == ToolKind::Master || (t.kind == ToolKind::Turn && t.length_x > 0.0f);
+    return rotary_cutter(t.kind) || (t.kind == ToolKind::Turn && t.length_x > 0.0f);
 }
 // A machine that has a calibration pin is calibrated with nothing else.
 bool have_master() noexcept {
@@ -129,7 +138,7 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
     length_too_ = job != Job::Side;
     z_hit_ = toolpods::g_service.setter().z + t.length;
     laser_ = laser; middle_ = 0.0;
-    turning_ = t.kind == ToolKind::Mill || t.kind == ToolKind::Skive || t.kind == ToolKind::Master || (laser && t.kind == ToolKind::Drill);
+    turning_ = rotary_cutter(t.kind) || (laser && t.kind == ToolKind::Drill);
     detail_ = 0.0f;
     lock_mdeg_ = laser ? kEdgeToBeam : t.angle_mdeg;
     dx_ = laser ? 0.0 : 1.0; dy_ = laser ? 1.0 : 0.0;

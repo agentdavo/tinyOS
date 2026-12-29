@@ -5,9 +5,11 @@
 const fs=require("fs"),assert=require("node:assert/strict");
 const Hob=require("../machines/sim_hob.js"),MiniOS=require("../machines/minios.js");
 const wasm=fs.readFileSync("machines/miniOS.wasm");
-async function run(j,invalid,disconnect){
+async function run(j,invalid,disconnect,measure=false){
  const os=await MiniOS.load(wasm,()=>{});os.reset();os.step(800);
- assert(os.loadProgram(invalid||Hob.program(j)));os.start();
+ const program=invalid||Hob.program(j);
+ if(measure) assert(program.includes("T18 M6"));
+ assert(os.loadProgram(measure?program.replace("T18 M6","T18 M6\nM37"):program));os.start();
  let first=null,s,ms;
  for(ms=0;ms<60000;ms+=10){
    os.step(10);s=os.state();
@@ -22,7 +24,11 @@ async function run(j,invalid,disconnect){
  }
  console.log({ms,state:s.program_state,line:s.program_line,a:s.pos_a,step:s.gear_step,rpm:s.spindle_rpm,c:s.table_rpm,sync:s.sync_on,ring:s.lock_ring,enc_s:s.enc_s,enc_c:s.enc_c,dy:first?(s.pos_y-first.s.pos_y)/1e4:null});
  assert.equal(s.tool_held,18);
- assert(Math.abs(s.pos_x/1e4-j.w.r-j.pitch-j.allowance)<.001);
+ const [,radius,,measured]=new Int32Array(os.x.memory.buffer,os.x.sim_test_offset(18),4);
+ if(measure) assert(measured && Math.abs(radius/1e4-os.tool(18,0).side)<.003);
+ const radiusCorrection=measure?radius/1e4-25:0;
+ console.log({radiusCorrection,x:s.pos_x/1e4,nominal:j.w.r+j.pitch+j.allowance});
+ assert(Math.abs(s.pos_x/1e4-j.w.r-j.pitch-j.allowance-radiusCorrection)<.001);
  assert(first && !invalid && ms<60000);
  assert(Math.abs(s.pos_a/1e4-j.tilt)<.01 && Math.abs(s.spindle_rpm)===j.rpm && !s.lock_ring);
  const ds=(s.enc_s-first.s.enc_s)/s.cpr_s,dc=(s.enc_c-first.s.enc_c)/s.cpr_c;
@@ -48,6 +54,6 @@ async function run(j,invalid,disconnect){
  await run(null,"M81 I20 K2 J0 P14 R20 Q10\nM30\n");
  for(const m of [2.01,4])await run(null,"M81 I20 K"+m+" J0 P1 R20 Q10\nM30\n");
  await run(null,"M81 I20 K2 J0 P1 R20 Q10\nM30\n"); // wrong tool
- await run(Hob.study(true,{kc:1700,mc:.25},{module:1.5,beta:-6}));
+ await run(Hob.study(true,{kc:1700,mc:.25},{module:1.5,beta:-6}),null,null,true);
  for(const h of [true,false])await run(Hob.study(h,{kc:1700,mc:.25}),null,h?"sim_test_ring":"sim_test_spindle_ring");
 })().catch(e=>{console.error(e);process.exitCode=1;});
