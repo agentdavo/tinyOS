@@ -82,6 +82,8 @@ public:
     const char* tripped() const noexcept;
     bool door_open() const noexcept;
     bool arm_up() const noexcept;
+    // The jaws hold their tools, or the arm has no switch that could tell.
+    bool arm_locked() const noexcept;
     bool pot_up() const noexcept;                // each end of its cylinder has a switch, and
     bool pot_down() const noexcept;              // the other one has to be off
     // A pocket stands at the change place. The chain's motor cannot know that its belt jumped a tooth.
@@ -104,6 +106,7 @@ private:
     void stop(const char* why) noexcept;
     void fetch() noexcept;
     bool move(size_t axis, float to) noexcept;
+    bool swing(float to) noexcept;                         // the arm, like a cam
     bool turn_to(size_t station) noexcept;
     bool again() noexcept;                                 // the second half of a change that takes two
     bool there(size_t axis) const noexcept;
@@ -113,6 +116,7 @@ private:
     bool tip(bool down) noexcept;
     void watch_pot() noexcept;
     void watch_clamp() noexcept;
+    void watch_jaws() noexcept;
     bool closed() const noexcept;                          // the clamp, on a tool or on nothing
 
     std::atomic<State>    state_{State::Idle};
@@ -129,6 +133,7 @@ private:
     bool     entered_ = false;
     bool     aligned_ = false;
     uint8_t  gone_ms_ = 0;                   // for so long the clamp has been empty although it should hold a tool
+    uint8_t  open_ms_ = 0;                   // for so long the jaws have not been locked while the arm swings its tools
     uint8_t  lost_ms_ = 0;                   // for so long the pot has not been where it has to be
     uint32_t epoch_ = 0;
     uint64_t until_us_ = 0;

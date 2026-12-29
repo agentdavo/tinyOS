@@ -404,6 +404,7 @@
     if (s.estop) return ["E-STOP. Press RESET to switch the drives on again.", true];
     if (crash) return [`${crash} Press RESET, get a new workpiece, then START again.`, true];
     if (s.changer_crash === 20) return ["The stylus of the probe broke: it was pushed too far into something. Reload the page.", true];
+    if (s.changer_crash === 21) return ["The arm swung a tool in a jaw that was not locked. Reload the page.", true];
     if (s.changer_crash >= 8) return [["The spindle lock was pressed while the spindle turned.", "The spindle lock was pressed between two of its teeth.", "The motor turned against the spindle lock."][s.changer_crash - 8] + " Reload the page.", true];
     if (s.changer_crash) return ["The tool changer moved in a wrong order and hit something. Reload the page.", true];
     if (s.changer_state === 2) return ["The tool change stopped part way. Go on with it on miniOS's tool change page.", true];
@@ -464,7 +465,7 @@
   let before = performance.now(), owed = 0, nextTable = 0, loaded = false;
   let quick = 0, grown = -1e9, patience = 12000;
   const shadowAt = {};
-  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, pot_low: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
+  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, arm_bolts: 4, pot_low: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
   let busy = 0, slow = 0, pictures = 0, lastTurn = 0, lastMove = 0, heavy = 0, byHand = false;                              // frames in a row that took too long
   function runMachine(ms) {
     owed += ms;

@@ -75,8 +75,8 @@ const check = (a, b, at) => {
       const box = new THREE.Box3().setFromObject(t).expandByScalar(-0.5);
       for (const q of pointsOf(s.geometry)) {
         p.copy(q).applyMatrix4(s.matrixWorld);
-        // The shaft of the arm stands in its bearing, its wheel and its cylinder.
-        if (a === "arm" && b === "base" && Math.hypot(p.x, p.y - CHANGER.pivot) < 46 && p.z < 352) continue;
+        // The shaft of the arm stands in its bearing, its wheel and its cylinder, and a still rod in the shaft.
+        if (a === "arm" && b === "base" && Math.hypot(p.x, p.y - CHANGER.pivot) < 17) continue;
         // The lever hangs on its pin.
         if ((a === "magazine" || a === "lever") && b === "base" && Math.abs(p.x) < 60 && Math.hypot(p.y - CHANGER.hinge[0], p.z - CHANGER.hinge[1]) < 9.2) continue;
         if (box.containsPoint(p) && inside(t, p)) { hits.add(`${a} and ${b} at ${at}: ${p.toArray().map((v) => v.toFixed(0)).join(", ")}`); return; }

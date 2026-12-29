@@ -7,6 +7,7 @@ Y away from the operator, Z up; zero is the middle of the table face.
 """
 import math
 
+import mill_arm as swing
 import mill_pots as pots
 from netgen.occ import Axes, Box, Cone, Cylinder, Pnt, Vec, WorkPlane, X, Y, Z, gp_Ax2
 
@@ -625,29 +626,20 @@ def rack(shop):
     for x in (-74, 62):
         shop.plate(P, "Side of the arm stand", 12, "x", x, [(y0, fall(y0)), (y1, fall(y1)), (y1, 240), (y0, 240)], [(ARM, 150, 28)], "stands on the floor, welded round")
     shop.rect(P, "Front of the arm stand", 12, "y", y0, -62, fall(y0) + 12 * math.tan(SLOPE), 62, 240)
-    shop.rect(P, "Top of the arm stand", 20, "z", 240, -80, y0 - 5, 158, y1 + 5, [(0, ARM, 40), (113, ARM, 25)], "milled and bored after welding")
+    shop.rect(P, "Top of the arm stand", 20, "z", 240, -80, y0 - 5, 158, y1 + 5, [(0, ARM, 22)], "milled and bored after welding; the gearbox stands in its opening")
+    mx, my = swing.DRIVE[0], ARM + swing.DRIVE[1]
+    shop.pieces[-1].solid -= box(mx - 30.5, my - 30.5, 239, mx + 30.5, my + 30.5, 261)
+    shop.pieces[-1].windows.append([(mx - 30.5, my - 30.5), (mx + 30.5, my - 30.5), (mx + 30.5, my + 30.5), (mx - 30.5, my + 30.5)])
+    z0, z1 = (ARM_FACE + q for q in swing.PLATE)
+    shop.rect(P, "Bearing plate of the arm", z1 - z0, "z", z0, -80, y0 - 5, 70, y1 + 5, [(0, ARM, 40)] + [(x, ARM + y, 4.2) for x, y in swing.POSTS], "over the belt; bored together with the stand")
+    for x, y in swing.POSTS:
+        shop.turned(P, "Post of the bearing plate", "z", (x, ARM + y), 7, 260, z0, 4.2, "M8 through it")
 
 
 def swap_arm(shop):
     """The arm with a jaw at each end, drawn parked, along X. A jaw takes a tool by its
     gripper groove; it opens the way the arm turns to the tools."""
-    P, n = "arm", 10 if shop.cut else 6
-
-    def ring(cx, r, a, b):
-        return [(cx + r * math.cos(math.radians(a + (b - a) * i / n)), r * math.sin(math.radians(a + (b - a) * i / n))) for i in range(n + 1)]
-    R = ARM_REACH
-    half = [(40, -27), (R - 31, -21)] + ring(R, 28.6, 225, 360) + [(R + 28.6, 7), (R + 20.6, 7)] + ring(R, 20.6, 0, -180) + [(R - 20.6, 7), (R - 29.5, 16), (40, 27)]
-    # The groove of a holder is four straight cuts, 34.9 across: three of them sit in the jaw. Between
-    # two of them the flange keeps its 40, so the jaw stands back there.
-    e, free = 17.55, 20.7
-    c = math.degrees(math.asin(e / free))
-    out = [(x, y + ARM) for x, y in half + [(-x, -y) for x, y in half]]
-    shop.plate(P, "Swap arm", 12, "z", ARM_FACE - 16, out, [(0, ARM, 20)], "high-strength aluminium; two spring pins lock each jaw while the arm is down")
-    for s in (1, -1):
-        lip = [(R + 22.6, 5)] + [(R + 22.6, 0)] + ring(R, 22.6, 0, -180) + [(R - 22.6, 5), (R - e, 5)] + ring(R, free, 270 - c, 180 + c) + ring(R, free, -c, c - 90) + [(R + e, 5)]
-        shop.plate(P, "Jaw", 4, "z", ARM_FACE - 10, [(s * x, s * y + ARM) for x, y in lip], note="hardened; its three straight edges fit the grooves of the holder")
-    shop.turned(P, "Hub", "z", (0, ARM), 40, ARM_FACE - 34, ARM_FACE - 16, 20)
-    shop.turned(P, "Splined shaft", "z", (0, ARM), 20, ARM_FACE - 160, ARM_FACE + 4, note="bought; turned by the belt wheel, lifted by the cylinder below it")
+    swing.draw(shop, ARM, ARM_FACE)
 
 
 def covers(shop, d):
@@ -1012,11 +1004,7 @@ def bought(d):
     for q, w in (((HINGE[0], HINGE[1] + 13), "the pot is up"), ((HINGE[0] + 13, HINGE[1]), "the pot is down")):
         add("Switch of the lever", rod("x", q, 4, -76, -43), "inductive, M8", w + ": it sees a cam on the lever itself", chain)
     add("Switch of the chain", rod("y", (PITCH + 12, 504.5), 4, 690, 740), "inductive, M8", "a pocket stands in line: it sees the stud of the next carrier", chain)
-    add("Servo motor, arm", box(84, ARM - 29, 125, 142, ARM + 29, 225), "ClearPath-EC, NEMA 23", "its three angles are taught on the panel", chain)
-    add("Gearbox, arm", box(83, ARM - 30, 225, 143, ARM + 30, 240), "planetary, 10:1", "", chain)
-    add("Belt drive of the arm", box(-44, ARM - 40, 262, 140, ARM + 40, 290), "toothed belt, 2:1", "", chain)
-    add("Bearing of the arm", rod("z", (0, ARM), 45, 292, 350), "splined nut in two angular contact bearings", "", chain)
-    add("Cylinder of the arm", rod("z", (0, ARM), 34, 100, 238), "bore 50, stroke 35", "with a switch at each end; a valve that stays where it is without power", chain)
+    swing.bought(add, ARM, ARM_FACE)
     if d["damper"]:                                    # lead in a sheet steel box, above the spindle
         side = d["ramw"] - d["ram"] - 5
         h = d["damper"] / (1.05e-5 * (2 * side * 82 - math.pi * 20 ** 2))

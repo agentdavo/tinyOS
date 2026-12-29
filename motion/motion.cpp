@@ -393,6 +393,8 @@ void Axis::step_trajectory(uint32_t dt_us) noexcept {
         return;
     }
 
+    if (smooth_us != 0) { step_smooth(dt_us); return; }
+
     // Power skiving: if spindle indexer is active, compute indexed position
     if (spindle_indexer.active && spindle_indexer.configured) {
         const int32_t indexed_target = spindle_indexer.compute_indexed_position(
@@ -557,6 +559,36 @@ void Axis::step_trajectory(uint32_t dt_us) noexcept {
     prev_target_velocity = target_velocity;
 }
 
+// Along 35 u^4 - 84 u^5 + 70 u^6 - 20 u^7, u from 0 to 1 over the time of the move.
+static double smooth_speed(double u) noexcept { const double k = u * (1.0 - u); return 140.0 * k * k * k; }
+
+void Axis::step_smooth(uint32_t dt_us) noexcept {
+    if (traj_state == TrajState::MoveReady) {
+        traj_start_pos      = commanded_position;
+        smooth_gone_us      = 0;
+        max_following_error = 0;
+        pos_frac_num        = 0;
+    }
+    smooth_gone_us += dt_us;
+    if (smooth_gone_us >= smooth_us) {
+        commanded_position   = target;
+        target_velocity      = 0;
+        prev_target_velocity = 0;
+        smooth_us            = 0;
+        traj_state           = TrajState::Holding;
+        if (active_block_id != 0) last_completed_block_id = active_block_id;
+        return;
+    }
+    const double u = static_cast<double>(smooth_gone_us) / smooth_us;
+    const double way = static_cast<double>(target) - traj_start_pos;
+    const double part = u * u * u * u * (35.0 - u * (84.0 - u * (70.0 - 20.0 * u)));
+    const double at = way * part;
+    commanded_position   = traj_start_pos + static_cast<int32_t>(at + (at < 0.0 ? -0.5 : 0.5));
+    target_velocity      = static_cast<int32_t>(way * smooth_speed(u) * 1e6 / smooth_us);
+    prev_target_velocity = target_velocity;
+    traj_state           = u < 0.5 ? TrajState::Accel : TrajState::Decel;
+}
+
 // -----------------------------------------------------------------------------
 // CSV (Cyclic Synchronous Velocity) trajectory step
 // For spindle velocity control: commanded_position += target_velocity * dt
@@ -651,6 +683,13 @@ void Axis::step_align(uint32_t dt_us) noexcept {
 }
 
 int32_t Axis::braking_step(uint32_t dt_us) const noexcept {
+    if (smooth_us != 0) {
+        const double u = static_cast<double>(smooth_gone_us) / smooth_us, next = u + static_cast<double>(dt_us) / smooth_us;
+        if (u < 0.5) return 0;
+        const double way = static_cast<double>(target) - traj_start_pos;
+        const double less = (smooth_speed(u) - (next < 1.0 ? smooth_speed(next) : 0.0)) * (way < 0.0 ? -way : way) * 1e6 / smooth_us;
+        return static_cast<int32_t>(less);
+    }
     int64_t accel = accel_cps2;
     if (jerk_cps3 > 0) {
         const int64_t reached = current_accel_cps2 +
@@ -680,6 +719,7 @@ void Axis::begin_stop(int32_t velocity) noexcept {
     current_accel_cps2 = 0;
     velocity_goal      = 0;
     target_velocity    = velocity;
+    smooth_us          = 0;
 }
 
 bool Axis::step_stop(uint32_t dt_us) noexcept {
@@ -722,6 +762,7 @@ void Axis::settle_locked() noexcept {
     // completed: outputs gated on it (M62/M63) must not fire.
     active_block_id      = 0;
     restore_vmax_cps     = 0;
+    smooth_us            = 0;                    // or the rest of the move would come after the stop
     jog_limited          = false;
     jog_deadline_us.store(0, std::memory_order_relaxed);
     if (natural_vmax_cps > 0) vmax_cps = natural_vmax_cps;
@@ -1127,6 +1168,27 @@ bool Kernel::queue_move(size_t i, int32_t position,
     a.target          = position;
     a.vmax_cps        = vmax_for_block;
     a.active_block_id = block_id;
+    a.traj_state      = TrajState::MoveReady;
+    return true;
+}
+
+bool Kernel::move_smooth(size_t i, int32_t position) noexcept {
+    if (i >= MAX_AXES) return false;
+    Axis& a = axes_[i];
+    kernel::core::ScopedISRLock lock(a.chain_lock);
+    if (command_refused(i, 0) || on_any_path(i) || turning(i) || a.mode == Mode::CSV || a.mode == Mode::Homing) return false;
+    if (a.traj_state != TrajState::Idle && a.traj_state != TrajState::Holding) return false;
+    if (a.chain_count > 0 || a.vmax_cps <= 0 || a.accel_cps2 <= 0) return false;
+    if (a.sw_limits_active && (position < a.sw_limit_neg_counts || position > a.sw_limit_pos_counts)) return false;
+    const double from = a.commanded_position, way = position > from ? position - from : from - position;
+    // The curve's peaks: 2.1875 way/T, and 84/sqrt(125) way/T^2.
+    const double by_speed = 2.1875 * way / a.vmax_cps, by_accel = kernel::util::math::sqrt_d(7.51319 * way / a.accel_cps2);
+    a.mode            = Mode::CSP;
+    if (!a.drive) a.enabled = true;
+    a.jog_limited     = false;
+    a.target          = position;
+    a.active_block_id = 0;
+    a.smooth_us       = static_cast<uint32_t>((by_speed > by_accel ? by_speed : by_accel) * 1e6) + 1u;
     a.traj_state      = TrajState::MoveReady;
     return true;
 }

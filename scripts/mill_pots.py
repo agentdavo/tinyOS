@@ -155,7 +155,6 @@ def report():
     say("tool hanging in the grip", 2 * out, free, "N", f"twice {out:.0f} N; with friction it holds {rough:.0f} N")
     each = radial / GRIP["balls"] / ((GRIP["lip"][0] - GRIP["circle"]) / (GRIP["ball"] / 2))
     say("one ball on the lip", each, 60, "N", "on the edge, not on the flank that the spindle pulls at")
-    say("cylinder of the arm, both tools", 2 * w + 2 * rough, 0.7 * math.pi * 50 ** 2 / 4 * 0.6, "N", "bore 50 at 6 bar, 70 % of it")
     say("cylinder of the pot", 100 * cylinder(t["kg"], t["cg"], pot), 70, "%", "of its 750 N at 6 bar")
     # The motor of the chain, 24:1 on a radius of 80.9 mm.
     radius = 28 * 63.5 / 28 * 8 / 2 / math.pi / 1000
@@ -175,7 +174,6 @@ def report():
     say("bearing in a wheel, static", shake * max(front, wheel + belt - front), A["C0"] / 1.5, "N", "6005-2RS; its C0 of 6.55 kN over 1.5")
     say("fixed axle at the plate", shake * (wheel * (A["chain"] - A["plate"]) + belt * (A["belt"] - A["plate"])) / (math.pi * A["d"] ** 3 / 32), 200, "MPa", "42CrMo4; it does not turn, so it does not bend to and fro")
     # The arm, 540 degrees/s and 3000 degrees/s2, a tool in each end 205 mm from its axis.
-    say("lock of a jaw of the arm, sideways", shake * t["kg"] * math.radians(3000) * 0.205, 300, "N", f"two pins; outwards the jaw itself holds {shake * t['kg'] * math.radians(540) ** 2 * 0.205:.0f} N")
     return rows, {"pot": pot, "carrier": carrier, "moving": moving, "tip": tip, "chain": chain, "hinge": hinge, "inertia": load, "share": cylinder(2.56, 45, pot)}
 
 

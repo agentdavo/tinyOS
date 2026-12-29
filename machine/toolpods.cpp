@@ -303,7 +303,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             ch.widest = parse_float(field_value(rest, "widest", c, sizeof(c)), 0.0f);
             struct { const char* key; char* to; } names[] = {
                 {"unclamp", ch.unclamp}, {"clamped", ch.clamped}, {"unclamped", ch.unclamped}, {"empty", ch.empty},
-                {"lower", ch.lower}, {"arm_up", ch.arm_up}, {"arm_down", ch.arm_down},
+                {"lower", ch.lower}, {"arm_up", ch.arm_up}, {"arm_down", ch.arm_down}, {"arm_locked", ch.arm_locked},
                 {"pot", ch.pot}, {"pot_up", ch.pot_up}, {"pot_down", ch.pot_down}, {"pot_lift", ch.lift}, {"in_line", ch.in_line},
                 {"door", ch.door}, {"door_opened", ch.door_opened}, {"door_shut", ch.door_shut}};
             for (auto& n : names) {

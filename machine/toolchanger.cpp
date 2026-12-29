@@ -243,6 +243,7 @@ bool Service::clamp_open() const noexcept { return present() && !closed(); }
 bool Service::closed() const noexcept { return !on(it().unclamped) && (on(it().clamped) || (it().empty[0] != '\0' && on(it().empty))); }
 bool Service::door_open() const noexcept { return present() && (it().door[0] == '\0' || on(it().door_opened)); }
 bool Service::arm_up() const noexcept { return on(it().arm_up) && !on(it().arm_down); }
+bool Service::arm_locked() const noexcept { return it().arm_locked[0] == '\0' || on(it().arm_locked); }
 bool Service::arm_out() const noexcept {
     // Not while it is still unknown where the arm is, or RESET could never bring it back.
     if (!present() || !motion::g_motion.axis(it().arm_axis).drive || !motion::g_motion.axis(it().arm_axis).drive->live()) return false;
@@ -292,6 +293,18 @@ void Service::watch_pot() noexcept {
     else kernel::util::k_snprintf(problem_, sizeof(problem_), "%s", why);
 }
 
+// The arm swings its tools only while both jaws are locked: braking pulls at them where a jaw is open.
+void Service::watch_jaws() noexcept {
+    if (still(it().arm_axis) || arm_up() || arm_locked()) { open_ms_ = 0; return; }
+    if (++open_ms_ < kLostMs) return;
+    open_ms_ = 0;
+    motion::g_motion.stop_axis(it().arm_axis);
+    char why[48];
+    kernel::util::k_snprintf(why, sizeof(why), "the jaws are not locked: no %s", it().arm_locked);
+    if (state() == State::Working) stop(why);
+    else kernel::util::k_snprintf(problem_, sizeof(problem_), "%s", why);
+}
+
 // The spindle where the arm swaps its tool, or out of the arm's way.
 bool Service::in_reach(float by) const noexcept { return near(at(kX), it().x, by) && near(at(kY), it().y, by) && near(at(kZ), it().z, by); }
 bool Service::clear_of_arm() const noexcept { return at(kY) < it().y - kArmReach || (known() && tool() == 0 && at(kZ) > it().z + 25.0f); }
@@ -336,18 +349,19 @@ const char* Service::by_hand(Hand what) noexcept {
             // Backing off needs no exact place, and the axes cannot be moved to it either.
             if (!in_reach(1.0f) && !clear_of_arm()) return kAway;
             if (in_reach(1.0f) && clamp_open()) return "clamp the tool first";
-            return m.move_to(ch.arm_axis, counts(to)) ? nullptr : kRefused;
+            return m.move_smooth(ch.arm_axis, counts(to)) ? nullptr : kRefused;
         }
         case Hand::ArmTools:
             if (!door_open()) return "open the shutter first";
             if (!reach && !clear_of_arm()) return kAway;
             // With what it holds, half a turn; or on from where a change was given up.
-            if (lowered) return m.move_to(ch.arm_axis, counts(near(angle, ch.swap) ? ch.grip : ch.swap)) ? nullptr : kRefused;
+            if (lowered && !arm_locked()) return "the jaws are not locked: lift the arm again";
+            if (lowered) return m.move_smooth(ch.arm_axis, counts(near(angle, ch.swap) ? ch.grip : ch.swap)) ? nullptr : kRefused;
             if (!raised) return "lift the arm first";
             if (grip) return nullptr;
             if (!home) return kPark;
             if (!tipped) return "tip the pot down first";
-            return m.move_to(ch.arm_axis, counts(near(angle, ch.park) ? ch.grip : ch.swap)) ? nullptr : kRefused;
+            return m.move_smooth(ch.arm_axis, counts(near(angle, ch.park) ? ch.grip : ch.swap)) ? nullptr : kRefused;
         case Hand::ArmDown:
         case Hand::ArmUp:
             if (!grip) return "bring the arm to the tools first";
@@ -412,6 +426,14 @@ bool Service::move(size_t axis, float to) noexcept {
     if (a.commanded_position == goal_[axis] && a.traj_state == motion::TrajState::Holding) return true;
     return motion::g_motion.move_to(axis, goal_[axis]);
 }
+// From rest to rest without a jerk, or heavy tools would still swing when they go into spindle and pot.
+bool Service::swing(float to) noexcept {
+    const size_t axis = it().arm_axis;
+    goal_[axis] = counts(to);
+    const auto& a = motion::g_motion.axis(axis);
+    if (a.commanded_position == goal_[axis] && a.traj_state == motion::TrajState::Holding) return true;
+    return motion::g_motion.move_smooth(axis, goal_[axis]);
+}
 // The nearest way round to a pocket.
 bool Service::turn_to(size_t station) noexcept {
     const size_t axis = chain();
@@ -441,13 +463,15 @@ bool Service::enter() noexcept {
         case ToPosition:   return pot_up() && move(kX, ch.x) && move(kY, ch.y) && turn_to(station_);
         case Open:         return (ch.door[0] == '\0' || output(ch.door, true)) && tip(true);
         case ToHeight:     return move(kZ, ch.z);
-        case ArmIn:        return arm_up() && pot_down() && move(ch.arm_axis, other_ ? ch.swap : ch.grip);
+        case ArmIn:        return arm_up() && pot_down() && swing(other_ ? ch.swap : ch.grip);
         case Unclamp:      return output(ch.unclamp, true);
-        case ArmLower:     return output(ch.lower, true);
-        case Swap:         return pot_down() && move(ch.arm_axis, other_ ? ch.grip : ch.swap);
+        // Up here the jaws are open. A switch that says otherwise would say so below too. Not where a
+        // stop left the arm on its way.
+        case ArmLower:     return (!arm_up() || ch.arm_locked[0] == '\0' || !arm_locked()) && output(ch.lower, true);
+        case Swap:         return pot_down() && arm_locked() && swing(other_ ? ch.grip : ch.swap);
         case ArmRaise:     return output(ch.lower, false);
         case Clamp:        return output(ch.unclamp, false);
-        case ArmBack:      return arm_up() && move(ch.arm_axis, other_ ? ch.park : park2());
+        case ArmBack:      return arm_up() && swing(other_ ? ch.park : park2());
         case Close:        return in_line() && tip(false) && (ch.door[0] == '\0' || output(ch.door, false));
         case Leave:        return move(kZ, ch.z_safe);
         default:           return false;
@@ -472,7 +496,7 @@ bool Service::done() noexcept {
         case Open:         return door_open() && pot_down();
         case ArmIn: case Swap: case ArmBack: return there(ch.arm_axis);
         case Unclamp:      return on(ch.unclamped) && !on(ch.clamped);
-        case ArmLower:     return on(ch.arm_down) && !on(ch.arm_up);
+        case ArmLower:     return on(ch.arm_down) && !on(ch.arm_up) && arm_locked();
         case ArmRaise:     return arm_up();
         // Where the switch for it exists, closed on nothing is right only if no tool was to come.
         case Clamp:        return closed() && (ch.empty[0] == '\0' || on(ch.empty) == (target_ == 0));
@@ -536,6 +560,7 @@ void Service::tick() noexcept {
     if (!present()) return;
     watch_pot();
     watch_clamp();
+    watch_jaws();
     if (state() == State::Idle) { fetch(); return; }
     if (state() != State::Working) return;
     auto& m = motion::g_motion;
@@ -550,6 +575,8 @@ void Service::tick() noexcept {
             char why[48] = "a move was refused";
             if (step() == Close && !in_line()) kernel::util::k_snprintf(why, sizeof(why), "the chain has moved: no pocket in line");
             else if (step() >= ArmIn && step() <= ArmBack && !pot_down()) kernel::util::k_snprintf(why, sizeof(why), "the pot moved: no %s", it().pot_down);
+            else if (step() == ArmLower && arm_up() && arm_locked()) kernel::util::k_snprintf(why, sizeof(why), "%s is on with the arm up", it().arm_locked);
+            else if (step() == Swap && !arm_locked()) kernel::util::k_snprintf(why, sizeof(why), "the jaws are not locked: no %s", it().arm_locked);
             stop(why);
             return;
         }
@@ -562,7 +589,7 @@ void Service::tick() noexcept {
     if (now_us() <= until_us_) return;
     const auto& ch = it();
     const char* missing = s == ToPosition ? ch.in_line : s == Open ? (door_open() ? ch.pot_down : ch.door_opened) : s == Close ? (shut() ? ch.pot_up : ch.door_shut)
-                        : s == Unclamp ? ch.unclamped : s == Clamp ? ch.clamped : s == ArmLower ? ch.arm_down : s == ArmRaise ? ch.arm_up : nullptr;
+                        : s == Unclamp ? ch.unclamped : s == Clamp ? ch.clamped : s == ArmLower ? (on(ch.arm_down) ? ch.arm_locked : ch.arm_down) : s == ArmRaise ? ch.arm_up : nullptr;
     if (!missing) return;
     char why[48];
     if (s == Clamp && closed()) kernel::util::k_snprintf(why, sizeof(why), target_ != 0 ? "clamped, but there is no tool" : "clamped a tool that should not be there");

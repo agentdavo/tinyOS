@@ -54,6 +54,7 @@ The spindle takes Capto C4 (PSC 40) holders. `machines/sim_tools.js` lists the t
 `node scripts/wasm_tools.js` writes the pockets and the tool library from it. Sizes marked
 `est` there are estimates, not a maker's. The arm turns in front of the chain and swaps the tool of the
 spindle with the one in the pocket that swings down from the middle of the top row; its angles are taught on the panel's page Arm.
+A bolt locks each of its jaws while it is down (`arm_locked`); `sim_test_arm` lets one jam.
 `longest` on the `changer` line of `toolpods.tsv` is the longest tool that passes everything
 (185 mm); the library refuses to load a longer one. `wide` is the diameter from which both neighbour
 pockets have to be empty (54 mm), `widest` the largest (80 mm). T26 is such a tool, a face mill, so 25 and 27

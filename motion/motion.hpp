@@ -306,6 +306,10 @@ struct Axis {
     int32_t   prev_target_velocity     = 0;        // for smooth velocity transitions
     int64_t   pos_frac_num             = 0;        // sub-count accumulator (units: 1e-6 counts)
     int32_t   fine_part                = 0;        // the same, as last sent to the drive
+    // Kernel::move_smooth(): how long the move takes in all, 0 = not such a move, and how much
+    // of that is over. HOLD and the feed knob slow that clock.
+    uint32_t  smooth_us                = 0;
+    uint32_t  smooth_gone_us           = 0;
 
     // Look-ahead chain ring (depth N). When a fresh `move_to` arrives
     // while the trajectory is mid-flight, the new {target, vmax} pair is
@@ -696,6 +700,7 @@ struct Axis {
     // Advance the trapezoidal generator by `dt_us` microseconds and update
     // `commanded_position` + `traj_state`. Emits one new setpoint per call.
     void step_trajectory(uint32_t dt_us) noexcept;
+    void step_smooth(uint32_t dt_us) noexcept;
 
     // CSV (Cyclic Synchronous Velocity) step for spindle and jog. Ramps
     // `target_velocity` toward `velocity_goal` at accel_cps2, or toward zero
@@ -1246,6 +1251,10 @@ public:
     // executing the trajectory next cycle. False if the move was refused
     // (axis stopping, E-stop latched).
     bool move_to(size_t axis_idx, int32_t position) noexcept;
+    // The same from rest to rest like a cam: speed, acceleration and jerk are all zero at both
+    // ends, so what hangs on the axis does not swing when it arrives. The axis's top speed
+    // and acceleration are the peaks. False too while the axis moves.
+    bool move_smooth(size_t axis_idx, int32_t position) noexcept;
 
     // Look-ahead variant: queues a move with a specific vmax (the
     // pre-coordinated value sync_move computed for this block) and a

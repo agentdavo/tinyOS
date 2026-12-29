@@ -104,6 +104,7 @@ jobs:
               wasm_tools_test.js life
               wasm_tools_test.js clamp
               wasm_tools_test.js health
+              wasm_tools_test.js jaws
           - shard: 2
             jobs: |
               wasm_cut.js after3

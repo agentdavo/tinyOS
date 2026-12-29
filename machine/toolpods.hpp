@@ -39,6 +39,9 @@ struct Changer {
     char   empty[32]{};                        // input, may be missing: the clamp has closed on nothing
     char   lower[32]{};                        // output: the arm down, with the tools
     char   arm_up[32]{}, arm_down[32]{};       // inputs
+    // input, empty = the arm has none: it is right down and both its jaws are bolted shut. Never on
+    // while it is up, for there the jaws are open.
+    char   arm_locked[32]{};
     char   pot[32]{};                          // output: tip the pot down
     char   pot_up[32]{}, pot_down[32]{};       // inputs
     // For a valve with two coils, which stays where it is without power: the other coil.

@@ -973,10 +973,57 @@ void main() {
     const armBody = group(arm, 0, -C.pivot, -FACE);
     cast(armBody, "arm", 0, M.steel).userData.os = new THREE.BoxGeometry(2 * C.reach + 40, 46, 12).translate(0, C.pivot, FACE - 10);
     for (const e of [-1, 1]) box(arm, e < 0 ? M.mark : M.black, e * 130 - 16, -9, -4, e * 130 + 16, 9, -3.2).userData.os = false;      // the end that starts at the spindle is marked
-    const armMotor = group(base, 113, C.pivot, 240); point(armMotor, new THREE.Vector3(0, 0, -1));
-    servo(armMotor, 14); armMotor.traverse((o) => { if (o.isMesh) o.userData.os = false; });
-    for (const [m, r, z0, z1] of [[M.casting, 45, 292, 350], [M.steel, 34, 100, 238]]) { const q = rod(base, m, r, z0, z1); q.position.y = C.pivot; q.userData.os = false; }      // bearing, cylinder
-    add(base, chamferBox(188, 84, 28, 6), M.castingDark, 48, C.pivot, 276).userData.os = new THREE.BoxGeometry(150, 130, 440).translate(-48, 0, -250);      // belt
+    // In its hub a slide with an inclined groove in each side draws the two bolts in and out (scripts/mill_arm.py).
+    const A_ = Frame.swing, plate_ = (q, z0, z1) => new THREE.ExtrudeGeometry(outline(q), { depth: z1 - z0, bevelEnabled: false }).translate(0, 0, z0);
+    const outline = (q) => { const o = new THREE.Shape(); q.forEach(([x, y], i) => o[i ? "lineTo" : "moveTo"](x, y)); return o; };
+    const quiet = (o) => { o.traverse((m) => { if (m.isMesh) m.userData.os = false; }); return o; };
+    const bolts = [0, 1].map((e) => {
+      const half = group(arm); half.rotation.z = e * TAU / 2;
+      const g = group(half), x = A_.pin[0] + A_.stroke;
+      add(g, plate_(A_.bolt, ...A_.boltZ), M.steel); box(g, M.steel, x - 4, 9, A_.boltZ[1] - 1, x + 4, 12, 4);
+      const pin = add(g, new THREE.CylinderGeometry(A_.pin[1], A_.pin[1], 5, 20), M.steel, x, 9, A_.pin[2]);
+      pin.userData.os = false;
+      return quiet(g);
+    });
+    const slide = group(arm);
+    {
+      const [w, h, deep, z0, z1] = A_.slide;
+      box(slide, M.brass, -w, -h + deep, z0, w, h - deep, z1);
+      for (const e of [0, 1]) {
+        const o = outline([[-w, z0], [w, z0], [w, z1], [-w, z1]]);
+        o.holes.push(new THREE.Path(A_.groove.map(([x, z]) => new THREE.Vector2(x, z))));
+        const g = group(slide); g.rotation.z = e * TAU / 2;
+        add(g, new THREE.ExtrudeGeometry(o, { depth: deep, bevelEnabled: false }).rotateX(TAU / 4), M.brass, 0, h, 0);
+      }
+      rod(slide, M.steel, A_.tube[0], A_.tube[1], z0); rod(slide, M.mark, A_.tube[0] + 2, A_.tube[1], A_.tube[1] + 4);
+      quiet(slide);
+    }
+    // What stands still, turns or only goes up and down below it.
+    const drive = group(base, 0, C.pivot, FACE), [mx, my] = A_.drive;
+    rod(drive, M.steel, A_.rod[0], A_.rod[2], A_.slide[4]); rod(drive, M.steel, A_.rod[1], A_.slide[4], A_.slide[4] + 4);
+    box(drive, M.steel, -62, -5, A_.anchor[0], 62, 5, A_.anchor[1]);
+    { const q = add(drive, new THREE.CylinderGeometry(4, 4, 44, 20), M.steel, 0, 28, A_.ring + 2); q.userData.os = false; }
+    rod(drive, M.casting, 40, A_.bearing[1] + 12, A_.bearing[2]);
+    box(drive, M.casting, -A_.cylinder[0], -A_.cylinder[0], A_.cylinder[1], A_.cylinder[0], A_.cylinder[0], A_.cylinder[2]);
+    box(drive, M.castingDark, mx - 30, my - 30, 220 - FACE, mx + 30, my + 30, 260 - FACE);
+    const armMotor = group(drive, mx, my, 220 - FACE); point(armMotor, new THREE.Vector3(0, 0, -1));
+    servoLarge(armMotor, 0, Frame.guides.screws.servoZ);
+    const beltWheels = [[0, 0, 56], [mx, my, 28]].map(([x, y, teeth]) => {
+      const g = group(drive, x, y, (A_.wheel[1] + A_.wheel[2]) / 2), r = A_.wheel[0] * teeth / 56, q = new THREE.Shape(), step = TAU / teeth, high = A_.wheel[2] - A_.wheel[1];
+      for (let k = 0; k < teeth; ++k) for (const [a, d] of [[-0.3, 0], [-0.2, 1.5], [0, 2.1], [0.2, 1.5], [0.3, 0]]) q[k || a > -0.3 ? "lineTo" : "moveTo"]((r - d) * Math.cos((k + a) * step), (r - d) * Math.sin((k + a) * step));
+      q.closePath();
+      add(g, new THREE.ExtrudeGeometry(q, { depth: high, bevelEnabled: false }).translate(0, 0, -high / 2), M.steel);
+      box(g, M.mark, r * 0.6, -2, high / 2, r * 0.9, 2, high / 2 + 0.4);
+      return g;
+    });
+    {
+      const r = A_.wheel[0], way = Math.atan2(my, mx), a = Math.acos(r / 2 / Math.hypot(mx, my)), out = new THREE.Shape(), hole = new THREE.Path();
+      for (const [q, k] of [[out, 2.5], [hole, 0.2]]) { q.absarc(0, 0, r + k, way + a, way - a + TAU, false); q.absarc(mx, my, r / 2 + k, way - a, way + a, false); q.closePath(); }
+      out.holes.push(hole);
+      add(drive, new THREE.ExtrudeGeometry(out, { depth: 20, bevelEnabled: false, curveSegments: 40 }), M.black, 0, 0, A_.wheel[1] + 1);
+    }
+    const piston = group(drive); rod(piston, M.steel, A_.cylinder[3], -277, A_.end);
+    quiet(drive); piston.children[0].userData.os = false;
     // The shutter keeps swarf from the arm and the magazine. Two leaves go down behind each other.
     const shutter = group(root), leaf = group(root);
     cast(shutter, "shutter", 0, M.sheet).userData.os = false; cast(leaf, "shutter lower", 0, M.sheet).userData.os = false;
@@ -1363,6 +1410,10 @@ void main() {
         spindle.rotation.z = -TAU * (turns("s") % 1);         // M3: clockwise from above
         arm.rotation.z = TAU * turns("arm") / C.gear;
         arm.position.z = FACE - C.lift * (s.arm_low || 0) / 1000;
+        piston.position.z = -C.lift * (s.arm_low || 0) / 1000;
+        beltWheels[0].rotation.z = arm.rotation.z; beltWheels[1].rotation.z = 2 * arm.rotation.z;
+        slide.position.z = A_.lock * (s.arm_bolts || 0) / 1000;
+        for (const b of bolts) b.position.x = Math.min(A_.stroke, slide.position.z) - A_.stroke;
         chainTo(turns("chain") / C.turns, (s.pot_low || 0) / 1000);
         hold(s.tool_held || 0, s.jaw_0 || 0, s.jaw_1 || 0, s.pockets);
         inSpindle.position.z = N;

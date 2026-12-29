@@ -140,7 +140,7 @@ left and right, are two weldments of their own that are bolted on.
     cage stands in the hollow of the shank with six balls of 4 mm; a spring of 100 N pushes them out over a
     cone, into the groove that the spindle clamps at. They pull at its edge, not at the flank the
     spindle uses. It takes 180 to 230 N to draw a tool off; 5 kg swinging down pull with 77 N. The
-    cylinder of the arm has 1,180 N. The balls and their edge have to be tried on real holders.
+    cylinder of the arm has 990 N for two tools. The balls and their edge have to be tried on real holders.
   - *Rod end*: the rod of 12 mm carries a fork of DIN 71752 (10 x 20, M10 x 1.25) with a nut that locks
     it, and the horn of the lever stands in the fork as a tongue with a bush of bronze. The cylinder
     hangs on two trunnions of 12 mm screwed into its front head, in bushes with a collar. The rod
@@ -150,6 +150,31 @@ left and right, are two weldments of their own that are bolted on.
     tool of 5 kg takes 58 % of that, before friction. The cutter of 80 mm passes 3 mm below it when
     the chain turns. No maker's part is chosen yet; it has to be short, or it meets the roof. Its valve has two coils and stays where it is without power, and
     a check valve shuts the air in. Cushions brake it over the last quarter of its way, both ways.
+- **The swing arm** is made for a tool of 5 kg in each jaw. `python scripts/mill_arm.py` works out its loads and fails
+  if one is too high; with `--solve` it also checks the arm by finite elements (a few minutes).
+  - *Jaws*: each takes a holder by three straight cuts of its gripper groove and is open on the side to which
+    the arm turns. Braking pulls the tool towards that opening: 54 N in a normal swing, 128 N when the motor
+    brakes as hard as it may.
+  - *Bolts*: so a steel bolt of 9 x 7 mm slides 12 mm out along the arm, across the opening, and its nose
+    lies on the flange of the holder. Both bolts hang on one bronze slide in the hub, in an inclined groove
+    that ends in an upright land: the tool cannot push the bolt back, however hard it pulls.
+  - *Open only at the top*: a rod stands still in the hollow shaft, and its head holds the slide down while the
+    arm is up. On the way down the slide stays behind, pushed by its spring; after 14.5 of the 35 mm both bolts are
+    out, while the tools are still 9 mm deep in the spindle and the pot. Without air nothing opens.
+  - *Switch*: a tube on the slide runs down through shaft and cylinder. Its end stands in front of the switch only
+    with the arm down and both bolts out (`arm_locked`). miniOS does not swing without it, and stops if it goes.
+  - *Strength*: 7075-T651, 1.4 kg, 24 mm thick from the hub to 150 mm out and 17 at the jaws. Drawing out both
+    tools strains it with 27 MPa, and with the whole cylinder on one stuck tool with 98 MPa (160 are allowed);
+    a jaw then goes down by 0.58 mm, in normal use by 0.15. With tools, its shaft held, it rings at 59 Hz.
+  - *Drive*: the servo of Z (CPM-ECHP-2346F), a planetary gearbox of 10:1 and a toothed belt of 2:1 turn the nut of a
+    ball spline. 600 degrees/s and 3000 degrees/s² need 1.3 of its 4.4 Nm; the drive has to be set to at most 2.5. Belt,
+    gearbox and shaft together are the soft part: about 24 Hz with two tools, an estimate.
+  - *Motion*: miniOS moves it like a cam (`motion::Kernel::move_smooth`): speed, acceleration and jerk are all zero
+    at both ends. Half a turn takes 0.67 s, its last degree 81 ms. The tools then swing by 0.005 mm; with the ramps
+    it had before, 0.4 mm.
+  - *Room*: the hub used to run 16 mm into the housing of its bearing when the arm was down, and an exception in the
+    clearance check hid that. The bearing now sits lower, on a plate over the belt, with 3 mm of air.
+  - Not chosen yet: the ball spline, the gearbox and the cylinder. A qualified engineer has to check all of it.
   - *Switches*: two look at a cam on the lever itself, for up and down, and a third sees the
     carrier that stands in line. miniOS turns the chain only while the pot is up.
 
@@ -276,8 +301,8 @@ X and the two of Y are 32 x 5 mm, Z is 20 x 5. Each is held at its motor and flo
   The back of the ram has a groove, 32 mm wide and 2 deep, where it passes the brake. The motor ends at 1286 mm, so
   the roof of the enclosure went up from 1262 to 1310.
 - **The motors**: a screw of 32 mm has seven times the inertia of one of 20 mm. At 2 m/s² X now needs about 1.8 Nm
-  and Y the same on each side, 0.5 of it for the rotor; that is 43 % of the motor's peak. The motors of the tool chain
-  and of the swing arm are not chosen yet; the model gives them 3.0 Nm.
+  and Y the same on each side, 0.5 of it for the rotor; that is 43 % of the motor's peak. The motor of the tool chain
+  is not chosen yet; the model gives it 3.0 Nm.
 
 | Along the screw, N/µm | X | Y | Z |
 | --- | --- | --- | --- |

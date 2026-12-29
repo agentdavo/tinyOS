@@ -83,7 +83,7 @@ constexpr AxisData AXES[NUM_DRIVES] = {
     {360 * UNITS_PER_MM, -3600, 3600, 200, 1000, 0},
     {60, 0, 0, 0, 0, 0},
     {30 * UNITS_PER_MM, -36000, 36000, 193, 360, 0, 7},
-    {18 * UNITS_PER_MM, -5, 275, 540, 3000, 0},
+    {18 * UNITS_PER_MM, -5, 275, 600, 3000, 0},
 };
 constexpr int32_t SPINDLE_MAX_RPM   = 15'000;
 constexpr int32_t SPINDLE_ACCEL_RPM = 6'000;                // per second
@@ -197,7 +197,10 @@ constexpr MotorLoad LOADS[NUM_DRIVES] = {
     {0.34, 1.50, 58.0}, {2.6e-3, 0.40, 22.0},
     // 41 kg of chain, carriers, pots and tools on a radius of 80.9 mm, 24 motor turns for one of
     // the wheel: 0.27 kg m2 there. Friction is a tenth of the weight.
-    {5.2e-4, 0.16, 3.0}, {9.0e-4, 0.15, 3.0}};
+    // The arm has a CPM-ECHP-2346F like Z; ARM_TOOL comes on top for each tool in its jaws.
+    {5.2e-4, 0.16, 3.0}, {9.2e-5, 0.12, 4.38}};
+constexpr double ARM_TOOL = 5.3e-4;                         // 5 kg on 205 mm, through 20:1: the heaviest (scripts/mill_arm.py)
+int g_arm_tools = 0;
 static_assert(LOADS[ARM].peak > 0.0);                       // one for each
 constexpr double HEAD_NM  = 0.59;                           // 75 kg on a 5 mm pitch screw
 // What the cut asks of the motors, from the page's model of the material: Nm at the
@@ -225,7 +228,7 @@ void tick_torque() noexcept {
         if (g_mains_on && d.cia_state() == cia402::State::OperationEnabled && !(i == Z && g_head.holds()) && !(i == A && g_tilt.holds())) {
             const double slow = m[i].speed / 2.0;            // rad/s
             const double part = slow > 1.0 ? 1.0 : slow < -1.0 ? -1.0 : slow;
-            nm = LOADS[i].inertia * m[i].accel + LOADS[i].friction * part;
+            nm = (LOADS[i].inertia + (i == ARM ? ARM_TOOL * g_arm_tools : 0.0)) * m[i].accel + LOADS[i].friction * part;
             if (i == Z) nm += HEAD_NM - g_cut.z * SCREW;
             if (i == X) nm -= g_cut.x * SCREW;
             if (i == Y1 || i == Y2) nm -= g_cut.y * SCREW * 0.5;
@@ -358,6 +361,9 @@ public:
         }
         door_  = step(door_, want("magazine_door"), 1.0f / SHUTTER_MS);
         low_   = cushioned(low_, want("arm_lower"), ARM_MS);
+        // The slide in the hub follows its spring as the arm leaves its upper end: after 14.5 of the 35 mm
+        // both bolts are out. One that is jammed holds the slide, and so its ring, back.
+        bolts_ = arm_fault_ == ArmFault::Jammed ? 0.0f : low_ * 35.0f / 14.5f < 1.0f ? low_ * 35.0f / 14.5f : 1.0f;
         // Its valve has two coils and stays where it was put. The air in the cylinder is shut in, so
         // without pressure the pot stays too, unless the valve that shuts it in leaks.
         if (const bool lower = want("pot_lower") > 0.0f, lift = want("pot_lift") > 0.0f; lower != lift) valve_ = lower ? 1.0f : 0.0f;
@@ -396,6 +402,8 @@ public:
         if (moves && low_ > 0.0f && low_ < 1.0f) hit(4);
         if (moves && low_ <= 0.0f && ((arm > 90.3 && arm < 176.0) || arm > 270.3 || jaw_[0] != 0 || jaw_[1] != 0)) hit(4);
         if (moves && low_ <= 0.0f && !parked && pot_ > 0.0f && pot_ < 1.0f) hit(5);
+        if (moves && low_ >= 1.0f && bolts_ < 1.0f && (jaw_[0] != 0 || jaw_[1] != 0)) hit(21);
+        g_arm_tools = (jaw_[0] != 0) + (jaw_[1] != 0);
         if (pot != pot_ && !parked) hit(5);
         // Two tools side by side in the chain, 63.5 mm apart. No holder is thinner than its flange of 40.
         const auto half = [this](int tool) { const Real* t = real(tool); return tool == 0 ? 0.0 : t && t->side > 20.0 ? t->side : 20.0; };
@@ -408,6 +416,7 @@ public:
         put("tool_clamped", clamp_ <= 0.0f && held_ != 0); put("tool_missing", clamp_ <= 0.0f && held_ == 0); put("tool_unclamped", clamp_ >= 1.0f);
         put("magazine_shut", door_ <= 0.0f); put("magazine_open", door_ >= 1.0f);
         put("arm_is_up", low_ <= 0.0f); put("arm_is_down", low_ >= 1.0f);
+        put("arm_locked", arm_fault_ == ArmFault::StuckOn || (low_ >= 1.0f && bolts_ >= 1.0f && arm_fault_ != ArmFault::Dead));
         put("pot_is_up", pot_ <= SEEN && pot_fault_ != PotFault::NoUp);
         put("pot_is_down", pot_ >= 1.0f - SEEN * 0.1f && pot_fault_ != PotFault::NoDown);
         put("pocket_in_line", lined);
@@ -518,6 +527,9 @@ public:
     float door() const noexcept { return door_; }
     float low() const noexcept { return low_; }
     float pot() const noexcept { return pot_; }
+    float bolts() const noexcept { return bolts_; }
+    enum class ArmFault : uint8_t { None = 0, Jammed, Dead, StuckOn, Count };
+    void spoil_arm(ArmFault f) noexcept { arm_fault_ = f; }
     enum class PotFault : uint8_t { None = 0, NoAir, Leak, NoUp, NoDown, Belt, Count };
     void spoil_pot(PotFault f) noexcept { pot_fault_ = f; }
     // From released, mm: 6.2 on a tool, a little more or less with each, 7.4 on nothing.
@@ -580,6 +592,8 @@ private:
     uint8_t jaw_[2]{};                                      // tools in the arm
     float clamp_ = 0.0f, door_ = 0.0f, low_ = 0.0f, pot_ = 0.0f, valve_ = 0.0f;
     PotFault pot_fault_ = PotFault::None;
+    ArmFault arm_fault_ = ArmFault::None;
+    float bolts_ = 0.0f;                                    // across the jaws of the arm, 0 to 1
     float oil_ = 0.0f, springs_ = 1.0f, chip_ = 0.0f;
     double arm_ = 0.0, chain_ = 0.0;
     bool touching_ = false, wet_ = false, felt_ = false;
@@ -749,7 +763,7 @@ Door g_door;
     X(cia_x) X(cia_y) X(cia_y2) X(cia_z) X(cia_a) X(cia_c) X(cia_s) X(cia_chain) X(cia_arm) X(sw_x) X(sw_y) X(sw_y2) X(sw_z) X(sw_a) X(sw_c) X(sw_s) X(sw_chain) X(sw_arm) X(cw_x) X(cw_y) X(cw_y2) X(cw_z) X(cw_a) X(cw_c) X(cw_s) X(cw_chain) X(cw_arm) X(err_x) X(err_y) X(err_y2) X(err_z) X(err_a) X(err_c) X(err_s) X(err_chain) X(err_arm) X(al_x) X(al_y) X(al_y2) X(al_z) X(al_a) X(al_c) X(al_s) X(al_chain) X(al_arm) \
     X(min_x) X(min_y) X(min_y2) X(min_z) X(min_a) X(min_c) X(min_s) X(min_chain) X(min_arm) X(max_x) X(max_y) X(max_y2) X(max_z) X(max_a) X(max_c) X(max_s) X(max_chain) X(max_arm) X(trq_x) X(trq_y) X(trq_y2) X(trq_z) X(trq_a) X(trq_c) X(trq_s) X(trq_chain) X(trq_arm) X(skew) X(max_skew) X(squaring) X(tcp) \
     X(brake_fitted) X(brake_closed) X(brake_a_closed) X(torque_z) X(torque_a) X(mains) \
-    X(tool_held) X(tool_known) X(clamp_open) X(shutter) X(arm_low) X(pot_low) X(jaw_0) X(jaw_1) X(changer_state) X(changer_step) X(changer_crash) \
+    X(tool_held) X(tool_known) X(clamp_open) X(shutter) X(arm_low) X(arm_bolts) X(pot_low) X(jaw_0) X(jaw_1) X(changer_state) X(changer_step) X(changer_crash) \
     X(setter_on) X(setter_state) X(probe_on) X(probe_touch) X(probe_state) X(lock_mdeg) X(lock_ring) X(lock_state) X(table_turning) X(table_rpm) X(css) X(per_rev) \
     X(sync_on) X(sync_error) X(sync_peak) X(sync_limit) \
     X(gear_teeth) X(gear_module) X(gear_helix) X(gear_pressure) X(gear_side) X(gear_top) X(gear_bottom) X(gear_phase) X(gear_step) \
@@ -845,6 +859,7 @@ void refresh_state() {
     s.clamp_open    = static_cast<int32_t>(g_gear.clamp() * 1000.0f);
     s.shutter       = static_cast<int32_t>(g_gear.door() * 1000.0f);
     s.arm_low       = static_cast<int32_t>(g_gear.low() * 1000.0f);
+    s.arm_bolts     = static_cast<int32_t>(g_gear.bolts() * 1000.0f);
     s.pot_low       = static_cast<int32_t>(g_gear.pot() * 1000.0f);
     s.jaw_0         = g_gear.jaw(0);
     s.jaw_1         = g_gear.jaw(1);
@@ -1368,6 +1383,10 @@ SIM_EXPORT(sim_carry_on) int32_t sim_carry_on() { return machine::toolchanger::g
 // dead, 5 the belt of the chain has jumped a tooth.
 SIM_EXPORT(sim_test_pot) void sim_test_pot(int32_t how) {
     if (how >= 0 && how < static_cast<int32_t>(ToolGear::PotFault::Count)) g_gear.spoil_pot(static_cast<ToolGear::PotFault>(how));
+}
+// The jaws of the arm: 0 whole, 1 a bolt jams, 2 the switch for them is dead, 3 it is always on.
+SIM_EXPORT(sim_test_arm) void sim_test_arm(int32_t how) {
+    if (how >= 0 && how < static_cast<int32_t>(ToolGear::ArmFault::Count)) g_gear.spoil_arm(static_cast<ToolGear::ArmFault>(how));
 }
 // A tool comes out of the spindle (0) or was never in this pocket (1 on).
 SIM_EXPORT(sim_test_lose) void sim_test_lose(int32_t from) { if (from >= 0 && from <= static_cast<int32_t>(ToolGear::POCKETS)) g_gear.lose_tool(static_cast<size_t>(from)); }

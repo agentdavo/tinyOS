@@ -29,7 +29,7 @@ pockets.forEach((p, i) => {
     library: p.id, ext: p.ext, angle: p.angle, name: library[p.id].name });
 });
 text += row("changer", { pod: "magazine", arm_axis: 7, park: C.park, grip: C.grip, swap: C.swap, x: C.x, y: C.y, z: C.z, z_safe: C.safe, longest: C.longest, wide: C.wide, widest: C.widest, angle: C.angle,
-  lower: "arm_lower", arm_up: "arm_is_up", arm_down: "arm_is_down", pot: "pot_lower", pot_lift: "pot_lift", pot_up: "pot_is_up", pot_down: "pot_is_down", in_line: "pocket_in_line",
+  lower: "arm_lower", arm_up: "arm_is_up", arm_down: "arm_is_down", arm_locked: "arm_locked", pot: "pot_lower", pot_lift: "pot_lift", pot_up: "pot_is_up", pot_down: "pot_is_down", in_line: "pocket_in_line",
   unclamp: "tool_unclamp", clamped: "tool_clamped", unclamped: "tool_unclamped", empty: "tool_missing", door: "magazine_door", door_opened: "magazine_open", door_shut: "magazine_shut" });
 text += row("setter", { kind: "laser", x: S.x, y: S.y, z: S.z, radius: 0, z_safe: C.safe, signal: "tool_setter" });
 text += row("probe", { output: "probe_on", signal: "probe_touch", error: "probe_error", battery: "probe_battery" });

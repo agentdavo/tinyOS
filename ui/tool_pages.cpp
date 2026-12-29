@@ -571,7 +571,7 @@ void text(int bind, char* out, size_t size) noexcept {
         case ByHand:
             if (!changer.present()) { k_snprintf(out, size, "---"); return; }
             k_snprintf(out, size, "POT %s  ARM %.2f %s  SHUTTER %s  TOOL %s", changer.pot_up() ? "UP" : "DOWN", static_cast<double>(changer.arm()),
-                       changer.arm_up() ? "UP" : "DOWN", changer.door_open() ? "OPEN" : "SHUT", changer.clamp_open() ? "LOOSE" : "CLAMPED");
+                       changer.arm_up() ? "UP" : changer.arm_locked() ? "DOWN, LOCKED" : "NOT LOCKED", changer.door_open() ? "OPEN" : "SHUT", changer.clamp_open() ? "LOOSE" : "CLAMPED");
             return;
         case ArmAngle:
         case ArmPark:

@@ -3,7 +3,7 @@
 // Tests the tool changer, the tool setter and the table as a lathe spindle of the
 // simulated machine. Its chain, arm, clamp and setter know nothing of the control's
 // plans: a step in the wrong order is a crash code. Parts run on their own:
-// Usage: node scripts/wasm_tools_test.js [change|arm|wide|picked|teach|by_hand|pot|life|stops|stops2|measure1|measure2|measure3|laser|pin|cycles1|cycles2|turning|lock|alarms|health|health2 ...]
+// Usage: node scripts/wasm_tools_test.js [change|arm|wide|picked|teach|by_hand|pot|jaws|life|stops|stops2|measure1|measure2|measure3|laser|pin|cycles1|cycles2|turning|lock|alarms|health|health2 ...]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -375,6 +375,59 @@ const parts = {
     run(b, "T9 M6", (q, ms) => { if (q.changer_step === 7 && since < 0) since = ms; return since < 0 || ms < since + 50; });
     b.estop(); b.step(3000);
     check("E-STOP leaves the pot down with the arm at it", b.state().pot_low === 1000 && !b.state().changer_crash, `${b.state().pot_low}`);
+  },
+  // The bolts across the jaws of the arm, and how gently it swings what they hold.
+  async jaws() {
+    for (const [name, how, from, want] of [
+      ["a bolt jams: the arm does not swing", 1, 0, /no arm_locked/],
+      ["the switch for the bolts is always on", 3, 0, /arm_locked is on with the arm up/],
+      ["the switch goes dead while the arm swaps: it stops", 2, 9, /not locked: no arm_locked/],
+    ]) {
+      const os = await machine();
+      if (!from) os.x.sim_test_arm(how);
+      let s = run(os, "T9 M6", (q) => { if (from && q.changer_step === from - 1 && angle(os) > 120) os.x.sim_test_arm(how); }, 25);
+      const at = angle(os), held = from ? at > 121 && at < 260 : Math.abs(at - Tools.CHANGER.grip) < 0.05;
+      check(name, s.program_state === 7 && want.test(os.faultText()) && s.changer_state === 2 && held && !s.changer_crash, `${os.faultText()}, arm at ${at.toFixed(1)}`);
+      os.x.sim_test_arm(0); os.reset(); os.step(500);
+      const on = os.x.sim_carry_on();
+      for (let ms = 0; ms < 20000; ms += 5) { os.step(5); if (os.state().changer_state !== 1) break; }
+      s = os.state();
+      check("  put right, it is finished", on === 1 && s.changer_state === 0 && s.tool_held === 9 && !s.changer_crash, `state ${s.changer_state}, T${s.tool_held}, crash ${s.changer_crash}`);
+    }
+    // Every cycle of the half turn: from rest to rest, never over the limits, slow at the end.
+    const U = 10000, DT = 0.25e-3;
+    const swing = (os, each) => {
+      os.loadProgram("G90 G54\nT9 M6\nM30\n"); os.start();
+      while (os.state().changer_step !== 8) os.step(1);
+      const at = [os.state().cmd_arm / U];
+      for (let n = 0; n < 40000 && os.state().changer_step === 8; ++n) { if (each) each(n, at); os.step(0.25); at.push(os.state().cmd_arm / U); }
+      const v = at.slice(1).map((q, i) => (q - at[i]) / DT), a = v.slice(40).map((q, i) => (q - v[i]) / DT / 40);    // over 10 ms: one count more or less in a cycle is 1600 degrees/s2
+      return { at, v, top: Math.max(...v), up: Math.max(...a), down: Math.min(...a), back: Math.min(...v), time: v.filter((q) => q > 0).length * DT };
+    };
+    let os = await machine(), m = swing(os);
+    const last = m.v.length - 1 - [...m.v].reverse().findIndex((q) => q > 0), slow = m.at.findIndex((q) => q > 269);
+    check("the half turn keeps to its speed and acceleration", m.top <= 601 && m.up < 3080 && m.down > -3080 && m.back >= 0, `${m.time.toFixed(3)} s, ${m.top.toFixed(0)} degrees/s, ${m.up.toFixed(0)} and ${m.down.toFixed(0)} degrees/s2`);
+    check("the last degree takes its time", (last - slow) * DT > 0.05 && m.v[last - 40] < 1.5, `${((last - slow) * DT * 1000).toFixed(0)} ms, ${m.v[last - 40].toFixed(2)} degrees/s 10 ms before the end`);
+    // HOLD in the middle: it comes to rest within its limits, and the rest of the curve follows.
+    os = await machine(); let rest = 0;
+    m = swing(os, (n, at) => { if (n === 1200) os.hold(); if (n === 4000) { rest = at[at.length - 1]; } if (n === 4400) { check("HOLD stops the arm on its way", at[at.length - 1] === rest && rest > 95 && rest < 265, rest.toFixed(1)); os.start(); } });
+    check("and lets it go on", Math.abs(m.at[m.at.length - 1] - 270) < 0.01 && m.back >= 0 && m.down > -3300 && m.up < 3300 && !os.state().changer_crash, `${m.up.toFixed(0)} and ${m.down.toFixed(0)} degrees/s2`);
+    // An E-STOP in the first moments, before the arm has any speed: the move must not come back later.
+    const woke = [];
+    for (const wait of [0, 0.25, 0.5, 1, 2, 4]) {
+      os = await machine();
+      run(os, "T9 M6", (q) => q.changer_step !== 7);
+      while (os.state().changer_step !== 8) os.step(0.25);
+      os.step(wait); os.estop(); os.step(1500); os.reset(); os.step(2000);
+      if (Math.abs(angle(os) - Tools.CHANGER.grip) > 0.2) woke.push(`${wait} ms: ${angle(os).toFixed(1)}`);
+    }
+    check("E-STOP as the swing begins: it does not go on by itself after RESET", woke.length === 0, woke.join(", "));
+    // E-STOP while it swings two tools: it stands, holds them, and the change goes on.
+    os = await machine();
+    run(os, "T9 M6", (q) => q.changer_step !== 8 || angle(os) < 170);
+    os.estop(); os.step(2000);
+    const s = os.state(), a1 = angle(os);
+    check("E-STOP in the swing: the tools stay in their jaws", s.jaw_0 && s.jaw_1 && s.arm_bolts === 1000 && !s.changer_crash && a1 < 268, `stood at ${a1.toFixed(1)}`);
   },
   // The third switch of the drawbar: closed on nothing.
   // The sensors of the spindle: what a healthy one says, and what each fault does.
