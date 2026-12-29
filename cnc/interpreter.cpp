@@ -806,7 +806,8 @@ static bool queue_move(Runtime::ChannelState& state, size_t channel, uint64_t ma
     if (!within_travel(state, channel, mask, targets)) return false;
     motion::MoveInfo info{};
     if (!rapid && state.per_rev) {
-        const int by = state.table_on ? table_axis() : spindle_axis();
+        const bool hob_feed = state.gear.hob && state.gear.cutting;
+        const int by = state.table_on && !hob_feed ? table_axis() : spindle_axis();
         if (by < 0 || (state.table_on ? !state.css && state.table_rpm == 0 : !state.spindle_on || state.spindle == 0)) {
             set_fault(state, "G95: the spindle does not turn");
             return false;
@@ -2126,35 +2127,16 @@ static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, si
     const auto& tilt = m.axis(g.axis[3]);
     const int roomy = tilt.sw_limits_active && -static_cast<int64_t>(tilt.sw_limit_neg_counts) > tilt.sw_limit_pos_counts ? -1 : 1;
     if (hob) {
-        // M81 I teeth K normal module J signed helix R pressure P starts.
-        // Reference only: 90 x 107 x 32 RH, 14 gashes. Starts set the
-        // electronic ratio. The gashes only affect edge-passage frequency.
-        if (g.gear.teeth < 18 || g.gear.teeth > 32 || parsed.k_word != 4 ||
-            !parsed.has_p || (parsed.p_float != 1 && parsed.p_float != 2) ||
-            (parsed.has_r && parsed.r_word != 20) || g.gear.helix < -10*kDeg || g.gear.helix > 10*kDeg)
-            return "I18..32 K4 J-10..10 R20 P1..2";
+        if (const char* wrong = gear::plan_hob(g.gear, parsed.has_p ? parsed.p_float : 0, g.setup)) return wrong;
+        if (tool.kind != offsets::ToolKind::Hob || tool.radius != gear::kHobDiameter / 2 || tool.length + machine::toolpods::g_service.changer().gauge_zero != 120)
+            return "load the 50 mm simulation hob (T18 M6)";
         g.hob = true;
-        g.gear.cutter_teeth = static_cast<int>(parsed.p_word);
-        g.gear.cutter_radius = 45;
-        const double sn = parsed.p_float * 4.0 / 80.0;
-        g.gear.cutter_helix = kernel::util::math::atan2_d(sn, sqrt_d(1-sn*sn));
-        double sw, cw;
-        sincos_d(g.gear.helix,sw,cw);
-        g.setup.tilt = -90*kDeg + g.gear.cutter_helix - g.gear.helix;
-        g.setup.spindle = -1; // positive mathematical S, M4
-        g.setup.ratio_num = -g.gear.cutter_teeth;
-        g.setup.ratio_den = g.gear.teeth;
-        g.setup.pitch_radius = 2.0*g.gear.teeth/cw;
-        g.setup.centre = g.setup.pitch_radius + 40;
-        g.setup.depth = 9;
-        g.setup.overrun = 29;
-        g.setup.turns_per_mm = sw / (kPiD * 4.0 * g.gear.teeth);
     } else if (const char* wrong = gear::plan(g.gear, roomy * leans, g.setup)) return wrong;
     g.tilt = counts(leans * g.setup.tilt / kDeg);
 
     // The work turns about the table's axis, whatever the work offset says of X and Y.
-    // Virtual hob mid-plane at gauge length 100, work centre 50 above G54.
-    const int32_t tool_vec[3] = {0, 0, counts(hob ? 100 : tool.length)};
+    // T18 mid-plane is 20 mm above its tip. Tool offsets already subtract the gauge zero.
+    const int32_t tool_vec[3] = {0, 0, counts(hob ? tool.length - 20 : tool.length)};
     const int32_t zero = work_offset_counts(state, 'Z', g.axis[2]) + state.g92_offset[2] + (hob ? counts(50) : 0);
     runtime.compute_tcp_target(none, none, 0, 0, 0, p);
     runtime.compute_tcp_target(none, none, 0, 0, counts(180.0), q);
@@ -2410,7 +2392,12 @@ static bool advance_skiving(Runtime::ChannelState& state, size_t channel, uint64
             gear_place(g, gear_centre(g, s), s, targets);
             const bool was = state.per_rev;
             state.per_rev = true;
-            const bool ok = queue_move(state, channel, x | y | z, targets, false, (high - low) / g.chords / g.feed);
+            // G95 reads integer rpm. Reference the hob spindle so 10.8 work
+            // rpm is not truncated to 10. On the descending stroke one mm
+            // needs 1/F work turns plus the helix correction in master space.
+            double turns = (high - low) / g.chords / g.feed;
+            if (g.hob) turns *= (1 + g.feed*g.setup.turns_per_mm) * g.gear.teeth / g.gear.cutter_teeth;
+            const bool ok = queue_move(state, channel, x | y | z, targets, false, turns);
             state.per_rev = was;
             if (g.chord >= g.chords) g.step = 6;
             return ok;

@@ -141,6 +141,11 @@ const SimTools = (() => {
   // data: the sizes are ours.
   item("-", "C4-CAL-PIN-6", "CAL PIN 6", "master", 0, [{ part: "arbor", l: 50, d: 24 }, cut("pin", 6, 30)], { est: 1, corner: 3 });
 
+  // Simulated T18. The mid-plane is 100 mm from gauge. The envelope is
+  // common to the interchangeable module/start variants selected on M81.
+  item("-", "RH-HOB-50-22", "HOB 50 B22 RH", "hob", 40,
+    [{ part: "arbor", d: 36, l: 40 }, { ...cut("hob", 50, 40), bore: 22, gashes: 14 }], { est: 1 });
+
   library.forEach((t, i) => {
     const last = t.stack[t.stack.length - 1];
     t.id = i;
@@ -159,7 +164,7 @@ const SimTools = (() => {
   const pockets = [
     ...["END MILL 10", "END MILL 6", "END MILL 8", "END MILL 12", "INSERT MILL 16", "SKIVE M2 Z17", "SKIVE M1 Z17 20R",
       "SKIVE M2 Z17 20R", "SHELL MILL 40", "BALL MILL 6", "BALL MILL 10", "DRILL 3.3", "DRILL 5"].map(chuck),
-    ...["C4PCLNR17090-0904", "C4-CAL-PIN-6"].map(code), ...["DRILL 10.2", "DRILL 12", "SPOT DRILL 10", "SLOT MILL 4", "RMP400 PROBE"].map(chuck),
+    ...["C4PCLNR17090-0904", "C4-CAL-PIN-6"].map(code), ...["DRILL 10.2", "DRILL 12", "HOB 50 B22 RH", "SLOT MILL 4", "RMP400 PROBE"].map(chuck),
     ...["C4-PCLNR-27050-12", "C4-PCLNL-27050-12", "PSC40-MWLNR-27050-08", "C4ADJNR27050-15N"].map(code),
     null, chuck("FACE MILL 80"), null, code("C4-SRSCR-27050-10"),
   ].map((id) => id === null ? null : ({ id, ext: library[id].ext, angle: library[id].kind === "turn" ? 180 : 0 }));
@@ -239,6 +244,35 @@ const SimTools = (() => {
 
   /** What can run into the work, as cylinders along the axis from the tip: r, from,
    *  to. The one with `cuts` is the cutter; a turning head has none. */
+  // T18 visual envelope shared by the chain, spindle and gear simulator.
+  function hobTeeth(THREE, module=2, starts=1, gashes=14) {
+    const tau=2*Math.PI, pitch=25-1.25*module, root=25-2.25*module;
+    const leadAngle=Math.asin(module*starts/(2*pitch)), rows=Math.ceil(16/(Math.PI*module))+2;
+    // Each relieved trapezoidal edge follows the same right-hand thread.
+    // Build a single indexed mesh for all rows to keep the preview light.
+    const verts=[],ids=[],lead=tau*module/2/Math.cos(leadAngle);
+    for(let g=0;g<gashes;g++){
+      const a=tau*g/gashes;
+      for(let n=-rows;n<=rows;n++){
+        const z=lead*(n+starts*(g/gashes-.5));
+        if(Math.abs(z)+1.25*module>16)continue;
+        const start=verts.length/3;
+        for(const face of [0,1]){
+          const theta=a-face*.26;
+          for(const [r,sign] of [[root,-1],[25,-1],[25,1],[root,1]]){
+            const d=(module*Math.PI/4-(r-pitch)*Math.tan(Math.PI/9))/Math.cos(leadAngle);
+            verts.push((r-face*.2*module)*Math.cos(theta),(r-face*.2*module)*Math.sin(theta),z+sign*d-face*.26*starts*lead/tau);
+          }
+        }
+        for(const [a,b,c,d] of [[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]])
+          ids.push(start+a,start+b,start+c,start+a,start+c,start+d);
+      }
+    }
+    const teeth=new THREE.BufferGeometry();
+    teeth.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));teeth.setIndex(ids);
+    return teeth;
+  }
+
   function solids(t, ext) {
     const out = [], stack = ext ? [{ part: "ext", l: ext, d: PSC.flange }, ...t.stack] : t.stack;
     let z = t.length + ext;                        // from the tip up to this part's top
@@ -447,6 +481,12 @@ const SimTools = (() => {
               m.position.x = (r - 3) * Math.cos(a); m.position.y = (r - 3) * Math.sin(a); m.rotation.z = a;
             }
           }
+          if (p.shape === "hob") {
+            rod(g, M.steel, 16, 16, end, z);
+            rod(g, M.black, p.bore/2, p.bore/2, end-.1, end+.1);
+            rod(g, M.castingDark, r-4.5, r-4.5, end+4, z-4);
+            add(g, hobTeeth(THREE, 2, 1, p.gashes), M.ground, end+p.l/2);
+          }
           if (p.shape === "skive") {
             rod(g, M.steel, r * 0.6, r * 0.75, end + 12, z);
             add(g, skivingCutter(THREE, p, 12), M.ground, end);
@@ -459,6 +499,6 @@ const SimTools = (() => {
     }
     return { build, shank, flange, nose };
   }
-  return { library, pockets, EXTENSIONS, PSC, ZERO_LENGTH, CHANGER, SETTER, outline, solids, edge, meshes };
+  return { library, pockets, EXTENSIONS, PSC, ZERO_LENGTH, CHANGER, SETTER, outline, solids, edge, meshes, hobTeeth };
 })();
 if (typeof module !== "undefined") module.exports = SimTools;

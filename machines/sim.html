@@ -118,19 +118,20 @@
     <div class="row" style="margin-bottom:8px"><label>Demo <select id="demo">
       <option value="demo_5axis.ngc" data-stock="block">5-axis milling</option>
       <option value="demo_millturn.ngc" data-stock="round">Turning, drilling and milling</option>
-      <option value="demo_gear_both.ngc" data-stock="both" data-material="steel">Steel gear, helical teeth outside and inside</option>
-      <option value="demo_gear.ngc" data-stock="gear">Helical gear, skived</option>
+      <option value="demo_gear_both.ngc" data-stock="both" data-material="steel">Power skiving · steel gear, outside + inside</option>
+      <option value="demo_gear.ngc" data-stock="gear">Power skiving · helical gear</option>
       <option value="demo_shape.ngc" data-stock="shape" data-look="work" data-material="steel">Spur involute · solid blank</option>
       <option value="demo_shape_helix.ngc" data-stock="shape_helix" data-look="work" data-material="steel">Helical involute · solid + crown</option>
-      <option value="demo_ring.ngc" data-stock="ring">Ring gear, skived</option>
+      <option value="demo_ring.ngc" data-stock="ring">Power skiving · ring gear</option>
       <option value="demo_tools.ngc" data-stock="block" data-look="pot">Watch the tools being changed</option>
       <option value="demo_probe.ngc" data-stock="block" data-crooked="1">Probe a crooked block, mill it, check it</option>
       <option value="demo_probe_cal.ngc" data-stock="gauge">Calibrate the probe in a ring gauge</option>
       <option value="demo_ball.ngc" data-stock="ball" data-errors="1">Find the errors of all five axes with a ball (18 minutes, try 10×)</option></select></label></div>
+    <button id="hobOpen" style="width:100%;margin-top:8px;background:#195362;color:#fff">Hobbing · T18 · Ø50 / 22 mm · module ≤ 2</button>
+    <p class="note">Touchscreen setup · OFFSETS → SKIVE or HOBBING</p>
     <div id="shapeStudy" hidden>
       <strong id="shapeTitle"></strong>
       <p class="note">Solid disc · 20 teeth · normal module 4 · 20° pressure angle · 4 mm face · 80 µm rough step · 20 µm finish stock</p>
-      <button id="hobOpen" style="width:100%;margin-top:8px;background:#195362;color:#fff">View rotating hob · S + C</button>
       <h2 style="margin:10px 0 0">Locked spindle · axial shaping</h2>
       <canvas id="shapePlot" width="576" height="344" style="width:100%;display:block;margin:8px 0;border-radius:5px" aria-label="Planned top section and magnified tooth space"></canvas>
       <label>Preview <input id="shapeSeek" type="range" min="0" max="11040" aria-label="Preview completed strokes" style="flex:1"></label>
@@ -254,31 +255,32 @@
   <h1>Rotating hob · <span id="hobName"></span></h1>
   <p id="hobInfo"></p>
   <form id="hobSettings" style="margin:10px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px">
+    <label>Module <input name="module" type="number" min="0.5" max="2" step="0.01" required></label>
     <label>Gear teeth <input name="teeth" type="number" min="18" max="32" required></label>
     <label>Helix ° <input name="beta" type="number" min="-10" max="10" step="0.01" required></label>
     <label>RH starts <select name="starts"><option>1</option><option>2</option></select></label>
-    <label>Vc m/min <input name="vc" type="number" min="17" max="84.8" step="0.1" required></label>
+    <label>Vc m/min <input name="vc" type="number" min="10" max="47.1" step="0.1" required></label>
     <label>Rough F <input name="rough" type="number" min=".05" max="1" step=".01" required></label>
     <label>Finish F <input name="finish" type="number" min=".05" max="1" step=".01" required></label>
     <label>Sync µm <input name="sync" type="number" min=".5" max="200" step=".5" required></label>
     <button type="submit">Calculate</button>
   </form>
   <p id="hobError" class="note" role="alert"></p>
-  <p class="note">Normal module 4 · 20° pressure · 4 mm face · feeds in mm per table turn · helix + right / − left</p>
+  <p class="note">T18 · Ø50 mm · 22 mm bore · normal module 0.5–2 · 20° pressure · 4 mm face · feeds in mm per table turn · helix + right / − left</p>
   <p id="hobCalc"></p>
   <div style="display:grid;grid-template-columns:3fr 2fr;gap:8px;margin-top:8px">
     <textarea id="hobCode" readonly aria-label="Calculated simulation program" style="height:150px"></textarea>
     <div><div class="row"><button id="hobStart">Run miniOS</button><button id="hobSave">Save .ngc</button></div>
     <p id="hobTelemetry" role="status" style="font:12px/1.6 var(--mono);margin-top:8px"></p></div>
   </div>
-  <canvas id="hobView" style="width:100%;display:block;margin:12px 0;border-radius:6px" aria-label="Rotating single-start hob and synchronised workpiece"></canvas>
+  <canvas id="hobView" style="width:100%;display:block;margin:12px 0;border-radius:6px" aria-label="Rotating RH hob and synchronised workpiece"></canvas>
   <div class="row"><button id="hobRun">Rotate</button>
     <input id="hobPosition" aria-label="Traverse time in seconds" type="range" min="0" step="0.1" style="flex:1">
   </div>
   <p id="hobReadout" style="font-family:var(--mono);margin:8px 0"></p>
   <p id="hobTime"></p>
   <p id="hobFit" style="margin:8px 0;color:#8a3c18"></p>
-  <p class="note">Simulation only · coupling released · Ø90 × 107 mm reference hob. Drag the time slider to inspect the two traverses. Preview excludes returns. Run miniOS starts a separate controller with a virtual 100 mm fixture. Gear envelope is illustrative. No flank crown or peak gash loads are modelled.</p>
+  <p class="note">Simulation only · coupling released · Ø50 × 40 mm virtual hob with 22 mm bore. Drag the time slider to inspect the two traverses. Preview excludes returns. Run miniOS starts a separate controller with a virtual 100 mm fixture. Drive load is simulated. S includes estimated cutting torque. C shows friction and acceleration only. No speed droop, crown or peak gash load model.</p>
 </dialog>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/OrbitControls.js"></script>

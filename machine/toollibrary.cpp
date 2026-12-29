@@ -60,7 +60,7 @@ size_t Service::load_tsv(const char* buf, size_t len) noexcept {
             if (key == "code") copy(it.code, value);
             else if (key == "maker") copy(it.maker, value);
             else if (key == "name") copy(it.name, value);
-            else if (key == "kind") it.kind = value == "turn" ? ToolKind::Turn : value == "drill" ? ToolKind::Drill : value == "probe" ? ToolKind::Probe : value == "skive" ? ToolKind::Skive : value == "master" ? ToolKind::Master : ToolKind::Mill;
+            else if (key == "kind") it.kind = value == "turn" ? ToolKind::Turn : value == "drill" ? ToolKind::Drill : value == "probe" ? ToolKind::Probe : value == "hob" ? ToolKind::Hob : value == "skive" ? ToolKind::Skive : value == "master" ? ToolKind::Master : ToolKind::Mill;
             else if (key == "insert") it.insert = value.empty() ? 0 : value[0];
             else if (key == "length") it.length = number(value);
             else if (key == "radius") it.radius = number(value);

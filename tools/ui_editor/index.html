@@ -254,7 +254,8 @@ const BIND_GROUPS = {
             "program:5:name","program:5:size","program:5:selected","program:5:loaded",
             "program:6:name","program:6:size","program:6:selected","program:6:loaded",
             "program:7:name","program:7:size","program:7:selected","program:7:loaded"],
-  Gear:    ["gear:selected","gear:value","gear:cutter","gear:check","gear:tolerance","gear:lock","gear:error",
+  Hobbing: ["gear:estimate","gear:hob:field:0:selected","gear:hob:field:0:value","gear:hob:field:1:selected","gear:hob:field:1:value","gear:hob:field:2:selected","gear:hob:field:2:value","gear:hob:field:3:selected","gear:hob:field:3:value","gear:hob:field:4:selected","gear:hob:field:4:value","gear:hob:field:5:selected","gear:hob:field:5:value","gear:hob:field:6:selected","gear:hob:field:6:value","gear:hob:field:7:selected","gear:hob:field:7:value","gear:hob:name","gear:hob:current","gear:hob:blank","gear:hob:motion","gear:hob:speed","gear:hob:ratio","gear:hob:rates","gear:hob:times","gear:hob:first","gear:hob:second","gear:hob:status"],
+  Gear:    ["gear:load","gear:selected","gear:value","gear:cutter","gear:check","gear:tolerance","gear:lock","gear:error",
             "gear:peak","gear:limit","gear:spindle","gear:table","gear:progress","gear:message","gear:code1",
             "gear:code2","gear:set0","gear:set1","gear:use0","gear:use1","gear:hint","gear:field:0:value",
             "gear:field:0:selected","gear:field:1:value","gear:field:1:selected","gear:field:2:value","gear:field:2:selected","gear:field:3:value","gear:field:3:selected",
@@ -390,6 +391,7 @@ const ACTION_GROUPS = {
           "probe:wizard:start","probe:wizard:abort",
           "probe:wizard:accept","probe:wizard:reject"],
   Macro: ["macro:prev","macro:next","macro:run","macro:abort"],
+  Hobbing: ["gear:hob:spur","gear:hob:helix","gear:hob:field:0","gear:hob:field:1","gear:hob:field:2","gear:hob:field:3","gear:hob:field:4","gear:hob:field:5","gear:hob:field:6","gear:hob:field:7","gear:hob:step:-100","gear:hob:step:-10","gear:hob:step:-1","gear:hob:step:+1","gear:hob:step:+10","gear:hob:step:+100","gear:hob:write"],
   Gear: ["gear:set:0","gear:use:0","gear:set:1","gear:use:1","gear:field:0","gear:field:1","gear:field:2",
          "gear:field:3","gear:field:4","gear:field:5","gear:field:6","gear:field:7","gear:field:8","gear:field:9",
          "gear:field:10","gear:field:11","gear:field:12","gear:field:13","gear:field:14","gear:field:15","gear:field:16",
@@ -1459,12 +1461,13 @@ include	page=bottom_nav
 # ============================================================
 page	id=tool_tabs	title=Tool Tabs
 panel	id=ttabs_root	x=20	y=72	w=1040	h=76	bg=#0C1322	border=#2D3B50
-button	id=ttab_offsets	parent=ttabs_root	x=26	y=78	w=164	h=64	text=OFFSETS	bg=#182234	color=#CBD5E1	action=goto:offsets	scale=2	focus=1080
-button	id=ttab_tools	parent=ttabs_root	x=198	y=78	w=164	h=64	text=TOOLS	bg=#182234	color=#CBD5E1	action=goto:tools	scale=2	focus=1082
-button	id=ttab_changer	parent=ttabs_root	x=370	y=78	w=164	h=64	text=CHANGER	bg=#182234	color=#CBD5E1	action=goto:changer	scale=2	focus=1084
-button	id=ttab_millturn	parent=ttabs_root	x=542	y=78	w=164	h=64	text=MILL-TURN	bg=#182234	color=#CBD5E1	action=goto:millturn	scale=2	focus=1086
-button	id=ttab_gear	parent=ttabs_root	x=714	y=78	w=164	h=64	text=GEAR	bg=#182234	color=#CBD5E1	action=goto:gear	scale=2	focus=1088
-button	id=ttab_measure	parent=ttabs_root	x=886	y=78	w=164	h=64	text=PROBE	bg=#182234	color=#CBD5E1	action=goto:measure	scale=2	focus=1090
+button	id=ttab_offsets	parent=ttabs_root	x=26	y=78	w=148	h=64	text=OFFSETS	bg=#182234	color=#CBD5E1	action=goto:offsets	scale=2	focus=1080
+button	id=ttab_tools	parent=ttabs_root	x=180	y=78	w=130	h=64	text=TOOLS	bg=#182234	color=#CBD5E1	action=goto:tools	scale=2	focus=1082
+button	id=ttab_changer	parent=ttabs_root	x=316	y=78	w=148	h=64	text=CHANGER	bg=#182234	color=#CBD5E1	action=goto:changer	scale=2	focus=1084
+button	id=ttab_millturn	parent=ttabs_root	x=470	y=78	w=170	h=64	text=MILL/TURN	bg=#182234	color=#CBD5E1	action=goto:millturn	scale=2	focus=1086
+button	id=ttab_gear	parent=ttabs_root	x=646	y=78	w=136	h=64	text=SKIVE	bg=#182234	color=#CBD5E1	action=goto:gear	scale=2	focus=1088
+button	id=ttab_hob	parent=ttabs_root	x=788	y=78	w=140	h=64	text=HOBBING	bg=#182234	color=#CBD5E1	action=goto:hob	scale=2	focus=1094
+button	id=ttab_measure	parent=ttabs_root	x=934	y=78	w=120	h=64	text=PROBE	bg=#182234	color=#CBD5E1	action=goto:measure	scale=2	focus=1090
 
 # ============================================================
 # tools -- the tool table, the tool library and measuring. Every tools: bind
@@ -2010,22 +2013,22 @@ include	page=bottom_nav
 # gear -- power skiving: the gear, its program and the lock between spindle and
 # table. Every gear: bind and action is in ui/gear_page.cpp.
 # ============================================================
-page	id=gear	title=Gear
+page	id=gear	title=Power skiving
 panel	id=ge_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
-label	id=ge_root_title	parent=ge_root	x=40	y=20	w=1000	h=40	text=GEAR SKIVING	bg=#080D18	color=#F8FAFC	align=center	scale=2
+label	id=ge_root_title	parent=ge_root	x=40	y=20	w=1000	h=40	text=POWER SKIVING    /    M86   M87   M88	bg=#080D18	color=#F8FAFC	align=center	scale=2
 include	page=tool_tabs
 
 # --- the teeth outside and inside, their cutter (y=164, h=1012) ---
 panel	id=ge_data_panel	parent=ge_root	x=20	y=164	w=1040	h=1012	bg=#111827	border=#2D3B50
-button	id=ge_set_0	parent=ge_root	x=40	y=176	w=250	h=64	text=TEETH OUTSIDE	bg=#334155	color=#F8FAFC	scale=2	active_if=gear:set0:1	focus=1300
+button	id=ge_set_0	parent=ge_root	x=40	y=176	w=250	h=64	text=EXTERNAL	bg=#334155	color=#F8FAFC	scale=2	active_if=gear:set0:1	focus=1300
 button	id=ge_use_0	parent=ge_root	x=298	y=176	w=234	h=64	text=---	bg=#334155	color=#F8FAFC	scale=2	bind=gear:use0	active_if=gear:use0:1	focus=1302
-button	id=ge_set_1	parent=ge_root	x=548	y=176	w=250	h=64	text=TEETH INSIDE	bg=#334155	color=#F8FAFC	scale=2	active_if=gear:set1:1	focus=1304
+button	id=ge_set_1	parent=ge_root	x=548	y=176	w=250	h=64	text=INTERNAL	bg=#334155	color=#F8FAFC	scale=2	active_if=gear:set1:1	focus=1304
 button	id=ge_use_1	parent=ge_root	x=806	y=176	w=234	h=64	text=---	bg=#334155	color=#F8FAFC	scale=2	bind=gear:use1	active_if=gear:use1:1	focus=1306
 button	id=ge_f_0	parent=ge_root	x=40	y=250	w=262	h=60	text=TEETH	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:0:selected:1	focus=1308
 label	id=ge_v_0	parent=ge_root	x=310	y=250	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:0:value	align=center	scale=2
 button	id=ge_f_1	parent=ge_root	x=40	y=316	w=262	h=60	text=HAND	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:1:selected:1	focus=1310
 label	id=ge_v_1	parent=ge_root	x=310	y=316	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:1:value	align=center	scale=2
-button	id=ge_f_2	parent=ge_root	x=40	y=382	w=262	h=60	text=MODULE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:2:selected:1	focus=1312
+button	id=ge_f_2	parent=ge_root	x=40	y=382	w=262	h=60	text=NORMAL MODULE	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:2:selected:1	focus=1312
 label	id=ge_v_2	parent=ge_root	x=310	y=382	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:2:value	align=center	scale=2
 button	id=ge_f_3	parent=ge_root	x=40	y=448	w=262	h=60	text=HELIX	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:3:selected:1	focus=1314
 label	id=ge_v_3	parent=ge_root	x=310	y=448	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:3:value	align=center	scale=2
@@ -2037,13 +2040,13 @@ button	id=ge_f_6	parent=ge_root	x=40	y=646	w=262	h=60	text=UPPER END Z	bg=#1E3A8
 label	id=ge_v_6	parent=ge_root	x=310	y=646	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:6:value	align=center	scale=2
 button	id=ge_f_7	parent=ge_root	x=548	y=250	w=262	h=60	text=LOWER END Z	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:7:selected:1	focus=1322
 label	id=ge_v_7	parent=ge_root	x=818	y=250	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:7:value	align=center	scale=2
-button	id=ge_f_8	parent=ge_root	x=548	y=316	w=262	h=60	text=RPM	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:8:selected:1	focus=1324
+button	id=ge_f_8	parent=ge_root	x=548	y=316	w=262	h=60	text=SPINDLE RPM	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:8:selected:1	focus=1324
 label	id=ge_v_8	parent=ge_root	x=818	y=316	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:8:value	align=center	scale=2
-button	id=ge_f_9	parent=ge_root	x=548	y=382	w=262	h=60	text=FEED	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:9:selected:1	focus=1326
+button	id=ge_f_9	parent=ge_root	x=548	y=382	w=262	h=60	text=mm / WORK REV	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:9:selected:1	focus=1326
 label	id=ge_v_9	parent=ge_root	x=818	y=382	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:9:value	align=center	scale=2
 button	id=ge_f_10	parent=ge_root	x=548	y=448	w=262	h=60	text=PASSES	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:10:selected:1	focus=1328
 label	id=ge_v_10	parent=ge_root	x=818	y=448	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:10:value	align=center	scale=2
-button	id=ge_f_11	parent=ge_root	x=548	y=514	w=262	h=60	text=LAST PASS	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:11:selected:1	focus=1330
+button	id=ge_f_11	parent=ge_root	x=548	y=514	w=262	h=60	text=LAST PASS mm	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:11:selected:1	focus=1330
 label	id=ge_v_11	parent=ge_root	x=818	y=514	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:11:value	align=center	scale=2
 button	id=ge_f_12	parent=ge_root	x=548	y=580	w=262	h=60	text=CROWN um	bg=#1E3A8A	color=#F8FAFC	scale=2	active_if=gear:field:12:selected:1	focus=1332
 label	id=ge_v_12	parent=ge_root	x=818	y=580	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:field:12:value	align=center	scale=2
@@ -2069,19 +2072,21 @@ button	id=ge_s_2	parent=ge_root	x=376	y=1024	w=160	h=60	text=-1	bg=#334155	color
 button	id=ge_s_3	parent=ge_root	x=544	y=1024	w=160	h=60	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1354
 button	id=ge_s_4	parent=ge_root	x=712	y=1024	w=160	h=60	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1356
 button	id=ge_s_5	parent=ge_root	x=880	y=1024	w=160	h=60	text=+100	bg=#334155	color=#F8FAFC	scale=2	focus=1358
-button	id=ge_write	parent=ge_root	x=40	y=1092	w=1000	h=76	text=WRITE THE PROGRAM SKIVE.NGC	bg=#15803D	color=#F8FAFC	scale=2	focus=1360
+button	id=ge_write	parent=ge_root	x=40	y=1092	w=1000	h=76	text=WRITE SKIVE.NGC	bg=#15803D	color=#F8FAFC	scale=2	focus=1360
 
 # --- what comes of it, and the code (y=1184, h=206) ---
 panel	id=ge_out_panel	parent=ge_root	x=20	y=1184	w=1040	h=206	bg=#111827	border=#2D3B50
-label	id=ge_check	parent=ge_root	x=40	y=1190	w=1000	h=44	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:check	align=center	scale=2
-label	id=ge_hint	parent=ge_root	x=40	y=1238	w=1000	h=44	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:hint	align=center	scale=2
-label	id=ge_code1	parent=ge_root	x=40	y=1290	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:code1	align=center	scale=2
-label	id=ge_code2	parent=ge_root	x=40	y=1338	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:code2	align=center	scale=2
+label	id=ge_check	parent=ge_root	x=40	y=1190	w=1000	h=36	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:check	align=center	scale=2
+label	id=ge_estimate	parent=ge_root	x=40	y=1229	w=1000	h=36	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:estimate	align=center	scale=2
+label	id=ge_hint	parent=ge_root	x=40	y=1268	w=1000	h=36	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:hint	align=center	scale=2
+label	id=ge_code1	parent=ge_root	x=40	y=1307	w=1000	h=36	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:code1	align=center	scale=2
+label	id=ge_code2	parent=ge_root	x=40	y=1346	w=1000	h=36	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:code2	align=center	scale=2
 
 # --- the lock (y=1398, h=226) ---
 panel	id=ge_lock_panel	parent=ge_root	x=20	y=1398	w=1040	h=226	bg=#111827	border=#2D3B50
-label	id=ge_lock	parent=ge_root	x=40	y=1404	w=650	h=44	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:lock	align=center	scale=2
-label	id=ge_progress	parent=ge_root	x=700	y=1404	w=340	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:progress	align=center	scale=2
+label	id=ge_lock	parent=ge_root	x=40	y=1404	w=294	h=44	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:lock	align=center	scale=2
+label	id=ge_load	parent=ge_root	x=342	y=1404	w=414	h=44	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:load	align=center	scale=2
+label	id=ge_progress	parent=ge_root	x=764	y=1404	w=276	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:progress	align=center	scale=2
 label	id=ge_l_error	parent=ge_root	x=40	y=1460	w=110	h=28	text=ERROR	color=#CBD5E1	bg=#111827	scale=2
 label	id=ge_error	parent=ge_root	x=160	y=1452	w=430	h=42	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:error	align=center	scale=2
 label	id=ge_l_peak	parent=ge_root	x=40	y=1504	w=110	h=28	text=PEAK	color=#CBD5E1	bg=#111827	scale=2
@@ -2131,6 +2136,88 @@ action	widget=ge_s_4	event=click	target=gear:step:+10
 action	widget=ge_s_5	event=click	target=gear:step:+100
 action	widget=ge_write	event=click	target=gear:write
 action	widget=ge_clear	event=click	target=gear:clear_peak
+include	page=bottom_nav
+
+# External gear hobbing, simulator only.
+page	id=hob	title=Hobbing
+panel	id=ho_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=ho_title	parent=ho_root	x=40	y=20	w=1000	h=40	text=HOBBING    /    M81   M82   M83    /    SIM ONLY	color=#F8FAFC	bg=#080D18	align=center	scale=2
+include	page=tool_tabs
+label	id=ho_tool	parent=ho_root	x=40	y=164	w=1000	h=52	text=T18   RH HOB   /   OD 50   BORE 22 mm   /   14 GASHES	color=#5EEAD4	bg=#102F39	align=center	scale=2
+label	id=ho_work	parent=ho_root	x=40	y=217	w=1000	h=46	text=EXTERNAL   /   MODULE 2 MAX   /   20 DEG   /   4 mm FACE	color=#CBD5E1	bg=#0A101D	align=center	scale=2
+button	id=ho_spur	parent=ho_root	x=40	y=277	w=492	h=62	text=LOAD SPUR EXAMPLE	bg=#0F766E	color=#F8FAFC	scale=2	focus=2800
+button	id=ho_helix	parent=ho_root	x=548	y=277	w=492	h=62	text=LOAD HELIX +6 DEG	bg=#0F766E	color=#F8FAFC	scale=2	focus=2801
+button	id=ho_f_0	parent=ho_root	x=40	y=353	w=262	h=60	text=TEETH	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=2802	active_if=gear:hob:field:0:selected:1
+label	id=ho_v_0	parent=ho_root	x=310	y=353	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:field:0:value
+button	id=ho_f_1	parent=ho_root	x=40	y=421	w=262	h=60	text=MODULE	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=2803	active_if=gear:hob:field:1:selected:1
+label	id=ho_v_1	parent=ho_root	x=310	y=421	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:field:1:value
+button	id=ho_f_2	parent=ho_root	x=40	y=489	w=262	h=60	text=HELIX DEG	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=2804	active_if=gear:hob:field:2:selected:1
+label	id=ho_v_2	parent=ho_root	x=310	y=489	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:field:2:value
+button	id=ho_f_3	parent=ho_root	x=40	y=557	w=262	h=60	text=RH STARTS	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=2805	active_if=gear:hob:field:3:selected:1
+label	id=ho_v_3	parent=ho_root	x=310	y=557	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:field:3:value
+button	id=ho_f_4	parent=ho_root	x=548	y=353	w=262	h=60	text=Vc m/min	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=2806	active_if=gear:hob:field:4:selected:1
+label	id=ho_v_4	parent=ho_root	x=818	y=353	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:field:4:value
+button	id=ho_f_5	parent=ho_root	x=548	y=421	w=262	h=60	text=ROUGH F	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=2807	active_if=gear:hob:field:5:selected:1
+label	id=ho_v_5	parent=ho_root	x=818	y=421	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:field:5:value
+button	id=ho_f_6	parent=ho_root	x=548	y=489	w=262	h=60	text=FINISH F	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=2808	active_if=gear:hob:field:6:selected:1
+label	id=ho_v_6	parent=ho_root	x=818	y=489	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:field:6:value
+button	id=ho_f_7	parent=ho_root	x=548	y=557	w=262	h=60	text=SYNC um	bg=#1E3A8A	color=#F8FAFC	scale=2	focus=2809	active_if=gear:hob:field:7:selected:1
+label	id=ho_v_7	parent=ho_root	x=818	y=557	w=222	h=60	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:field:7:value
+label	id=ho_sel	parent=ho_root	x=40	y=632	w=716	h=58	text=---	color=#CBD5E1	bg=#0A101D	align=center	scale=2	bind=gear:hob:name
+label	id=ho_value	parent=ho_root	x=764	y=632	w=276	h=58	text=---	color=#FDE68A	bg=#0A101D	align=center	scale=2	bind=gear:hob:current
+button	id=ho_s_0	parent=ho_root	x=40	y=700	w=160	h=60	text=-100	bg=#334155	color=#F8FAFC	scale=2	focus=2810
+button	id=ho_s_1	parent=ho_root	x=208	y=700	w=160	h=60	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=2811
+button	id=ho_s_2	parent=ho_root	x=376	y=700	w=160	h=60	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=2812
+button	id=ho_s_3	parent=ho_root	x=544	y=700	w=160	h=60	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=2813
+button	id=ho_s_4	parent=ho_root	x=712	y=700	w=160	h=60	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=2814
+button	id=ho_s_5	parent=ho_root	x=880	y=700	w=160	h=60	text=+100	bg=#334155	color=#F8FAFC	scale=2	focus=2815
+label	id=ho_summary	parent=ho_root	x=40	y=778	w=1000	h=46	text=SETUP   /   TWO PASSES   /   20 um NORMAL FINISH STOCK	color=#5EEAD4	bg=#102F39	align=center	scale=2
+label	id=ho_blank	parent=ho_root	x=40	y=828	w=1000	h=44	text=---	color=#CBD5E1	bg=#0A101D	align=center	scale=2	bind=gear:hob:blank
+label	id=ho_motion	parent=ho_root	x=40	y=876	w=1000	h=44	text=---	color=#CBD5E1	bg=#0A101D	align=center	scale=2	bind=gear:hob:motion
+label	id=ho_speed	parent=ho_root	x=40	y=924	w=1000	h=44	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:speed
+label	id=ho_ratio	parent=ho_root	x=40	y=972	w=1000	h=44	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:ratio
+label	id=ho_rates	parent=ho_root	x=40	y=1020	w=1000	h=44	text=---	color=#38BDF8	bg=#0A101D	align=center	scale=2	bind=gear:hob:rates
+label	id=ho_times	parent=ho_root	x=40	y=1068	w=1000	h=44	text=---	color=#86EFAC	bg=#0A101D	align=center	scale=2	bind=gear:hob:times
+label	id=ho_sequence	parent=ho_root	x=40	y=1128	w=1000	h=42	text=M85 P1   /   M18 RELEASE   /   M81 + M82   /   M83 END	color=#CBD5E1	bg=#182234	align=center	scale=2
+label	id=ho_first	parent=ho_root	x=40	y=1174	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	align=center	scale=2	bind=gear:hob:first
+label	id=ho_second	parent=ho_root	x=40	y=1222	w=1000	h=44	text=---	color=#FDE68A	bg=#0A101D	align=center	scale=2	bind=gear:hob:second
+button	id=ho_write	parent=ho_root	x=40	y=1276	w=1000	h=66	text=WRITE HOB.NGC   /   SIMULATION ONLY	bg=#0F766E	color=#F8FAFC	scale=2	focus=2816
+label	id=ho_status	parent=ho_root	x=40	y=1348	w=1000	h=44	text=---	color=#FBBF24	bg=#0A101D	align=center	scale=2	bind=gear:hob:status
+panel	id=ho_lock_panel	parent=ho_root	x=20	y=1398	w=1040	h=226	bg=#111827	border=#2D3B50
+label	id=ho_lock	parent=ho_root	x=40	y=1404	w=294	h=44	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:lock	align=center	scale=2
+label	id=ho_load	parent=ho_root	x=342	y=1404	w=414	h=44	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:load	align=center	scale=2
+label	id=ho_progress	parent=ho_root	x=764	y=1404	w=276	h=44	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=gear:progress	align=center	scale=2
+label	id=ho_l_error	parent=ho_root	x=40	y=1460	w=110	h=28	text=ERROR	color=#CBD5E1	bg=#111827	scale=2
+label	id=ho_error	parent=ho_root	x=160	y=1452	w=430	h=42	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=gear:error	align=center	scale=2
+label	id=ho_l_peak	parent=ho_root	x=40	y=1504	w=110	h=28	text=PEAK	color=#CBD5E1	bg=#111827	scale=2
+label	id=ho_peak	parent=ho_root	x=160	y=1496	w=430	h=42	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=gear:peak	align=center	scale=2
+label	id=ho_l_limit	parent=ho_root	x=40	y=1548	w=110	h=28	text=LIMIT	color=#CBD5E1	bg=#111827	scale=2
+label	id=ho_limit	parent=ho_root	x=160	y=1540	w=430	h=42	text=---	color=#F87171	bg=#0A101D	border=#2D3B50	bind=gear:limit	align=center	scale=2
+label	id=ho_l_spindle	parent=ho_root	x=610	y=1460	w=130	h=28	text=SPINDLE	color=#CBD5E1	bg=#111827	scale=2
+label	id=ho_spindle	parent=ho_root	x=750	y=1452	w=290	h=42	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:spindle	align=center	scale=2
+label	id=ho_l_table	parent=ho_root	x=610	y=1504	w=130	h=28	text=TABLE	color=#CBD5E1	bg=#111827	scale=2
+label	id=ho_table	parent=ho_root	x=750	y=1496	w=290	h=42	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=gear:table	align=center	scale=2
+button	id=ho_clear	parent=ho_root	x=610	y=1540	w=430	h=42	text=CLEAR PEAK	bg=#334155	color=#F8FAFC	scale=2	focus=2820
+label	id=ho_monitor	parent=ho_root	x=40	y=1590	w=1000	h=44	text=LIVE S + C   /   PHASE ERROR AT WORK PITCH CIRCLE	color=#94A3B8	bg=#0A101D	align=center	scale=2
+label	id=ho_note	parent=ho_root	x=40	y=1640	w=1000	h=76	text=VIRTUAL FIXTURE   /   ARBOR AND HEAD CLEARANCE UNVERIFIED	color=#FBBF24	bg=#281D17	align=center	scale=2
+action	widget=ho_spur	event=click	target=gear:hob:spur
+action	widget=ho_helix	event=click	target=gear:hob:helix
+action	widget=ho_f_0	event=click	target=gear:hob:field:0
+action	widget=ho_f_1	event=click	target=gear:hob:field:1
+action	widget=ho_f_2	event=click	target=gear:hob:field:2
+action	widget=ho_f_3	event=click	target=gear:hob:field:3
+action	widget=ho_f_4	event=click	target=gear:hob:field:4
+action	widget=ho_f_5	event=click	target=gear:hob:field:5
+action	widget=ho_f_6	event=click	target=gear:hob:field:6
+action	widget=ho_f_7	event=click	target=gear:hob:field:7
+action	widget=ho_s_0	event=click	target=gear:hob:step:-100
+action	widget=ho_s_1	event=click	target=gear:hob:step:-10
+action	widget=ho_s_2	event=click	target=gear:hob:step:-1
+action	widget=ho_s_3	event=click	target=gear:hob:step:+1
+action	widget=ho_s_4	event=click	target=gear:hob:step:+10
+action	widget=ho_s_5	event=click	target=gear:hob:step:+100
+action	widget=ho_write	event=click	target=gear:hob:write
+action	widget=ho_clear	event=click	target=gear:clear_peak
 include	page=bottom_nav
 
 # ============================================================

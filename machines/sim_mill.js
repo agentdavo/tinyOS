@@ -1333,6 +1333,10 @@ void main() {
           path.add(from.p, p.p, b.removed > before ? 1 : 0);
           return error;
         }
+        if (t.item.kind === "hob") {
+          // This stock model has no rolling contact. The hob dialog handles the virtual fixture.
+          return b.pass(from, p, false, t) ? "T18 needs the dedicated hobbing simulation." : "";
+        }
         if (t.item.kind === "skive") {
           if (!b.gear) return b.pass(from, p, false, t) ? "The skiving cutter ran into the work. It needs a gear blank." : "";
           if (b.pass(from, p, false, { solids: t.solids.filter((c) => !c.cuts) })) return "The holder ran into the blank.";

@@ -365,9 +365,9 @@
   const minutes=t=>Math.floor(Math.round(t/60)/60)+" h "+String(Math.round(t/60)%60).padStart(2,"0")+" min";
   $("hobOpen").onclick=()=>{
     const b=mill.block;
-    if(!b.shaping || (last && running(last))) return;
+    if(last && running(last)) return;
     stopPreview();
-    SimHob.open(b.job,SimPhysics.MATERIAL[cutting.material],b.load.volume,wasm);
+    SimHob.open(b.shaping?b.job:{helix:false},SimPhysics.MATERIAL[cutting.material],wasm);
   };
   function study() {
     stopPreview();
@@ -565,10 +565,10 @@
   function table(s) {
     const turning = !!s.table_turning, held = mill.held;
     showResponse(Math.round(turning ? s.table_rpm : s.spindle_rpm), SimPhysics.toothCount(held), turning);
+    $("hobOpen").disabled=running(s);
     if (mill.block.shaping) {
       const b=mill.block;
       const strokes=b.strokes;
-      $("hobOpen").disabled=running(s);
       const locked=s.lock_state===3 && s.lock_ring===1000;
       $("shapeStatus").textContent = `${locked ? "Lock engaged" : "Lock open"} · ${strokes}/${b.job.total} strokes · ${(s.pos_c/1e4).toFixed(3)}° C`;
     }

@@ -312,7 +312,9 @@ on every push.
 mill with a chain of 28 tools, whose table is also a lathe spindle. The `sim_*.js` files hold
 the model, `sim.js` the page, `minios.js` the loader. The `demo_*.ngc` files are its sample
 programs: five-axis milling, turning, skived gears, probing a crooked block, and finding the
-errors of all axes with a ball. See `hal/wasm/README.md`.
+errors of all axes with a ball. Open **Hobbing** to try the [T18 rotating hob](HOBBING.md).
+The touchscreen under OFFSETS has separate SKIVE and HOBBING pages.
+See `hal/wasm/README.md`.
 
 `frame.html` shows its frame and spindle in pieces, with a parts list, weights and a flat pattern
 (DXF) for every plate. `cad/` has the welded parts as STEP. See `STRUCTURE.md`.

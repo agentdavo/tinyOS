@@ -15,6 +15,38 @@ double tan_d(double v) noexcept {
     return s / c;
 }
 
+const char* plan_hob(Gear& g, double starts, Setup& out) noexcept {
+    constexpr double deg = kPiD / 180.0;
+    if (!(g.module >= 0.5 && g.module <= kHobMaxModule)) return "hob module K0.5..2";
+    if (g.teeth < 18 || g.teeth > 32 || (starts != 1 && starts != 2) ||
+        !(g.helix >= -10*deg && g.helix <= 10*deg) ||
+        !(g.pressure >= 20*deg - 1e-12 && g.pressure <= 20*deg + 1e-12))
+        return "hob I18..32 J-10..10 R20 P1..2";
+
+    // Starts set the electronic ratio. The 14 gashes only set edge frequency.
+    g.cutter_teeth = static_cast<int>(starts);
+    g.cutter_radius = kHobDiameter / 2;
+    const double pitch = g.cutter_radius - 1.25*g.module;
+    const double sn = starts*g.module / (2*pitch);
+    g.cutter_helix = kernel::util::math::atan2_d(sn, sqrt_d(1 - sn*sn));
+    double sw, cw;
+    sincos_d(g.helix, sw, cw);
+    out = Setup{};
+    out.tilt = -90*deg + g.cutter_helix - g.helix;
+    out.spindle = -1;
+    out.ratio_num = -g.cutter_teeth;
+    out.ratio_den = g.teeth;
+    out.pitch_radius = g.module*g.teeth / (2*cw);
+    out.centre = out.pitch_radius + pitch;
+    out.depth = 2.25*g.module;
+    // Round the projected tooth engagement up to whole mm, plus 2 mm each end.
+    const double chord = sqrt_d(out.depth * (kHobDiameter - out.depth));
+    const int whole = static_cast<int>(chord);
+    out.overrun = whole + (chord > whole ? 3 : 2);
+    out.turns_per_mm = sw / (kPiD*g.module*g.teeth);
+    return nullptr;
+}
+
 const char* plan(const Gear& g, int prefer, Setup& out) noexcept {
     const int zw = g.count(), zc = g.cutter_teeth;
     if (zw < 8 || zw > 1000) return "the gear needs 8 to 1000 teeth";

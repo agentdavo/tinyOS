@@ -120,3 +120,4 @@ item	code=C4-GROOVE-2-27050	maker=-	name=GROOVE 2	kind=turn	length=50	ext=60	rad
 item	code=C4-GROOVE-3-27050	maker=-	name=GROOVE 3	kind=turn	length=50	ext=60	radius=0.2	reach=27	insert=G	width=3	est=1
 item	code=C4-GROOVE-4-27050	maker=-	name=GROOVE 4	kind=turn	length=50	ext=60	radius=0.2	reach=27	insert=G	width=4	est=1
 item	code=C4-CAL-PIN-6	maker=-	name=CAL PIN 6	kind=master	length=80	ext=0	radius=3	corner=3	est=1
+item	code=RH-HOB-50-22	maker=-	name=HOB 50 B22 RH	kind=hob	length=80	ext=40	radius=25	est=1

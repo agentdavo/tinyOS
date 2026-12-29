@@ -76,7 +76,9 @@ writes the program and puts the result to use, CHARTS shows it before and after,
 Table and spindle each carry a ring encoder (Renishaw RESA30, BiSS-C, 26 bits) on one
 EL5042. M86 locks the table to the spindle for gear skiving and compares the two rings;
 beyond the limit it stops both. The [rotating hob HMI](../../machines/HOBBING.md)
-uses M81–M83 in a separate WebAssembly instance. It uses the same feedback
+uses M81–M83 with T18 (Ø50 mm, 22 mm bore, module 0.5–2). Use OFFSETS →
+HOBBING to write HOB.NGC or OFFSETS → SKIVE to write SKIVE.NGC. The sim.html
+hob dialog runs in a separate WebAssembly instance. It uses the same feedback
 link with hob starts per work tooth. Native execution is disabled.
 
 The drawbar of the spindle has three switches: released, closed on a tool, closed on nothing (`tool_missing`).

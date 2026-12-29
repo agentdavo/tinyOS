@@ -22,7 +22,7 @@ struct WorkOffset {
 };
 
 // Master: a pin of known length and diameter, to calibrate the tool setter with.
-enum class ToolKind : uint8_t { Mill = 0, Drill, Turn, Probe, Skive, Master };
+enum class ToolKind : uint8_t { Mill = 0, Drill, Turn, Probe, Skive, Master, Hob };
 
 struct ToolOffset {
     uint32_t tool = 0;

@@ -20,7 +20,7 @@ station	pod=magazine	index=13	position=1671429	physical_tool=14	virtual_tool=14	
 station	pod=magazine	index=14	position=1800000	physical_tool=15	virtual_tool=15	library=114	ext=0	angle=0	name=CAL PIN 6
 station	pod=magazine	index=15	position=1928571	physical_tool=16	virtual_tool=16	library=11	ext=40	angle=0	name=DRILL 10.2
 station	pod=magazine	index=16	position=2057143	physical_tool=17	virtual_tool=17	library=12	ext=40	angle=0	name=DRILL 12
-station	pod=magazine	index=17	position=2185714	physical_tool=18	virtual_tool=18	library=13	ext=40	angle=0	name=SPOT DRILL 10
+station	pod=magazine	index=17	position=2185714	physical_tool=18	virtual_tool=18	library=115	ext=40	angle=0	name=HOB 50 B22 RH
 station	pod=magazine	index=18	position=2314286	physical_tool=19	virtual_tool=19	library=1	ext=0	angle=0	name=SLOT MILL 4
 station	pod=magazine	index=19	position=2442857	physical_tool=20	virtual_tool=20	library=29	ext=0	angle=0	name=RMP400 PROBE
 station	pod=magazine	index=20	position=2571429	physical_tool=21	virtual_tool=21	library=38	ext=60	angle=180	name=TURN C80

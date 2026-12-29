@@ -37,6 +37,11 @@ struct Setup {
 // Null, or what is wrong. `prefer`: the sign of the tilt the machine has more room for.
 const char* plan(const Gear& g, int prefer, Setup& out) noexcept;
 
+// Virtual RH hob with a 22 mm bore. M81 and the operator page share this geometry.
+constexpr double kHobDiameter = 50.0;
+constexpr double kHobMaxModule = 2.0;
+const char* plan_hob(Gear& g, double starts, Setup& out) noexcept;
+
 // ISO 1328-1 (1995), grade 5, micrometres. Written down from memory of the formulas and
 // not checked against the standard: compare them before a gear is accepted by them.
 struct Tolerance { double pitch, total_pitch, profile, lead; };

@@ -74,7 +74,7 @@ void say(const char* text) noexcept {
 }
 
 const char* kind_name(ToolKind k) noexcept {
-    return k == ToolKind::Turn ? "TURNING" : k == ToolKind::Drill ? "DRILL" : k == ToolKind::Probe ? "PROBE" : k == ToolKind::Skive ? "SKIVING" : k == ToolKind::Master ? "MASTER" : "MILL";
+    return k == ToolKind::Turn ? "TURNING" : k == ToolKind::Drill ? "DRILL" : k == ToolKind::Probe ? "PROBE" : k == ToolKind::Hob ? "HOB" : k == ToolKind::Skive ? "SKIVING" : k == ToolKind::Master ? "MASTER" : "MILL";
 }
 
 // The spindle's own positions (M19), 0 if it has none.

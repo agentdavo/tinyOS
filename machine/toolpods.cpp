@@ -209,7 +209,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
                 const char* kind = field_value(rest, "kind", c, sizeof(c));
                 const auto is = [&](const char* k) { return kind && kernel::util::kstrcmp(kind, k) == 0; };
                 (void)table.set_tool_kind(row, is("turn") ? ToolKind::Turn : is("drill") ? ToolKind::Drill
-                                               : is("probe") ? ToolKind::Probe : is("skive") ? ToolKind::Skive : is("master") ? ToolKind::Master : ToolKind::Mill,
+                                               : is("probe") ? ToolKind::Probe : is("hob") ? ToolKind::Hob : is("skive") ? ToolKind::Skive : is("master") ? ToolKind::Master : ToolKind::Mill,
                                           static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f), station.name);
             }
         }

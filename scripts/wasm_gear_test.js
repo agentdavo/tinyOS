@@ -5,7 +5,7 @@
 // what it leaves is compared with the gear that was asked for. So this measures the
 // control and the lock between spindle and table. It knows no bending, heat, runout,
 // cutting force or cutter error: a real gear has to be measured.
-// Usage: node scripts/wasm_gear_test.js [spur|helix|wobble|left|ring|ringhelix|alarms|page ...]
+// Usage: node scripts/wasm_gear_test.js [spur|helix|wobble|left|ring|ringhelix|alarms|page|hobpage ...]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -155,6 +155,18 @@ function panel(os) {
 }
 
 const parts = {
+  async hobpage() {
+    const os = await machine(), press = panel(os);
+    press("ttab_hob", "ho_write");
+    const read = () => os.readProgram().replace(/\r/g, "");
+    check("T18 hob and calculated RPM", /M85 P1[^]*T18 M6\nM18\nM81 I20 K2\.00 J0\.00 R20 P1 Q10\.0\nM82 Z-2 R2 S216 F0\.50 J0\.30 I0\.020\nM83/.test(read()), read());
+    press("ho_helix", "ho_f_1", "ho_s_5", "ho_f_3", "ho_s_3", "ho_f_4", "ho_s_4", "ho_write");
+    check("module capped, two starts and recomputed speed", /M81 I20 K2\.00 J6\.00 R20 P2[^]*S223/.test(read()), read());
+    press("ho_f_1", "ho_s_0", "ho_write");
+    check("smaller module", /M81 I20 K1\.00/.test(read()), read());
+    press("ttab_gear", "ge_write");
+    check("back to power skiving", /M86 I40 K2/.test(read()) && !/M81/.test(read()));
+  },
   // The page GEAR writes the program for both sets of teeth, and it runs.
   async page() {
     const read = (os) => os.readProgram().replace(/\r/g, "");

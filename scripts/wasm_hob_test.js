@@ -9,7 +9,7 @@ async function run(j,invalid){
  const os=await MiniOS.load(wasm,()=>{});os.reset();os.step(800);
  assert(os.loadProgram(invalid||Hob.program(j)));os.start();
  let first=null,s,ms;
- for(ms=0;ms<40000;ms+=10){
+ for(ms=0;ms<60000;ms+=10){
    os.step(10);s=os.state();
    if(s.program_state===7||s.changer_crash){
      if(invalid && s.program_state===7) return console.log("Rejected",os.faultText());
@@ -21,18 +21,24 @@ async function run(j,invalid){
    }
  }
  console.log({ms,state:s.program_state,line:s.program_line,a:s.pos_a,step:s.gear_step,rpm:s.spindle_rpm,c:s.table_rpm,sync:s.sync_on,ring:s.lock_ring,enc_s:s.enc_s,enc_c:s.enc_c,dy:first?(s.pos_y-first.s.pos_y)/1e4:null});
- assert(first && !invalid && ms<40000);
+ assert.equal(s.tool_held,18);
+ assert(Math.abs(s.pos_x/1e4-j.w.r-j.pitch-j.allowance)<.001);
+ assert(first && !invalid && ms<60000);
  assert(Math.abs(s.pos_a/1e4-j.tilt)<.01 && Math.abs(s.spindle_rpm)===j.rpm && !s.lock_ring);
  const ds=(s.enc_s-first.s.enc_s)/s.cpr_s,dc=(s.enc_c-first.s.enc_c)/s.cpr_c;
  const distance=(-(s.pos_y-first.s.pos_y)*Math.cos(j.delta)+(s.pos_z-first.s.pos_z)*Math.sin(j.delta))/1e4;
  const phase=dc+ds*j.starts/j.w.z-distance*j.w.twist/(2*Math.PI);
  console.log({ds,dc,distance,phase});
  assert(Math.abs(ds)>5 && Math.abs(dc)>.15 && distance<-.05);
+ assert(Math.abs(-distance/dc-j.cfg.rough)<.002, "feed per actual table revolution");
  assert(Math.abs(phase)*2*Math.PI*j.w.r*1000<j.cfg.sync*2);
  os.estop();
 }
 (async()=>{
  await run(null,"M82 Z-2 R2 S120 F0.5 J0.3 I0.020\nM30\n");
- await run(null,"M81 I20 K4 J0 P14 R20 Q10\nM30\n");
- for(const h of [true,false])await run(Hob.study(h,{kc:1700,mc:.25},4580));
+ await run(null,"M81 I20 K2 J0 P14 R20 Q10\nM30\n");
+ for(const m of [2.01,4])await run(null,"M81 I20 K"+m+" J0 P1 R20 Q10\nM30\n");
+ await run(null,"M81 I20 K2 J0 P1 R20 Q10\nM30\n"); // wrong tool
+ await run(Hob.study(true,{kc:1700,mc:.25},{module:1.5,beta:-6}));
+ for(const h of [true,false])await run(Hob.study(h,{kc:1700,mc:.25}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

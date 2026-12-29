@@ -26,11 +26,11 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr const char* kProgram = "SKIVE.NGC";
 
 enum Bind : int { Selected = 0, Value, Cutter, Check, Tolerance, Lock, Error, Peak, Limit, Spindle, Table, Progress, Message,
-                  Code1, Code2, Set0, Set1, Use0, Use1, Hint, Field0 };
+                  Code1, Code2, Set0, Set1, Use0, Use1, Hint, Estimate, MotorLoad, Field0 };
 constexpr const char* kNames[] = {"selected", "value", "cutter", "check", "tolerance", "lock", "error", "peak", "limit", "spindle", "table", "progress", "message",
-                                  "code1", "code2", "set0", "set1", "use0", "use1", "hint"};
+                                  "code1", "code2", "set0", "set1", "use0", "use1", "hint", "estimate", "load"};
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == Field0);
-static_assert(Field0 + static_cast<int>(kFields) * 2 == kBinds);
+static_assert(Field0 + static_cast<int>(kFields) * 2 == kHobBase);
 
 // The last four belong to the cutter and are kept in the tool table.
 enum Id : size_t { Teeth, Hand, Module, Helix, Pressure, Tool, Top, Bottom, Rpm, Feed, Passes, Last, Crown, SyncLimit,
@@ -272,6 +272,115 @@ void show_angle(const motion::Axis& a, char* out, size_t size) noexcept {
     k_snprintf(out, size, "%.4f%s", turns * 360.0, a.ring.fitted() ? "" : "  MOTOR");
 }
 
+// Dedicated hob editor. Only the encoder readouts are shared with skiving.
+namespace hob {
+enum Field : size_t { Work, Mod, Beta, Starts, Vc, Rough, Finish, LimitUm, Count };
+constexpr FieldInfo fields[Count] = {
+    {"WORK TEETH  18 TO 32", 18, 32, 0}, {"NORMAL MODULE  0.50 TO 2.00", .5, cnc::gear::kHobMaxModule, 2},
+    {"HELIX DEG  -10 LEFT TO +10 RIGHT", -10, 10, 2}, {"RH THREAD STARTS  1 OR 2", 1, 2, 0},
+    {"CUTTING SPEED  10 TO 47.1 m/min", 10, 47.1, 1}, {"ROUGH  0.05 TO 1 mm/WORK REV", .05, 1, 2},
+    {"FINISH  0.05 TO 1 mm/WORK REV", .05, 1, 2}, {"PHASE LIMIT  0.5 TO 200 um", .5, 200, 1}
+};
+struct Editor {
+    double q[Count] = {20, 2, 0, 1, 34, .50, .30, 10};
+    size_t field = Work;
+    const char* message = "";
+};
+Editor editor;
+enum Readout { Name, Current, Blank, Motion, Speed, Times, Rates, Ratio, First, Second, Status, FieldBase };
+constexpr const char* names[] = {"name", "current", "blank", "motion", "speed", "times", "rates", "ratio", "first", "second", "status"};
+static_assert(sizeof(names) / sizeof(names[0]) == FieldBase);
+static_assert(kHobBase + FieldBase + 2*Count == kBinds);
+
+struct Job {
+    cnc::gear::Gear g{};
+    cnc::gear::Setup s{};
+    int rpm = 0;
+    double table_rpm = 0;
+    const char* plan() noexcept {
+        const auto& q = editor.q;
+        g.teeth = static_cast<int>(q[Work]);
+        g.module = q[Mod];
+        g.helix = q[Beta] * (kPi / 180);
+        g.pressure = 20 * (kPi / 180);
+        if (const char* why = cnc::gear::plan_hob(g, q[Starts], s)) return why;
+        rpm = static_cast<int>(1000*q[Vc] / (kPi*cnc::gear::kHobDiameter) + .5);
+        table_rpm = rpm*q[Starts] / g.teeth;
+        return nullptr;
+    }
+    void setup(char* dst, size_t n) const noexcept {
+        k_snprintf(dst, n, "M81 I%d K%.2f J%.2f R20 P%d Q%.1f", g.teeth, g.module, editor.q[Beta], g.cutter_teeth, editor.q[LimitUm]);
+    }
+    void cut(char* dst, size_t n) const noexcept {
+        k_snprintf(dst, n, "M82 Z-2 R2 S%d F%.2f J%.2f I0.020", rpm, editor.q[Rough], editor.q[Finish]);
+    }
+};
+
+void write() noexcept {
+#ifdef __wasm__
+    const size_t ch = cnc::mdi::Service::channel();
+    if (cnc::interp::g_runtime.executing(ch)) { editor.message = "Stop the program first"; return; }
+    Job job;
+    if (const char* why = job.plan()) { editor.message = why; return; }
+    char a[80], b[80], program[320];
+    job.setup(a, sizeof(a));
+    job.cut(b, sizeof(b));
+    k_snprintf(program, sizeof(program),
+               "(SIM ONLY - 50 OD 22 BORE RH HOB)\nM85 P1\nG90 G21 G54 G94 G49 G80\nM5\nG28\nT18 M6\nM18\n%s\n%s\nM83\nG28\nM30\n", a, b);
+    editor.message = cnc::programs::g_store.write_program("HOB.NGC", program) && operator_api::select_program_by_name(ch, "HOB.NGC")
+        ? "HOB.NGC selected for simulation. Review before starting." : "Cannot write or select HOB.NGC";
+#else
+    editor.message = "Simulation only. Use the WASM panel to write HOB.NGC.";
+#endif
+}
+
+void action(const char* verb) noexcept {
+    auto& e = editor;
+    size_t at = 0;
+    if (strncmp(verb, "field:", 6) == 0 && verb[6] >= '0' && verb[6] < '0' + Count && !verb[7]) {
+        e.field = static_cast<size_t>(verb[6] - '0');
+    } else if (strncmp(verb, "step:", 5) == 0) {
+        const auto& f = fields[e.field];
+        const double scale = f.digits == 2 ? 100 : f.digits == 1 ? 10 : 1;
+        const double sum = e.q[e.field] * scale + kernel::util::parse_double_at(verb + 5, at);
+        const double n = static_cast<int>(sum + (sum < 0 ? -.5 : .5)) / scale;
+        e.q[e.field] = n < f.least ? f.least : n > f.most ? f.most : n;
+        e.message = "Settings changed. Write again to update HOB.NGC.";
+    } else if (strcmp(verb, "write") == 0) write();
+    else if (strcmp(verb, "spur") == 0 || strcmp(verb, "helix") == 0) {
+        e = Editor{};
+        e.q[Beta] = verb[0] == 's' ? 0 : 6;
+        e.message = "Example loaded. Write to update HOB.NGC.";
+    }
+}
+
+void text(int id, char* out, size_t size) noexcept {
+    const auto& q = editor.q;
+    if (id == Name) { k_snprintf(out, size, "%s", fields[editor.field].name); return; }
+    if (id == Status) { k_snprintf(out, size, "%s", editor.message); return; }
+    if (id == Current || id >= FieldBase) {
+        const size_t i = id == Current ? editor.field : static_cast<size_t>(id - FieldBase) / 2;
+        if (i < Count) k_snprintf(out, size, fields[i].digits == 2 ? "%.2f" : fields[i].digits == 1 ? "%.1f" : "%.0f", q[i]);
+        return;
+    }
+    Job j;
+    if (const char* why = j.plan()) { k_snprintf(out, size, "%s", why); return; }
+    const double pitch = 2*j.s.pitch_radius, travel = 4 + 2*j.s.overrun;
+    const auto rate = [&](double f) { return j.table_rpm*f / (1 + f*j.s.turns_per_mm); };
+    const double rough = rate(q[Rough]), finish = rate(q[Finish]);
+    switch (id) {
+        case Blank: k_snprintf(out, size, "BLANK %.3f    PITCH %.3f    ROOT %.3f mm", pitch + 2*j.g.module, pitch, pitch - 2.5*j.g.module); break;
+        case Motion: k_snprintf(out, size, "A %.3f deg    X %.3f mm    DEPTH %.3f mm", j.s.tilt*180/kPi, j.s.centre, j.s.depth); break;
+        case Speed: k_snprintf(out, size, "S %d rpm M4    C %.3f rpm    EDGES %.1f Hz", j.rpm, j.table_rpm, j.rpm*14.0/60); break;
+        case Ratio: k_snprintf(out, size, "C/S -%d/%d    C %.5f deg/mm    LEAD %.3f deg", j.g.cutter_teeth, j.g.teeth, 360*j.s.turns_per_mm, j.g.cutter_helix*180/kPi); break;
+        case Rates: k_snprintf(out, size, "ROUGH %.3f    FINISH %.3f mm/min    %.0f mm EACH", rough, finish, travel); break;
+        case Times: k_snprintf(out, size, "FEED ONLY    %.2f + %.2f = %.2f min", travel/rough, travel/finish, travel/rough + travel/finish); break;
+        case First: j.setup(out, size); break;
+        case Second: j.cut(out, size); break;
+    }
+}
+} // namespace hob
+
 void show_field(size_t i, char* out, size_t size) noexcept {
     if (i >= CutTeeth && tool(g_state.set).kind != ToolKind::Skive) { k_snprintf(out, size, "---"); return; }
     if (i == Hand) { k_snprintf(out, size, "%s", v(i) == 0.0 ? "STRAIGHT" : v(i) > 0.0 ? "RIGHT" : "LEFT"); return; }
@@ -288,6 +397,7 @@ void show_field(size_t i, char* out, size_t size) noexcept {
 void action(const char* verb) noexcept {
     kernel::core::ScopedLock lock(g_lock);
     fill();
+    if (strncmp(verb, "hob:", 4) == 0) { hob::action(verb + 4); return; }
     auto& s = g_state;
     size_t at = 0;
     if (strncmp(verb, "field:", 6) == 0) {
@@ -327,6 +437,13 @@ void action(const char* verb) noexcept {
 }
 
 int bind_index(const char* name) noexcept {
+    if (strncmp(name, "hob:", 4) == 0) {
+        name += 4;
+        for (int i = 0; i < hob::FieldBase; ++i) if (strcmp(name, hob::names[i]) == 0) return kHobBase + i;
+        if (strncmp(name, "field:", 6) || name[6] < '0' || name[6] >= '0' + hob::Count) return -1;
+        const int base = kHobBase + hob::FieldBase + 2*(name[6] - '0');
+        return strcmp(name+7, ":value") == 0 ? base : strcmp(name+7, ":selected") == 0 ? base+1 : -1;
+    }
     for (int i = 0; i < Field0; ++i) if (strcmp(name, kNames[i]) == 0) return i;
     if (strncmp(name, "field:", 6) != 0) return -1;      // field:<n>:value, field:<n>:selected
     int n = 0;
@@ -341,6 +458,7 @@ void text(int bind, char* out, size_t size) noexcept {
     kernel::core::ScopedLock lock(g_lock);
     fill();
     out[0] = '\0';
+    if (bind >= kHobBase) { hob::text(bind - kHobBase, out, size); return; }
     const auto& link = motion::g_motion.sync_link();
     const auto& state = cnc::interp::g_runtime.gear(cnc::mdi::Service::channel());
     const bool on = link.on.load(std::memory_order_acquire);
@@ -357,7 +475,7 @@ void text(int bind, char* out, size_t size) noexcept {
             cnc::gear::Gear g{};
             cnc::gear::Setup s{};
             if (const char* wrong = plan(g_state.set, g, s)) { k_snprintf(out, size, "NOT POSSIBLE: %s", wrong); return; }
-            k_snprintf(out, size, "POSSIBLE   A %.1f   CUTTING %d m/min   TABLE %d rpm", s.tilt * 180.0 / kPi,
+            k_snprintf(out, size, "A %.1f deg    Vc %d m/min    TABLE %d rpm", s.tilt * 180.0 / kPi,
                        static_cast<int>(cutting_speed(g_state.set) + 0.5), static_cast<int>(v(Rpm) * g.cutter_teeth / g.count() + 0.5));
             return;
         }
@@ -367,6 +485,22 @@ void text(int bind, char* out, size_t size) noexcept {
             if (plan(g_state.set, g, s)) { k_snprintf(out, size, "---"); return; }
             const auto t = cnc::gear::grade5(g.module, 2.0 * s.pitch_radius, v(Top) - v(Bottom));
             k_snprintf(out, size, "PITCH %.1f   TOTAL %.1f   PROFILE %.1f   LEAD %.1f", t.pitch, t.total_pitch, t.profile, t.lead);
+            return;
+        }
+        case MotorLoad: {
+            // Operator API convention: signed tenths of one percent of peak.
+            const auto load = [](const motion::Axis* a, char* dst) {
+                if (!a || !a->drive || !a->torque_known.load(std::memory_order_relaxed)) {
+                    k_snprintf(dst, 12, "---");
+                    return;
+                }
+                k_snprintf(dst, 12, "%.1f%%", a->actual_torque_permille.load(std::memory_order_relaxed) / 10.0);
+            };
+            const int32_t i = operator_api::spindle_axis_index();
+            char spindle[12], work[12];
+            load(i < 0 ? nullptr : &motion::g_motion.axis(static_cast<size_t>(i)), spindle);
+            load(table(), work);
+            k_snprintf(out, size, "LOAD  S %s  C %s", spindle, work);
             return;
         }
         case Lock: {
@@ -385,20 +519,30 @@ void text(int bind, char* out, size_t size) noexcept {
         }
         case Table: if (const motion::Axis* t = table()) show_angle(*t, out, size); return;
         case Progress:
-            if (state.cutting) k_snprintf(out, size, "PASS %u OF %u", static_cast<unsigned>(state.pass < state.passes ? state.pass + 1 : state.passes), static_cast<unsigned>(state.passes));
-            else k_snprintf(out, size, "%s", state.on ? "M86" : "---");
+            if (state.cutting) k_snprintf(out, size, "%s %u OF %u", state.hob ? "HOB" : "SKIVE", static_cast<unsigned>(state.pass < state.passes ? state.pass + 1 : state.passes), static_cast<unsigned>(state.passes));
+            else k_snprintf(out, size, "%s", state.on ? (state.hob ? "M81" : "M86") : "---");
             return;
         case Message: kernel::util::safe_strcpy(out, g_state.message, size); return;
         case Code1: lock_code(g_state.set, out, size); return;
         case Code2: cut_code(g_state.set, out, size); return;
         case Use0: k_snprintf(out, size, "%s", g_state.use[0] ? "IN PROGRAM" : "LEFT OUT"); return;
         case Use1: k_snprintf(out, size, "%s", g_state.use[1] ? "IN PROGRAM" : "LEFT OUT"); return;
+        case Estimate: {
+            cnc::gear::Gear g{};
+            cnc::gear::Setup s{};
+            if (plan(g_state.set, g, s)) { k_snprintf(out, size, "CHECK CUTTER AND WORK DATA"); return; }
+            const double feed = v(Feed) * v(Rpm) * g.cutter_teeth / g.count();
+            const double minutes = (v(Top) - v(Bottom) + 2*s.overrun) * v(Passes) / feed;
+            k_snprintf(out, size, "C/S %d/%d   PITCH %.2f mm   %.1f mm/min   FEED %.2f min",
+                       s.ratio_num, s.ratio_den, 2*s.pitch_radius, feed, minutes);
+            return;
+        }
         case Hint: {
             cnc::gear::Gear g{};
             cnc::gear::Setup s{};
             if (plan(g_state.set, g, s)) { k_snprintf(out, size, "BLANK ---"); return; }
             const double tip = 2.0 * (s.pitch_radius + (g_state.set == 1 ? -1.0 : 1.0) * g.module);
-            k_snprintf(out, size, "%s %.3f   DEPTH %.2f   ROOM BELOW %.1f", g_state.set == 1 ? "BORE OF THE BLANK" : "BLANK DIAMETER", tip, s.depth, s.overrun);
+            k_snprintf(out, size, "%s %.3f   DEPTH %.2f   ROOM BELOW %.1f", g_state.set == 1 ? "BORE OF THE BLANK" : "BLANK OD", tip, s.depth, s.overrun);
             return;
         }
         default: break;
@@ -408,6 +552,10 @@ void text(int bind, char* out, size_t size) noexcept {
 
 int32_t value(int bind) noexcept {
     kernel::core::ScopedLock lock(g_lock);
+    if (bind >= kHobBase) {
+        const int i = bind - kHobBase - hob::FieldBase;
+        return i >= 0 && i % 2 == 1 && static_cast<size_t>(i / 2) == hob::editor.field;
+    }
     if (bind >= Field0 && (bind - Field0) % 2 == 1) return static_cast<size_t>(bind - Field0) / 2 == g_state.field ? 1 : 0;
     if (bind == Set0 || bind == Set1) return g_state.set == static_cast<size_t>(bind - Set0) ? 1 : 0;
     if (bind == Use0 || bind == Use1) return g_state.use[bind - Use0] ? 1 : 0;
