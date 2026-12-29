@@ -282,7 +282,11 @@
     $("truth").textContent = $("errors").checked ? `Really: line of A in Y ${um(0)}, Z ${um(1)} µm, tilted about Y ${um(2)}, Z ${um(3)} µrad; line of C in X ${um(4)}, Y ${um(5)} µm, tilted about X ${um(6)}, Y ${um(7)} µrad; from square X to Y ${um(8)}, X to Z ${um(9)}, Y to Z ${um(10)} µrad; the rails of X, Y and Z are bent by ${[0, 1, 2].map((a) => (1000 * Math.max(...[0, 2].map((k) => Math.abs(truth[11 + 4 * a + k])))).toFixed(1)).join(", ")} µm; at the end of its travel X has pitched by ${um(23)} and rolled by ${um(24)} µrad, Y pitched by ${um(25)}, rolled by ${um(26)} and yawed by ${um(27)}; Y is ${um(28)} and Z ${um(29)} µm in a metre longer than X; the table gives way as its own weight makes it; the laser is ${beam.map((v) => (v < 0 ? "" : "+") + Math.round(v * 1000)).join(" and ")} µm beside its place in Y and Z (M37 P3). miniOS does not know this.` : "";
   }
   $("errors").addEventListener("change", spoil);
-  const renew = () => { mill.stock($("stock").value, askew()); mill.forget(); };
+  const renew = () => {
+    mill.stock($("stock").value, askew()); mill.forget();
+    $("shapeStudy").hidden = !mill.block.shaping;
+    $("shapeStatus").textContent = "";
+  };
   $("block").addEventListener("click", renew);
   $("sweep").addEventListener("click", () => flying.clear());
   $("material").addEventListener("change", (e) => { cutting.material = e.target.value; });
@@ -455,12 +459,24 @@
   function table(s) {
     const turning = !!s.table_turning, held = mill.held;
     showResponse(Math.round(turning ? s.table_rpm : s.spindle_rpm), SimPhysics.toothCount(held), turning);
+    if (mill.block.shaping) {
+      const b=mill.block;
+      let strokes=0;
+      for (let k=0;k<b.w.z;k++) strokes+=b.visits[k];
+      const locked=s.lock_state===3 && s.lock_ring===1000;
+      $("shapeStatus").textContent = `${locked ? "Lock engaged" : "Lock unconfirmed"} · ${strokes}/40 strokes · ${(s.pos_c/1e4).toFixed(3)}° C`;
+    }
     text($("skew"), `The encoders are ${(Math.abs(s.enc_y2 - s.enc_y) / 10240).toFixed(3)} mm apart. miniOS stops the machine at ${(s.max_skew / s.units_per_mm).toFixed(1)} mm.`);
     const c = cutting.out, deg = (v) => `${v.toFixed(v < 100 ? 1 : 0)} °C`;
     const say = { rate: `${(c.rate * 0.06).toFixed(1)} cm³/min`, power: `${c.power.toFixed(0)} W`, force: c.power ? `${c.force.toFixed(0)} N, up to ${c.peak.toFixed(0)}` : "0 N", grip: c.power && c.ae >= 0.05 ? `${c.ap.toFixed(1)} × ${c.ae.toFixed(1)} mm` : "–", chip: c.power ? `${(c.h * 1000).toFixed(0)} µm, ${deg(c.chip)}` : "–", edge: c.power ? deg(c.edge) : "–",
       limit: c.limit ? `${c.limit.toFixed(1)} mm${c.ap > c.limit ? ", now over it" : ""}` : "–", scale: $("heat").value === "2" ? `white is ${deg(20 + (cutting.full || 0))}` : "",
       torque: `${c.torque.toFixed(2)} Nm`, bend: `${c.bend.toFixed(1)} µm`, tool: deg(c.tool), hot: deg(c.hot), grow: `${c.grow.toFixed(1)} µm`,
       chips: `${(cutting.chipVolume / 1000).toFixed(1)} cm³`, coolant: ["off", "flood", "mist", "flood and mist"][s.coolant & 3] };
+    if (mill.block.shaping) {
+      // The rotary cutting model cannot infer loads from a stationary insert.
+      for (const k of ["power","force","torque","bend","tool","hot","grow","limit"]) say[k] = "Unmodelled";
+      say.chips = mill.block.removed.toFixed(2) + " mm³";
+    }
     for (const k of Object.keys(say)) text($("c_" + k), say[k]);
     const which = $("map").value;
     text($("map_text"), map.show(which, which ? call((o) => o.accuracy()) || null : null));

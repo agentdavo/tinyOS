@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Four SPS20LR blocks on Z and simplified bridge feet
 
+**Gantry update.** Both Y nut plates now have an 8 mm front step.
+See the [assembly, weld and torque checks](Y_ACCESS.md) for the revised
+machining, local compliance change and installation order. The original
+full-machine stiffness and modal results below predate this change.
+
 The 820 mm design uses two standard 820 mm
 SPS20 rails on the moving ram and two **SPS20LR** blocks per rail on the saddle.
 X and Y retain SPS25LR. The 25 mm Z alternative described later was rejected.

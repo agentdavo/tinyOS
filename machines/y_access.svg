@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 720" width="1120" height="720">
+<style>text{font:16px 'Segoe UI',Arial,sans-serif;fill:#182f42}.title{font-size:27px;font-weight:700}.h{font-weight:700;font-size:20px}.white{fill:white;font-weight:600}.small{font-size:14px}.red{fill:#a83420;font-weight:600}.teal{fill:#04675c;font-weight:600}.axis{stroke:#68808b;stroke-dasharray:8 5;fill:none}.lead{stroke:#293d51;stroke-width:1.4;fill:none}</style>
+<rect width="1120" height="720" fill="#f3f6f7"/>
+<text x="32" y="41" class="title">Gantry foot • outer M8 at Y202</text>
+<text x="32" y="72">Plan looking down on the right foot at X309.5. Mirror at X−309.5 on the left. All dimensions in mm.</text>
+<g transform="translate(24 94)">
+<rect width="526" height="500" fill="white" stroke="#d3dee0" rx="7"/>
+<text x="20" y="34" class="h">Before machining</text>
+<g transform="translate(24 62)">
+<rect width="368" height="308" fill="#e0e8ec" stroke="#8398a3"/>
+<rect width="160" height="308" fill="#526979"/>
+<text x="80" y="144" class="white" text-anchor="middle">20 mm web</text>
+<text x="80" y="168" text-anchor="middle" class="white">on the foot</text>
+<path d="M160 0H478V160H368V160H160Z" fill="#304d64"/>
+<text x="318" y="35" class="white" text-anchor="middle">Y nut plate</text>
+<text x="264" y="70" class="white" text-anchor="middle">20 thick</text>
+<path d="M160 160h208v32H160Z" fill="#f2b955" opacity=".77"/>
+<text x="171" y="182" class="small">4 toe</text>
+<path d="M368 160H478" class="lead"/><text x="412" y="182" class="small">Y211</text>
+
+<circle cx="268" cy="232" r="80" stroke="#b53921" stroke-width="3" stroke-dasharray="7 4" fill="none"/>
+<circle cx="268" cy="232" r="60" fill="#fff" stroke="#223444" stroke-width="2"/>
+<circle cx="268" cy="232" r="53.08" fill="#aec1d0" stroke="#384e5a"/>
+<path d="M268 204.3l24 13.85v27.7l-24 13.85-24-13.85v-27.7Z" fill="#415e6c"/>
+<path d="M168 232H480M268 133V321" class="axis"/>
+<text x="407" y="225" class="small">Y202</text>
+<path d="M348 245L390 267H405" class="lead"/><text x="408" y="272" class="small">Ø20 tool</text>
+<path d="M215 262L177 294H163" class="lead"/><text x="20" y="299" class="white">Ø15 recess</text>
+<path d="M249 182Q268 175 287 182L302 192H234Z" fill="#b53921"/>
+</g>
+<text x="22" y="405" class="red">9 from bolt centre to nut plate</text>
+<text x="22" y="433">Only 1.5 from recess edge to front face.</text>
+<text x="22" y="459">A Ø20 driver overlaps the plate by 1.</text>
+<text x="22" y="483" class="small">The trial weld toe overlaps the Ø13.27 head path by 1.64.</text>
+</g><g transform="translate(570 94)">
+<rect width="526" height="500" fill="white" stroke="#d3dee0" rx="7"/>
+<text x="20" y="34" class="h">Revised 8 mm step</text>
+<g transform="translate(24 62)">
+<rect width="368" height="308" fill="#e0e8ec" stroke="#8398a3"/>
+<rect width="160" height="308" fill="#526979"/>
+<text x="80" y="144" class="white" text-anchor="middle">20 mm web</text>
+<text x="80" y="168" text-anchor="middle" class="white">on the foot</text>
+<path d="M160 0H478V160H368V96H160Z" fill="#304d64"/>
+<text x="318" y="35" class="white" text-anchor="middle">Y nut plate</text>
+<text x="264" y="70" class="white" text-anchor="middle">12 left at step</text>
+<path d="M160 96h208v32H160Z" fill="#f2b955" opacity=".77"/>
+<text x="171" y="118" class="small">4 toe</text>
+<path d="M368 160H478" class="lead"/><text x="412" y="182" class="small">Y211</text>
+<path d="M160 160H368" stroke="#647b86" stroke-dasharray="4 4"/><text x="168" y="90" class="white">Y219</text>
+<circle cx="268" cy="232" r="80" stroke="#057563" stroke-width="3" stroke-dasharray="7 4" fill="none"/>
+<circle cx="268" cy="232" r="60" fill="#fff" stroke="#223444" stroke-width="2"/>
+<circle cx="268" cy="232" r="53.08" fill="#aec1d0" stroke="#384e5a"/>
+<path d="M268 204.3l24 13.85v27.7l-24 13.85-24-13.85v-27.7Z" fill="#415e6c"/>
+<path d="M168 232H480M268 133V321" class="axis"/>
+<text x="407" y="225" class="small">Y202</text>
+<path d="M348 245L390 267H405" class="lead"/><text x="408" y="272" class="small">Ø20 tool</text>
+<path d="M215 262L177 294H163" class="lead"/><text x="20" y="299" class="white">Ø15 recess</text>
+<path d="M369 100H401M390 100V156" class="lead"/><text x="402" y="129" class="white">8</text>
+</g>
+<text x="22" y="405" class="teal">17 from bolt centre to stepped face</text>
+<text x="22" y="433">9.5 from recess edge to new front face.</text>
+<text x="22" y="459">Allow an offset approach around the outside corner.</text>
+<text x="22" y="483" class="small">Mill the front face only. Keep the laser blank intact.</text>
+</g>
+<text x="32" y="626" class="h">Assembly review only</text>
+<text x="32" y="655">Amber shows a trial 4 mm weld footprint. Dashed circle shows a Ø20 driver. The rear nut datum stays at Y231.</text>
+<text x="32" y="682">Fit the bridge before the drives, saddle, shutters and side panels. Prove insertion and torque access with the actual tool.</text>
+</svg>

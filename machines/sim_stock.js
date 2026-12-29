@@ -572,6 +572,92 @@ const SimStock = ((Gear, Heat) => {
     }
   }
 
+  // A pre-slotted workpiece. Preserve the existing flanks and finish the rounded
+  // bottom of each space individually with a stationary, relieved circular edge.
+  class ShapeBlank extends GearBlank {
+    constructor(parent, helical) {
+      super(parent,false);
+      this.shaping = true;
+      this.fit({teeth:20,module:4,helix:helical ? Math.PI/30 : 0},4);
+    }
+    renew() {
+      if (!this.shaping) return super.renew();
+      this.depth = new Float64Array(this.layers*this.w.z);
+      this.visits = new Uint16Array(this.depth.length);
+      this.errors = new Float64Array(this.depth.length);
+      this.faces = new Float64Array(this.depth.length*this.per);
+      super.renew();
+    }
+    // One polar section at the given height. A round edge removes the interval
+    // intersected by its disc. Profile between the round root and base is idealised.
+    shape(l) {
+      if (!this.shaping) return super.shape(l);
+      const w=this.w, pitch=TAU/w.z, z=this.layerZ(l>=this.layers ? (l===this.layers?0:this.layers-1) : l);
+      const button=2.010, centre=w.root+button+.040, end=Math.asin(button/centre);
+      const base=w.half(w.rb), tangent=centre*Math.cos(end);
+      for(let i=0;i<this.per;i++) {
+        const a=Math.abs(i/this.per-.5)*pitch;
+        let r=w.tip;
+        if (a<=end) r=centre*Math.cos(a)-Math.sqrt(Math.max(0,button**2-(centre*Math.sin(a))**2));
+        else if (a<base) r=tangent+(w.rb-tangent)*(a-end)/(base-end);
+        else if (a<w.half(w.tip)) {
+          let lo=w.rb,hi=w.tip;
+          for(let j=0;j<20;j++) {const m=(lo+hi)/2; if(w.half(m)<a)lo=m;else hi=m;}
+          r=(lo+hi)/2;
+        }
+        for(let k=0;k<w.z;k++) {
+          const index=(l*w.z+k)*this.per+i;
+          if(l<this.layers) this.faces[index]=r;
+          this.vertex(index,l<this.layers?r:this.other,z,(k+i/this.per-.5)*pitch+(z-this.top)*w.twist,false);
+        }
+      }
+    }
+    vertex(i,r,z,a,cut) {
+      this.pos.setXYZ(i,r*Math.cos(a),r*Math.sin(a),z);
+      this.col.setXYZ(i,...(cut?CUT:RAW));
+    }
+    stroke(from,to,s,t) {
+      if (!t.item.button) return this.pass(from,to,false,t) ? "The shaping blank needs the virtual T19 button." : "";
+      const w=this.w, p=to.p, q=from.p, tip=t.solids[0].r;
+      const bottom=this.top-this.width, R=Math.hypot(p[0],p[1]);
+      if (Math.min(q[2],p[2])>this.top || R>w.tip+tip+.1) return "";
+      if (p[2]+8<=this.top || R<w.root+tip-.10) return "Shaper shank or edge below the root clearance.";
+      if (Math.max(q[2],p[2])<bottom) return "";
+      if (R>=w.tip+tip) return "";
+      if (s.lock_state!==3 || s.lock_ring!==1000 || s.spindle_rpm || s.table_turning)
+        return "Axial shaping requires a stationary spindle and confirmed M19 lock.";
+      if (p[2]>q[2]+.001) return "Retract radially before the return stroke.";
+      if (p[2]>=q[2]) return "";
+      const pitch=TAU/w.z;
+      for(let l=0;l<this.layers;l++) {
+        const z=this.layerZ(l);
+        if (z>=q[2] || z<p[2]) continue;
+        const f=(z-q[2])/(p[2]-q[2]), x=q[0]+(p[0]-q[0])*f, y=q[1]+(p[1]-q[1])*f;
+        const angle=Math.atan2(y,x), phase=(z-this.top)*w.twist;
+        const k=Math.round((angle-phase)/pitch), gap=(k+w.z)%w.z;
+        const j=l*w.z+gap, r=Math.hypot(x,y), off=angle-phase-k*pitch;
+        if (Math.abs(off)*r>.05) return "The axial button missed the pre-cut space.";
+        const depth=w.root+.040+tip-r;
+        if (depth-this.depth[j]>.030) return "The radial step exceeds the finishing envelope.";
+        this.visits[j]++;
+        this.errors[j]=off*r;
+        this.depth[j]=Math.max(this.depth[j],depth);
+        for (let i=0;i<this.per;i++) {
+          const index=j*this.per+i, a=(i/this.per-.5)*pitch-off;
+          const h=tip*tip-(r*Math.sin(a))**2;
+          if (h<=0) continue;
+          const e=r*Math.cos(a)-Math.sqrt(h), old=this.faces[index];
+          if (e>=old) continue;
+          this.faces[index]=e;
+          this.removed+=(old*old-e*e)/2*pitch/this.per*this.width/(this.layers-1)*((l===0||l===this.layers-1)?.5:1);
+          this.vertex(index,e,z,angle+a,true);
+          this.dirty=true;
+        }
+      }
+      return "";
+    }
+  }
+
   /** One blank with teeth outside and inside: two that meet on a cylinder in the wall. */
   class BothBlank {
     feel() { return { ...this.outer.feel(), bore: this.inner.feel().bore }; }
@@ -610,6 +696,6 @@ const SimStock = ((Gear, Heat) => {
     }
   }
 
-  return { Block, GearBlank, BothBlank, Gauge, BallGauge, SIZE, CELLS, FIELD };
+  return { Block, GearBlank, ShapeBlank, BothBlank, Gauge, BallGauge, SIZE, CELLS, FIELD };
 })(typeof SimGear !== "undefined" ? SimGear : require("./sim_gear.js"), typeof SimHeat !== "undefined" ? SimHeat : require("./sim_heat.js"));
 if (typeof module !== "undefined") module.exports = SimStock;

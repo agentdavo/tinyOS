@@ -86,7 +86,7 @@ bool is_output(const char* name) noexcept {
 }
 
 bool built_in(long n) noexcept {
-    return (n >= 0 && n <= 11) || n == 18 || n == 19 || n == 30 || n == 37 || n == 38 || n == 48 || n == 49 || (n >= 62 && n <= 65) || (n >= 86 && n <= 88) ||
+    return (n >= 0 && n <= 11) || n == 18 || n == 19 || n == 30 || n == 37 || n == 38 || n == 48 || n == 49 || (n >= 62 && n <= 65) || (n >= 85 && n <= 88) ||
            (n >= 100 && n <= 110) || n == 200;
 }
 

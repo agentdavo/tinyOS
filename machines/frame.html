@@ -71,13 +71,20 @@
     <h1>Frame, spindle and parts list</h1>
     <p class="note">The mill of the <a href="sim.html">simulator</a>, welded from laser-cut plate. Drawn and calculated by
       <code>scripts/mill_structure.py</code>. Four SPS20LR blocks run on two 820 mm Z rails.
-      <a href="spindle.html">Spindle cutaway</a> · <a href="#damper">Damper study</a></p>
+      <a href="spindle.html">Spindle cutaway</a> · <a href="#feet">Gantry feet</a> · <a href="#damper">Damper study</a></p>
     <p class="note">Design review only. The 20 N/µm lateral target remains open.
-      The calculations predate the 18 mm cheek trim for shutter clearance.
+      Whole-machine estimates predate the cheek trim and nut plate relief.
       Check the spindle flange fixings and overtravel before cutting steel.</p>
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
   <section><h2>What the calculation says</h2><div class="wide"><table id="facts"></table></div></section>
+  <section id="feet">
+    <h2>Gantry to Y blocks</h2>
+    <p>Mill the front of each 20 mm nut plate 8 mm deep over the 26 × 38 mm tongue. Mirror left and right. Keep the rear face at Y231.</p>
+    <a href="y_access.svg"><img src="y_access.svg" width="1120" height="720" style="display:block;width:100%;height:auto;margin:8px 0" alt="Plan of the Y202 screw and nut plate before and after the step"></a>
+    <p class="note">The two outer Y202 recesses now have 9.5 mm to the stepped face. Assemble 32 M8 screws before the drives, saddle and covers. Check weld toes, thread depth and tool fit on the actual assembly.</p>
+    <p class="note">The local bridge estimate adds 0.013 µm per 100 N in X and Y. <a href="?show=bridge&amp;apart=48">Explode the bridge</a> · <a href="Y_ACCESS.md">Assembly checks</a></p>
+  </section>
   <section id="damper">
     <h2>Optional tuned mass behind the spindle</h2>
     <p class="note">The ram carries no damper in this design. A suspended mass moves relative to the ram.

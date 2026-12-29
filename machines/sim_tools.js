@@ -423,6 +423,11 @@ const SimTools = (() => {
         }
         if (p.part === "cutter") {
           const r = p.d / 2, f = Math.min(p.l - 4, Math.max(8, p.d * 3.2));
+          if (p.shape === "button") {
+            rod(g, M.brass, r, 1, end, end + .25);
+            rod(g, M.ground, 1, 1, end + .25, end + 8);
+            rod(g, M.steel, r, r, end + 8, z + 6);
+          }
           if (p.shape === "mill") rod(g, M.steel, r, r, end + f, z + 6), add(g, fluted(p.d, f, 4, 0.42), M.ground, end + f / 2);
           if (p.shape === "ball") {
             rod(g, M.steel, r, r, end + f, z + 6); add(g, fluted(p.d, f - r, 2, 0.42), M.ground, end + r + (f - r) / 2);

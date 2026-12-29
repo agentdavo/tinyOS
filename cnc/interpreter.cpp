@@ -1150,6 +1150,10 @@ static void check_line(const Runtime& runtime, size_t channel, ParsedLine& parse
         machine::mcodes::Def def{};
         if (machine::mcodes::built_in(mc)) {
             char name[16];
+            if (mc == 85 && (parsed.m_code_count != 1 || named || parsed.home))
+                LINE_ERROR(parsed, "M85 needs a separate block");
+            if (mc == 85 && parsed.p_word > 1)
+                LINE_ERROR(parsed, "M85 supports only P0 or P1");
             if (mc >= 62 && mc <= 65 &&
                 (parsed.p_word < 0 || !automation::signals::aux_dout_signal_name(static_cast<uint32_t>(parsed.p_word), name, sizeof(name)))) {
                 LINE_ERROR(parsed, "M%ld needs P0 to P%u", mc, static_cast<unsigned>(automation::signals::MAX_AUX_DOUT - 1));
@@ -2845,6 +2849,10 @@ static bool dry_code(Runtime::ChannelState& state, Runtime& runtime, size_t chan
             if (bool on = false; !automation::signals::get_named_signal_bool(name, on)) return true;      // not on this machine
             return note_output(state, name, mc == 62 || mc == 64, mc, false);
         }
+        case 85:
+            // A dry replay cannot prove engagement or reconstruct a partially
+            // finished tooth. Re-enter from a clear approach before the check.
+            return refuse("restart before the spindle lock check");
         case 86:
             rest = false;
             if (const char* wrong = begin_gear(state, runtime, channel, parsed)) return refuse(wrong);
@@ -3488,6 +3496,24 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             kernel::util::k_snprintf(name, sizeof(name), "M%ld", mc);
             return refuse(name, "the table is locked (M88 first)");
         }
+        if (mc == 85) {
+            // M19 alone can be orientation-only on a machine without a ring.
+            // A stationary shaping tool requires a positively confirmed coupling.
+            int32_t at = -1;
+            auto& ring = machine::spindlelock::g_service;
+            // P1 is a simulator-only setup guard before any machine motion.
+            // It never grants permission to cut. Plain M85 checks every stroke.
+            if (parsed.p_word == 1) {
+#if defined(__wasm__)
+                if (ring.present()) continue;
+#endif
+                return refuse("M85", "virtual button demo only");
+            }
+            if (state.table_on || state.gear.on || state.spindle_on || state.lock_mdeg < 0 ||
+                !ring.present() || !ring.locked(&at) || at != state.lock_mdeg)
+                return refuse("M85", "confirmed spindle lock required (M19)");
+            continue;
+        }
         if (mc == 86) {
             if (state.table_on) return refuse("M86", "the table is turning (M5 first)");
             if (const char* wrong = begin_gear(state, *this, channel, parsed)) return refuse("M86", wrong);
@@ -3987,6 +4013,7 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
             {"G84 X1", "G84 is not supported"}, {"G41 D1", "G41 is not supported"}, {"G54.1 P2", "G54.1 is not supported"},
             {"G1 X#1", "X has no number"}, {"G1 U2.5 X1", "U2.5 is not supported"}, {"M89", "M89 is not defined on this machine"},
             {"M98 P1", "M98 is not supported"}, {"M62 P8", "M62 needs P0 to P7"},
+            {"M85 X1", "M85 needs a separate block"}, {"M85 P2", "M85 supports only P0 or P1"},
             {"G90 G94 G97 G69 G91.1 G1 X 5 Y+.5 M8 M300", ""}, {"O12 (G84) ; M88", ""},
         };
         for (const auto& k : kBad) {

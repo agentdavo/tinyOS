@@ -1061,12 +1061,19 @@ void main() {
       if (at >= 0) pots[at].place.add(g); else if (g.parent) g.parent.remove(g);           // taken out of the magazine
     }
     /** Tool n is item `id` of the library with an extension of `ext` mm. */
+    let buttonSetup = false;
     function setTool(n, id, ext) {
       const old = tools[n];
-      if (old && old.id === id && old.ext === ext) return;
+      const button = buttonSetup && n === 19 && id === Tools.pockets[18].id && !ext;
+      if (old && old.id === id && old.ext === ext && !!old.item.button === button) return;
       const parent = old && old.group.parent;
       if (old) { parent.remove(old.group); old.group.traverse((o) => { if (o.isMesh && o.geometry !== maker.shank && o.geometry !== maker.flange) o.geometry.dispose(); }); }
-      const item = Tools.library[id], g = maker.build(item, ext);
+      const baseTool = Tools.library[id];
+      // The demo swaps the insert in the simulated ER holder. Keep the measured
+      // gauge and diameter. Never change the default machine's tool inventory.
+      const item = button ? { ...baseTool, button:true, name:"AXIAL BUTTON 4", maker:"Study", code:"SIM",
+        stack:baseTool.stack.map(p=>p.part==="cutter"?{...p,shape:"button"}:p) } : baseTool;
+      const g = maker.build(item, ext);
       g.traverse((o) => { if (o.isMesh) o.userData.os = false; });
       const low = new THREE.Mesh(osRod(item.kind === "turn" ? 14 : Math.max(6, item.radius), -item.length - ext, 0), M.steel);
       low.geometry = new THREE.CylinderGeometry(15, 15, item.length + ext, 6).rotateX(TAU / 4).translate(0, 0, -(item.length + ext) / 2);
@@ -1256,6 +1263,17 @@ void main() {
       /** "block", "round", "gear" (teeth outside), "ring" (inside), "both", "gauge", the
        *  ring for the probe, or "ball", a ball on a block near the edge of the table. `at`: { x, y, turn } if it stands beside its place, mm and degrees. */
       stock(kind, at = {}) {
+        const shaping = kind === "shape" || kind === "shape_helix";
+        if (shaping !== buttonSetup) {
+          buttonSetup = shaping;
+          const t = tools[19];
+          if (t) {
+            setTool(19, t.id, t.ext);
+            this.tune(19,t.gauge+t.slack,t.solids[0].r);
+            tools[19].real = t.real;
+          }
+        }
+        if (shaping && !blocks[kind]) blocks[kind] = new Stock.ShapeBlank(work, kind === "shape_helix");
         this.block = blocks[kind];
         Object.assign(stands, { x: 0, y: 0, turn: 0 }, at);
         this.block.mesh.position.set(stands.x, stands.y, 0);
@@ -1293,7 +1311,7 @@ void main() {
        *  way. Returns what is wrong, or "". */
       run(s) {
         // The program names its gear: the blank is turned to suit.
-        const b0 = this.block.gear && s.gear_teeth ? this.block.part(s.gear_teeth) : null;
+        const b0 = this.block.gear && !this.block.shaping && s.gear_teeth ? this.block.part(s.gear_teeth) : null;
         if (b0 && b0.removed === 0) {
           const g = { teeth: s.gear_teeth, module: s.gear_module / 1000, helix: s.gear_helix / 1000 * TAU / 360, pressure: s.gear_pressure / 1000 * TAU / 360 };
           const width = s.gear_bottom < s.gear_top ? (s.gear_top - s.gear_bottom) / 1000 : 12, a = b0.want;
@@ -1309,6 +1327,12 @@ void main() {
         tip = p;
         if (!from || !t || from.tool !== held) return "";
         const rpm = s.table_rpm || 0, b = this.block;
+        if (b.shaping) {
+          const before = b.removed;
+          const error = b.stroke(from, p, s, t);
+          path.add(from.p, p.p, b.removed > before ? 1 : 0);
+          return error;
+        }
         if (t.item.kind === "skive") {
           if (!b.gear) return b.pass(from, p, false, t) ? "The skiving cutter ran into the work. It needs a gear blank." : "";
           if (b.pass(from, p, false, { solids: t.solids.filter((c) => !c.cuts) })) return "The holder ran into the blank.";

@@ -456,10 +456,8 @@ def bridge(shop, d):
             for v in (-21, 21):
                 shop.pieces[-2].solid -= rod("x", (y + v, z + q * 21), 2.75, e - 1, e + 9)
                 shop.pieces[-3].solid -= rod("x", (y + v, z + q * 21), 2.1, e - 14, e + 1)
-    # Each end stands on a leg: a foot on the two Y blocks, one web over the middle of the rail
-    # and ribs across it, right under the front and the back of the box. The pockets between
-    # them are open to both sides, so that a key gets at every bolt of the blocks. The legs are
-    # no longer than that needs: 30 mm over the heads of the bolts for the short end of a key.
+    # The bolt columns are reached from opposite sides of the longitudinal web.
+    # Keep the space above the outboard Y202 counterbore clear after welding.
     low = TOP + LY["M"]
     foot = low + d["foot"]
     y0, y1 = Y_BLOCKS[0] - LY["L1"] / 2 - 1, Y_BLOCKS[1] + LY["L1"] / 2 + 1
@@ -483,6 +481,17 @@ def bridge(shop, d):
         shop.plate(P, "Nut plate", Y_NUT[1] - Y_NUT[0], "y", Y_NUT[0], [q(inner, foot), q(Y_RAIL + w, foot), q(Y_RAIL + w, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH + 42), q(Y_SCREW + 14, 438), q(inner, 438)],
                    [(s * Y_SCREW, Y_HIGH, 25.2)] + ([(s * Y_SCREW + 32.5 * math.cos(math.radians(k)), Y_HIGH + 32.5 * math.sin(math.radians(k)), 3.4) for k in (60, 90, 120, 240, 270, 300)] if shop.gap else []),
                    "the push of the screw goes straight into the front plate; bored after welding, six M8 for the nut, whose flats stand upright")
+        depth = d.get("nut_relief", 0.)
+        if depth:
+            assert simple and 0 < depth < Y_NUT[1] - Y_NUT[0]
+            # Through the full height of the inboard tongue only. The laser blank,
+            # nut bore, screw axis and rear face stay put. Hand the two parts.
+            edge = Y_RAIL + w
+            a, b = sorted((s * (inner - 1), s * edge))
+            ear = shop.pieces[-1]
+            ear.solid -= box(a, Y_NUT[0]-1, foot-1, b, Y_NUT[0]+depth, 439)
+            ear.note += (f"; mirror pair, mill {depth:g} deep from front on the {edge-inner:g} mm "
+                         f"inboard tongue, full height, before welding. Keep rear datum Y{Y_NUT[1]:g}")
 
 
 def reach(d):

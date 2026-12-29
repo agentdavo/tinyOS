@@ -79,7 +79,8 @@ BASELINE = {
 # earlier machine for the stiffness comparison and sensitivity study.
 FIRST_CLEAR = dict(BASELINE, clear5=True, long_x=True, simple_legs=True, locating=True, upper=801.,
                    ramw=82., front_extent=110., ram=10., back=16., nose_plate=30., motor_seat=15.)
-DESIGN = dict(FIRST_CLEAR, stiff=True, upper=861., rails=87., back=20., cheek=16., front_extent=104.)
+DESIGN = dict(FIRST_CLEAR, stiff=True, upper=861., rails=87., back=20., cheek=16., front_extent=104.,
+              nut_relief=8.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
@@ -662,7 +663,9 @@ def write_page(d, r, name):
            "lines": [{k: v for k, v in q.items() if k != "i"} for q in lines.values()], "shapes": shapes}
     if d.get("simple_legs"):
         out["order"] = dict(mill_joints.ORDER, bridge=mill_joints.ORDER["bridge"][:2]+[
-            "Fit each continuous web to the foot and bridge. Butt the nut plate against the outboard side of the web. Check bolt access before welding."])
+            "Machine the nut plates before welding. Keep the step on the front face and the nut datum on the rear.",
+            "Fixture each web and foot. Check the weld footprints and trial the M8 driver at both outer Y202 holes before welding.",
+            "Finish the seats together. Fit and torque the gantry to the Y blocks before fitting the saddle, shutters and sides."])
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The parts of the frame and the spindle, made by scripts/mill_structure.py --page. Do not edit.\n"
             "// shapes: line of the parts list, points in 0.1 mm, triangles.\n\"use strict\";\n\nconst Parts = ")
     with open(name, "w", encoding="utf-8", newline="\n") as f:
@@ -692,7 +695,14 @@ def main():
         os.makedirs(q.step, exist_ok=True)
         list_ = plates.pieces(d)
         for name in SHOWN[:8]:
-            welded(list_, name).WriteStep(os.path.join(q.step, name + ".step"))
+            group = list_
+            if name == "bridge" and d.get("nut_relief"):
+                # Retain drilled M8 and block clearance details in the
+                # merged STEP. Do not add laser tabs to the merged solid.
+                shop = plates.Shop(joints=True)
+                plates.bridge(shop,d)
+                group = shop.pieces
+            welded(group, name).WriteStep(os.path.join(q.step, name + ".step"))
     if q.mesh:
         write_mesh(d, q.mesh)
     if q.step or q.mesh:

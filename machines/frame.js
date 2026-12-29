@@ -109,6 +109,10 @@
     add("polygon", { points: q.flat.map(([u, v]) => `${u},${-v}`).join(" "), fill: "#e4eaec" });
     for (const s of q.slots) add("polygon", { points: s.map(([u, v]) => `${u},${-v}`).join(" "), fill: "#fff" });
     for (const [u, v, r] of q.holes) add("circle", { cx: u, cy: -v, r, fill: "#fff" });
+    if (design.nut_relief && q.name === "Nut plate") {
+      const x = u0 < 0 ? -322 : 296;
+      add("rect", {x, y:-438, width:26, height:38, fill:"#f2b955", "fill-opacity":0.6, stroke:"#a55e00"});
+    }
     for (const [v] of q.folds) add("line", { x1: u0, x2: u1, y1: -v, y2: -v, stroke: "#0b63b0", "stroke-dasharray": "6 4" });
     return svg;
   }
@@ -118,7 +122,17 @@
     const line = (a, b, layer) => out.push("0", "LINE", "8", layer, "10", a[0], "20", a[1], "30", 0, "11", b[0], "21", b[1], "31", 0);
     for (const loop of [q.flat, ...q.slots]) loop.forEach((p, i) => line(p, loop[(i + 1) % loop.length], "CUT"));
     if (q.mark) out.push("0", "TEXT", "8", "MARK", "10", q.mark[0], "20", q.mark[1], "30", 0, "40", q.mark[2], "1", q.id);
-    for (const [u, v, r] of q.holes) out.push("0", "CIRCLE", "8", "CUT", "10", u, "20", v, "30", 0, "40", r);
+    const ear = design.nut_relief && q.name === "Nut plate", foot = design.nut_relief && q.name === "Foot";
+    for (const [u, v, r] of q.holes) {
+      const circle = (layer, radius) => out.push("0", "CIRCLE", "8", layer, "10", u, "20", v, "30", 0, "40", radius);
+      circle(ear || foot ? "MACHINE_REFERENCE" : "CUT", r);
+      if (foot) circle("CBORE_20_DEEP",7.5);
+    }
+    if (ear) {
+      const x = q.flat[0][0] < 0 ? -322 : 296;
+      line([x,400],[x+26,438],"MILL_FRONT_8_DEEP");
+      line([x,438],[x+26,400],"MILL_FRONT_8_DEEP");
+    }
     const us = q.flat.map((p) => p[0]);
     for (const [v] of q.folds) line([Math.min(...us), v], [Math.max(...us), v], "BEND");
     return out.concat("0", "ENDSEC", "0", "EOF").join("\r\n") + "\r\n";

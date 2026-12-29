@@ -24,6 +24,10 @@ def dxf(q, path):
         lines.extend([0,'CIRCLE',8,'MACHINE_REFERENCE',10,x,20,y,40,r])
         if q.name=='Foot':
             lines.extend([0,'CIRCLE',8,'CBORE_20_DEEP',10,x,20,y,40,7.5])
+    if q.name=='Nut plate' and 'mill 8 deep' in q.note:
+        s = 1 if q.solid.center.x>0 else -1
+        for a,b in ((400,438),(438,400)):
+            lines.extend([0,'LINE',8,'MILL_FRONT_8_DEEP',10,s*296,20,a,11,s*322,21,b])
     lines.extend([0,'ENDSEC',0,'EOF'])
     path.write_text('\n'.join(map(str,lines))+'\n',encoding='ascii')
 
