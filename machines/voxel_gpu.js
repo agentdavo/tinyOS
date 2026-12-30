@@ -39,6 +39,7 @@ fn product(@builtin(global_invocation_id) g:vec3u,@builtin(local_invocation_inde
     for(var j=0u;j<27u;j++){
       let off=i32(j%3u)+i32(j/3u%3u)*${nx}+i32(j/9u)*${nx*ny}-${1+nx+nx*ny};
       let q=ids[u32(i32(node.x)+off)];
+      // node.y selects a material-weighted stencil for this interface.
       let k=(node.y*27u+j)*3u;
       let b=p[q];
       a+=vec3f(dot(K[k],b),dot(K[k+1u],b),dot(K[k+2u],b));
@@ -106,7 +107,7 @@ fn direction(@builtin(global_invocation_id) g:vec3u){
     const module=device.createShaderModule({code});
     const errors=(await module.getCompilationInfo()).messages.filter(q=>q.type==="error");
     if(errors.length)throw Error(errors[0].message);
-    const data=[buffer(m.info),buffer(m.id),buffer(new Float32Array(Voxel.K)),buffer(bytes),
+    const data=[buffer(m.info),buffer(m.id),buffer(new Float32Array(m.kernel)),buffer(bytes),
       buffer(4*bytes),buffer(groups*8),buffer(32)];
     const layout=device.createBindGroupLayout({entries:data.map((_,binding)=>({binding,
       visibility:GPUShaderStage.COMPUTE,buffer:{type:binding<3?"read-only-storage":"storage"}}))});
@@ -118,13 +119,13 @@ fn direction(@builtin(global_invocation_id) g:vec3u){
     queue.writeBuffer(data[4],3*bytes,new Float32Array(m.inv));
     let it=0,norm=1,r=m.F;
     // Residual replacement with double precision accumulation between GPU solves.
-    for(let round=0;round<4 && norm>.001;round++){
+    for(let round=0;round<5 && norm>(m.thermal?1e-6:.001);round++){
       const p=new Float32Array(4*N);
       for(let j=0;j<p.length;j++)p[j]=m.inv[j]*r[j];
       queue.writeBuffer(data[3],0,p);
       queue.writeBuffer(data[4],0,new Float32Array(4*N));
       queue.writeBuffer(data[4],bytes,new Float32Array(r));
-      queue.writeBuffer(data[6],0,new Float32Array([Voxel.dot(p,r),0,0,base*norm*norm,base*1e-7,0,0,0]));
+      queue.writeBuffer(data[6],0,new Float32Array([Voxel.dot(p,r),0,0,base*norm*norm,base*norm*norm*1e-7,0,0,0]));
       let count=0;
       for(;;){
         const enc=device.createCommandEncoder(), pass=enc.beginComputePass();

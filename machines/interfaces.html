@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spindle and Y nut mounting review</title>
+<style>
+*{box-sizing:border-box}body{max-width:1140px;margin:auto;padding:3%;font:16px/1.6 system-ui,sans-serif;color:#183342;background:#eef3f3;font-variant-numeric:tabular-nums}
+h1,h2,h3{line-height:1.2}h1{font-size:clamp(28px,4vw,44px)}h2{margin-top:0}a{color:#006563}section{background:white;padding:2.4%;border-radius:10px;margin:20px auto}nav,.controls{display:flex;gap:18px;flex-wrap:wrap}.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}figure{margin:0}svg{width:100%;background:#f0f6f6;border-radius:8px}figcaption,small{font-size:14px;color:#425a66}p{margin:10px 0}strong{color:#005e5c}input,select{font:inherit;padding:5px;display:block;max-width:100%;width:175px}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #d4e1df;text-align:right;padding:7px}th:first-child,td:first-child{text-align:left}.scroll{overflow:auto}output{display:block;background:#e3f3ee;padding:12px;margin:16px 0}header{color:#98431b;font-weight:bold}code{overflow-wrap:anywhere}
+@media(max-width:740px){.pair{grid-template-columns:1fr}section{padding:16px}}
+</style>
+<nav><a href="assembly.html?case=mounted">16 mm ram study</a><a href="frame.html?show=bridge">Gantry</a><a href="frame.html?show=ram">Ram</a><a href="ASSEMBLY.md">Method</a></nav>
+<h1>Spindle and Y nut mounts</h1>
+<header>Design review only · current CAD and joint estimates · qualification pending</header>
+<section><h2>01 &nbsp; Spindle to Z ram</h2>
+<div class="pair"><figure>
+<svg viewBox="-106 -84 212 210" role="img" aria-label="View up at the proposed flange with twelve holes, housing and tool clearance circles">
+<g transform="scale(1,-1)" stroke-width=".65" stroke="#315966">
+<rect x="-82" y="-104" width="164" height="166" fill="#bed4d8"/>
+<rect x="-80" y="-82" width="160" height="144" fill="#e2eceb"/>
+<circle r="57.5" fill="#77afaf"/><circle r="53" fill="none" stroke-dasharray="2 1"/><circle r="23" fill="white"/>
+<g id="holes"></g></g>
+<g font-size="6" text-anchor="middle" fill="#133d47"><text y="-71">160 mm flange · X ±80</text><text y="-32">Ø115 nose</text><text y="2">Ø46</text><text y="97">164 × 166 end plate</text><text y="117">Rear at top · front at bottom</text></g></svg>
+<figcaption>Looking along Z. Orange rings show Ø16 straight tool access. Solid circles show Ø13 heads. The outer blue plate replaces the lowest 30 mm of the weldment.</figcaption></figure>
+<div><strong>Use a single machined end plate to carry all twelve M8 threads.</strong>
+<p>The superseded model put all twelve heads inside solid metal. The rear pair overhung by 1.5 mm. It omitted mating tapped holes. The old rear lantern intersected both ram variants by 11.02 cm³. The updated bore includes a readhead channel and lantern relief.</p>
+<p>Keep the gauge face at Z120 and mount at Z166. Use a 164 × 166 × 30 end plate from Z166 to 196. Start the four walls at Z196. Finish the face and coaxial seats after welding. The 160 × 144 × 10 flange takes Ø9 through holes. Seat the heads externally with 20 mm nominal penetration and 4 mm extra depth in the major-diameter envelopes.</p>
+<p>Mirrored hole centres (|X|, Y) in mm are (68, −46), (68, −16), (68, 16), (68, 44), (42, 52) and (32, −68). A straight Ø16 driver envelope clears the nose by at least 1.34 mm. Head-to-edge margin is 3.5 mm.</p>
+<a href="cad/spindle_mount.step" download>Download spindle mount STEP</a></div></div>
+<h3>Assembly and load path</h3>
+<p>Insert from below. A channel to X56, Y ±11 up to Z449 clears the readhead. An internal Ø108 relief from Z464 to 496 clears the Ø104 release lantern. The local back wall falls to 8 mm at the centreline. Keep the 20 mm rail plate under the two rail lands. The channel and relief need independent checks for local stress, cable connectors, service bends and sealing.</p>
+<p>Use a short front locating register and an axial face datum. Keep the motor jacket free of unintended hard contact. Evaluate a separate radially supporting, axially sliding rear seat with a measured running fit. Confirm permissible housing distortion and bearing preload hot and cold before selecting tolerances. A Ø106 steel body 10 K hotter than its seat grows about 12.2 µm in diameter using 11.5 µm/m/K. The STEP contains nominal envelopes only.</p>
+<p>The old C3 spindle supplies the external fit geometry. The machine calculation uses a separate PSC 40 shaft spring. The detailed PSC 40 internals, bearing stack, lock, gripper and service feeds still need to be reconciled. The STEP omits internals and does not qualify the flange against cutting or release loads. The original ram DXFs cannot be used for this revised end plate.</p>
+<p>Review bearing contact, face separation, thread stripping, preload scatter, shear, fatigue and proof loads before a torque specification. See the <a href="https://www.unitedfasteners.com.au/media/158720/Socket-Screws-Technical-Information-United-Fasteners.pdf">socket head dimensions</a> and <a href="https://standards.nasa.gov/system/files/tmp/2025%20-01-05%20NASA-STD-5020B%20Final%20-Revalidated.pdf">NASA joint analysis guidance</a> for background.</p></section>
+<section><h2>02 &nbsp; Ballscrew nut to gantry</h2>
+<div class="pair"><figure>
+<svg viewBox="276 0 143 139" role="img" aria-label="Right gantry ear with 12, 20 and 26 millimetre regions and six nut fasteners">
+<g transform="translate(0,453) scale(1,-1)" stroke="#254f5f" stroke-width=".55">
+<path fill="#ccdbdd" d="M296 400H322V438H296Z"/><path fill="#88b4bc" d="M322 337H342V438H322Z"/><path fill="#49958f" d="M342 337H401V420L383 438H342Z"/>
+<circle cx="369" cy="378" r="25.2" fill="white"/><circle cx="369" cy="378" r="32.5" fill="none" stroke-dasharray="1 1"/><g id="nut"></g></g>
+<g font-size="4.6" text-anchor="middle" fill="#092f3e"><text x="309" y="36">12</text><text x="332" y="36">20</text><text x="360" y="27" fill="white">26 mm</text><text x="369" y="74">Ø50.4</text><text x="369" y="81">X369 Z378</text><text x="349" y="9">Bridge underside Z438</text><text x="349" y="129">Front elevation · right side</text></g></svg>
+<figcaption>Mirror about X0 for the other end. The rear datum remains Y231. Front faces are Y219 to |X|322, Y211 to 342 and Y205 farther out.</figcaption></figure>
+<div><strong>Keep one plate per side and thicken only the outboard section.</strong>
+<p>Start with a 26 mm blank. Machine the two shoulders before welding. The plate joins the foot, the longitudinal web and the underside of the bridge. Retain six M8 positions on a Ø65 pitch circle, the existing Ø50.4 bore and the Y202 access relief. Verify the actual supplier flange orientation, pilot, bolt pattern and tolerance before machining.</p>
+<p>The revised geometry clears 32 guide-bolt tool paths and the twelve straight nut-driver envelopes on the bare assembly. Install the guide bolts first. Fit the nuts with the gantry centred before covers and services. Full travel leaves a nominal 6 mm to each end housing, including Ø13 × 8 screw heads at the rear. The plate bore gives 0.20 mm radial clearance to the Ø50 body. Establish alignment to the screw before final tightening.</p>
+<a href="cad/y_mount.step" download>Download both Y mounting plates with nut envelopes</a></div></div>
+<div class="scroll"><table><thead><tr><th>One side under axial thrust</th><th>9 mm mesh<br>µm/kN</th><th>6 mm mesh<br>µm/kN</th><th>kg</th><th>Finding</th></tr></thead><tbody>
+<tr><td>Current 20 mm</td><td>8.17</td><td>8.63</td><td>0.97</td><td>Reference</td></tr>
+<tr><td>20 mm + rear brace</td><td>4.71</td><td>4.87</td><td>1.30</td><td>Y284 tool path blocked</td></tr>
+<tr><td>26 mm forward</td><td>4.39</td><td>4.52</td><td>1.24</td><td>Y202 access fails</td></tr>
+<tr><td>26 mm rearward</td><td>4.39</td><td>4.55</td><td>1.28</td><td>Zero rear gap</td></tr>
+<tr><td>30 mm rearward</td><td>3.15</td><td>3.26</td><td>1.49</td><td>Rear interference</td></tr>
+<tr><td><strong>26 mm stepped</strong></td><td>5.33</td><td>5.51</td><td>1.14</td><td>Current geometry</td></tr>
+</tbody></table></div>
+<p>Quadratic local FE estimate with pressure over the nut footprint and rigid support at the web, foot and supported top edges. No weld compliance, reverse thrust separation or nut flange distortion. The 6 mm estimates give 36% less movement at roughly 0.34 kg extra for the pair. Including one nominal series screw path reduces the predicted 136 N/µm per screw to 63 with the original plate or 78 with the stepped plate.</p></section>
+<section><h2>03 &nbsp; Joint sensitivity at the gauge face</h2>
+<p><strong>For current results see the <a href="assembly.html">joint model</a>.</strong> The calculator below is an independent sensitivity check against the previous bonded analysis. Do not add it to the new model.</p>
+<p>The earlier bonded 16 mm study includes the shaft spring and treats the housing as bonded. Enter extra housing motion from a local test or explore a trial value. The Y estimate assumes equal sharing or an imposed load split. It is a first-order correction only.</p>
+<div class="controls"><label>Y plate<select id="plate"><option value="5.51">Stepped 26 mm</option><option value="8.63">Current 20 mm</option><option value="0">Ideal support</option></select></label>
+<label>Left thrust share %<input type="number" id="share" value="50" min="0" max="100"></label>
+<label>Joint slip µm/kN<input type="number" id="slip" min="0" max="100" step=".1" value="0"></label>
+<label>Tilt µrad per 100 Nm<input type="number" id="tilt" min="0" max="1000" value="0"></label></div>
+<output id="results"></output>
+<p>For a force at the gauge plane the mount lever is 46 mm. A 1 kN lateral load gives 46 Nm before any cutter projection. Add interface slip and the motion from tilt in series. Each ear adds its own compliance times its squared load fraction. This approximation holds the original drive reactions fixed. It omits additional racking and cutter overhang. Do not use these corrections as new modal solutions.</p>
+<h3>Verification before release</h3>
+<p>On a secured, stationary assembly, measure spindle housing relative to the ram with indicators at two heights. Measure gauge-bar motion independently. Repeat under opposite loads and record unloading hysteresis, thermal drift and angular change. Measure each nut face relative to the adjacent bridge under known thrust in both directions. Check guide alignment after welding and machining. Rebuild the combined model with measured contact stiffness and actual thrust points before signing off.</p></section>
+<script>
+const byId=id=>document.getElementById(id);
+function ring(id,x,y,r,fill){
+ const e=document.createElementNS("http://www.w3.org/2000/svg","circle");
+ for(const [k,v] of Object.entries({cx:x,cy:y,r,fill}))e.setAttribute(k,v);
+ byId(id).appendChild(e);
+}
+for(const s of [-1,1])for(const [x,y] of [[68,-46],[68,-16],[68,16],[68,44],[42,52],[32,-68]]){
+ ring("holes",s*x,y,8,"#de8c39");ring("holes",s*x,y,6.5,"#f7fafb");ring("holes",s*x,y,4.5,"#245269");
+}
+for(const a of [60,90,120,240,270,300])ring("nut",369+32.5*Math.cos(a*Math.PI/180),378+32.5*Math.sin(a*Math.PI/180),3.4,"white");
+function update(){
+ const val=id=>Math.max(0,Number(byId(id).value)),share=Math.min(val("share"),100)/100;
+ const joint=val("slip")+val("tilt")*.46*.046;
+ const ear=val("plate")*(share**2+(1-share)**2);
+ byId("results").textContent="Additional movement per kN · housing "+joint.toFixed(2)+" µm · Y plates "+ear.toFixed(2)+" µm. Estimated X "+(1000/(1000/13.913972+joint)).toFixed(2)+" N/µm and Y "+(1000/(1000/14.193903+joint+ear)).toFixed(2)+" N/µm.";
+}
+document.addEventListener("input",update);update();
+</script></html>

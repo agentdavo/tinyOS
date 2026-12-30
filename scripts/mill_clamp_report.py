@@ -3,7 +3,7 @@
 
 Run without arguments to check archived matrices and print deflection by part.
 To regenerate, run scripts/mill_clamp_study.py once for each of single, dual,
-short, haunch, axial, limit, previous, reference, pre_pad and combined. Then run this script with --refresh --publish.
+short, haunch, axial, limit, previous, reference, pre_pad, pre_bed and combined. Then run this script with --refresh --publish.
 The direct-drive matrix comes from ed4915a (build/head_clearance/spectrum_42.json).
 Run scripts/mill_tilt_check.py separately for nominal CAD intersections.
 """
@@ -72,6 +72,8 @@ def budget(case, spindle):
             return "C table and bearing"
         if k in ("bridge", "carriage", "cradle", "base"):
             return k.capitalize()
+        if k.startswith("mount"):
+            return "Spindle flange"
         if k in ("spindle", "ram", "zmotor"):
             return "Ram and spindle housing"
         if len(k) > 1 and k[0] in "xyz" and k[1] in "-1":
@@ -121,11 +123,31 @@ if __name__ == "__main__":
     parser.add_argument("--combined", action="store_true", help="Refresh just the new design using archived comparisons")
     args = parser.parse_args()
     if args.refresh:
-        data = collect(["single", "dual", "short", "haunch", "axial", "limit", "previous", "reference", "pre_pad", "combined"])
+        data = collect(["single", "dual", "short", "haunch", "axial", "limit", "previous", "reference", "pre_pad", "pre_bed", "combined"])
     else:
         data = read(DATA)
         if args.combined:
             data["combined"] = read(BUILD / "clamp_combined.json")
+    if args.combined or args.refresh:
+        # The first three coordinates are in µm/N. Transfer the table
+        # reaction from its surface to each evaluation height in metres.
+        path = MACHINES/"trunnion_results.json"
+        rates = read(path)
+        for name,case in (("clamped",data["combined"]),("released",read(BUILD/"clamp_unlocked.json"))):
+            C=np.asarray(case["compliance"])
+            np.testing.assert_allclose(C,C.T,atol=1e-8,rtol=1e-6)
+            assert np.min(np.linalg.eigvalsh(C))>0
+            for h in (0,70,120):
+                T=np.eye(7)[:3]
+                T[0,6],T[1,5]=-h/1000,h/1000
+                rates[name][str(h)]=(1/np.diag(T@C@T.T)).round(3).tolist()
+        path.write_text(json.dumps(rates,indent=2)+"\n",encoding="utf8")
+        parts = MACHINES/"sim_parts.js"
+        raw = parts.read_text(encoding="utf8")
+        head, tail = raw.split('"result":',1)
+        assert '"joint_mount":true' in head
+        parts.write_text(head+'"result":'+json.dumps(rates,separators=(",",":"))+
+                         ',"spindle":'+tail.split(',"spindle":',1)[1],encoding="utf8",newline="\n")
     rows, psc = compare(data)
     if args.refresh or args.combined:
         DATA.write_text(json.dumps(data, indent=2) + "\n", encoding="utf8")

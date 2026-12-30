@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Y bearing seats and carousel cabinet
 
+> [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · The stepped nut plates keep X ±369 and Y231 on the back face. Both end housings retain 6 mm nominal axial clearance to the nut assembly at travel limits.
+
 See the [service view](frame.html?show=service&apart=32#magazine), [wall plates](frame.html?show=walls), [carousel sheets](frame.html?show=magazine%20cover), [wall STEP](cad/walls.step) and [cover STEP](cad/magazine.step). Dimensions below are in mm. This is a design study. The STEP files show packaging and bearing lands. Finish machining, M8 tapping, dowelling, sheet allowances and seals still require shop drawings.
 
 ## Where the extra steel goes
@@ -45,7 +47,7 @@ Local model of one unfilled wall, bonded mounts, fully fixed underside, second-o
 
 The finer mesh gives 7.8% more local axial stiffness and 6.5% more transverse stiffness, using reciprocal compliance. Axial movement changes less than 0.4% between meshes for both designs.
 
-The full static model uses an equivalent drive spring and does not resolve mounting bolt or bearing contact. Keep the local change separate from the spindle-to-work result. At A zero with the reaction at 120 above the table, the 42 mm model including the PSC 40 spring gives **13.69 X / 13.88 Y N/µm indexed** and **11.99 X / 8.82 Y released**. The indexed values before and after agree to two decimals. Both remain below 20. The study excludes tool flex, joint slip, heating and the mass of the loaded magazine. Historic modal and damping predictions have not been recalculated.
+These figures predate the [lower bed revision](BED.md). The full static model uses an equivalent drive spring and does not resolve mounting bolt or bearing contact. Keep the local change separate from the spindle-to-work result. At A zero with the reaction at 120 above the table, the 42 mm model including the PSC 40 spring gives **13.69 X / 13.88 Y N/µm indexed** and **11.99 X / 8.82 Y released**. The indexed values before and after agree to two decimals. Both remain below 20. The study excludes tool flex, joint slip, heating and the mass of the loaded magazine. Historic modal and damping predictions have not been recalculated.
 
 ## Reproduction from the repository root
 

@@ -39,6 +39,8 @@ LY_RAIL = [(round(x * LY["W1"] / LM["W1"], 2), round(z * LY["M1"] / LM["M1"], 2)
 Y_RAIL, Y_ENDS, Y_BLOCKS = 286.0, (-150.0, 690.0), (142.0, 344.0)
 Y_BOLTS = [(x, y + v) for x in (-LY["B"] / 2, LY["B"] / 2) for y in Y_BLOCKS for v in (-60.0, -20.0, 20.0, 60.0)]      # M8, from the middle of the rail
 Y_SCREW, Y_HIGH, Y_THREAD = 369.0, 378.0, (-20.0, 493.0)    # middle of the Y screws, their height, their thread
+FLANGE_BOLTS = [(s*x,y) for s in (-1,1) for x,y in
+                [(68,-46),(68,-16),(68,16),(68,44),(42,52),(32,-68)]]
 Y_NUT = (211.0, 231.0)                                 # the plate that holds the nut, under the front of the bridge
 # Servo ends of the three screws, from the end of the thread: the fixed bearing at SEAT, its
 # locknut, a coupling (Z has a brake before it) and the motor's face at MOTOR. The other end
@@ -286,15 +288,31 @@ def base(shop, d):
         rng = lambda u, v: (u, v) if side > 0 else (-v, -u)
         lo, hi = rng(C + s, O)
         shop.rect(P, "Wall back", s, "y", 700 - s, lo, -580, hi, low)
-        for y in WALL_RIBS:
-            shop.rect(P, "Wall rib", q, "y", y, lo, -580, hi, low, [((lo + hi) / 2, z, 24) for z in (-460, -320, -190)], "holes let the filling through")
+        # Only open the two lower windows. Leave the upper load path intact.
+        lower = d.get("bed_window", 24.)
+        # End stations sit below wall bolt rows, clear of the levelling holes.
+        stations = [y - q/2 for y in (BOLT_Y[0], PITS[2], BOLT_Y[-2])] if d.get("bed_three") else WALL_RIBS
+        for y in stations:
+            shop.rect(P, "Wall rib", q, "y", y, lo, -580, hi, low,
+                      [((lo + hi) / 2, z, r) for z, r in ((-460, lower), (-320, lower), (-190, 24))],
+                      "holes let the filling through")
         a, b = rng(L, O)
         shop.slant(P, "Ledge slope", s, "x", (-330 + s, ledge(-330 + s)), (lip - shop.gap * s * math.sin(SLOPE), ledge(lip - shop.gap * s * math.sin(SLOPE))), a, b, "stands at 35 degrees")
         shop.rect(P, "Ledge back", s, "y", 92 - s, a, -580, b, low)
-        shop.rect(P, "Ledge rib", q, "y", -130, a, -580, b, ledge(-130) - drop, [((a + b) / 2, -400, 35)])
+        web = d.get("bed_web", 0.)
+        if web:
+            shop.rect(P, "Ledge rib", web, "y", A_FEET[0][1] - web/2, a, -580, b, low,
+                      [((a + b) / 2, z, 35) for z in (-490, -360, -230)],
+                      "under front A studs, fit and weld to the underside of the seat before closure")
+        else:
+            shop.rect(P, "Ledge rib", q, "y", -130, a, -580, b, ledge(-130) - drop, [((a + b) / 2, -400, 35)])
         shop.plate(P, "Seat plate", t, "z", low, [(side * x, y) for x, y in ((C + s, lip), (HALF, lip), (HALF, 700), (C + s, 700))],
                    [(side * x, y, 5.1) for x,y in A_FEET] + [(side * x, y, 5.1) for x in BOLT_X for y in BOLT_Y] + [(side * PIN_X, y, 5.9) for y in PIN_Y] if shop.gap else [],
                    "for the side wall and the A housing, both milled in one plane after stress relief; tapped M12, pin holes reamed in the same clamping")
+        if d.get("bed_return"):
+            edge, _ = rng(309 - q/2, 309 + q/2)
+            shop.rect(P, "A seat return", q, "x", edge, -49+web/2, low-90, 92-s, low,
+                      note="between ledge rib and ledge back under the inner stud column")
     front = ledge(-330)
     shop.rect(P, "Front", s, "y", -330, -O, -580, O, front, [(x, -505, 50) for x in (-68, 68)], "hand holes at the chain tensioner of the conveyor")
     shop.slant(P, "Floor, front", s, "x", (LIP, fall(LIP)), (92, fall(92)), -BED, BED, "stands at 35 degrees; chips fall off its lower edge")
@@ -303,10 +321,14 @@ def base(shop, d):
     way = [(-TUNNEL, -580), (-TUNNEL, CEILING), (TUNNEL, CEILING), (TUNNEL, -580)]       # of the conveyor
     shop.plate(P, "Back", s, "y", 700 - s, [(-C, -580)] + way + [(C, -580), (C, fall(610) - s), (-C, fall(610) - s)], note="the chip conveyor goes through")
     under = lambda y: fall(y) - drop
+    # Trial a deeper header further up the existing coolant slope.
+    shifted = d.get("bed_shift")
+    first = 53. if shifted else -20.
+    window = (138, -425, 52) if shifted else (100, -425, 75)
     for x in (-TUNNEL - q, TUNNEL):                    # the sides of the tunnel
         shop.plate(P, "Floor rib, long", q, "x", x, [(-330 + s, -580), (700 - s, -580), (700 - s, fall(610) - s), (610, under(610)), (LIP, under(LIP)), (LIP, CEILING - 8), (-330 + s, CEILING - 8)],
-                   [(-150, -490, 40), (100, -425, 75), (316, -400, 75), (555, -330, 110)], "holes save weight")
-    for y, wide in ((-20, BED), (210, C), (410, C)):
+                   [(-150, -490, 40), window, (316, -400, 75), (555, -330, 110)], "holes save weight")
+    for y, wide in ((first, BED), (210, C), (410, C)):
         side, low, over = (TUNNEL + q + wide) / 2, (-580 + under(y)) / 2, (CEILING + under(y)) / 2
         shop.plate(P, "Floor rib, cross", q, "y", y, [(-wide, -580)] + way + [(wide, -580), (wide, under(y)), (-wide, under(y))],
                    [(x, low, 36) for x in (-side, side)] + [(x, over, 50) for x in (-60, 60)] if wide == C else [], "over the conveyor; halved with the long ribs")
@@ -476,7 +498,8 @@ def bridge(shop, d):
             shop.rect(P, "Rib of the leg", 12, "y", y, m - w, foot, m + w, 438 if y > 205 else 430)
         q = lambda x, z: (s * x, z)
         inner = Y_RAIL + web / 2 if simple else Y_RAIL - w
-        shop.plate(P, "Nut plate", Y_NUT[1] - Y_NUT[0], "y", Y_NUT[0], [q(inner, foot), q(Y_RAIL + w, foot), q(Y_RAIL + w, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH + 42), q(Y_SCREW + 14, 438), q(inner, 438)],
+        start = 205 if d.get("joint_mount") else Y_NUT[0]
+        shop.plate(P, "Nut plate", Y_NUT[1] - start, "y", start, [q(inner, foot), q(Y_RAIL + w, foot), q(Y_RAIL + w, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH - 41), q(Y_SCREW + 32, Y_HIGH + 42), q(Y_SCREW + 14, 438), q(inner, 438)],
                    [(s * Y_SCREW, Y_HIGH, 25.2)] + ([(s * Y_SCREW + 32.5 * math.cos(math.radians(k)), Y_HIGH + 32.5 * math.sin(math.radians(k)), 3.4) for k in (60, 90, 120, 240, 270, 300)] if shop.gap else []),
                    "the push of the screw goes straight into the front plate; bored after welding, six M8 for the nut, whose flats stand upright")
         depth = d.get("nut_relief", 0.)
@@ -487,8 +510,12 @@ def bridge(shop, d):
             edge = Y_RAIL + w
             a, b = sorted((s * (inner - 1), s * edge))
             ear = shop.pieces[-1]
-            ear.solid -= box(a, Y_NUT[0]-1, foot-1, b, Y_NUT[0]+depth, 439)
-            ear.note += (f"; mirror pair, mill {depth:g} deep from front on the {edge-inner:g} mm "
+            if d.get("joint_mount"):
+                l,r = sorted((s*(inner-1),s*342))
+                ear.solid -= box(l,start-1,Y_HIGH-42,r,Y_NUT[0],439)
+                ear.note += "; 26 mm blank, first mill 6 mm off front to |X|342"
+            ear.solid -= box(a, start-1, foot-1, b, Y_NUT[0]+depth, 439)
+            ear.note += (f"; mirror pair, mill a further {depth:g} deep from front on the {edge-inner:g} mm "
                          f"inboard tongue, full height, before welding. Keep rear datum Y{Y_NUT[1]:g}")
 
 
@@ -604,20 +631,31 @@ def ram(shop, d):
     P, t, W = "ram", d["ram"], d["ramw"]
     back, front = d["back"], -d.get("front_extent", 66.)
     top = z_layout(d)[-1]
+    skin = d.get("ram_front", t)
+    head = d.get("ram_head", t)
+    ports = d.get("ram_ports", False)
+    mounts = d.get("joint_mount")
+    bottom = 196 if mounts else 166
     at_back = len(shop.pieces)
-    shop.rect(P, "Back, for the rails", back, "y", 62 - back, -W, 166, W, top, note="milled after welding, with a groove for the spindle and a shallow one behind for the brake of Z")
+    shop.rect(P, "Back, for the rails", back, "y", 62 - back, -W, bottom, W, top, note="milled after welding, with a groove for the spindle and a shallow one behind for the brake of Z")
     shop.pieces[-1].solid -= box(-16, 60, 700, 16, 63, top + 1)
-    pocket = front + t > -53.5
-    shop.rect(P, "Front", t, "y", front, -W, 166, W, top, note="with a pocket of 30 x 300 inside, 2.5 deep, that the spindle's housing passes without touching" if pocket else "plain front")
+    pocket = front + skin > -53.5
+    shop.rect(P, "Front", skin, "y", front, -W, bottom, W, top,
+              [(0,z,50) for z in (755,900)] if ports else [], note="with a pocket of 30 x 300 inside, 2.5 deep, that the spindle's housing passes without touching" if pocket else "plain front")
     if pocket:
-        shop.pieces[-1].solid -= box(-15, -53.5, 165, 15, front+t+1, 465)
+        shop.pieces[-1].solid -= box(-15, -53.5, 165, 15, front+skin+1, 465)
     for x in (-W, W - t):
-        shop.rect(P, "Side", t, "x", x, front + t, 166, 62 - back, top)
+        shop.rect(P, "Side", t, "x", x, front + skin, bottom, 62 - back, top,
+                  [(-24,z,34) for z in (755,900)] if ports else [])
     a, b = -W + t, W - t
-    shop.rect(P, "Nose", d.get("nose_plate",40), "z", 166, a, front + t, b, 62 - back, [(0, 0, 36)], "bored to 106 for the spindle after welding, together with the walls")
-    shop.rect(P, "Head", t, "z", top - t, a, front + t, b, 62 - back, [(0, 0, 30)])
+    if mounts:
+        shop.rect(P,"Nose",30,"z",166,-W,front,W,62,[(0,0,36)],
+                  "Full end plate. Bore 106 on axis with seats. Machine encoder channel and twelve M8 taps from Z166 after welding. See mounting review.")
+    else:
+        shop.rect(P, "Nose", d.get("nose_plate",40), "z", 166, a, front + skin, b, 62 - back, [(0, 0, 36)], "bored to 106 for the spindle after welding, together with the walls")
+    shop.rect(P, "Head", head, "z", top - head, a, front + skin, b, 62 - back, [(0, 0, 30)])
     for z in (236, 400):
-        shop.rect(P, "Motor seat", d.get("motor_seat",25), "z", z, a, front + t, b, 62 - back, [(0, 0, 36)], "bored to 106 after welding")
+        shop.rect(P, "Motor seat", d.get("motor_seat",25), "z", z, a, front + skin, b, 62 - back, [(0, 0, 36)], "bored to 106 after welding")
     for q in shop.pieces[at_back:]:                    # one bore through nose and seats, and into the back
         if q.name in ("Nose", "Motor seat"):
             q.bores.append((0, 0, CARTRIDGE))
@@ -626,9 +664,20 @@ def ram(shop, d):
     if d.get("ribbed_ram"):
         for z in (468, 670):
             shop.plate(P, "Rail diaphragm", 10, "z", z,
-                       [(a,front+t),(b,front+t),(b,62-back),(a,62-back)],
+                       [(a,front+skin),(b,front+skin),(b,62-back),(a,62-back)],
                        windows=[[(-50,-64),(50,-64),(50,30),(-50,30)]],
                        note="Fit before closing the ram. Keep the centre open for services.")
+    if mounts and shop.cut:
+        for q in shop.pieces[at_back:]:
+            if q.name=="Nose" and not d.get("smooth_mount"):
+                for xy in FLANGE_BOLTS:
+                    q.solid -= rod("z",xy,4,165,190)  # thread major envelope
+            if q.name in ("Nose","Motor seat"):
+                q.solid -= box(50,-11,165,56,11,449)
+                q.note += " Readhead slot to X56, Y ±11."
+            if q.name in ("Rail diaphragm","Back, for the rails"):
+                q.solid -= rod("z",(0,0),54,464,496)
+                q.note += " Finish lantern clearance Ø108 at Z464–496."
     if d.get("clear5"):
         face = z_nut(d)
         shop.milled(P,"Holder of the Z nut","z",face-32,face,
@@ -1065,7 +1114,15 @@ def bought(d):
         x, (a, b) = s * Y_SCREW, y_thread(d)
         add("Ballscrew, Y", screw("y", (x, Y_HIGH), a, b), f"32 x 5, {b - a:g} threaded", "two of them move the bridge together; ends turned to 15 in front and 20 at the motor")
         servo_end("y", (x, Y_HIGH), a, b)
-        add("Nut, Y", nut("y", (x, Y_HIGH), Y_NUT[1], (31, 40)), "32 x 5, DIN 69051, preloaded", "its flange lies on the back of the nut plate")
+        body = nut("y", (x, Y_HIGH), Y_NUT[1], (31, 40))
+        if d.get("joint_mount"):
+            for angle in (60,90,120,240,270,300):
+                t = math.radians(angle)
+                at = (x+32.5*math.cos(t),Y_HIGH+32.5*math.sin(t))
+                body -= rod("y",at,4.5,230,244)
+                bolt = rod("y",at,6.5,243,251)+rod("y",at,4,231,243)+rod("y",at,3.4,213,231)
+                add("Nut screw, Y",bolt,"M8 × 30","Trial, 18 mm nominal penetration. Thread shown at pilot diameter.")
+        add("Nut, Y",body,"32 x 5, DIN 69051, preloaded","Flange at Y231. Confirm pilot and six holes on 65 PCD.")
         h, m = SERVO["half"], b + MOTOR["y"]
         add("Servo motor, Y", box(x - h, m, Y_HIGH - h, x + h, m + SERVO["long"], Y_HIGH + h) + box(x - 35, m + SERVO["long"] - 50, Y_HIGH, x + 35, m + SERVO["long"] - 8, Y_HIGH + SERVO["plug"]), TEKNIC, "4.27 Nm at its peak, 1.7 Nm for good; four M5 into its mount; with the shaft seal where it can get wet")
         if zblock is LY:
@@ -1207,7 +1264,7 @@ def seats(d):
             out.append(((s * xs - 82, 140, z - 38), (s * xs + 82, 195, z + 38)))
         for z in centers:
             out.append(((s * zr - bw, 66, z - half), (s * zr + bw, 126, z + half)))
-    out.extend([((x-15,y-15,JOINT-35),(x+15,y+15,JOINT+5)) for x,y in A_FEET])
+    out.extend([((s*x-15,y-15,JOINT-35),(s*x+15,y+15,JOINT+5)) for s in (-1, 1) for x,y in A_FEET])
     for x in BOLT_X + (PIN_X,):
         for y in BOLT_Y if x != PIN_X else PIN_Y:
             out += [((s * x - 14, y - 14, JOINT - 40), (s * x + 14, y + 14, JOINT + 40)) for s in (-1, 1)]

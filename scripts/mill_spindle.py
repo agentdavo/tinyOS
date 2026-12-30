@@ -41,7 +41,7 @@ TAIL = float(sum(q[0] for q in SHAFT))
 FRONT, REAR = (52.5, 65.5, 78.5, 91.5), (288.0, 300.0)         # middles of the bearings
 MOTOR = {"from": 112.0, "long": 157.0, "stator": 85.0, "jacket": 95.0, "bore": 44.0, "torque": (11.0, 14.0, 16.0), "rated": 12500.0, "max": 18000.0,
          "inertia": 0.33e-3, "mass": 6.5}               # 1FE1042-6WN: Nm all day, for 40 and 25 % of the time; rpm; kg m2; kg with the stator
-SCREWS = [(s * 66.5, y) for s in (-1, 1) for y in (-45, -15, 15, 41)] + [(s * 28, y) for s in (-1, 1) for y in (-58.5, 57)]
+SCREWS = plates.FLANGE_BOLTS
 # SKF: axial stiffness of a pair of steel bearings at preload A, N/um; attainable speed
 # of one hybrid bearing with grease and with oil-air; what is left of it in the set.
 SKF = {"71912 ACE/HCP4A": (115.0, 23000, 36000, 0.64), "71909 ACE/HCP4A": (85.0, 30000, 47000, 0.80)}
@@ -218,12 +218,12 @@ def pieces():
     cover = rod("z", at, 49, FACE + top, FACE + 46) + rod("z", at, PISTON[0], FACE + c + LIFT + 3.3, FACE + top + 1) - rod("z", at, RING_R[0], FACE + c, FACE + 47)
     part("Cover of the lock", cover, 98, "closes the oil chamber towards the bearings and is its inner wall; the oil pushes it against the housing, not against the bearings", "turned", "round 100")
     part("Switch of the lock", rod("x", (0, FACE + 33), 2.5, -58, -47.3), 11, "inductive, M5; two of them, up and down, for the control to compare")
-    block = plates.box(-74, -66, FACE + 36, 74, 62, FACE + 46) + rod("z", at, R, FACE + 45, FACE + 107) - rod("z", at, 42.5, FACE + 45.9, FACE + 108) - rod("z", at, RING_OUT, FACE + 35, FACE + 42) - rod("z", at, 49, FACE + top, FACE + 46)
+    block = plates.box(-80, -82, FACE + 36, 80, 62, FACE + 46) + rod("z", at, R, FACE + 45, FACE + 107) - rod("z", at, 42.5, FACE + 45.9, FACE + 108) - rod("z", at, RING_OUT, FACE + 35, FACE + 42) - rod("z", at, 49, FACE + top, FACE + 46)
     for x, y in SCREWS:
         block -= rod("z", (x, y), 4.5, FACE + 35, FACE + 47)
-    part("Front housing", block, 148, f"seat of the front bearings, honed; oil-air to each of them, water round it. Its flange closes the ram and is held by {len(SCREWS)} M8 in the ram's four walls", "turned", "forged, 150 x 130 x 75")
+    part("Front housing", block, 160, f"seat of the front bearings, honed; oil-air to each of them, water round it. Its flange closes the ram and is held by {len(SCREWS)} M8 in the 30 mm end plate", "turned", "forged, 164 x 148 x 75")
     for x, y in SCREWS:
-        part("Screw M8 x 30, 12.9", rod("z", (x, y), 4, FACE + 40, FACE + 66) + rod("z", (x, y), 6.5, FACE + 36, FACE + 40), 13, "")
+        part("Screw M8 x 30, 12.9", rod("z", (x, y), 4, FACE + 36, FACE + 66) + rod("z", (x, y), 6.5, FACE + 28, FACE + 36), 13, "")
     turned("Motor housing", R, MOTOR["jacket"] / 2, 107, 275, "bored to 95 H7 for the cooling jacket of the motor, with its two O-rings; 8 l of water a minute")
     turned("Flange of the rear housing", R, 26, 275, 282, "screwed to the motor housing; the motor's cables go out through it")
     turned("Rear housing", R, 31, 282, 310, "the rear bearings slide in it as the shaft grows")

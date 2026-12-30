@@ -92,6 +92,10 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     s.holes.push(h);
     return new THREE.ExtrudeGeometry(s, { depth: r * 0.9, bevelEnabled: true, bevelThickness: r * 0.1, bevelSize: r * 0.1, bevelOffset: -r * 0.1, bevelSegments: 1, curveSegments: 16 });
   }
+  function mountHead() {
+    const r = 6.5;
+    return screwHead(r).translate(0,0,.1*r).scale(1,1,8/(1.1*r));
+  }
   /** A hose through points. */
   function hose(parent, material, r, points) {
     const m = add(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), points.length * 14, r, 12), material);
@@ -349,7 +353,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     return { group: g, turn, length };
   }
   /** Its flange begins at 16. `wide`: the nut of a 32 mm screw, with flats at +-X. */
-  function ballnut(parent, wide = false) {
+  function ballnut(parent, wide = false, fastener = 6) {
     const g = new THREE.Group();
     parent.add(g);
     if (!wide) { rod(g, M.brass, 18, -24, 16); rod(g, M.brass, 27, 16, 27); return g; }
@@ -357,7 +361,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     const shape = new THREE.Shape(), a = Math.acos(31 / 40);
     shape.absarc(0, 0, 40, a, Math.PI - a); shape.absarc(0, 0, 40, Math.PI + a, TAU - a); shape.closePath();
     add(g, new THREE.ExtrudeGeometry(shape, { depth: 12, bevelEnabled: false, curveSegments: 40 }), M.brass, 0, 0, 16).userData.os = osBox(-31, -40, 0, 31, 40, 12);
-    many(g, screwHead(6), M.steel, [60, 90, 120, 240, 270, 300].map((q) => [32.5 * Math.cos(q / 360 * TAU), 32.5 * Math.sin(q / 360 * TAU), 28])).userData.os = false;
+    many(g, fastener === 8 ? mountHead() : screwHead(fastener), M.steel, [60, 90, 120, 240, 270, 300].map((q) => [32.5 * Math.cos(q / 360 * TAU), 32.5 * Math.sin(q / 360 * TAU), 28])).userData.os = false;
     return g;
   }
   const point = (g, axis) => g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
@@ -631,7 +635,7 @@ void main() {
     const bridge = group(root);
     for (const side of [-1, 1]) {
       for (const y of GY.blocks) block(bridge, VZ, VY, side * GY.at, y, TOP, LARGE);
-      const n = ballnut(bridge, true); point(n, VY); n.position.set(side * SCREW, GY.nut - 16, GY.high);
+      const n = ballnut(bridge, true, 8); point(n, VY); n.position.set(side * SCREW, GY.nut - 16, GY.high);
       many(bridge, screwHead(6.5), M.steel, GY.bolts.flatMap((y) => [-1, 1].map((q) => [side * GY.at + q * GY.size.B / 2, y, GY.foot - GY.recess])));
     }
     cast(bridge, "bridge");
@@ -666,9 +670,10 @@ void main() {
     const znut = ballnut(ram); znut.position.set(0, zy, GZ.nut - 16);
     if (!GZ.holder) box(ram, M.casting, -26, 60, N + 442, 26, 84, N + 480);
     rod(ram, M.ground, 50, N + 24, N + 36); rod(ram, M.ground, 57.5, N + 30, N + 36);      // the nose, with the lock in it
-    // The flange of the spindle closes the ram; twelve screws hold it in the four walls.
-    box(ram, M.ground, -74, -66, N + 36, 74, 62, N + 46);
-    many(ram, screwHead(8), M.steel, [-1, 1].flatMap((q) => [-45, -15, 15, 41].map((y) => [q * 66.5, y, N + 36]).concat([-58.5, 57].map((y) => [q * 28, y, N + 36]))), VZ.clone().negate());
+    // External M8 heads seat below the flange on the full 30 mm ram end.
+    box(ram, M.ground, -80, -82, N + 36, 80, 62, N + 46);
+    many(ram, mountHead(), M.steel, [-1,1].flatMap(s =>
+      [[68,-46],[68,-16],[68,16],[68,44],[42,52],[32,-68]].map(([x,y])=>[s*x,y,N+36])), VZ.clone().negate());
     // The tuned mass is a study option only. No damper hardware is installed.
     rod(ram, M.black, 30, N + 690, N + 722); rod(ram, M.steel, 15, N + 722, N + 740);      // oil, air and coolant
     // Eight coolant nozzles in the face of the nose, aimed at the tip, and their pipe.

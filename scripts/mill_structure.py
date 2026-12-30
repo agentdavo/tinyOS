@@ -82,13 +82,17 @@ FIRST_CLEAR = dict(BASELINE, clear5=True, long_x=True, simple_legs=True, locatin
 PRE_SUPPORT = dict(FIRST_CLEAR, stiff=True, upper=861., rails=87., back=20., cheek=16., front_extent=104.,
               nut_relief=8., reinforced=True, twin_index=True, box_saddle=True, tower=25.)
 PRE_PAD = dict(PRE_SUPPORT, ribbed_ram=True, c_seat=True, c_annulus=True, ram=12.)
-DESIGN = dict(PRE_PAD, pad_extension=15.)
+PRE_BED = dict(PRE_PAD, pad_extension=15.)
+R15 = dict(PRE_BED, bed_three=True, bed_web=15., bed_window=36.)
+R20T = dict(R15, bed_web=20., bed_return=True, mineral_E=42500.)
+DESIGN = dict(R20T, ram=16., ram_head=12., joint_mount=True, ear_um=5.51,
+              mount_normal=380., mount_shear=145.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
 STEEL = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.0015)
 WELDED = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.002)      # S355J2+N, stress relieved
-MINERAL = (35e3, 0.22, 2.35e-9, 12.5e-6, 0.012)      # polymer concrete cast into the steel
+MINERAL = (35e3, 0.22, 2.35e-9, 12e-6, 0.012)  # Steel-matched target, confirm the cured CTE on samples.      # polymer concrete cast into the steel
 # Stiffness of the bought parts, N/um: across the layer, sideways, and how much they damp.
 # Guides of size 25, preloaded: vertical, sideways. THK prints curves for the SPS25LR with the
 # light preload C1 only: 15 kN press it down by 9 um and lift it by 13 um. Scaled to the
@@ -122,7 +126,7 @@ def build(d, bare=False):
     """The parts: {name: (solids, material)}, and the layers between them. `bare` gives
     the weldments alone, without rails, blocks and motors."""
     THIN = 4.0                                         # height of the layer between a block and its rail
-    pieces = plates.pieces(d)
+    pieces = plates.pieces(dict(d,smooth_mount=not bare))
     made = {n: welded(pieces, n) for n in ("base", "walls", "bridge", "carriage", "ram", "cradle")}
     if bare:
         return {n: ([q], WELDED) for n, q in made.items()}, {}
@@ -161,6 +165,12 @@ def build(d, bare=False):
     zmotor = box(-29.5, 71.5, at, 29.5, 130.5, at + 148)          # with the brake: 2.3 kg
     # The spindle's housing is a tube; the shaft in it is only weight here. How its bearings give comes on top (NOSE_K in sim_physics.js).
     spindle = spindle_envelope()
+    if d.get("joint_mount"):
+        # Reserve 2 mm of the flange for twelve equivalent joint layers.
+        # Leave the barrel clear to prevent a coincident-mesh stiffness bypass.
+        spindle = (rod("z",(0,0),52,163,430)-rod("z",(0,0),42.5,180,431)
+                   +box(-80,-82,156,80,62,164)+rod("z",(0,0),50,144,157)
+                   +rod("z",(0,0),23,120,144))
     heavy = (sum(q.kg() for q in mill_spindle.pieces()) + 0.9) / spindle.mass * 1e-3       # with a tool, t/mm3
     housing = rod("z", (0, 0), plates.C_R, -d["depth"] + d["floor"] + PIVOT, -32)
     made["cradle"] += housing
@@ -173,14 +183,21 @@ def build(d, bare=False):
     parts.update({"spindle": ([spindle], (STEEL[0], STEEL[1], heavy) + tuple(STEEL[3:])), "zmotor": ([zmotor], (70e3, 0.3, 2.3 / 1000 / (59 * 59 * 148), 20e-6, 0.01)),
                   "table": ([rod("z", (0, 0), plates.TABLE, -30, 0)], STEEL)})
     if fill:
-        parts["filling"] = (fill, MINERAL)
+        parts["filling"] = (fill, (d.get('mineral_E', MINERAL[0]), *MINERAL[1:]))
     for s, name in ((-1, "railL"), (1, "railR")):
         parts[name] = ([box(s * Y_RAIL - wide, Y_ENDS[0], TOP, s * Y_RAIL + wide, Y_ENDS[1], TOP + high)], STEEL)
     # Layers: solid, direction across it, direction of travel, height, stiffness of one.
     layers = {}
     shift = {"x": plates.X_NUT-plates.x_nut(d), "y": plates.y_thread(d)[1]-plates.Y_THREAD[1],
-             "z": 600-plates.z_nut(d)}
+             "z": 600-plates.z_nut(d)-d.get("study_lift",0)}
     drive = {a: screw_stiffness(d["zscrew" if a == "z" else "screw"], a, shift[a]) for a in SPAN}
+    if d.get("joint_mount"):
+        # Local plate compliance is in series with EACH Y screw, before
+        # distributing its load over two guide patches on that side.
+        drive["y"] = 1/(1/drive["y"] + d["ear_um"]/1000)
+        for i,xy in enumerate(plates.FLANGE_BOLTS):
+            layers[f"mount{i}"]=(rod("z",xy,9,164,166),"z",None,
+                                 (d["mount_normal"],d["mount_shear"]),0)
     X_BLOCK, Y_BLOCK, Z_BLOCK = (GUIDES[d[k]][i] for i, k in enumerate(("xguide", "yguide", "guide")))
     for s in (-1, 1):
         for y in Y_BLOCKS:
@@ -216,7 +233,7 @@ def layer_law(solid, across, travel, k, drive):
     return m
 
 
-def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, spectrum=False, static_study=None, study_support=None):
+def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, spectrum=False, static_study=None, study_support=None, assembly=None):
     import ngsolve as ng
     import scipy.sparse as sp
     import scipy.sparse.linalg as sla
@@ -250,7 +267,7 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
         c = f.center
         if abs(c.z + 600) < 1e-3:
             f.name = "floor"
-        elif abs(c.z - 120) < 1e-3 and abs(c.x) + abs(c.y) < 1:
+        elif abs(c.z - 120 - d.get("study_lift",0)) < 1e-3 and abs(c.x) + abs(c.y) < 1:
             f.name = "nose"
         elif abs(c.z) < 1e-3 and abs(c.x) + abs(c.y) < 1:
             f.name = "face"
@@ -262,7 +279,7 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
             mesh = None
     if mesh is None:
         sys.exit("no mesh for these sizes")
-    V = ng.VectorH1(mesh, order=2)
+    V = ng.VectorH1(mesh, order=1 if assembly else 2)
     u, v = V.TnT()
     by = lambda i: mesh.MaterialCF({n: q[i] for n, q in law.items()})
     lam, rho, alpha = by(0), by(2), by(3)
@@ -323,6 +340,8 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
     # force and its reaction, and by reciprocity they read any other load's answer.
     unit = [ng.CoefficientFunction(tuple(1.0 if j == i else 0.0 for j in range(3))) for i in range(3)]
     ask = [form(e / area["nose"] * v * ng.ds("nose") - e / area["face"] * v * ng.ds("face")) for e in unit]
+    if assembly:
+        return assembly(mesh, V, a, m, inv, law, mass, energy, strain, C, lam, rho, alpha, form, answer, ask, v, foot_k * feet * u * v * ng.ds('floor'))
     if static_study is not None:
         def contributions(g):
             # Unit-load strain work by material, converted from mm/N to µm/kN.
@@ -338,7 +357,7 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
     def shares(per):
         got = {}
         for n, q in zip(names, per):
-            key = {"y": "Y guides, screws", "x": "X guides, screw", "z": "Z guides, screw", "a": "A bearings", "c": "C bearing"}[n[0]] if n in layers else "side walls" if n in ("wallL", "wallR") else n
+            key = {"y": "Y guides, screws", "x": "X guides, screw", "z": "Z guides, screw", "a": "A bearings", "c": "C bearing","m":"Spindle joint"}[n[0]] if n in layers else "side walls" if n in ("wallL", "wallR") else n
             got[key] = got.get(key, 0) + q
         total = sum(got.values())
         return {n: q / total for n, q in sorted(got.items(), key=lambda q: -q[1]) if q / total > 0.03}
@@ -726,6 +745,20 @@ def write_page(d, r, name):
     print(f"{len(lines)} lines, {len(shapes)} pieces")
 
 
+def write_bed_voxels(name):
+    """Both welded skins with the internal cavities for odd-even rasterisation."""
+    shapes = {}
+    for label, design in (("original", PRE_BED), ("revised", R15), ("reinforced", DESIGN)):
+        shop = plates.Shop()
+        plates.base(shop, design)
+        points, faces = triangles(welded(shop.pieces, "base"), outside=False)
+        shapes[label] = dict(p=[c for q in points for c in q], t=[c for q in faces for c in q])
+    with open(name, "w", encoding="utf-8", newline="\n") as f:
+        f.write("// SPDX-License-Identifier: MIT OR Apache-2.0\n// mill_structure.py --bed-voxels, points in 0.01 mm\n")
+        f.write("const VoxelBeds = " + json.dumps(shapes, separators=(",", ":")) + ";\n")
+        f.write('if (typeof module !== "undefined") module.exports = VoxelBeds;\n')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
@@ -733,6 +766,7 @@ def main():
     ap.add_argument("--size", type=float, default=42.0, help="largest element, mm")
     ap.add_argument("--step", metavar="DIR")
     ap.add_argument("--mesh", metavar="FILE")
+    ap.add_argument("--bed-voxels", metavar="FILE")
     ap.add_argument("--page", metavar="FILE", help="solve, then write the data of machines/frame.html")
     ap.add_argument("--search", type=int, metavar="ROUNDS", help="look for better sizes; about two minutes a round")
     ap.add_argument("--json", action="store_true")
@@ -774,7 +808,9 @@ def main():
         Compound([i.solid for i in tr.parts()]).WriteStep(os.path.join(q.step, "trunnion.step"))
     if q.mesh:
         write_mesh(d, q.mesh)
-    if q.step or q.mesh:
+    if q.bed_voxels:
+        write_bed_voxels(q.bed_voxels)
+    if q.step or q.mesh or q.bed_voxels:
         return
     if q.search:
         search(d, q.search)

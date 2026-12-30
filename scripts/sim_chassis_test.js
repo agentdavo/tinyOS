@@ -7,8 +7,23 @@ const harmonic = require("../machines/sim_harmonics.js");
 const physics = require("../machines/sim_physics.js");
 const { guides: g } = require("../machines/sim_frame.js");
 const parts = JSON.parse(fs.readFileSync(require.resolve("../machines/sim_parts.js"), "utf8").split("const Parts = ")[1].trim().slice(0,-1));
+const stock = require("../machines/plate_stock.js");
+for (const plate of parts.lines.filter(q => q.kind === "plate")) {
+  const dims = stock.layout(plate);
+  dims.stock.forEach((x,i) => assert.ok(x % 2 === 0 && x >= dims.finish[i] && x - dims.finish[i] < 2));
+  assert.match(stock.dxf(plate, parts.design), /CUT\r\n/);
+}
+assert.equal(parts.design.ram,16);
+assert.equal(parts.design.ram_head,12);
+assert.equal(parts.design.joint_mount,true);
+const endPlate=parts.lines.find(q=>q.part==="ram"&&q.name==="Nose");
+assert.equal(endPlate.t,30);
+assert.equal(stock.dxf(endPlate,parts.design).match(/TAP_M8_REFERENCE/g).length,12);
+const nutDXF=stock.dxf(parts.lines.find(q=>q.name==="Nut plate"),parts.design);
+for(const depth of [6,14])assert.ok(nutDXF.includes("MILL_FRONT_"+depth+"_DEEP"));
 assert.equal(parts.design.guide, "SPS20LR");
 const sum = name => parts.lines.filter(p => p.name === name).reduce((s,p) => s + p.n,0);
+assert.equal(sum("Nut screw, Y"),12);
 assert.equal(sum("Block, Z"),4);
 assert.equal(sum("Rail, Z"),2);
 assert.equal(sum("Web of the leg"),2);

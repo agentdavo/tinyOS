@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bed dynamics · Fill study</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5f4;color:#1a2a32;font:15px/1.5 system-ui,sans-serif;margin:auto;padding:24px 4%;max-width:1240px}
+a,button,h2{color:#00665f}h1,h2,p{margin:.45em 0}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.04em}h2{font-size:21px}p{max-width:90ch}
+nav{font-weight:600}section{background:white;padding:18px 22px;margin:18px 0;border:1px solid #d4dfdc;border-radius:9px}
+.controls,.read{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between}
+label,.read div{flex:auto;font-size:13px;color:#44565d}input,select,strong{display:block;font:inherit;font-size:16px;color:#172b37;width:100%}strong{font-weight:650}
+input,select{max-width:125px;background:white;border:1px solid #a6bab7;border-radius:4px;padding:6px}
+svg{width:100%;min-width:580px;display:block}svg text{fill:#4d6173;stroke:none;font-size:13px}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:7px 10px;border-bottom:1px solid #e1e7e7;text-align:right;white-space:nowrap}th{color:#485962;font-size:13px}td:first-child,th:first-child{text-align:left}
+button{font:inherit;font-weight:600;background:none;border:none;text-decoration:underline;cursor:pointer;padding:0}
+.active{background:#daefea}small{color:#51616a;font-size:13px}.key{color:#007770;font-weight:600}.marker{color:#ad4e0b}
+</style>
+<body>
+<nav><a href="frame.html?show=supports&amp;apart=48">Frame</a> / <a href="voxel.html?part=bed">Bed voxels</a> / <a href="voxel.html?part=coupon">Thermal specimen</a> / <a href="BED.md">Method</a></nav>
+<h1>Where does mineral fill help?</h1>
+<p>Compare motion between the trunnion seats and Y rail pads under opposing cutting loads at Z +120 mm. This model stops at the rail pads. The gantry, spindle, cradle and workpiece will change the frequencies.</p>
+<section>
+<div class="controls">
+<label>Direction<select id="axis"><option value="0">X</option><option value="1">Y</option></select></label>
+<label>Mesh limit<select id="mesh"><option value="46">46 mm</option><option value="36">36 mm</option></select></label>
+<label>Steel ζ (%)<input id="steel" type="number" min=".05" max="5" step=".05" value=".2"></label>
+<label>Fill ζ (%)<input id="core" type="number" min="0" max="10" step=".1" value="1.2"></label>
+<label>Spindle rpm<input id="rpm" type="number" min="0" max="60000" value="7500"></label>
+<label>Edges per rev<input id="edges" type="number" min="1" max="100" value="4"></label>
+<label>Harmonic<input id="order" type="number" min="1" max="10" value="1"></label>
+</div>
+<h2 id="title"></h2>
+<div class="read" aria-live="polite"><div>Combined fill<strong id="amount"></strong></div><div>Peak response<strong id="peak"></strong></div><div>Selected cutting order<strong id="at"></strong></div></div>
+<div class="scroll"><svg id="chart" role="img" aria-label="Dynamic compliance versus frequency" viewBox="0 0 900 306"></svg></div>
+<small><span class="key">Selected pour</span> · Grey shows empty steel · <span class="marker">Orange marks the cutting order</span> · Horizontal axis in Hz · Vertical log scale in µm/kN</small>
+<p><button id="hob">14-gash hob · 216 rpm</button> or <button id="mill">4 flutes · 7,500 rpm</button>. Set edges to 1 for shaft orders. A force of 10 N at a single frequency produces 0.01 times the displayed µm/kN in microns. The marker illustrates forced response. It cannot establish a stable cutting speed.</p>
+</section>
+<section><h2>Compare pours</h2><p>Choose a lower entry to inspect that row. Each peak is the largest response found over 0–1,000 Hz. A positive reduction means less peak motion than the empty bed at the same mesh size.</p>
+<div class="scroll"><table><thead><tr><th>Lower</th><th>Upper</th><th>Fill kg</th><th>Static µm/kN</th><th>Peak µm/kN</th><th>Peak near</th><th>Reduction</th></tr></thead><tbody id="cases"></tbody></table></div>
+<p>Both sides receive the same fill. Lower front spans Y142–391, the central pair Y142–602 and full Y92–685. Upper first spans Y12–226, nose + first extends forward to the slope and rear starts at Y238. Dimensions in mm. Selective pours require sealed partitions and vents.</p></section>
+<section><h2>Where the strain energy goes</h2><p>Steel, fill and feet give the share of elastic energy in each mode. ζ estimates damping as a fraction of critical damping. Decay is the time for that mode to fall to 10% amplitude after excitation stops. The last column estimates each mode’s isolated contribution at resonance.</p>
+<div class="scroll"><table><thead><tr><th>Mode</th><th>Steel</th><th>Fill</th><th>Feet</th><th>ζ</th><th>Decay s</th><th>µm/kN</th></tr></thead><tbody id="modes"></tbody></table></div>
+<p>28 linear tetrahedral modes with residual static flexibility. Six elastic feet without damping. The wall joint and fill are fully bonded. Inputs change assumed energy loss only. The 36 mm mesh repeats the seven cases. Compare both meshes before drawing conclusions.</p>
+<p>The <a href="https://www.schneeberger.com/fileadmin/documents/downloadcenter/01_product_catalogues_company_brochures/05_Mineral_casting/2023_Flyer_techcon_A4_en.pdf">techcon data sheet</a> informs the 42.5 GPa and 2.35 kg/L trial. Damping is hypothetical. Validate by impact testing the assembled machine.</p></section>
+<script src="bed_modes_data.js"></script><script src="bed_modes.js"></script></body></html>

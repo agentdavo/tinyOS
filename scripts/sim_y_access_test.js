@@ -7,7 +7,7 @@ const T = require("../machines/vendor/three.min.js"), frame = require("../machin
 const parts = JSON.parse(fs.readFileSync(require.resolve("../machines/sim_parts.js"), "utf8").split("const Parts = ")[1].trim().slice(0,-1));
 const y = frame.guides.y, plate = name => parts.lines.find(q => q.part === "bridge" && q.name === name);
 const foot = plate("Foot"), ear = plate("Nut plate"), relief = parts.design.nut_relief;
-assert.deepEqual([foot.n,foot.t,ear.n,ear.t,plate("Web of the leg").t,relief],[2,35,2,20,20,8]);
+assert.deepEqual([foot.n,foot.t,ear.n,ear.t,plate("Web of the leg").t,relief],[2,35,2,26,20,8]);
 assert.deepEqual([y.at,y.foot,y.recess,y.nut,y.size.B,y.size.C,y.size.C1],[286,400,20,231,47,120,40]);
 assert.deepEqual(y.bolts,[82,122,162,202,284,324,364,404]);
 assert.equal(25-(foot.t-y.recess),10); // Check usable depth on the actual blocks.
@@ -35,14 +35,13 @@ for (const s of [-1,1]) {
   add(296,215,400,322,235,404);
   add(296,215,434,322,235,438);
   add(322,207,434,401,235,438);
-  add(296,215,400,300,235,438);
-  add(272,201,418,300,209,438);
-  add(272,346,434,300,354,438);
+  add(342,201,434,401,207,438);
   // The relief must be present in both the assembly mesh and the parts view.
   for (const m of [frame.bridge, ...parts.shapes.filter(q => q.i===parts.lines.indexOf(ear))].filter((q,i) => !i || q.p[0]*s>0)) {
     const scale = m === frame.bridge ? 100 : 10;
     const has = (x,v,z) => m.p.some((a,i)=>i%3===0 && a===x*s*scale && m.p[i+1]===v*scale && m.p[i+2]===z*scale);
     assert.ok(has(322,219,400) || has(322,219,438), "missing ear step "+s);
+    assert.ok(has(342,205,438) || has(342,205,337), "missing second step "+s);
   }
 }
 const output=["side,row,X_mm,Y_mm,bolt,bit,ring_and_handle,hand,web_to_recess_after_4mm_toe_mm"];

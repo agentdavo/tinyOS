@@ -3,9 +3,10 @@
 // Full integration Q1 hexahedra. Store a 27-neighbour stencil per incident-cell mask.
 "use strict";
 const Voxel = (() => {
-  const E=210000, nu=.30, mu=.5/(1+nu), lambda=2*mu*nu/(1-2*nu);
+  const E=210000, nu=.30;
   const bit=(a,i)=>(a>>i)&1;
-  function coefficients() {
+  function coefficients(poisson=nu) {
+    const mu=.5/(1+poisson), lambda=2*mu*poisson/(1-2*poisson);
     const g=new Float64Array(256*27*12);
     for(let a=0;a<8;a++) for(let b=0;b<8;b++){
       const n=13+bit(b,0)-bit(a,0)+3*(bit(b,1)-bit(a,1))+9*(bit(b,2)-bit(a,2));
@@ -27,6 +28,7 @@ const Voxel = (() => {
     return g;
   }
   const K=coefficients();
+  const Materials=typeof module!=="undefined"?require("./voxel_materials.js"):VoxelMaterials;
   function select(parts,kind) {
     const names={floor:["Floor, outside","Floor, inside","Floor rib","C seat compression bar"],
       backer:["Z saddle backing rail"]};
@@ -37,18 +39,31 @@ const Voxel = (() => {
     return kind==="backer" ? list.slice(0,1) : list;
   }
   // Odd-even rasterisation of each closed solid, union before assigning nodes.
-  function mesh(kind,h,parts,axis=0) {
-    if(![2.5,5].includes(h)||![0,1].includes(axis)) throw Error("Unknown pitch or axis");
-    const bar=kind==="bar", shapes=bar?[]:select(parts,kind);
-    const lo=bar?[0,0,0]:[Infinity,Infinity,Infinity], hi=bar?[20,20,60]:lo.map(()=>-Infinity);
+  function mesh(kind,h,parts,axis=0,options={}) {
+    const coupon=kind==="coupon", thermal=!!options.thermal;
+    const materials=[null,options.steel||Materials.steel,options.fill||null];
+    const fill=materials[2], steel=materials[1];
+    for(const mat of materials.filter(Boolean))Materials.validate(mat);
+    if(thermal && ![options.force,steel.delta,fill?.delta??0].every(Number.isFinite))throw Error("Invalid thermal load");
+    if(![2,2.5,5].includes(h)||![0,1].includes(axis)) throw Error("Unknown pitch or axis");
+    const ram=kind.startsWith("ram"),bed=kind.startsWith("bed"), local=kind.endsWith("-bay");
+    if(bed && !local && h!==5)throw Error("Use the seat bay for a 2 or 2.5 mm grid");
+    // Bed exports retain cavities and use hundredths of a millimetre.
+    const bar=kind==="bar", shapes=bar||coupon?[]:bed||kind.startsWith("ram-")?[{p:parts.base.p.map(v=>v/10),t:parts.base.t}]:select(parts,kind);
+    const lo=bar||coupon?[0,0,0]:[Infinity,Infinity,Infinity], hi=coupon?[60,60,200]:bar?[20,20,60]:lo.map(()=>-Infinity);
     for(const s of shapes) s.p.forEach((p,i)=>{
       const j=i%3; lo[j]=Math.min(lo[j],p/10); hi[j]=Math.max(hi[j],p/10);
     });
+    if(bed) {
+      lo[2]=-600; hi[2]=170;
+      if(local){lo.splice(0,3,240,-150,-300); hi.splice(0,3,390,120,-90);}
+    }
     const [nx,ny,nz]=hi.map((x,j)=>Math.round((x-lo[j])/h)+4);
     const plane=nx*ny, size=plane*nz;
     if(!Number.isFinite(size)||size>12000000) throw Error("Missing geometry or grid too large");
     const grid=new Uint8Array(size), id=new Uint32Array(size), masks=new Uint8Array(size);
     const origin=lo.map((v,j)=>(v+hi[j]-([nx,ny,nz][j])*h)/2);
+    if(bed) origin[2]=lo[2]-2*h;
     const X=k=>origin[0]+k%nx*h, Y=k=>origin[1]+(Math.floor(k/nx)%ny)*h, Z=k=>origin[2]+Math.floor(k/plane)*h;
     if(bar) for(let z=2;z<nz-2;z++) for(let y=2;y<ny-2;y++) for(let x=2;x<nx-2;x++) grid[x+nx*y+plane*z]=1;
     for(const s of shapes) {
@@ -61,6 +76,7 @@ const Voxel = (() => {
         // A tiny consistent offset keeps rays off shared triangle edges.
         for(let i=Math.floor(Math.min(x,x+u,x+w));i<xx;i++)
           for(let l=Math.floor(Math.min(z,z+v,z+r));l<zz;l++) {
+            if (i<2 || i>=nx-2 || l<2 || l>=nz-2) continue;
             const dx=i+.50001371-x,dz=l+.50000613-z;
             const f=(dx*r-dz*w)/det,g=(u*dz-v*dx)/det;
             if(f<0||g<0||f+g>1) continue;
@@ -72,25 +88,57 @@ const Voxel = (() => {
       for(const [key,c] of cols) {
         c.sort((a,b)=>a-b);
         if(c.length%2)throw Error("Open surface in CAD raster");
-        for(let j=0;j<c.length;j+=2) for(let i=Math.ceil(c[j]-.500001);i<c[j+1]-.500001;i++) grid[key+nx*i]=1;
+        for(let j=0;j<c.length;j+=2) for(let i=Math.ceil(c[j]-.500001);i<c[j+1]-.500001;i++) if(i>=2 && i<ny-2) grid[key+nx*i]=1;
       }
     }
+    if(local) for(let k=0;k<size;k++) {
+      const x=X(k)+h/2;
+      if(x<244 || x>=388)grid[k]=0;
+    }
+    // One symmetric quarter of a 120 square section. Both steel skins
+    // are 15 mm thick. The quarter has two symmetry planes and a free end.
+    if(coupon)for(let k=0;k<size;k++){
+      const x=X(k),y=Y(k),z=Z(k);
+      if(x>=0&&x<60&&y>=0&&y<60&&z>=0&&z<200)grid[k]=x>=45||y>=45?1:fill?2:0;
+    }
+    const [start,end]={all:[92,685],front:[142,391],rear:[403,602],both:[142,602]}[options.pocket||"all"];
+    if(fill && bed && !local)for(let k=0;k<size;k++){
+      const x=Math.abs(X(k)+h/2),y=Y(k)+h/2,z=Z(k)+h/2;
+      if(!grid[k]&&x>=246&&x<373&&y>=start&&y<end&&z>=-580&&z< -120)grid[k]=2;
+    }
+    const phase=new Uint8Array(size);
+    const patches=[[],[],[],[]];
     const corners=Array.from({length:8},(_,a)=>bit(a,0)+nx*bit(a,1)+plane*bit(a,2));
     const cells=[],nodes=[0],offsets=new Int32Array(27);
     for(let i=0;i<27;i++)offsets[i]=i%3-1+nx*(Math.floor(i/3)%3-1)+plane*(Math.floor(i/9)-1);
     for(let k=0;k<size;k++)if(grid[k]){
       cells.push(k);
-      for(let a=0;a<8;a++)masks[k+corners[a]]|=1<<a;
+      for(let a=0;a<8;a++){
+        masks[k+corners[a]]|=1<<a;
+        if(grid[k]===2)phase[k+corners[a]]|=1<<a;
+      }
     }
     for(let k=0;k<size;k++)if(masks[k]){id[k]=nodes.length;nodes.push(k);}
     const N=nodes.length, info=new Uint32Array(2*N), inv=new Float64Array(4*N), F=new Float64Array(4*N);
+    // Assign a compact row index to every distinct pair of incident steel
+    // and fill masks. CPU and WGSL gather the same assembled 27-point rows.
+    const table=new Map(),rows=[];
+    const baseK=steel.nu===nu?K:coefficients(steel.nu);
+    const fillK=fill?coefficients(fill.nu):null;
+    function row(k){
+      const b=phase[k],a=masks[k]^b,key=a+256*b;
+      if(table.has(key))return table.get(key);
+      const i=rows.length,r=new Float64Array(324);
+      for(let j=0;j<324;j++)r[j]=baseK[324*a+j]*(steel.E/E)+(b?fillK[324*b+j]*(fill.E/E):0);
+      rows.push(r);table.set(key,i);return i;
+    }
     const close=(a,b)=>Math.abs(a-b)<.51*h;
     let fixed=0,loaded=0;
     for(let i=1;i<N;i++){
       const k=nodes[i],x=X(k),y=Y(k),z=Z(k);
       let fix=false,load=false;
-      if(bar){fix=close(z,0);load=close(z,60);}
-      if(kind==="ram"){
+      if(bar||coupon){fix=close(z,0);load=close(z,coupon?200:60);}
+      if(ram){
         fix=close(y,62)&&Math.abs(Math.abs(x)-64)<=15&&Math.min(Math.abs(z-573),Math.abs(z-861))<=65.75;
         load=close(z,166)&&Math.hypot(x,y)<=72;
       }
@@ -102,26 +150,63 @@ const Voxel = (() => {
         fix=close(y,124);
         load=close(y,90)&&Math.min(Math.abs(z-573),Math.abs(z-861))<=65.75;
       }
-      const mask=masks[k];
+      if(bed){
+        fix=local ? close(z,-300)||close(y,-150)||close(y,120) :
+          close(z,-600)&&[-285,185,655].some(t=>Math.hypot(Math.abs(x)-315,y-t)<=45);
+        if(close(z,-90)&&Math.abs(Math.abs(x-337.5)-28.5)<=13 && Math.abs(Math.abs(y)-49)<=13)
+          patches[(x>337.5?2:0)+(y>0?1:0)].push(i);
+      }
+      const mask=row(k);
       info[2*i]=k;info[2*i+1]=mask;
       if(fix) fixed++;
       for(let j=0;j<3;j++){
         // Lateral symmetry planes admit Poisson contraction in the bar check.
-        const blocked=bar ? [close(x,0),close(y,0),fix][j] : fix;
-        if(!blocked)inv[4*i+j]=1/K[(mask*27+13)*12+5*j];
+        const blocked=bar||coupon ? [close(x,0),close(y,0),fix][j] : fix;
+        if(!blocked)inv[4*i+j]=1/rows[mask][13*12+5*j];
       }
       if(load && !fix) {
-        const weight=bar?(close(x,0)||close(x,20)?.5:1)*(close(y,0)||close(y,20)?.5:1):1;
-        F[4*i+(bar?2:axis)]=weight;loaded+=weight;
+        const weight=coupon?Array.from({length:4},(_,j)=>(masks[k]>>(j+4))&1).reduce((a,b)=>a+b,0):
+          bar?(close(x,0)||close(x,20)?.5:1)*(close(y,0)||close(y,20)?.5:1):1;
+        F[4*i+(bar||coupon?2:axis)]=weight;loaded+=weight;
       }
+    }
+    if(bed){
+      for(const patch of patches){
+        if(!patch.length) throw Error('Missing A seat');
+        for(const i of patch){F[4*i+axis]=.25/patch.length;}
+      }
+      // Equal shear per stud patch. Superimpose a vertical couple to
+      // transfer the force from the cutting plane, 210 mm above the seat.
+      const at=i=>axis?Y(nodes[i]):X(nodes[i]);
+      const centre=patches.flat().reduce((a,i)=>a+F[4*i+axis]*at(i),0);
+      const moment=patches.flat().reduce((a,i)=>a+F[4*i+axis]*(at(i)-centre)**2,0);
+      for(const i of patches.flat())F[4*i+2]=-210*(at(i)-centre)*F[4*i+axis]/moment;
+      loaded=1;
     }
     if(!fixed||!loaded)throw Error("Empty fixture or load patch");
     for(let j=0;j<F.length;j++)F[j]/=loaded;
-    return {N,id,info,grid,cells:Uint32Array.from(cells),h,kind,axis,offsets,corners,inv,F,origin,nx,ny,nz,X,Y,Z};
+    const kernel=new Float64Array(rows.length*324);
+    rows.forEach((r,i)=>kernel.set(r,i*324));
+    const probe=thermal?F.slice():F;
+    if(thermal) {
+      for(let i=0;i<F.length;i++)F[i]*=options.force;
+      // Equivalent nodal forces from isotropic initial strain. At each
+      // corner the signed integral of the shape gradient is h²/4.
+      for(const k of cells){
+        const mat=materials[grid[k]];
+        const q=mat.E*mat.alpha*1e-6*mat.delta*h*h/(4*(1-2*mat.nu));
+        for(let a=0;a<8;a++){
+          const t=4*id[k+corners[a]];
+          for(let j=0;j<3;j++)if(inv[t+j])F[t+j]+=bit(a,j)?q:-q;
+        }
+      }
+      if(!dot(F,F))throw Error("Apply a temperature change or force.");
+    }
+    return {materials,kernel,probe,thermal,N,id,info,grid,cells:Uint32Array.from(cells),h,kind,axis,offsets,corners,inv,F,origin,nx,ny,nz,X,Y,Z};
   }
 
   function multiply(m,p,out) {
-    const {N,info,id,offsets,inv}=m;
+    const {N,info,id,offsets,inv,kernel:K}=m;
     for(let i=1;i<N;i++) {
       const k=info[2*i],start=info[2*i+1]*324;
       let x=0,y=0,z=0;
@@ -144,7 +229,7 @@ const Voxel = (() => {
     for(let i=0;i<r.length;i++)r[i]=m.F[i]-r[i];
     return {r,norm:Math.sqrt(dot(r,r)/dot(m.F,m.F))};
   }
-  function cpu(m,progress=()=>{},tol=.001,limit=5000) {
+  function cpu(m,progress=()=>{},tol=m.thermal?1e-6:.001,limit=5000) {
     const {F,inv}=m,n=F.length,x=new Float64Array(n),r=F.slice(),p=new Float64Array(n),a=new Float64Array(n);
     for(let i=0;i<n;i++)p[i]=r[i]*inv[i];
     let rho=dot(p,r),base=dot(r,r),it=0;
@@ -168,22 +253,37 @@ const Voxel = (() => {
   // Cell-centre small-strain tensor, von Mises equivalent in MPa per newton.
   function field(m,answer){
     const {x,norm,it,backend}=answer,{h,inv,id,corners,cells,F}=m;
-    if(!(norm<=.00105))throw Error("No convergence. Relative residual "+norm.toExponential(2));
-    const flex=dot(F,x)*1000/(E*h);
-    if(!Number.isFinite(flex)||flex<=0)throw Error("Invalid compliance");
+    if(!(norm<=(m.thermal?1.05e-6:.00105)))throw Error("No convergence. Relative residual "+norm.toExponential(2));
+    const flex=dot(m.probe,x)*1000/(E*h);
+    if(!Number.isFinite(flex)||(!m.thermal&&flex<=0))throw Error("Invalid compliance");
     const stress=new Float32Array(cells.length),g=new Float64Array(9);
-    let peak=0;
+    let peak=0,mass=0,energy=0,loss=0,maxMotion=0;
+    const motion=new Float32Array(cells.length),specific=new Float32Array(cells.length);
     for(let i=0;i<cells.length;i++){
+      const mat=m.materials[m.grid[cells[i]]];
+      const mu=mat.E/E*.5/(1+mat.nu);
+      mass+=mat.rho*h**3*1e-9;
+      let dx=0,dy=0,dz=0;
       g.fill(0);
       for(let a=0;a<8;a++){
         const t=4*id[cells[i]+corners[a]];
+        dx+=x[t];dy+=x[t+1];dz+=x[t+2];
         for(let j=0;j<3;j++)for(let l=0;l<3;l++)g[3*j+l]+=x[t+j]*(bit(a,l)?1:-1);
       }
       const vm=mu/(4*h*h)*Math.sqrt(2*((g[0]-g[4])**2+(g[4]-g[8])**2+(g[8]-g[0])**2)
                             +3*((g[1]+g[3])**2+(g[2]+g[6])**2+(g[5]+g[7])**2));
+      motion[i]=Math.hypot(dx,dy,dz)*1000/(8*E*h);
+      maxMotion=Math.max(maxMotion,motion[i]);
+      const tr=(g[0]+g[4]+g[8])/(4*E*h*h)-(m.thermal?3*mat.alpha*1e-6*mat.delta:0);
+      // Centre estimate of strain energy, omitting common cell volume.
+      const w=vm**2*(1+mat.nu)/(3*mat.E)+mat.E*tr**2/(6*(1-2*mat.nu));
+      // MPa to J/m³, then divide by density in kg/m³.
+      specific[i]=1e6*w/mat.rho;
+      energy+=w;loss+=w*mat.zeta;
       stress[i]=vm;peak=Math.max(peak,vm);
     }
-    return {stress,peak,flex,norm,it,backend};
+    return {stress,specific,peak,flex,norm,it,backend,motion,maxMotion,mass,thermal:m.thermal,
+            damping:energy>0?loss/energy:0};
   }
   return {mesh,cpu,field,residual,multiply,dot,K,E,nu};
 })();

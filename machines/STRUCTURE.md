@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # The frame and the spindle of the browser machine
 
-> Current design · [Y bearing seats and magazine](Y_SUPPORT.md) · [A and C fit review](FITS.md) · [Z mounting sequence](Z_ACCESS.md) · [Current static estimates](TRUNNION.md#static-estimates). The historical vibration and mass comparisons below predate the ribbed ram and C cartridge.
+> [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · The active model uses the 16 mm ram, a single 30 mm end plate, twelve flange joints and stepped 26 mm Y nut plates.
+
+> Current design · [R20T dynamics and steel placement](ASSEMBLY.md) · [Lower bed](BED.md) · [Levelling](LEVELLING.md) · [Y bearing seats and magazine](Y_SUPPORT.md) · [A and C fit review](FITS.md) · [Z mounting sequence](Z_ACCESS.md) · [Current static estimates](TRUNNION.md#static-estimates). The historical vibration and mass comparisons below predate the ribbed ram and C cartridge.
 
 A design study in CAD (Open CASCADE), with a finite element model of the whole
 machine. Nobody has built it. [Pull it apart on screen](https://agentdavo.github.io/tinyOS/machines/frame.html):

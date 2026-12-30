@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mill · Local stress study</title>
+<title>Mill · Material and stress study</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f6f7f5;color:#1c3239;font:14px/1.47 system-ui,sans-serif}
@@ -18,6 +18,10 @@ input,select,button{width:100%;accent-color:#057875;font:inherit;cursor:pointer}
 select,button{border:1px solid #9eb1b3;background:white;padding:8px;border-radius:5px;color:#16363b}
 button{background:#086961;color:#fff;font-weight:600;border-color:#086961}
 button:disabled{opacity:.5} #stop,#reset{background:#fff;color:#134849}
+details{border-block:1px solid #cbd5d4;margin:13px 0;padding:9px 0}summary{font-weight:600;cursor:pointer}
+input[type=number]{border:1px solid #9eb1b3;border-radius:5px;padding:6px;background:#fff;color:#16363b;cursor:text}
+#matInputs{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}#matInputs label{margin:3px 0}
+#matInputs>div{min-width:0}#matInputs[hidden]{display:none}
 .choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #stage{position:relative;min-width:0;background:#e6ecec}
 canvas{display:block;position:absolute;width:100%;height:100%;touch-action:none}
@@ -38,42 +42,61 @@ output{float:right;font-weight:500} .note,#progress{font-size:12px;color:#425e66
 <canvas id="scene" aria-label="Local finite-element model, drag to rotate and scroll to zoom"></canvas>
 <div id="banner"><strong id="name"></strong><span id="grid"></span></div>
 <div class="legend">
-<div id="key">Dark blue supports · orange load · grey steel</div>
-<div id="stressKey" hidden>Cell-centre von Mises stress · MPa<div id="scale"></div><div class="line"><span>0</span><span id="limit"></span></div></div>
+<div id="key">Dark blue supports · orange load · grey steel · teal fill</div>
+<div id="stressKey" hidden><span id="legendTitle">Cell-centre von Mises stress · MPa</span><div id="scale"></div><div class="line"><span>0</span><span id="limit"></span></div></div>
 <div id="probe">Drag to rotate · scroll to zoom · click a cell to inspect</div>
 </div>
 </section>
 <aside>
-<a href="frame.html?flex=X">Frame</a> &nbsp; / &nbsp; <a href="sim.html#view=a">Simulator</a> &nbsp; / &nbsp; <a href="clamp_study.html">Stiffness</a>
-<h1>Local stress study</h1>
-<p class="note">Isolated, bonded steel components · E 210 GPa · ν 0.30. Compare grid sizes on the same fixture.</p>
+<a href="frame.html?flex=X">Frame</a> &nbsp; / &nbsp; <a href="sim.html#view=a">Simulator</a> &nbsp; / &nbsp; <a href="clamp_study.html">Stiffness</a> &nbsp; / &nbsp; <a href="assembly.html">Whole machine</a> · <a href="bed_modes.html">R15 bed dynamics</a>
+<h1>Material and stress study</h1>
+<p class="note">Compare identical loads and fixtures. <a href="assembly.html#ram">Ram steel comparison</a>. The 2 mm grid resolves even plate thicknesses when aligned. Compare mass and repeat at a second pitch for thin or curved features.</p>
 <label>Component<select id="kind">
-<option value="backer">Z saddle backing rail</option><option value="ram">Z ram weldment</option>
+<option value="backer">Z saddle backing rail</option><option value="ram-mounted">Z ram · fitted 16 mm with full end plate</option><option value="ram-stock">Z ram · 12 mm reference</option><option value="ram-thick">Z ram · 15 mm front</option><option value="ram-even">Z ram · solid 16 mm</option><option value="ram-solid">Z ram · 15 mm front + sides</option><option value="ram-trial">Z ram · 15 mm + upper ports</option><option value="ram">Z ram · plate raster</option>
+<option value="coupon">Filled box · quarter specimen</option><option value="bed-bay">Right A seat · R20T</option><option value="bed-r15-bay">Right A seat · R15</option><option value="bed-old-bay">Right A seat · original</option>
+<option value="bed">Lower bed · R20T</option><option value="bed-r15">Lower bed · R15</option><option value="bed-old">Lower bed · original</option>
 <option value="floor">C cradle floor</option><option value="bar">Reference tensile bar</option></select></label>
 <div class="choices">
-<label>Grid pitch<select id="pitch"><option value="5">5 mm</option><option value="2.5">2.5 mm</option></select></label>
+<label>Grid pitch<select id="pitch"><option value="5">5 mm</option><option value="2.5">2.5 mm</option><option value="2">2 mm</option></select></label>
 <label>Load axis<select id="axis"><option value="0">X</option><option value="1">Y</option></select></label>
 </div>
 <label>Solver<select id="backend"><option value="Auto">Auto · prefer WebGPU</option><option>WebGPU</option><option>CPU</option></select></label>
 <p class="note" id="fixture"></p>
+<details id="properties"><summary>Materials and thermal strain</summary>
+<label id="core">Bonded core<select id="fill">
+<option value="">Empty · steel only</option>
+<option value="mineral">Mineral · 35 GPa model</option>
+<option value="matched">Steel-matched · 42.5 GPa trial</option>
+<option value="epoxy">Epoxy mineral · higher expansion</option>
+<option value="elastomer">Soft elastomer · illustrative</option>
+</select></label>
+<label id="region">Lower pockets · both sides<select id="pocket">
+<option value="all">All · Y92 to 685</option><option value="front">Front · Y142 to 391</option>
+<option value="rear">Rear · Y403 to 602</option><option value="both">Central pair · Y142 to 602</option></select></label>
+<label>Load case<select id="study"><option value="load">Mechanical only</option><option value="thermal">Temperature change only</option><option value="both">Force and temperature change</option></select></label>
+<div id="matInputs"><div id="steelInputs"></div><div id="fillInputs"></div></div>
+<p class="note" id="mismatch"></p>
+<p class="note">Prescribed temperature changes from the stress-free state. Perfect bond. Damping ratios are assumptions. No time-dependent heat transfer or material creep.</p>
+</details>
 <div class="choices"><button id="run">Solve</button><button id="stop">Cancel</button></div>
 <p id="progress" role="status"></p><p id="error" role="alert"></p>
-<label>Applied force <output id="load"></output><input id="force" type="range" min="25" max="1000" step="25" value="300"></label>
+<label id="forceRow">Applied force <output id="load"></output><input id="force" type="range" min="25" max="1000" step="25" value="300"></label>
 <div id="readout">
-<div class="line">Mean load-point motion <strong id="motion">—</strong></div>
+<div class="line">Equivalent motion <strong id="motion">—</strong></div>
 <div class="line">Peak cell stress <strong id="peak">—</strong></div>
-<div class="line">Local stiffness <strong id="rate">—</strong></div>
+<div class="line"><span id="rateName">Local stiffness</span> <strong id="rate">—</strong></div>
 </div>
-<label>Display<select id="display"><option value="stress">Stress · clip at 99th percentile</option><option value="peak">Stress · full range</option><option value="fixtures">Supports and loads</option></select></label>
-<label>Section along Y <output id="cutLabel"></output><input id="cut" type="range" min="5" max="100" step="1" value="100"></label>
+<p id="extra" class="note"></p><label>Display<select id="display"><option value="materials">Steel and fill</option><option value="specific">Strain energy per kg · p99</option><option value="motion">Displacement magnitude</option><option value="stress" selected>Stress · clip at 99th percentile</option><option value="peak">Stress · full range</option><option value="fixtures">Supports and loads</option></select></label>
+<label>Section along <span id="sliceAxis">Y</span> <output id="cutLabel"></output><input id="cut" type="range" min="5" max="100" step="1" value="100"></label>
 <button id="reset">Fit component</button>
 <h2>Interpretation</h2>
 <p class="note">This local linear model omits contact slip, backlash, bolt preload and cutting dynamics. Compare with the full-machine FE result separately. Peak values near stepped surfaces and rigid constraints can be mesh-sensitive.</p>
-<p class="note">The finer pitch applies to the selected component. Large CPU solves can take several minutes. WebGPU requires a compatible browser and secure origin.</p>
+<p class="note">A 2 mm ram can exceed one million cells. Use 5 mm if GPU memory is limited. Large CPU solves can take several minutes. WebGPU requires a compatible browser and secure origin.</p>
 </aside>
 </main>
 <span id="version" hidden data-version="">Local</span>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/OrbitControls.js"></script>
+<script src="voxel_materials.js"></script>
 <script src="voxel_view.js"></script>
 </body></html>

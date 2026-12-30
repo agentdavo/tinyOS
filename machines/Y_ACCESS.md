@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Gantry foot and Y block assembly
 
+> [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · The active ear is 26 mm. From Y205 mill 14 mm total to |X|322, 6 mm between 322 and 342 and leave the rest. Keep Y231 flat. The 8 mm difference between steps preserves guide access. The previous single-step comparison follows below.
+
 ![Plan of the two bolt clearances](y_access.svg)
 
 Dimensions are in mm. This is a fit study for two hands of the gantry end.

@@ -208,10 +208,10 @@
   </div>
   <div>
     <h2>Chassis response</h2>
-    <p class="note">The vibration and cutting models use the earlier frame. See <a href="frame.html#tilt">twin-drive static results</a> for the reinforced cradle and saddle.</p>
+    <p class="note">The cutting demo uses the earlier dynamic calibration. <a href="assembly.html">Study the mounted 16 mm ram and R20T structure</a>. <a href="interfaces.html">Inspect the spindle flange and stepped Y nut plates</a>. See <a href="frame.html#tilt">twin-drive static results</a> for the reinforced cradle and saddle.</p>
     <p class="note">Z uses four SPS20LR blocks on two 820 mm rails. <a href="frame.html">Frame and parts</a></p>
     <p class="note"><a href="frame.html?show=service&amp;apart=32#magazine">Carousel and Y motor access</a> · Ø80 cutter clears the floor by 7.32 mm. Roller guide limits motor withdrawal to 11.8 mm with inserts removed.</p>
-    <p class="note"><a href="frame.html#feet">Gantry bolt access</a> · Both Y nut plates have an 8 mm step. The 25 mm Y top plates extend 15 mm outwards with integral rear ears.</p>
+    <p class="note"><a href="frame.html#feet">Gantry bolt access</a> · Both 26 mm Y nut plates have 6 mm and 14 mm milling depths. The 25 mm Y top plates extend 15 mm outwards with integral rear ears.</p>
     <dl class="cut">
       <dt>PSC 40 face</dt><dd id="responseStatic"></dd>
       <dt>Peak response</dt><dd id="responsePeaks"></dd>
@@ -256,12 +256,12 @@
     <p class="note">A twist above assumes both ends share torque equally when indexed. Preview only. No hardware commands.</p>
     <h3>Static stiffness · PSC 40</h3>
     <p class="note">Reinforced cradle and one-piece saddle · 4 SPS20LR blocks · 370 mm Z travel. A at zero, force and reaction at 120 mm, no cutter flex.</p>
-    <script id="aRates" type="application/json">{"released": [11.98623, 8.817358], "clamped": [13.691371, 13.875704]}</script>
+    <script id="aRates" type="application/json">{"released": [11.765299, 8.58528], "clamped": [13.374201, 13.309863]}</script>
     <p id="aStiffness"></p>
     <p class="note" id="aMotion"></p>
-    <p class="note"><a href="frame.html?show=cstage&amp;apart=62">C cartridge</a> · <a href="voxel.html?part=backer&amp;pitch=2.5">Saddle stress</a> · <a href="voxel.html?part=ram">Ram</a> · <a href="voxel.html?part=floor">C seat</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md">Fit review</a></p>
+    <p class="note"><a href="frame.html?show=cstage&amp;apart=62">C cartridge</a> · <a href="voxel.html?part=backer&amp;pitch=2.5">Saddle stress</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Ram</a> · <a href="voxel.html?part=floor">C seat</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md">Fit review</a></p>
     <p class="note">C motor fit remains open. The 19 mm reserve is a placeholder. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/Z_ACCESS.md">Z screw access and assembly order</a></p>
-    <p class="note">Assumes 500 N/µm extra axial support per locked end. <a href="clamp_study.html">Compare designs</a> · <a href="frame.html?show=trunnion#tilt">Inspect assembly</a> · <a href="a_section.svg">A bearing section</a></p>
+    <p class="note">Assumes 500 N/µm extra axial support per locked end. <a href="frame.html?show=supports&amp;apart=48#bed">Lower bed supports</a> · <a href="assembly.html">Whole machine</a> · <a href="bed_modes.html">R15 bed dynamics</a> · <a href="voxel.html?part=coupon">Thermal matching</a> · <a href="clamp_study.html">Compare designs</a> · <a href="frame.html?show=trunnion#tilt">Inspect assembly</a> · <a href="a_section.svg">A bearing section</a></p>
   </div>
   <div>
     <h2>Z brake</h2>

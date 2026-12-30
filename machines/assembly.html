@@ -1,0 +1,133 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mill · Whole-machine dynamics</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1650px;padding:22px 3%;background:#eef2f3;color:#182e37;font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a,button{color:#006c6c}nav{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;font-weight:600}
+h1{font-size:clamp(23px,3vw,36px);letter-spacing:-.04em;margin:16px 0 5px}h2{font-size:18px;margin:0 0 10px;letter-spacing:-.02em}
+p{margin:7px 0;max-width:100ch}.muted,small,label{color:#486069;font-size:13px}
+main,.split,.controls,.stats{display:grid;gap:14px}main{grid-template-columns:300px minmax(0,1fr);margin-top:18px}
+.split{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wide{grid-column:1/-1}
+section,aside{background:white;border:1px solid #d3dedf;border-radius:8px;padding:18px;min-width:0}
+label,summary{display:block;font-weight:550}summary{cursor:pointer;color:#006c6c}details{margin-top:15px}details[open] summary{margin-bottom:7px}
+input,select,button{font:inherit;font-weight:500;padding:7px 8px;background:#f8fafb;border:1px solid #bed0d4;border-radius:5px;max-width:100%}
+button,select{cursor:pointer}input,select{display:block;width:100%;color:#182e37;margin-top:4px}
+button:hover,button.on,tr.active{background:#dbefea}button.on{border-color:#147975}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}.stats div{border-left:3px solid #1d8682;padding:0 10px}
+strong{display:block;font-size:20px;letter-spacing:-.04em}#stage{position:relative;height:clamp(370px,52vh,630px);background:#e5ebed;border-radius:6px;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}#stageLabel{position:absolute;left:10px;top:10px;max-width:92%;pointer-events:none;background:#ffffffde;padding:5px 8px;border-radius:4px}
+#compare{position:absolute;inset:0;background:#f8fbfc;padding:56px 4% 12px;overflow:auto}#compare svg{width:100%}#compare[hidden],label[hidden]{display:none}
+#bar{display:inline-block;width:124px;height:10px;background:linear-gradient(90deg,#184794,#038a99,#9bcc77,#ffbc46,#bc352b)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:9px 0}.row label{flex:1;min-width:100px}
+#run{background:#006c6c;color:white;padding:9px 18px}#error{color:#973a21}#status{font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 8px;text-align:right;border-bottom:1px solid #e1e7e7;white-space:nowrap}th{color:#4a5f6a}th:first-child,td:first-child{text-align:left}
+td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.scroll{overflow:auto;max-height:450px}
+#chart{width:100%;min-width:500px;cursor:crosshair}#chart text{fill:#405764;stroke:none;font:13px system-ui}
+.energy{display:grid;grid-template-columns:1.2fr 1fr 60px;gap:8px;align-items:center;margin:6px 0}.energy b{height:9px;background:#0b8783}.energy span:last-child{text-align:right}
+@media(max-width:1000px){.split{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+@media(max-width:740px){main{grid-template-columns:1fr}body{padding:12px}section,aside{padding:12px}}
+</style></head>
+<body>
+<nav><a href="interfaces.html">Spindle and Y joints</a><a href="carousel_study.html">Upright carousel</a><a href="frame.html?show=supports&amp;apart=48">Frame</a><a href="voxel.html?part=bed-bay">Local voxel solver</a><a href="bed_modes.html">Pocket study</a><a href="sim.html">Simulator</a><a href="ASSEMBLY.md">Method</a></nav>
+<h1>Whole-machine dynamics</h1>
+<small id="version" data-version="">Local study</small>
+<p>Current design · twelve compliant flange pads and stepped Y nut plates. Older comparisons assume a bonded housing and ideal nut plates. <a href="interfaces.html">Check mounting compliance and access</a> before using the stiffness results.</p>
+<p class="muted">Spindle to workpiece · centred X and Y · A at 0° · six elastic supports · 36 structural modes per case</p>
+<main>
+<aside>
+<h2>Operating point</h2>
+<div class="controls">
+<label class="wide">Assembly<select id="case"></select></label>
+<label>Force axis<select id="axis"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
+<label>Force N<input type="number" id="force" value="100" min="-5000" max="5000"></label>
+<label class="wide">Study<select id="study"><option value="mode">Free mode · normalised</option><option value="frequency">Harmonic load</option><option value="static">Static + gravity + heat</option></select></label>
+<label class="wide" id="modeRow">Mode<select id="mode"></select></label>
+<label class="wide">Frequency Hz<input type="number" min="0" max="2000" id="frequency" step=".1" value="50.4"></label>
+<label>Spindle rpm<input id="rpm" type="number" min="0" max="60000" value="216"></label>
+<label>Edges per rev<input id="edges" type="number" min="1" max="100" value="14"></label>
+<label>Harmonic<input id="order" type="number" min="1" max="20" value="1"></label>
+<label>Target Hz<input id="target" type="number" min="1" max="1000" value="125"></label>
+</div>
+<div class="row"><button id="hob">14-gash hob</button><button id="mill">4 flutes</button></div>
+<small>The marker follows speed × edges × order / 60. Use one edge for shaft orders.</small>
+<details id="thermal"><summary>Gravity and temperature change</summary>
+<div class="controls">
+<label>Gravity × g<input type="number" id="gravity" value="1" min="0" max="1" step=".1"></label>
+<label>Bed + walls K<input type="number" id="base" value="0" min="-40" max="40"></label>
+<label>Bridge + head K<input type="number" id="head" value="0" min="-40" max="40"></label>
+<label>Table + cradle K<input type="number" id="table" value="0" min="-40" max="40"></label>
+<label class="wide">Fill relative to bed K<input type="number" id="offset" value="0" min="-40" max="40"></label></div>
+<small>Steady imposed changes. Guide layers stay at their reference temperature. Set force to zero to isolate drift.</small></details>
+<details open><summary>Assumed damping ζ (%)</summary>
+<div class="controls">
+<label>Welded steel<input type="number" id="steel" min=".01" max="5" value=".2" step=".01"></label>
+<label>Mineral casting<input type="number" id="fill" min="0" max="10" value="1.2" step=".1"></label>
+<label>Joint layers<input type="number" id="joints" min=".01" max="15" value="3" step=".1"></label>
+<label>Feet<input type="number" id="feet" min="0" max="10" value="0" step=".1"></label>
+</div></details>
+<p class="muted" id="meta"></p>
+</aside>
+<section>
+<div class="stats">
+<div><small>Linear mesh · static</small><strong id="stiff"></strong></div>
+<div><small>Quadratic check</small><strong id="ref"></strong></div>
+<div><small>First mode</small><strong id="first"></strong></div>
+<div><small>Weakest dynamic</small><strong id="weak"></strong></div>
+</div>
+<div id="stage"><canvas id="scene"></canvas><div id="compare" hidden></div><div id="stageLabel"></div></div>
+<div class="row"><span id="bar"></span><small id="legend"></small><button id="play">Pause</button><button id="fit">Fit</button></div>
+<div class="row">
+<label>Display<select id="display"><option value="7">Motion</option><option value="3">Equivalent stress</option><option value="part">Component</option></select></label>
+<label>Sample pitch<select id="pitch"><option>15</option><option selected>10</option><option>5</option><option>2.5</option><option>2</option></select></label>
+<label>Isolate<select id="focus"><option value="">Whole structure</option></select></label>
+<label>Section X<input type="range" id="cut" value="100" min="2" max="100"></label>
+<label>Backend<select id="backend"><option>Auto</option><option>WebGPU</option><option>CPU</option></select></label>
+<button id="run">Update field</button>
+</div>
+<div id="status" role="status"></div><p id="error" role="alert"></p>
+<small>Displacement is exaggerated. Pitch samples the FE field for display. For an independent 2 or 2.5 mm structural solve use the local voxel solver. Select a component to view fine pitches below 10 mm.</small>
+</section>
+<div class="split wide">
+<section><h2>Relative dynamic compliance</h2><div class="scroll"><svg id="chart" viewBox="0 0 770 252" role="img" aria-label="Relative motion in micrometres per kilonewton by frequency in Hz"></svg></div>
+<p class="muted">Log µm/kN · Hz · teal response · dashed target · orange forcing frequency · click the curve to probe</p>
+<p id="response"></p><p id="drift"></p><p id="budget"></p>
+</section>
+<section><h2 id="energyTitle">Strain energy</h2><div id="energy"></div><p id="decay" class="muted"></p></section>
+</div>
+<section class="wide"><h2>Spindle and edge-passing harmonics</h2>
+<p class="muted">Uses spindle rpm and edge count above. Each row assumes a separate 10 N sinusoidal force along the selected axis. Select a frequency to inspect the field with the force input above. Actual harmonic amplitudes require measurement.</p>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Frequency Hz</th><th>Nearest mode Hz</th><th>Gap Hz</th><th>µm/kN</th><th>µm at 10 N</th></tr></thead><tbody id="orders"></tbody></table></div></section>
+<section class="wide"><h2>Assembly comparisons</h2><p class="muted">All alternative ram trials use the reinforced R20T and both levels filled. Fit and energy results are under <a href="ASSEMBLY.md">engineering notes</a>.</p><div class="scroll"><table><thead><tr><th>Case</th><th>Fill kg</th><th>First Hz</th><th>Linear N/µm</th><th>Quadratic N/µm</th><th>Peak µm/kN</th><th>At Hz</th><th>Peak ζ %¹</th><th>10% decay s¹</th></tr></thead><tbody id="cases"></tbody></table></div>
+<p class="muted" id="common"></p></section>
+<section class="wide"><h2>Right trunnion seat · 2 mm WebGPU study</h2>
+<p>Four patches under a 210 mm lever. The cropped steel bay is restrained on three cut faces. Lower displacement means a stiffer seat. These values exclude the rest of the frame.</p>
+<div class="scroll"><table><thead><tr><th>Seat bay</th><th>Voxel steel kg</th><th>X µm/kN</th><th>Y µm/kN</th></tr></thead>
+<tbody><tr><td><a href="voxel.html?part=bed-old-bay&amp;pitch=2">Original</a></td><td>22.66</td><td>4.635</td><td>2.028</td></tr>
+<tr><td><a href="voxel.html?part=bed-r15-bay&amp;pitch=2">R15</a></td><td>22.95</td><td>3.819</td><td>1.703</td></tr>
+<tr><td><a href="voxel.html?part=bed-bay&amp;pitch=2">R20T · web and return</a></td><td>24.72</td><td>3.485</td><td>1.449</td></tr></tbody></table></div></section>
+<section class="wide" id="ram"><h2>Ram steel · local WebGPU study</h2><p><a href="voxel.html?part=ram-mounted&amp;pitch=2">Solve the mounted 16 mm ram at 2 mm</a> · <a href="cad/ram.step" download>Current STEP</a>. The table compares the current ram with earlier layouts.</p>
+<p>Unit force on the nose with four fixed guide footprints. Entries give displacement in µm per kN. Lower is stiffer. Select a plate layout to inspect its 2 mm voxel solution.</p>
+<div class="scroll"><table><thead><tr><th>Front / sides / head (mm)</th><th>CAD kg</th><th>5 mm X / Y</th><th>2.5 mm X / Y</th><th>2 mm X / Y</th></tr></thead>
+<tbody>
+<tr><td><a href="voxel.html?part=ram-mounted&amp;pitch=2">16 / 16 / 12 · full end plate</a></td><td>70.16</td><td>—</td><td>—</td><td>5.187 / 5.051</td></tr>
+<tr><td><a href="voxel.html?part=ram-stock&amp;pitch=2">12 / 12 / 12</a></td><td>61.34</td><td>5.718 / 6.348</td><td>5.571 / 5.988</td><td id="stock2">5.691 / 6.088</td></tr>
+<tr><td><a href="voxel.html?part=ram-trial&amp;pitch=2">15 / 12 / 8 · six ports</a></td><td>60.05</td><td>5.653 / 6.436</td><td>5.595 / 6.323</td><td>—</td></tr>
+<tr><td><a href="voxel.html?part=ram-thick&amp;pitch=2">15 / 12 / 12</a></td><td>63.76</td><td>5.548 / 5.874</td><td>5.495 / 5.783</td><td>—</td></tr>
+<tr><td><a href="voxel.html?part=ram-solid&amp;pitch=2">15 / 15 / 12</a></td><td>68.27</td><td>5.212 / 5.365</td><td>5.195 / 5.307</td><td id="solid2">5.255 / 5.313</td></tr>
+<tr><td><a href="voxel.html?part=ram-even&amp;pitch=2">16 / 16 / 12</a></td><td>70.54</td><td>—</td><td>—</td><td id="even2">5.093 / 5.028</td></tr>
+</tbody></table></div>
+<p>Review geometry · <a href="cad/ram16-trial.step" download>16 mm STEP</a> · <a href="cad/ram15-trial.step" download>15 mm STEP</a> · <a href="frame.html?show=ram">Current ram and stock list</a></p>
+<p class="muted">A dash indicates a case without a recorded run. The 20 mm rail plate, spindle seats and guide locations stay fixed. The whole-machine comparison above includes the flexible joints and spindle spring. Local numbers must not be added to those results.</p></section>
+<section class="wide"><h2>Mode participation</h2>
+<div class="scroll"><table><thead><tr><th>Mode</th><th>Hz</th><th>ζ %</th><th>10% decay s</th><th>Isolated peak µm/kN</th><th>Most strain energy</th><th>Order crossing rpm</th></tr></thead><tbody id="modes"></tbody></table></div></section>
+<section class="wide"><h2>Model limits</h2>
+<p>Linear tetrahedra for comparative response. Static reference uses quadratic elements, where available. A static PSC 40 spring in series contributes to reported compliance. The field shows the housing and table, excluding internal spindle deflection. Each flange point uses trial stiffness of 380 N/µm normal and 145 N/µm in shear. Each Y screw includes 5.51 µm/kN for its own plate. The model omits cutter bending, process force feedback, servo dynamics and joint separation. Neither resonance crossings nor the frequency target establish chatter-free cutting conditions.</p>
+<p>Steel, mineral, guide and foot loss factors are trial inputs expressed as damping ratios. Validate the relative response by impact testing in representative poses before selecting operating speeds or releasing the weldment.</p></section>
+</main>
+<script src="vendor/three.min.js"></script><script src="vendor/OrbitControls.js"></script>
+<script src="assembly_data.js"></script><script src="assembly.js"></script>
+<script src="assembly_grid.js"></script><script src="assembly_gpu.js"></script>
+<script src="assembly_view.js"></script></body></html>

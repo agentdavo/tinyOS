@@ -77,6 +77,9 @@
   // Unit-force strain energy totals. Each colour represents an entire load path.
   const budget = JSON.parse($("flexData").textContent);
   const loadGroup = q => {
+    if (q.part==="spindle" && q.name.startsWith("Screw M8")) return "Spindle flange";
+    if (q.part==="spindle" && /housing|Lantern/.test(q.name)) return "Ram and spindle housing";
+    if (q.name==="Nut screw, Y" || q.name==="Nut plate") return "Y guides and drive";
     if (q.part === "bought") {
       if (/^(Block|Rail|Ballscrew|Nut), [XYZ]$/.test(q.name)) return q.name.slice(-1) + " guides and drive";
       if (q.name.endsWith(", C")) return "C table and bearing";
@@ -120,9 +123,11 @@
   const frontInsert = accent(0x198a8d), rearInsert = accent(0x3569a4), track = accent(0xdb8031);
   function place() {
     const f = $("apart").value / 100, one = shown && shown !== "bought";
+    const bed = shown === "supports";
     const service = shown === "service", stage = $("serviceStage");
-    stage.hidden = !service;
-    $("motionLabel").textContent = service ? "Cover removal" : "Pull apart";
+    stage.hidden = !(service || bed);
+    if (bed) stage.textContent = "Outer skins and slopes hidden · orange ledge ribs under A · blue ribs under side walls";
+    $("motionLabel").textContent = service ? "Cover removal" : bed ? "Lift seat plates" : "Pull apart";
     if (service) stage.textContent = f < .4 ? "1 / Withdraw the green front insert sideways" :
       f < .6 ? "2 / Slide the blue rear insert 10 mm forward" :
       f < 1 ? "3 / Withdraw the rear insert sideways" : "Roller guide in orange · motor withdrawal limited to 11.8 mm";
@@ -137,6 +142,15 @@
       const key = loadGroup(p.q);
       const mapped = $("flex").value && budget[key];
       p.mesh.material = p.i === chosen ? picked : mapped ? heat[band(key)] : own(p.q);
+      if (bed) {
+        const name = p.q.name;
+        p.mesh.visible = p.q.part === "base" && !["Outer side", "Ledge slope"].includes(name);
+        p.mesh.position.set(0, 0, name === "Seat plate" ? f * 310 : 0);
+        if (p.i !== chosen && !mapped) {
+          if (name === "Ledge rib" || name === "A seat return") p.mesh.material = track;
+          if (name === "Wall rib") p.mesh.material = rearInsert;
+        }
+      }
       if (service) {
         const name = p.q.name;
         p.mesh.visible = servicePart(p.q);
@@ -163,6 +177,9 @@
     const half = Math.atan(Math.tan(camera.fov / 360 * Math.PI) * Math.min(1, camera.aspect));
     orbit.target.copy(c);
     camera.position.set(-0.62, -1, 0.5).normalize().multiplyScalar(r / Math.sin(half) * (shown ? 1.15 : 0.95)).add(c);
+    if (shown === "supports") {
+      camera.position.set(1.3,-.73,.66).normalize().multiplyScalar(r / Math.sin(half)).add(c);
+    }
     if (shown === "service") {
       orbit.target.set(380,730,390);
       camera.position.set(1,-.74,.42).normalize().multiplyScalar(158 / Math.sin(half)).add(orbit.target);
@@ -191,34 +208,14 @@
     const add = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries({ fill: "none", stroke: "#1d2326", "vector-effect": "non-scaling-stroke", ...attrs })) e.setAttribute(k, v); svg.append(e); };
     add("polygon", { points: q.flat.map(([u, v]) => `${u},${-v}`).join(" "), fill: "#e4eaec" });
     for (const s of q.slots) add("polygon", { points: s.map(([u, v]) => `${u},${-v}`).join(" "), fill: "#fff" });
-    for (const [u, v, r] of q.holes) add("circle", { cx: u, cy: -v, r, fill: "#fff" });
+    const seat = q.part === "base" && q.name === "Seat plate";
+    for (const [u, v, r] of q.holes) add("circle", { cx: u, cy: -v, r, fill: seat ? "#f2b955" : "#fff" });
     if (design.nut_relief && q.name === "Nut plate") {
       const x = u0 < 0 ? -322 : 296;
       add("rect", {x, y:-438, width:26, height:38, fill:"#f2b955", "fill-opacity":0.6, stroke:"#a55e00"});
     }
     for (const [v] of q.folds) add("line", { x1: u0, x2: u1, y1: -v, y2: -v, stroke: "#0b63b0", "stroke-dasharray": "6 4" });
     return svg;
-  }
-  /** DXF R12: outline, slots and holes on the layer CUT, fold lines on BEND, the part's number on MARK. */
-  function dxf(q) {
-    const out = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"];
-    const line = (a, b, layer) => out.push("0", "LINE", "8", layer, "10", a[0], "20", a[1], "30", 0, "11", b[0], "21", b[1], "31", 0);
-    for (const loop of [q.flat, ...q.slots]) loop.forEach((p, i) => line(p, loop[(i + 1) % loop.length], "CUT"));
-    if (q.mark) out.push("0", "TEXT", "8", "MARK", "10", q.mark[0], "20", q.mark[1], "30", 0, "40", q.mark[2], "1", q.id);
-    const ear = design.nut_relief && q.name === "Nut plate", foot = design.nut_relief && q.name === "Foot";
-    for (const [u, v, r] of q.holes) {
-      const circle = (layer, radius) => out.push("0", "CIRCLE", "8", layer, "10", u, "20", v, "30", 0, "40", radius);
-      circle(ear || foot ? "MACHINE_REFERENCE" : "CUT", r);
-      if (foot) circle("CBORE_20_DEEP",7.5);
-    }
-    if (ear) {
-      const x = q.flat[0][0] < 0 ? -322 : 296;
-      line([x,400],[x+26,438],"MILL_FRONT_8_DEEP");
-      line([x,438],[x+26,400],"MILL_FRONT_8_DEEP");
-    }
-    const us = q.flat.map((p) => p[0]);
-    for (const [v] of q.folds) line([Math.min(...us), v], [Math.max(...us), v], "BEND");
-    return out.concat("0", "ENDSEC", "0", "EOF").join("\r\n") + "\r\n";
   }
   const fileOf = (q) => `${q.id}_${q.t}mm_x${q.n}.dxf`;
   function save(name, data, type) {
@@ -249,12 +246,19 @@
       " µm/kN for the whole group", "note"));
     if (q.flat.length) {
       box.append(pattern(q));
+      if (q.kind === "plate") {
+        const {stock} = PlateStock.layout(q);
+        box.append(text("p", "Minimum stock envelope on a 2 mm grid · " + stock.join(" × ") +
+          " mm before allowances. Keep the specified finished thickness and exact DXF.", "note"));
+      }
+      if (q.part === "base" && q.name === "Seat plate")
+        box.append(text("p", "Amber circles are machining references. Keep them off the laser cut layer. Drill after welding and facing.", "note"));
       if (q.folds.length) box.append(text("p", "Fold lines from the lower edge: " + q.folds.map(([v, a]) => `${v} mm (${Math.abs(a)}° ${a > 0 ? "up" : "down"})`).join(", "), "note"));
-      const b = text("button", "Flat pattern as DXF"); b.type = "button"; b.onclick = () => save(fileOf(q), dxf(q), "application/dxf");
+      const b = text("button", "Flat pattern as DXF"); b.type = "button"; b.onclick = () => save(fileOf(q), PlateStock.dxf(q, design), "application/dxf");
       box.append(b);
     }
     if (q.note) box.append(text("p", q.note, "note"));
-    if (shown && shown !== q.part && !(shown === "service" && servicePart(q))) { shown = q.part; $("group").value = shown; fit(); } else place();
+    if (shown && shown !== q.part && !(shown === "supports" && q.part === "base") && !(shown === "service" && servicePart(q))) { shown = q.part; $("group").value = shown; fit(); } else place();
   }
 
   // ----- the tables
@@ -293,7 +297,7 @@
       body.append(rowOf([[k], [v.n, "n"], [v.kind === "section" ? `${f1(v.long)} m` : `${v.area.toFixed(2)} m²`, "n"], [`${v.kg < 10 ? f1(v.kg) : whole(v.kg)} kg`, "n"]]));
     }
     body.append(rowOf([["Together"], ["", "n"], ["", "n"], [`${whole(kg)} kg`, "n"]]));
-    if (Parts.fill) body.append(rowOf([["Polymer concrete in the side walls"], ["", "n"], [`${whole(Parts.fill)} litres`, "n"], [`${whole(Parts.fill * 2.35)} kg`, "n"]]));
+    if (Parts.fill) body.append(rowOf([["Mineral casting · upper walls and lower boxes"], ["", "n"], [`${whole(Parts.fill)} litres`, "n"], [`${whole(Parts.fill * 2.35)} kg`, "n"]]));
     $("steel").append(head, body);
   }
   {
@@ -304,7 +308,8 @@
         "4 × THK SPS20LR · 2 × 760 mm rails · 128 mm across · 228 mm between blocks");
       if (design.box_saddle) fact("Z saddle", "One 25 mm plate · two ground 34 mm backers · 370 mm travel · 5.75 mm remaining per end");
       if (design.twin_index) fact("A axis", "Two dry clamps · two axial locks · four integral cradle haunches");
-      fact("Bridge attachment", "Three plates per side · two SPS25LR blocks per Y rail");
+      fact("Bridge attachment", "26 mm stepped nut plates · two SPS25LR blocks per Y rail");
+      fact("Spindle joint", "30 mm end plate · twelve M8 · trial 380 N/µm normal and 145 N/µm shear per pad");
     }
     if (result.clamped && result.released) {
       const k = result.psc40;
@@ -343,7 +348,7 @@
   }
 
   // ----- controls
-  $("group").append(new Option("the whole machine", ""), new Option("Y motor access", "service"), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
+  $("group").append(new Option("the whole machine", ""), new Option("Y motor access", "service"), new Option("Lower bed supports", "supports"), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
   $("group").onchange = () => { shown = $("group").value; choose(-1); fit(); };
   $("flex").onchange = () => { showBudget(); choose(-1); fit(); };
   $("force").oninput = showBudget;
@@ -359,9 +364,10 @@
     save("miniOS_mill_parts.csv", "\ufeff" + [["No.", "Assembly", "Part", "Quantity", "Size, mm", "Material", "kg each", "Note"],
       ...lines.map((q) => [q.id, groups[q.part], q.name, q.n, sizeOf(q), material(q), q.kg, q.note])].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n", "text/csv");
   };
+  $("stock2").onclick = () => save("mill_stock_2mm.csv", PlateStock.csv(lines), "text/csv");
   $("dxf").onclick = async () => {
     const zip = new JSZip();
-    for (const q of lines) if (q.flat.length) zip.file(fileOf(q), dxf(q));
+    for (const q of lines) if (q.flat.length) zip.file(fileOf(q), PlateStock.dxf(q, design));
     save("miniOS_mill_dxf.zip", await zip.generateAsync({ type: "blob" }));
   };
   // A press that does not turn the view chooses a part.
@@ -376,7 +382,7 @@
     if (hit) choose(pieces.find((p) => p.mesh === hit.object).i, true);
   });
   const want = new URLSearchParams(location.search);
-  if (groups[want.get("show")] || want.get("show") === "service") { shown = want.get("show"); $("group").value = shown; }
+  if (groups[want.get("show")] || ["service", "supports"].includes(want.get("show"))) { shown = want.get("show"); $("group").value = shown; }
   if (want.has("apart")) $("apart").value = want.get("apart");
   if (["X","Y"].includes(want.get("flex"))) $("flex").value = want.get("flex");
   showBudget();
