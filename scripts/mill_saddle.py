@@ -4,6 +4,8 @@ import mill_plates as p
 
 
 def bores(pieces):
+    nine = any(q.name == "X nut boss" for q in pieces)
+    rear = 154 if nine else 149
     for item in pieces:
         if item.part != "carriage":
             continue
@@ -24,28 +26,29 @@ def bores(pieces):
         if plate:
             item.note += ". Finish bore 24 Z screws from rear and 30 X spacer ties from front. See Z_ACCESS.md."
         if spacer:
-            item.note += ". Preassemble 8 M8 × 25 per X block before saddle. Match tap spacer ties."
+            item.note += ". Preassemble 8 M8 × 20 per X block before saddle. Match tap spacer ties."
         for sign in (-1,1):
             if plate or rail:
                 for x in (44,84):
                     for z0,seat in ((573,132),(861,142)):
                         for dz in (-45,0,45):
-                            drill(sign*x,z0+dz,3.3,89,150)
+                            drill(sign*x,z0+dz,3.3,89,rear+1)
                             if plate:
-                                drill(sign*x,z0+dz,6,seat,150)
+                                drill(sign*x,z0+dz,6,seat,rear+1)
             if spacer or plate:
                 for z0 in (459,633):
                     if spacer:
                         for x in (52,92,132,172):
                             for dz in (-23.5,23.5):
-                                drill(sign*x,z0+dz,4.5,148,175)
-                                drill(sign*x,z0+dz,7.5,148,158)
+                                end = 244 if nine and z0 == 633 else 174
+                                drill(sign*x,z0+dz,4.5,rear-1,end+1)
+                                drill(sign*x,z0+dz,7.5,rear-1,end-11 if nine else 158)
                     ties = [(x,z0+dz) for x in (128,178) for dz in (-10,10)]
                     ties.extend([(152,z0-17),(152,z0+17)])
                     ties.extend([(68,443),(68,475)] if z0==459 else [(68,658)])
                     for x,z in ties:
                         if plate:
-                            drill(sign*x,z,4.5,123,150)
+                            drill(sign*x,z,4.5,123,rear+1)
                             drill(sign*x,z,7.5,123,133)
                         else:
-                            drill(sign*x,z,3.4,148,168)
+                            drill(sign*x,z,3.4,rear-1,rear+19)

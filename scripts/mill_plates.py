@@ -38,7 +38,7 @@ LY_RAIL = [(round(x * LY["W1"] / LM["W1"], 2), round(z * LY["M1"] / LM["M1"], 2)
 # tools lets them. The rest of the wall's top belongs to the screw, its bearings and its motor.
 Y_RAIL, Y_ENDS, Y_BLOCKS = 286.0, (-150.0, 690.0), (142.0, 344.0)
 Y_BOLTS = [(x, y + v) for x in (-LY["B"] / 2, LY["B"] / 2) for y in Y_BLOCKS for v in (-60.0, -20.0, 20.0, 60.0)]      # M8, from the middle of the rail
-Y_SCREW, Y_HIGH, Y_THREAD = 369.0, 378.0, (-20.0, 493.0)    # middle of the Y screws, their height, their thread
+Y_SCREW, Y_HIGH, Y_THREAD = 373.0, 378.0, (-20.0, 507.0)    # middle of the Y screws, their height, their thread
 FLANGE_BOLTS = [(s*x,y) for s in (-1,1) for x,y in
                 [(68,-46),(68,-16),(68,16),(68,44),(42,52),(32,-68)]]
 Y_NUT = (211.0, 231.0)                                 # the plate that holds the nut, under the front of the bridge
@@ -340,6 +340,7 @@ def y_thread(d):
 
 
 def x_nut(d):
+    if d.get("nine"): return -54
     return X_NUT + (2 if d.get("clear5") else 0)
 
 
@@ -857,6 +858,7 @@ def covers(shop, d):
     shop.fold("covers", "Drip edge of the floor", 2, "x", [(LIP - 1.5, fall(LIP) - 2), (LIP - 1.5, -455)], 1 - n, n - 1, note="stainless; nothing runs back under the floor")
     shop.rect("covers", "Lid of the hand holes", 3, "y", -333, -134, -570, 134, -440, note="with a seal, bolted on")
     shop.fold("covers", "Shelf of the Y chain", 3, "y", [(HALF + 1.5, 225), (HALF + 1.5, 279.5), (HALF + 65, 279.5)], -20, 260)
+    if d.get("nine"): return
     x = Y_SCREW + 33.5                                 # on the edge of the nut plate
     shop.fold("bridge covers", "Bracket of the Y chain", 3, "y", [(x, Y_HIGH + 36), (x, 362), (HALF + 63, 362)], Y_NUT[0], 240, note="carries the moving end of the chain")
     shop.rect("bridge covers", "Rear cover", 3, "y", 350, -244, 456, 244, 638, note="flat, on a bead of sealant: at the tool change the lever of the pot stands 7 mm behind it")
@@ -1024,7 +1026,7 @@ def enclosure(shop,d):
 
 # The conveyor's way in (y, z), along the bottom of its trough: level through the base,
 # up behind the magazine, and a short head that drops the chips into a bin.
-WAY = [(-312.0, -577.0), (1010.0, -577.0), (1333.0, -17.5), (1510.0, -17.5)]
+WAY = [(-312.0, -577.0), (1066.0, -577.0), (1389.0, -17.5), (1510.0, -17.5)]
 DEEP = 145.0                                           # height of the trough
 
 
@@ -1065,6 +1067,7 @@ TEKNIC = "Teknic CPM-ECHP-3436J-ELNB, NEMA 34"
 
 
 def bought(d):
+    xscrew, xthread = ((204,546),(-278,158)) if d.get("nine") else (X_SCREW,X_THREAD)
     """Guides, screws and drives, as plain bodies: they give the drawing its scale."""
     shop = Shop()
     zs, xs, end = (546 - d["rails"], 546 + d["rails"]), d["apart"], 380 if d.get("long_x") else 360
@@ -1134,19 +1137,23 @@ def bought(d):
                 block("Block, Z", "z", s * zr, 62, 1, z)
             rail("Rail, Z", "z", s * zr, 62, 1, *ends, dict(LM,G=20.) if d.get("clear5") else LM)
         for z in zs:
-            block("Block, X", "x", z, 205, -1, s * xs, LY, LY_RAIL, "THK SPS25LR", "42.4 kN dynamic, 110 kN static in each direction; preload C0; eight bolts M8")
+            block("Block, X", "x", z, 275 if d.get("nine") and z>546 else 205, -1, s * xs, LY, LY_RAIL, "THK SPS25LR", "42.4 kN dynamic, 110 kN static in each direction; preload C0; eight bolts M8")
     for z in zs:
-        rail("Rail, X", "x", z, 205, -1, -end, end, LY, LY_RAIL, "THK SPS25LR", "M8")
-    for axis, at, (a, b), note in (("x", X_SCREW, X_THREAD, "ends turned to 15 on the left and 20 at the motor"), ("z", (0, Z_SCREW), Z_THREAD, "ends turned to 15, and to 14 with a key for the brake above the bearing")):
+        rail("Rail, X", "x", z, 275 if d.get("nine") and z>546 else 205, -1, -end, end, LY, LY_RAIL, "THK SPS25LR", "M8")
+    for axis, at, (a, b), note in (("x", xscrew, xthread, "ends turned to 15 on the left and 20 at the motor"), ("z", (0, Z_SCREW), Z_THREAD, "ends turned to 15, and to 14 with a key for the brake above the bearing")):
         add(f"Ballscrew, {axis.upper()}", screw(axis, at, a, b), f"{SCREW[axis]:g} x 5, {b - a:g} threaded", note)
         servo_end(axis, at, a, b)
-    h, m, (y, z) = SERVO["half"], X_THREAD[1] + MOTOR["x"], X_SCREW
+    h, m, (y, z) = SERVO["half"], xthread[1] + MOTOR["x"], xscrew
     if d.get("clear5"):
         add("Nut, X", nut("x",(y,z),x_nut(d),(31,40)), "32 x 5, preloaded", "flats front and back")
         f = z_nut(d)
         body = rod("z",(0,Z_SCREW),18,f-40,f)+rod("z",(0,Z_SCREW),27,f,f+11)
         add("Nut, Z", body-rod("z",(0,Z_SCREW),10,f-41,f+12), "20 x 5", "confirm flange, return and grease fittings")
-    add("Servo motor, X", box(m, y - h, z - h, m + SERVO["long"], y + h, z + h) + box(m + SERVO["long"] - 50, y - 35, z, m + SERVO["long"] - 8, y + 35, z + SERVO["plug"]), TEKNIC, "as on Y")
+    # The recessed drive clocks the connector toward +Y, under the upper seat.
+    start, end = m + SERVO["long"] - 50, m + SERVO["long"] - 8
+    plug = (box(start,y,z-35,end,y+SERVO["plug"],z+35) if d.get("nine") else
+            box(start,y-35,z,end,y+35,z+SERVO["plug"]))
+    add("Servo motor, X", box(m, y - h, z - h, m + SERVO["long"], y + h, z + h) + plug, TEKNIC, "as on Y")
     h, m, k = SERVO_Z["half"], Z_THREAD[1] + MOTOR["z"], Z_THREAD[1] + BRAKE["from"]
     add("Servo motor, Z", box(-h, Z_SCREW - h, m, h, Z_SCREW + h, m + SERVO_Z["long"]) + box(-h, Z_SCREW, m + SERVO_Z["long"] - 51, h, Z_SCREW + SERVO_Z["plug"], m + SERVO_Z["long"]), "Teknic CPM-ECHP-2346F-ELNB, NEMA 23", "4.38 Nm at its peak, 0.99 Nm for good; check holding duty with the actual head mass")
     add("Brake of Z", rod("z", (0, Z_SCREW), BRAKE["r"], k, k + BRAKE["long"]) - rod("z", (0, Z_SCREW), 11, k - 1, k + BRAKE["long"] + 1), "mayr ROBA-stop-M 2/891.011.0, 24 V, bore 14",
@@ -1165,6 +1172,7 @@ def bought(d):
     for y, z in ((-262, WAY[0][1] + 53), (1455, WAY[3][1] + 53)):
         add("Sprocket shaft of the conveyor", rod("x", (y, z), 34, -110, 110), "four sprockets on a 30 mm shaft", "the front one slides in slots to tighten the belt", "conveyor")
     add("Gear motor of the conveyor", box(131, 1400, -20, 231, 1500, 90), "0.12 kW, 2.5 m/min", "with a torque limiter", "conveyor")
+    if d.get("nine"): return shop.pieces
     chain = "rack"
     for x in (-CHAIN_X, CHAIN_X):
         for z in CHAIN_Z:
@@ -1269,7 +1277,9 @@ def seats(d):
         for y in BOLT_Y if x != PIN_X else PIN_Y:
             out += [((s * x - 14, y - 14, JOINT - 40), (s * x + 14, y + 14, JOINT + 40)) for s in (-1, 1)]
     end = 382 if d.get("long_x") else 362
-    out += [((-end, 185, z - 20), (end, 207, z + 20)) for z in zs]
+    for z in zs:
+        y = 275 if d.get("nine") and z > 546 else 205
+        out.append(((-end,y-20,z-20),(end,y+2,z+20)))
     if d.get("clear5"):
         out.extend([((-182,204,498),(182,211,594)), ((-57,122,498),(24,151,594)),
                     ((-28,58,568),(28,66,604))])
@@ -1284,12 +1294,20 @@ def pieces(d, holes=True, joints=False):
     shop = Shop(holes, joints)
     base(shop, d)
     walls(shop, d)
-    bridge(shop, d)
-    carriage(shop, d)
+    if d.get('nine'):
+        import mill_nine
+        mill_nine.floor(shop)
+        mill_nine.bridge(shop,d)
+        carriage(shop,d)
+        mill_nine.saddle(shop)
+    else:
+        bridge(shop, d)
+        carriage(shop, d)
     ram(shop, d)
     cradle(shop, d)
-    rack(shop)
-    swap_arm(shop)
+    if not d.get("nine"):
+        rack(shop)
+        swap_arm(shop)
     conveyor(shop)
     cabinet(shop)
     covers(shop, d)

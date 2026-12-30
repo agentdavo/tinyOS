@@ -1077,14 +1077,12 @@ label	id=ac_pocket	parent=ac_root	x=250	y=976	w=790	h=44	text=---	color=#FDE68A	
 label	id=ac_hand	parent=ac_root	x=40	y=1026	w=1000	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=tools:by_hand	align=center	scale=2
 button	id=ac_hand_0	parent=ac_root	x=40	y=1086	w=244	h=74	text=POCKET -	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1216
 button	id=ac_hand_1	parent=ac_root	x=292	y=1086	w=244	h=74	text=POCKET +	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1218
-button	id=ac_hand_2	parent=ac_root	x=544	y=1086	w=244	h=74	text=POT DOWN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1220
-button	id=ac_hand_3	parent=ac_root	x=796	y=1086	w=244	h=74	text=POT UP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1222
 button	id=ac_hand_4	parent=ac_root	x=40	y=1168	w=244	h=74	text=ARM TO PARK	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1224
 button	id=ac_hand_5	parent=ac_root	x=292	y=1168	w=244	h=74	text=ARM TO TOOLS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1226
 button	id=ac_hand_6	parent=ac_root	x=544	y=1168	w=244	h=74	text=ARM DOWN	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1228
 button	id=ac_hand_7	parent=ac_root	x=796	y=1168	w=244	h=74	text=ARM UP	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1230
-button	id=ac_hand_8	parent=ac_root	x=40	y=1250	w=244	h=74	text=SHUTTER OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1232
-button	id=ac_hand_9	parent=ac_root	x=292	y=1250	w=244	h=74	text=SHUTTER SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
+button	id=ac_hand_8	parent=ac_root	x=40	y=1250	w=244	h=74	text=SCREENS OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1232
+button	id=ac_hand_9	parent=ac_root	x=292	y=1250	w=244	h=74	text=SCREENS SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
 button	id=ac_hand_10	parent=ac_root	x=544	y=1250	w=244	h=74	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
 button	id=ac_hand_11	parent=ac_root	x=796	y=1250	w=244	h=74	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1238
 
@@ -1112,8 +1110,6 @@ action	widget=ac_carry_on	event=click	target=tools:carry_on
 action	widget=ac_give_up	event=click	target=tools:give_up
 action	widget=ac_hand_0	event=click	target=tools:hand:0
 action	widget=ac_hand_1	event=click	target=tools:hand:1
-action	widget=ac_hand_2	event=click	target=tools:hand:2
-action	widget=ac_hand_3	event=click	target=tools:hand:3
 action	widget=ac_hand_4	event=click	target=tools:hand:4
 action	widget=ac_hand_5	event=click	target=tools:hand:5
 action	widget=ac_hand_6	event=click	target=tools:hand:6
@@ -1164,14 +1160,12 @@ button	id=ar_teach_2	parent=ar_root	x=752	y=780	w=288	h=78	text=TAKE THIS ANGLE	
 panel	id=ar_hand_panel	parent=ar_root	x=20	y=888	w=1040	h=270	bg=#111827	border=#2D3B50
 button	id=ar_hand_0	parent=ar_root	x=40	y=900	w=244	h=74	text=POCKET -	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1218
 button	id=ar_hand_1	parent=ar_root	x=292	y=900	w=244	h=74	text=POCKET +	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1220
-button	id=ar_hand_2	parent=ar_root	x=544	y=900	w=244	h=74	text=POT DOWN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1222
-button	id=ar_hand_3	parent=ar_root	x=796	y=900	w=244	h=74	text=POT UP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1224
 button	id=ar_hand_4	parent=ar_root	x=40	y=982	w=244	h=74	text=ARM TO PARK	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1226
 button	id=ar_hand_5	parent=ar_root	x=292	y=982	w=244	h=74	text=ARM TO TOOLS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1228
 button	id=ar_hand_6	parent=ar_root	x=544	y=982	w=244	h=74	text=ARM DOWN	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1230
 button	id=ar_hand_7	parent=ar_root	x=796	y=982	w=244	h=74	text=ARM UP	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1232
-button	id=ar_hand_8	parent=ar_root	x=40	y=1064	w=244	h=74	text=SHUTTER OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
-button	id=ar_hand_9	parent=ar_root	x=292	y=1064	w=244	h=74	text=SHUTTER SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
+button	id=ar_hand_8	parent=ar_root	x=40	y=1064	w=244	h=74	text=SCREENS OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
+button	id=ar_hand_9	parent=ar_root	x=292	y=1064	w=244	h=74	text=SCREENS SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
 button	id=ar_hand_10	parent=ar_root	x=544	y=1064	w=244	h=74	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1238
 button	id=ar_hand_11	parent=ar_root	x=796	y=1064	w=244	h=74	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1240
 
@@ -1201,8 +1195,6 @@ action	widget=ar_teach_1	event=click	target=tools:teach:1
 action	widget=ar_teach_2	event=click	target=tools:teach:2
 action	widget=ar_hand_0	event=click	target=tools:hand:0
 action	widget=ar_hand_1	event=click	target=tools:hand:1
-action	widget=ar_hand_2	event=click	target=tools:hand:2
-action	widget=ar_hand_3	event=click	target=tools:hand:3
 action	widget=ar_hand_4	event=click	target=tools:hand:4
 action	widget=ar_hand_5	event=click	target=tools:hand:5
 action	widget=ar_hand_6	event=click	target=tools:hand:6

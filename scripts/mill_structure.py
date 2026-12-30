@@ -85,7 +85,7 @@ PRE_PAD = dict(PRE_SUPPORT, ribbed_ram=True, c_seat=True, c_annulus=True, ram=12
 PRE_BED = dict(PRE_PAD, pad_extension=15.)
 R15 = dict(PRE_BED, bed_three=True, bed_web=15., bed_window=36.)
 R20T = dict(R15, bed_web=20., bed_return=True, mineral_E=42500.)
-DESIGN = dict(R20T, ram=16., ram_head=12., joint_mount=True, ear_um=5.51,
+DESIGN = dict(R20T, web_radius=30, nine=True, pad_extension=18., ram=16., ram_head=12., joint_mount=True, ear_um=9.45,
               mount_normal=380., mount_shear=145.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
@@ -151,13 +151,14 @@ def build(d, bare=False):
     from mill_trunnion import block as cartridge
     for s in (-1,1):
         made["base"] += cartridge(s, detailed=False)
+    def seat(z): return 275 if d.get("nine") and z>546 else 205
     for z in zs:
-        made["bridge"] += box(-end, 205 - high, z - wide, end, 205, z + wide)
+        made["bridge"] += box(-end, seat(z) - high, z - wide, end, seat(z), z + wide)
     for s in (-1, 1):
         for y in Y_BLOCKS:
             made["bridge"] += box(s * Y_RAIL - 36, y - long, TOP + high + THIN, s * Y_RAIL + 36, y + long, TOP + LY["M"])
         for z in zs:
-            made["carriage"] += box(s * xs - long, 205 - LY["M"], z - 36, s * xs + long, 205 - high - THIN, z + 36)
+            made["carriage"] += box(s * xs - long, seat(z) - LY["M"], z - 36, s * xs + long, seat(z) - high - THIN, z + 36)
         for z in centers:
             made["carriage"] += box(s * zr - bw, 62 + up + THIN, z - half, s * zr + bw, 62 + block["M"], z + half)
         made["ram"] += box(s * zr - rw, 62, ends[0], s * zr + rw, 62 + up, ends[1])
@@ -190,6 +191,8 @@ def build(d, bare=False):
     layers = {}
     shift = {"x": plates.X_NUT-plates.x_nut(d), "y": plates.y_thread(d)[1]-plates.Y_THREAD[1],
              "z": 600-plates.z_nut(d)-d.get("study_lift",0)}
+    if d.get("nine"):
+        shift.update(x=216-SPAN["x"],y=24)
     drive = {a: screw_stiffness(d["zscrew" if a == "z" else "screw"], a, shift[a]) for a in SPAN}
     if d.get("joint_mount"):
         # Local plate compliance is in series with EACH Y screw, before
@@ -203,7 +206,7 @@ def build(d, bare=False):
         for y in Y_BLOCKS:
             layers[f"y{s}{y}"] = (box(s * Y_RAIL - wide, y - long, TOP + high, s * Y_RAIL + wide, y + long, TOP + high + THIN), "z", "y", Y_BLOCK, drive["y"] / 2)
         for z in zs:
-            layers[f"x{s}{z}"] = (box(s * xs - long, 205 - high - THIN, z - wide, s * xs + long, 205 - high, z + wide), "y", "x", X_BLOCK, drive["x"] / 4)
+            layers[f"x{s}{z}"] = (box(s * xs - long, seat(z) - high - THIN, z - wide, s * xs + long, seat(z) - high, z + wide), "y", "x", X_BLOCK, drive["x"] / 4)
         for z in centers:
             layers[f"z{s}{z}"] = (box(s * zr - rw, 62 + up, z - half, s * zr + rw, 62 + up + THIN, z + half), "y", "z", Z_BLOCK, drive["z"] / 4)
     # Equivalent journal faces. Left NU floats axially. Both ends
@@ -265,6 +268,8 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
     whole = Glue(solids)
     for f in whole.faces:
         c = f.center
+        if d.get("nine") and abs(abs(c.x)-265)<0.01 and abs(c.z-94)<1:
+            f.maxh=3
         if abs(c.z + 600) < 1e-3:
             f.name = "floor"
         elif abs(c.z - 120 - d.get("study_lift",0)) < 1e-3 and abs(c.x) + abs(c.y) < 1:
@@ -273,7 +278,10 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
             f.name = "face"
     for finer in (1.0, 0.93, 0.85, 0.75):              # the mesher now and then trips over one size
         try:
-            mesh = ng.Mesh(OCCGeometry(whole).GenerateMesh(maxh=size * finer, grading=0.4))
+            options = dict(optsteps3d=1) if d.get("nine") else {}
+            mesh = ng.Mesh(OCCGeometry(whole).GenerateMesh(maxh=size * finer, grading=0.4, **options))
+            if assembly:
+                print("Mesh", mesh.ne, flush=True)
             break
         except Exception:
             mesh = None
@@ -649,6 +657,8 @@ def write_mesh(d, name):
     panel = plates.Shop(holes=False)
     plates.bridge(panel,dict(d,panel=True))
     for n in (*SHOWN, "bridgePanel"):
+        if d.get('nine') and n in ('rack','arm','bridge covers','shutter','shutter lower','magazine cover','bridgePanel'):
+            continue
         p, t = [], []
         part = welded(panel.pieces,"bridge") if n=="bridgePanel" else welded(list_,n)
         for solid in part.solids:
@@ -664,6 +674,10 @@ def write_mesh(d, name):
               "x": {"at": zs, "base": 205, "ends": (-380, 380) if d.get("long_x") else (-360, 360), "blocks": (-xs, xs), "nut": plates.x_nut(d)}, "z": {"at": zr, "base": 62, "ends": ends, "blocks": centers, "nut": plates.z_nut(d), "front": -d.get("front_extent",66), "width": 2*d["ramw"]},
               "screws": {"seat": plates.SEAT, "motor": plates.MOTOR, "coupling": plates.COUPLING, "servo": plates.SERVO, "servoZ": plates.SERVO_Z, "brake": plates.BRAKE, "d": plates.SCREW, "fixed": plates.FIXED, "x": (*plates.X_SCREW, *plates.X_THREAD), "z": (plates.Z_SCREW, *plates.Z_THREAD)}}
     guides["y"]["recess"] = 20 if d.get("simple_legs") else 0
+    if d.get("nine"):
+        guides["y"].update(foot=389,recess=9)
+        guides["x"].update(upper=275)
+        guides["screws"]["x"]=(204,546,-278,158)
     guides["z"]["holder"] = bool(d.get("clear5"))
     if d.get("clear5"):
         guides["size"] = dict(block,G=20.)
@@ -686,8 +700,9 @@ def write_mesh(d, name):
             points, facets = triangles(item.solid)
             tilt["cparts"].append(dict(name=item.name, role=item.role, p=[c for q in points for c in q], t=[c for q in facets for c in q]))
     text += f"  tilt: {json.dumps(tilt, separators=(',', ':'))},\n"
-    text += f"  chain: {json.dumps({'motor': plates.CHAIN_MOTOR, 'lever': plates.LEVER, 'guide': plates.GUIDE, 'posts': [[round(v, 1) for v in q] for q in plates.GUIDE_POSTS], 'inner': [[round(v, 1) for v in q] for q in plates.INNER_POSTS], 'pot': plates.pots.page(), 'house': (plates.MAG_X, plates.MAG_Y, *plates.MAG_Z)}, separators=(',', ':'))},\n"
-    text += f"  swing: {json.dumps(plates.swing.page(), separators=(',', ':'))},\n"
+    if not d.get("nine"):
+        text += f"  chain: {json.dumps({'motor': plates.CHAIN_MOTOR, 'lever': plates.LEVER, 'guide': plates.GUIDE, 'posts': [[round(v, 1) for v in q] for q in plates.GUIDE_POSTS], 'inner': [[round(v, 1) for v in q] for q in plates.INNER_POSTS], 'pot': plates.pots.page(), 'house': (plates.MAG_X, plates.MAG_Y, *plates.MAG_Z)}, separators=(',', ':'))},\n"
+        text += f"  swing: {json.dumps(plates.swing.page(), separators=(',', ':'))},\n"
     text += f"  guides: {json.dumps(guides, separators=(',', ':'))},\n"
     text += "};\n\nif (typeof module !== \"undefined\") module.exports = Frame;\n"
     with open(name, "w", encoding="utf-8", newline="\n") as f:
@@ -705,6 +720,9 @@ def write_page(d, r, name):
     """Every piece with its shape and flat pattern, for machines/frame.html. Pieces that
     are the same share a line of the parts list."""
     whole = plates.pieces(d, joints=True)
+    if d.get("nine"):
+        import mill_rear
+        whole.extend(mill_rear.items())
     lines, shapes, count, like = {}, [], {}, {}
     import mill_trunnion as tr
     for p in whole + mill_spindle.pieces() + plates.bought(d) + tr.parts():
@@ -738,6 +756,16 @@ def write_page(d, r, name):
             "Machine the nut plates before welding. Keep the step on the front face and the nut datum on the rear.",
             "Fixture each web and foot. Check the weld footprints and trial the M8 driver at both outer Y202 holes before welding.",
             "Finish the seats together. Fit and torque the gantry to the Y blocks before fitting the saddle, shutters and sides."])
+    if d.get("nine"):
+        out["design"] = dict(d,carriage=30)
+        out["groups"] = dict(GROUPS, shutter="Front screen", **{"shutter lower":"Rear screen"})
+        out["order"]["bridge"] = [
+            "Fixture the two 30 mm rail plates and step. Fit the eight ribs and both end webs before closing the box.",
+            "Finish both seats and the Y feet together. Centre the 760 mm rails with 8 mm margins.",
+            "Align the 20 mm foot spines with the webs at X +/-286. Torque inner rows from the centre and outer rows from outside before installing drives and covers."]
+        out["order"]["carriage"] = [
+            "Fit spacers to X blocks with 32 M8 x 20 screws through the counterbores.",
+            "Fit Z blocks to the saddle. Use transfer rails. Fit saddle ties before installing the Z ram."]
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The parts of the frame and the spindle, made by scripts/mill_structure.py --page. Do not edit.\n"
             "// shapes: line of the parts list, points in 0.1 mm, triangles.\n\"use strict\";\n\nconst Parts = ")
     with open(name, "w", encoding="utf-8", newline="\n") as f:
@@ -782,6 +810,9 @@ def main():
         os.makedirs(q.step, exist_ok=True)
         from netgen.occ import Compound
         list_ = plates.pieces(d)
+        if d.get("nine"):
+            import mill_rear
+            list_ += list(mill_rear.items())
         if d.get("c_seat"):
             import mill_c_table as ct
             ct.floor_bores(list_)
@@ -792,6 +823,16 @@ def main():
             os.path.join(q.step, "magazine.step"))
         for name in SHOWN[:8]:
             group = list_
+            if d.get("nine") and name in ("arm","rack"):
+                Compound([q.solid for q in group if q.part==name]).WriteStep(os.path.join(q.step,name+".step"))
+                continue
+            if d.get("nine") and name=="bridge":
+                import mill_nine
+                shop=plates.Shop(joints=True)
+                mill_nine.bridge(shop,d)
+                Compound([item.solid for item in shop.pieces if item.name in ("Housing screw","Nut housing")]).WriteStep(os.path.join(q.step,"y_mount.step"))
+                Compound([item.solid for item in shop.pieces]).WriteStep(os.path.join(q.step,"bridge.step"))
+                continue
             if name == "bridge" and d.get("nut_relief"):
                 # Retain drilled M8 and block clearance details in the
                 # merged STEP. Do not add laser tabs to the merged solid.

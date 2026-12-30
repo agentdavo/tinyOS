@@ -3,7 +3,7 @@
 (()=>{
   const revision=new URL(document.currentScript.src).search;
   const $=id=>document.getElementById(id),num=id=>Number($(id).value);
-  const labels={mounted:"16 mm · joints · indexed",free:"16 mm · joints · A released",full:"12 mm · bonded reference",released:"12 mm · bonded · A released",empty:"R20T · empty",upper:"R20T · upper only",
+  const labels={mounted:"Nine bays · 16 mm · indexed",free:"Nine bays · 16 mm · A released",full:"12 mm · bonded reference",released:"12 mm · bonded · A released",empty:"R20T · empty",upper:"R20T · upper only",
     lower:"R20T · lower only",fine:"R20T · finer mesh",r15:"R15 · both levels",raised:"R20T · Z +185",trial:"Ram · upper ports",solid:"Ram · solid 15 mm",even:"16 mm · bonded reference"};
   const {rows,reference}=MillStudy,shaft=reference.psc40;
   const td=values=>values.map(v=>"<td>"+v+"</td>").join("");
@@ -31,7 +31,7 @@
     $("modeRow").hidden=study!=="mode";
     $("thermal").open=study==="static";
     $("stiff").textContent=fmt(1000/model.at(0).value)+" N/µm";
-    const q=["mounted","free"].includes(row.case)?reference[row.case==="free"?"released":"clamped"]["120"][axis]:row.quadratic?.[axis];
+    const q=row.quadratic?.[axis];
     $("ref").textContent=q?fmt(1/(1/q+1/(axis===2?shaft.along:shaft.side)))+" N/µm":"—";
     $("first").textContent=fmt(model.modes[0].hz,1)+" Hz";
     $("weak").textContent=fmt(1000/peak.value)+" N/µm";
@@ -44,7 +44,7 @@
     const offset=row.static.map(r=>thermal.reduce((s,x,i)=>s+x*r[3+i],0));
     $("drift").textContent=study==="static"?"Gravity and thermal drift XYZ "+offset.map(x=>fmt(x)).join(" / ")+
       " µm. With force "+offset.map((x,i)=>fmt(x+model.at(0).re[i]*num("force"))).join(" / ")+" µm.":"";
-    $("budget").textContent="20 N/µm static goal = 50 µm/kN. Current linear estimate "+fmt(model.at(0).value,1)+" µm/kN. The quadratic check takes precedence for design decisions.";
+    $("budget").textContent="20 N/µm static goal = 50 µm/kN. Current linear estimate "+fmt(model.at(0).value,1)+" µm/kN. A quadratic check is still needed for the nine-bay box.";
     const energy=study==="static"?row.parts[axis]:mode.energy;
     const ranked=Object.entries(energy).sort((a,b)=>b[1]-a[1]);
     $("energyTitle").textContent=study==="static"?"Static strain energy · force only":"Mode "+(mode.index+1)+" · strain energy";
@@ -56,7 +56,7 @@
       const m=models[i],p=m.sweep(common).peak,n=m.modes.reduce((a,b)=>Math.abs(a.hz-p.f)<Math.abs(b.hz-p.f)?a:b);
       return '<tr class="'+(r===row?"active":"")+'">'+td(['<button data-case="'+r.case+'">'+labels[r.case]+'</button>',
         fmt((r.kg.lower||0)+(r.kg.upper||0),1),fmt(m.modes[0].hz,1),fmt(1000/m.at(0).value),r.quadratic?fmt(1/(1/r.quadratic[axis]+1/(axis===2?shaft.along:shaft.side))):
-        ["mounted","free"].includes(r.case)?fmt(1/(1/reference[r.case==="free"?"released":"clamped"][120][axis]+1/(axis===2?shaft.along:shaft.side))):"—",fmt(p.value,1),fmt(p.f,1),fmt(100*n.z,3),fmt(n.decay,3)])+"</tr>";
+        "—",fmt(p.value,1),fmt(p.f,1),fmt(100*n.z,3),fmt(n.decay,3)])+"</tr>";
     }).join("");
     $("common").textContent="Common comparison band 0–"+common+" Hz. ¹ Damping and decay for the nearest mode. Full chart uses 80% of the highest solved frequency in each case. Raised Z changes the table lever as well as the ram position.";
     $("orders").innerHTML=Array.from({length:7},(_,k)=>{

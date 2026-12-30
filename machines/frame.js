@@ -79,7 +79,7 @@
   const loadGroup = q => {
     if (q.part==="spindle" && q.name.startsWith("Screw M8")) return "Spindle flange";
     if (q.part==="spindle" && /housing|Lantern/.test(q.name)) return "Ram and spindle housing";
-    if (q.name==="Nut screw, Y" || q.name==="Nut plate") return "Y guides and drive";
+    if (q.name==="Nut screw, Y" || ["Nut housing","Housing screw"].includes(q.name)) return "Y guides and drive";
     if (q.part === "bought") {
       if (/^(Block|Rail|Ballscrew|Nut), [XYZ]$/.test(q.name)) return q.name.slice(-1) + " guides and drive";
       if (q.name.endsWith(", C")) return "C table and bearing";
@@ -115,10 +115,7 @@
     "Drive hub, C":143, "Inner ring screw, C":-95, "ZKLDF120 inner, C":50,
     "Outer ring screw, C":80, "ZKLDF120 outer, C":0, "Locating body, C":-195,
     "Torque motor reserve, C":-112, "Seat tie, C":-280};
-  // Show the cover removal path with the enclosure sides and screws off.
-  // Keep the motor installed. An axial pull would run into the roller track.
-  const servicePart = q => ["magazine cover", "cabin back"].includes(q.part) ||
-    ["Servo motor, Y", "Mount of the Y motor", "Rail pad", "Guide of the rollers", "Plate of the chain"].includes(q.name);
+  const servicePart = q => ["Nut housing","Housing screw","Foot","Carrier pad","Inner cheek","Heel","Foot spine","Block, Y","Rail, Y","Nut, Y","Ballscrew, Y","Nut screw, Y"].includes(q.name);
   const accent = color => new THREE.MeshStandardMaterial({color, side: THREE.DoubleSide});
   const frontInsert = accent(0x198a8d), rearInsert = accent(0x3569a4), track = accent(0xdb8031);
   function place() {
@@ -127,10 +124,8 @@
     const service = shown === "service", stage = $("serviceStage");
     stage.hidden = !(service || bed);
     if (bed) stage.textContent = "Outer skins and slopes hidden · orange ledge ribs under A · blue ribs under side walls";
-    $("motionLabel").textContent = service ? "Cover removal" : bed ? "Lift seat plates" : "Pull apart";
-    if (service) stage.textContent = f < .4 ? "1 / Withdraw the green front insert sideways" :
-      f < .6 ? "2 / Slide the blue rear insert 10 mm forward" :
-      f < 1 ? "3 / Withdraw the rear insert sideways" : "Roller guide in orange · motor withdrawal limited to 11.8 mm";
+    $("motionLabel").textContent = service ? "Explode housing" : bed ? "Lift seat plates" : "Pull apart";
+    if (service) stage.textContent = "Exploded view · assemble the feet first, then the housing, then the nut";
     // First the assemblies part, then their pieces.
     const far = one ? 0 : Math.min(1, f * 1.6), wide = one ? f : Math.max(0, (f - 0.35) / 0.65);
     for (const p of pieces) {
@@ -155,15 +150,9 @@
         const name = p.q.name;
         p.mesh.visible = servicePart(p.q);
         p.mesh.position.set(0,0,0);
-        if (name.startsWith("Y service")) {
-          const rear = name.endsWith("rear");
-          const slide = Math.max(0, Math.min(1, (f - .4) / .2));
-          const pull = Math.max(0, (f - (rear ? .6 : 0)) / .4);
-          p.mesh.visible = pull < 1;
-          p.mesh.position.set(Math.sign(p.mid.x)*105*pull, rear ? -10*slide : 0, 0);
-          if (p.i !== chosen) p.mesh.material = rear ? rearInsert : frontInsert;
-        }
-        if (name === "Guide of the rollers" && p.i !== chosen) p.mesh.material = track;
+        const dx = name==="Nut housing" ? 65 : name==="Housing screw" ? 120 : 0;
+        p.mesh.position.set(Math.sign(p.mid.x)*dx*f,/^Nut( screw)?, Y$/.test(name) ? f*130 : 0,0);
+        if (p.i !== chosen && dx) p.mesh.material = dx===65 ? frontInsert : track;
       }
       if ($("flex").value && !shown && !mapped && p.i !== chosen) p.mesh.visible = false;
     }
@@ -181,7 +170,7 @@
       camera.position.set(1.3,-.73,.66).normalize().multiplyScalar(r / Math.sin(half)).add(c);
     }
     if (shown === "service") {
-      orbit.target.set(380,730,390);
+      orbit.target.set(340,240,390);
       camera.position.set(1,-.74,.42).normalize().multiplyScalar(158 / Math.sin(half)).add(orbit.target);
     }
     orbit.update();
@@ -306,9 +295,9 @@
     if (design.clear5) {
       fact("Z guides", design.stiff ? "4 × THK SPS20LR · 2 × 820 mm rails · 128 mm across · 288 mm between blocks" :
         "4 × THK SPS20LR · 2 × 760 mm rails · 128 mm across · 228 mm between blocks");
-      if (design.box_saddle) fact("Z saddle", "One 25 mm plate · two ground 34 mm backers · 370 mm travel · 5.75 mm remaining per end");
+      if (design.box_saddle) fact("Z saddle", "One 30 mm plate · two ground 34 mm backers · 370 mm travel · 5.75 mm remaining per end");
       if (design.twin_index) fact("A axis", "Two dry clamps · two axial locks · four integral cradle haunches");
-      fact("Bridge attachment", "26 mm stepped nut plates · two SPS25LR blocks per Y rail");
+      fact("Bridge attachment", "Four M10 screws per ribbed housing · two SPS25LR blocks per Y rail");
       fact("Spindle joint", "30 mm end plate · twelve M8 · trial 380 N/µm normal and 145 N/µm shear per pad");
     }
     if (result.clamped && result.released) {
@@ -348,7 +337,7 @@
   }
 
   // ----- controls
-  $("group").append(new Option("the whole machine", ""), new Option("Y motor access", "service"), new Option("Lower bed supports", "supports"), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
+  $("group").append(new Option("the whole machine", ""), new Option("Y nut housings", "service"), new Option("Lower bed supports", "supports"), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
   $("group").onchange = () => { shown = $("group").value; choose(-1); fit(); };
   $("flex").onchange = () => { showBudget(); choose(-1); fit(); };
   $("force").oninput = showBudget;

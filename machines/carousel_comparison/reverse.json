@@ -1,0 +1,86 @@
+[
+  {
+    "teeth": 20,
+    "turn_deg": 3,
+    "axis_mm": 60.172733226794925,
+    "shoulders_mm": 8.172733226794925,
+    "bracket_separating_axis_mm": 3.405447217193423
+  },
+  {
+    "teeth": 20,
+    "turn_deg": 5,
+    "axis_mm": 57.93329344438902,
+    "shoulders_mm": 5.933293444389022,
+    "bracket_separating_axis_mm": 0.6773660982129996
+  },
+  {
+    "teeth": 20,
+    "turn_deg": 6,
+    "axis_mm": 56.80785309055983,
+    "shoulders_mm": 4.807853090559831,
+    "bracket_separating_axis_mm": -0.6845401170945052
+  },
+  {
+    "teeth": 20,
+    "turn_deg": 10,
+    "axis_mm": 52.27308789638059,
+    "shoulders_mm": 0.27308789638058784,
+    "bracket_separating_axis_mm": -6.105166734087645
+  },
+  {
+    "teeth": 20,
+    "turn_deg": 20,
+    "axis_mm": 40.78233320881138,
+    "shoulders_mm": -11.21766679118862,
+    "bracket_separating_axis_mm": -19.278937601925776
+  },
+  {
+    "teeth": 20,
+    "turn_deg": 40,
+    "axis_mm": 17.889271021066833,
+    "shoulders_mm": -34.11072897893317,
+    "bracket_separating_axis_mm": -42.28064258289378
+  },
+  {
+    "teeth": 32,
+    "turn_deg": 3,
+    "axis_mm": 60.173095887052924,
+    "shoulders_mm": 8.173095887052924,
+    "bracket_separating_axis_mm": 3.405809753176809
+  },
+  {
+    "teeth": 32,
+    "turn_deg": 5,
+    "axis_mm": 57.93497222249087,
+    "shoulders_mm": 5.93497222249087,
+    "bracket_separating_axis_mm": 0.6790432784900812
+  },
+  {
+    "teeth": 32,
+    "turn_deg": 6,
+    "axis_mm": 56.8107537761037,
+    "shoulders_mm": 4.810753776103702,
+    "bracket_separating_axis_mm": -0.6816434068393601
+  },
+  {
+    "teeth": 32,
+    "turn_deg": 10,
+    "axis_mm": 52.286510451567025,
+    "shoulders_mm": 0.28651045156702537,
+    "bracket_separating_axis_mm": -6.0917952557760735
+  },
+  {
+    "teeth": 32,
+    "turn_deg": 20,
+    "axis_mm": 40.88946847241159,
+    "shoulders_mm": -11.110531527588407,
+    "bracket_separating_axis_mm": -19.17342996371128
+  },
+  {
+    "teeth": 32,
+    "turn_deg": 40,
+    "axis_mm": 18.738539394178297,
+    "shoulders_mm": -33.2614606058217,
+    "bracket_separating_axis_mm": -41.482591359614084
+  }
+]

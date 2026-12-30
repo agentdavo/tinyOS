@@ -235,7 +235,7 @@ const SimTools = (() => {
   // from the plane of the chain. The numbers of the chain are also in scripts/mill_plates.py. The arm turns on `pivot`, `reach` to either side, and goes down by
   // `lift`. x, y, z: machine position for the change. longest: tool, from the face of the spindle. One thicker
   // than `wide` needs both pockets beside its own; `widest` still passes the side walls on the arm.
-  const CHANGER = { pockets: 28, pitch: 63.5, across: 7, up: 3, row: 492, plane: 755, hinge: [684, 531], pot: 60, x: 0, y: 235, z: 280, safe: 326, longest: 185, wide: 54, widest: 80, pivot: 440, reach: 205, lift: 35, park: 0, grip: 90, swap: 270, gear: 20, turns: 3, angle: 45 };
+  const CHANGER = { pockets: 28, pitch: 63.5, orientation: "upright", duplex: 15.875, pot: 0, x: 0, y: 236, z: 240, safe: 326, longest: 185, wide: 54, widest: 80, pivot: 388, reach: 152, lift: 35, park: 0, grip: 90, swap: 270, gear: 20, turns: 3, angle: 45 };
   // Renishaw NC4 in two units, let into the side walls 500 mm apart: a beam along X behind
   // everything the tilting table reaches, and so low that the head never comes down to it:
   // only a tool can break it, and only behind the work. Housings 30 x 30 after the NC4+

@@ -41,6 +41,8 @@ def check():
     assert margin == 5.75 and rows[1]-rows[0] > lm["L"]
     shop = p.Shop(joints=True)
     p.carriage(shop, d)
+    import mill_nine
+    mill_nine.saddle(shop)
     parts = shop.pieces
     mill_saddle.bores(parts)
     j.join(parts, p.seats(d), locating=d["locating"])
@@ -64,7 +66,7 @@ def check():
                     # extension clears every rib before the wrench at Y270.
                     assert not list(hits(cyl(at, 3.29, 90, y), bare)), at
                     path = cyl(at, 5.99, y, 270)
-                    assert not list(hits(path, bare)), at
+                    assert not list(hits(path, bare)), (at,list(hits(path,bare)))
                     seat(plate.solid, at, 3.31, 5.0, y-5, y)
                     if list(hits(path, spacers)):
                         rear_blocked.append(at)
@@ -84,21 +86,24 @@ def check():
             for dz in (-p.LY["B"]/2, p.LY["B"]/2):
                 at = (xc+dx, zc+dz)
                 xholes.append(at)
-                assert not list(hits(cyl(at, 7.49, -30, 158), spacers)), at
-                assert not list(hits(cyl(at, 4.49, 158, 174), spacers)), at
-                seat(spacer.solid, at, 4.51, 6.5, 158, 164)
+                end = 244 if zc == 633 else 174
+                head = end-11
+                assert 20-(end-head)==9
+                assert not list(hits(cyl(at, 7.49, -30, head), spacers)), at
+                assert not list(hits(cyl(at, 4.49, head, end), spacers)), at
+                seat(spacer.solid, at, 4.51, 6.5, head, head+6)
         pattern = [(x, zc+h) for x, dz in ((128,10), (152,17), (178,10)) for h in (-dz,dz)]
         pattern += [(68,443), (68,475)] if zc == 459 else [(68,658)]
         for x, z in pattern:
             at = (x if xc > 0 else -x, z)
             ties.append(at)
             path = cyl(at, 7.49, -30, 133)
-            assert not list(hits(path, bare)), at
+            assert not list(hits(path, bare)), (at,list(hits(path,bare)))
             assert all((path*block).mass < 1e-4 for block in blocks), at
-            assert not list(hits(cyl(at, 4.49, 133, 149), bare)), at
-            assert not list(hits(cyl(at, 3.39, 149, 168), [spacer])), at
+            assert not list(hits(cyl(at, 4.49, 133, 154), bare)), at
+            assert not list(hits(cyl(at, 3.39, 154, 173), [spacer])), at
             seat(plate.solid, at, 4.51, 6.5, 133, 139)
-            seat(spacer.solid, at, 4.01, 6, 149, 163)
+            seat(spacer.solid, at, 4.01, 6, 154, 168)
     assert len(set(xholes)) == 32 and len(set(ties)) == 30
     assert min(dist(a,b) for a,b in combinations(ties,2)) >= 20
     web = min(dist(a,b) for a in ties for b in xholes)-7.5-4

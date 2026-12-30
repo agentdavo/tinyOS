@@ -80,7 +80,7 @@
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
   <section id="energy">
-    <script type="application/json" id="flexData">{"PSC 40 shaft": [11.58, 11.58], "Base": [1.845, 1.584], "Bridge": [5.288, 9.612], "Carriage": [4.358, 9.524], "Ram and spindle housing": [12.155, 8.386], "Cradle": [8.624, 6.437], "Walls, rails, feet and residual": [3.511, 0.485], "C table and bearing": [7.376, 7.429], "Spindle flange": [0.816, 0.987], "Y guides and drive": [2.796, 7.581], "X guides and drive": [9.167, 4.676], "Z guides and drive": [5.904, 5.682], "A interfaces": [1.353, 1.172]}</script>
+    <script type="application/json" id="flexData">{"PSC 40 shaft":[11.58,11.58],"Base":[1.39,1.266],"Bridge":[3.86,3.268],"Carriage":[3.545,5.781],"Ram and spindle housing":[9.882,7.326],"Cradle":[5.585,4.499],"Walls, rails, feet and residual":[2.997,0.387],"C table and bearing":[6.856,6.904],"Spindle flange":[0.757,0.887],"Y guides and drive":[1.87,9.533],"X guides and drive":[8.634,3.295],"Z guides and drive":[5.712,4.822],"A interfaces":[1.126,1.149]}</script>
     <h2>Where the machine flexes</h2>
     <div class="row">
       <label>Colour by <select id="flex"><option value="">Material</option><option value="X">X compliance</option><option value="Y">Y compliance</option></select></label>
@@ -103,33 +103,32 @@
     <p><a href="?show=cstage&amp;apart=62">Explode C cartridge</a> · <a href="cad/cstage.step">C assembly STEP</a> · <a href="voxel.html?part=backer&amp;pitch=2.5">Saddle stress</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Ram</a> · <a href="voxel.html?part=floor">C seat</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md">Fit review</a></p>
     <p><strong>Design hold</strong> · Gold parts turn with C. Blue parts stay with the cradle. Dark screws follow their respective rings. The C drive has only 19 mm of axial reserve. Motor fit, clamp restraint and hot running clearances remain open.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/Z_ACCESS.md">Z assembly sequence</a> · Torque all 24 Z screws on the bench. X spacers cover four heads. Six X ties require a supported block transfer.</p>
-    <p>Four integral haunches stiffen the cradle. Four compression bars support the C seat. The ram uses 16 mm sides and front, a 20 mm rail plate, a 12 mm head and a full 30 mm spindle end plate with twelve M8 positions. The stepped 26 mm Y nut plates retain tool access. The one-piece 25 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=ram">Inspect ram</a> · <a href="cad/spindle_mount.step">Spindle joint STEP</a> · <a href="cad/y_mount.step">Y nut assemblies STEP</a> · <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
+    <p>Four integral haunches stiffen the cradle. Four compression bars support the C seat. The ram uses 16 mm sides and front, a 20 mm rail plate, a 12 mm head and a full 30 mm spindle end plate with twelve M8 positions. The ribbed Y nut carriers unbolt from each side. The one-piece 30 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=ram">Inspect ram</a> · <a href="cad/spindle_mount.step">Spindle joint STEP</a> · <a href="cad/y_mount.step">Y nut assemblies STEP</a> · <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
     <p>S355J2+N structural plate. <a href="STABILISATION.md">Furnace stress relief and dimensional checks</a> before finishing. C45+N cartridges and 42CrMo4+QT journals are separate bolted parts. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/TRUNNION.md#materials-and-vibration">Steel selection and vibration checks</a></p>
     <p class="note">Concept only. The clamps need pressure and separate holding brakes. Confirm belt rating, fits, hot clearance, synchronised drives and guarding before manufacture.</p>
   </section>
   <section><h2>What the calculation says</h2><p class="note">A at zero. Height transfers the table reaction above its face. The spindle face stays at 120 mm. Estimated springs, no tool bending or slip. Assume 0.24 MN·m/rad released and 10 indexed across A. Each seated lock adds an assumed 500 N/µm axially.</p><div class="wide"><table id="facts"></table></div></section>
   <section id="bed">
     <h2>R20T bed and trunnion seats</h2>
-    <p><a href="carousel_study.html">Upright tool storage and rear wall tie study</a></p>
+    <p><a href="carousel.html">Upright C4 magazine · 28 pockets, duplex chain and stepped box gantry</a> · <a href="carousel.html#io">Simulated changer I/O</a> · <a href="carousel_study.html">Earlier storage study</a></p>
     <p><a href="assembly.html#ram">Compare ram steel</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Current ram at 2 mm pitch</a> · <a href="voxel.html?part=bed-bay&amp;pitch=2">Seat detail</a></p>
     <p><a href="?show=supports&amp;apart=48">Lift the seat plates</a> · <a href="voxel.html?part=bed-bay&amp;pitch=2.5&amp;axis=Y">Solve the seat</a> · <a href="assembly.html">Whole machine</a> · <a href="interfaces.html">Spindle and Y mounts</a> · <a href="bed_modes.html">R15 bed dynamics</a> · <a href="voxel.html?part=coupon">Compare fills</a> · <a href="?show=base">All base plates</a> · <a href="cad/base.step">Bed STEP</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/BED.md">Study</a></p>
     <p>Each orange 20 mm rib and its 12 mm return support the A seat. Trial the weld access at the 7 mm edge before release. Three blue 12 mm ribs carry each side wall. The 30 mm seat strips and 20 mm bottom stay continuous around the chip channel.</p>
     <p>Six Ø26 bores on 630 × 470 mm centres. Check pad contact and anchor details before manufacture. The model assumes elastic supports. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/LEVELLING.md">Load sharing</a></p>
   </section>
   <section id="magazine">
-    <h2>Carousel and Y drive access</h2>
-    <p><a href="?show=service&amp;apart=32">Inspect Y service covers</a> · <a href="?show=magazine%20cover">All sheets</a> · <a href="cad/magazine.step">Cover STEP</a></p>
-    <p>720 mm inside width. The lower trough leaves 7.32 mm to a rotating Ø80 cutter and 10.76 mm to the electrical cabinet. The left wall retains 6.90 mm with 10 mm take-up.</p>
-    <p><strong>Service limit</strong> · The fixed cheek clears the motor by 5.57 mm. Only 0.57 mm separates the motor underside from the Y pad. Check the actual casting and machined land. Removing the inserts exposes the roller guide. It blocks motor withdrawal at 11.8 mm. The 37 mm check assumes the chain and roller guide are out. Confirm dismantling order and cable access.</p>
-    <p><a href="?show=walls">Y bearing seats</a> · <a href="cad/walls.step">Wall STEP</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/Y_SUPPORT.md">Checks</a></p>
-    <p>The 25 mm plates extend 15 mm outwards with local ears under both motor flanges. The outermost M8 centre now has 23 mm to the edge. Screw centres and travel stay fixed. The local bearing seat is 7.8% stiffer axially. The bearing-seat comparison holds the lower bed fixed.</p>
+    <h2>Upright C4 magazine</h2>
+    <p><a href="?show=rack">28 pockets on a duplex chain</a> · <a href="carousel.html">Exchange animation</a> · <a href="?show=arm">152 mm arm</a></p>
+    <p>Both screens must open before transfer. The arm drops 35 mm before swapping tools. Use the 185 mm programmed limit. Confirm tool retention, cable routes and real switch positions before commissioning.</p>
   </section>
   <section id="feet">
-    <h2>Gantry to Y blocks</h2>
-    <p>Use a mirrored pair of 26 mm nut plates with the rear datum at Y231. Mill 14 mm total off the front over |X|296–322, then 6 mm over |X|322–342. Leave the outboard section full thickness. <a href="interfaces.html">See the current plate drawing</a>.</p>
-    <details><summary>Earlier 20 mm single-step access study</summary><a href="y_access.svg"><img src="y_access.svg" width="1120" height="720" style="display:block;width:100%;height:auto;margin:8px 0" alt="Plan of the Y202 screw and nut plate before and after the step"></a></details>
-    <p class="note">The two outer Y202 recesses now have 9.5 mm to the stepped face. Assemble 32 M8 screws before the drives, saddle and covers. Check weld toes, thread depth and tool fit on the actual assembly.</p>
-    <p class="note">Local plate motion is estimated at 5.51 µm/kN per screw, down from 8.63. <a href="?show=bridge&amp;apart=48">Explode the bridge</a> · <a href="Y_ACCESS.md">Assembly checks</a></p>
+    <h2>Stepped box gantry</h2>
+    <p><a href="?show=bridge&amp;apart=48">Explode the bridge</a> · <a href="?show=service">See the M10 housings</a> · <a href="?show=carriage">X saddle</a></p>
+    <p>Both X rails finish 8 mm inside the 776 mm box. The rear plate locates eight internal webs and two end webs. The 30 mm rail faces stay free of slots.</p>
+    <p>A 20 mm spine runs from Y62 to Y440 on each foot, centred below a YZ web. Each 24 mm foot extends 5.95 mm beyond both blocks. Reach the inner row from the centre and the outer row from outside. Torque all 32 Y carriage screws before installing the nut housings. Each integral rib links the flange to the mounting ear. Two M10 screws engage the cheek and two engage the foot. Fit the Y nuts last.</p>
+    <p>At 1 kN the local 2 mm model predicts 8.83 µm for the ribbed housing, with the four bolt patches held fixed. Check preload and slip separately.</p>
+    <a href="gantry_web.svg"><img src="gantry_web.svg" width="1440" height="670" style="display:block;width:100%;height:auto" alt="Isolated lower rail rib stress comparison"/></a>
+    <p class="note">The left profile is installed. The deeper variants need new adjoining plates and fresh clearance checks. No weld or fastener stress is resolved.</p>
   </section>
   <section id="damper">
     <h2>Optional tuned mass behind the spindle</h2>

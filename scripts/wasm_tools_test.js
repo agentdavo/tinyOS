@@ -298,9 +298,7 @@ const parts = {
     run(os, "G0 Y0");                                        // out of the arm's way
     press("ttab_changer", "ac_teach", "ar_hand_5");
     check("ARM TO TOOLS is refused with the shutter shut", Math.abs(angle(os)) < 0.05);
-    press("ar_hand_8", "ar_hand_5");
-    check("and with the pot up", Math.abs(angle(os)) < 0.05);
-    press("ar_hand_2"); os.step(600);
+    press("ar_hand_8"); os.step(600);
     press("ar_hand_5"); os.step(1500);
     check("then it goes there", Math.abs(angle(os) - C.grip) < 0.01, angle(os).toFixed(3));
     const y = os.state().pos_y;
@@ -319,7 +317,7 @@ const parts = {
     check("ARM DOWN is refused away from the tools", os.state().arm_low === 0);
     press("ar_hand_4"); os.step(1500);
     check("ARM TO PARK takes it back", Math.abs(angle(os)) < 0.05, angle(os).toFixed(3));
-    press("ar_hand_3"); os.step(600); press("ar_hand_9"); os.step(600);
+    press("ar_hand_9"); os.step(600);
     let at = 0;
     s = run(os, "T3 M6", (q) => { if (q.changer_step === 6) at = q.enc_arm / q.cpr_arm * 18; });
     check("the next change uses the taught angle", s.program_state === 6 && s.tool_held === 3 && !s.changer_crash && Math.abs(at - C.grip - 0.1) < 0.01, `${at.toFixed(3)} ${os.faultText()}`);
@@ -338,56 +336,56 @@ const parts = {
     press("ar_hand_5"); os.step(1500);
     check("ARM TO TOOLS goes on round", Math.abs(angle(os) - Tools.CHANGER.swap) < 0.01, angle(os).toFixed(3));
     press("ar_hand_7"); os.step(500); press("ar_hand_10"); os.step(400);
-    press("ar_hand_4"); os.step(1500); press("ar_hand_3"); os.step(600); press("ar_hand_9"); os.step(600);
+    press("ar_hand_4"); os.step(1500); press("ar_hand_9"); os.step(600);
     s = os.state();
-    check("up, clamp, park: T17 is in, T1 in its pocket", s.tool_held === 17 && s.pockets[16] === 1 && !s.changer_crash && !s.shutter && !s.pot_low, `T${s.tool_held}, crash ${s.changer_crash}`);
+    check("up, clamp, park: T17 is in, T1 in its pocket", s.tool_held === 17 && s.pockets[16] === 1 && !s.changer_crash && !s.shutter && !s.rear_shutter, `T${s.tool_held}, crash ${s.changer_crash}`);
     // The list still has T17 in that pocket. The number starts at T1.
     press("ar_holds", "ar_back", "ac_plus_1", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_declare");
     s = run(os, "T1 M6");
     check("with the list put right, T1 comes back out of it", s.program_state === 6 && s.tool_held === 1 && s.pockets[16] === 17 && !s.changer_crash, `T${s.tool_held} ${os.faultText()}`);
   },
-  // What can go wrong with the pot that swings down: its air, its two switches, the belt of the chain.
+  // What can go wrong with screen feedback or chain alignment.
   async pot() {
     const said = (os) => os.faultText();
     for (const [name, how, from, want] of [
-      ["no air: the pot does not come down", 1, 0, /pot_is_down/],
-      ["its lower switch is dead", 4, 0, /pot_is_down/],
-      ["its upper switch is dead", 3, 0, /pot is not up/],
-      ["the belt jumped a tooth: no pocket in line, the pot stays up", 5, 0, /pocket_in_line/],
-      ["the lower switch goes dead while the arm swaps", 4, 9, /pot moved: no pot_is_down/],
-      ["no air for the way up", 1, 13, /pot_is_up/],
+      ["rear screen stuck", 1, 0, /rear_screen_is_open/],
+      ["open switch dead", 4, 0, /rear_screen_is_open/],
+      ["closed switch dead", 3, 0, /both screens must be shut/],
+      ["belt skipped", 5, 0, /pocket_in_line/],
+      ["open feedback lost during swap", 4, 9, /screen open feedback lost/],
+      ["stuck open", 1, 13, /rear_screen_is_shut/],
     ]) {
       const os = await machine();
-      if (!from) os.x.sim_test_pot(how);
-      let s = run(os, "T9 M6", (q) => { if (from && q.changer_step === from - 1) os.x.sim_test_pot(how); }, 25);
+      if (!from) os.x.sim_test_screen(how);
+      let s = run(os, "T9 M6", (q) => { if (from && q.changer_step === from - 1) os.x.sim_test_screen(how); }, 25);
       const why = said(os), stopped = s.changer_state === 2 || how === 3;
       check(name, s.program_state === 7 && want.test(why) && stopped && !s.changer_crash, why || `state ${s.program_state}`);
       // Put right, the same change goes on where it was.
       if (how === 3) continue;
-      os.x.sim_test_pot(0); os.reset(); os.step(500);
+      os.x.sim_test_screen(0); os.reset(); os.step(500);
       const on = os.x.sim_carry_on();
       for (let ms = 0; ms < 20000; ms += 5) { os.step(5); if (os.state().changer_state !== 1) break; }
       s = os.state();
       check("  put right, it is finished", on === 1 && s.changer_state === 0 && s.tool_held === 9 && !s.changer_crash, `state ${s.changer_state}, T${s.tool_held}, crash ${s.changer_crash}`);
     }
-    // A T on its own turns the chain while the machine works. The pot sinks: the chain must stop.
+    // A T on its own turns the chain while the machine works. Screen feedback disagrees: the chain must stop.
     const os = await machine();
     let at = -1, last = 0, still = 0;
     os.loadProgram("G90 G54\nT16\nG4 P6000\nM30\n"); os.start();
     for (let ms = 0; ms < 5000; ms += 2) {
       os.step(2); const s = os.state();
-      if (ms === 300) os.x.sim_test_pot(2);
+      if (ms === 300) os.x.sim_test_screen(2);
       if (s.enc_chain === last && ms > 600) ++still;
       if (still > 50 && at < 0) at = pocketAt(s);
       last = s.enc_chain;
     }
-    check("a pot that sinks stops the chain", at > 0 && at !== 16 && !os.state().changer_crash, `stood at pocket ${at}, crash ${os.state().changer_crash}`);
+    check("contradictory screen feedback stops the chain", at > 0 && at !== 16 && !os.state().changer_crash, `stood at pocket ${at}, crash ${os.state().changer_crash}`);
     // Without power the valve stays where it is.
     const b = await machine();
     let since = -1;
     run(b, "T9 M6", (q, ms) => { if (q.changer_step === 7 && since < 0) since = ms; return since < 0 || ms < since + 50; });
     b.estop(); b.step(3000);
-    check("E-STOP leaves the pot down with the arm at it", b.state().pot_low === 1000 && !b.state().changer_crash, `${b.state().pot_low}`);
+    check("E-STOP leaves both screens open with the arm at it", b.state().shutter === 1000 && b.state().rear_shutter === 1000 && !b.state().changer_crash, `${b.state().rear_shutter}`);
   },
   // The bolts across the jaws of the arm, and how gently it swings what they hold.
   async jaws() {

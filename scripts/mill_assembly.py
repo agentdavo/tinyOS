@@ -59,6 +59,7 @@ def solve(case, count=36):
         print(case, V.ndof, mesh.ne, flush=True)
         names = mesh.GetMaterials()
         loads = list(ask)
+        at_face = list(ask)
         # Unit lateral forces with an axial pressure couple on the work face.
         # r cross (-F) = -h Fy_basis for X, +h Fx_basis for Y.
         for i, coord in enumerate((ng.x, ng.y)):
@@ -66,7 +67,9 @@ def solve(case, count=36):
             centre = ng.Integrate(coord * ds, mesh)/ng.Integrate(ng.CF(1)*ds, mesh)
             arm = coord-centre
             moment = form((120+lift)*arm*v[2]/ng.Integrate(arm*arm*ds,mesh)*ds)
-            loads[i].data += moment
+            # Copy before combining. Retain the force-only load for other heights.
+            loads[i] = at_face[i].CreateVector()
+            loads[i].data = at_face[i] + moment
         loads.append(form(-9810*rho*v[2]*ng.dx))
         ev = strain(v)
         for warm in (("base","wallL","wallR","railL","railR","lower","upper"),
@@ -80,6 +83,16 @@ def solve(case, count=36):
         static = F[:3] @ U.T * 1000  # µm per N, g or K
         np.testing.assert_allclose(static[:,:3], static[:,:3].T, rtol=1e-5, atol=1e-8)
         assert np.min(np.linalg.eigvalsh(static[:,:3])) > 0
+        heights = {}
+        if case in ("mounted","free"):
+            for height in (0,70,120):
+                values = []
+                for i in range(3):
+                    f = loads[i].CreateVector()
+                    f.data = (1-height/120)*at_face[i] + (height/120)*loads[i]
+                    values.append(float(1/(1000*ng.InnerProduct(f,answer(f).vec))))
+                heights[height] = values
+            np.testing.assert_allclose(heights[120],1/static[:,:3].diagonal())
         print("frame", 1/static[:,:3].diagonal(), "gravity", static[:,3], flush=True)
 
         def matrix(b):
@@ -118,7 +131,7 @@ def solve(case, count=36):
             return {name: value/norm for name,value in shares.items()}
 
         result = dict(case=case, lift=lift, kg=kg, size=size, dofs=V.ndof, elements=mesh.ne,
-                      static=static.tolist(), modes=[], parts=[distribution(answers[i],static[i,i]/1000) for i in range(3)])
+                      static=static.tolist(), heights=heights, modes=[], parts=[distribution(answers[i],static[i,i]/1000) for i in range(3)])
         participation = (F[:3] @ modes).T
         residual = static[:,:3] - (participation.T*(1000/w))@participation
         assert np.linalg.eigvalsh(residual).min() > -1e-7

@@ -208,10 +208,10 @@
   </div>
   <div>
     <h2>Chassis response</h2>
-    <p class="note">The cutting demo uses the earlier dynamic calibration. <a href="assembly.html">Study the mounted 16 mm ram and R20T structure</a>. <a href="interfaces.html">Inspect the spindle flange and stepped Y nut plates</a>. See <a href="frame.html#tilt">twin-drive static results</a> for the reinforced cradle and saddle.</p>
+    <p class="note">The cutting demo uses the indexed nine-bay response and its own spindle spring. <a href="assembly.html">Study the mounted 16 mm ram and R20T structure</a>. <a href="interfaces.html">Inspect the spindle flange and ribbed Y nut carriers</a>. See <a href="frame.html#tilt">twin-drive static results</a> for the reinforced cradle and saddle.</p>
     <p class="note">Z uses four SPS20LR blocks on two 820 mm rails. <a href="frame.html">Frame and parts</a></p>
-    <p class="note"><a href="frame.html?show=service&amp;apart=32#magazine">Carousel and Y motor access</a> · Ø80 cutter clears the floor by 7.32 mm. Roller guide limits motor withdrawal to 11.8 mm with inserts removed.</p>
-    <p class="note"><a href="frame.html#feet">Gantry bolt access</a> · Both 26 mm Y nut plates have 6 mm and 14 mm milling depths. The 25 mm Y top plates extend 15 mm outwards with integral rear ears.</p>
+    <p class="note"><a href="carousel.html">28-pocket C4 magazine</a> · <a href="carousel.html#io">Changer I/O</a> · <a href="frame.html?show=service#feet">Y nut housings</a></p>
+    <p class="note"><a href="frame.html#feet">Gantry bolt access</a> · Each centred Y foot has a 20 mm spine between two rows of M8 screws. Fit the four M10 carrier screws per side after torquing the feet.</p>
     <dl class="cut">
       <dt>PSC 40 face</dt><dd id="responseStatic"></dd>
       <dt>Peak response</dt><dd id="responsePeaks"></dd>
@@ -280,7 +280,7 @@
     <button data-view="work">Workpiece</button>
     <button data-view="x">X screw</button><button data-view="y">Y screws</button><button data-view="z">Z screw and brake</button><button data-view="a">A · twin clamps</button>
     <button data-view="tools">Tool changer</button>
-    <button data-view="change">Tool change</button><button data-view="pot">Pot and sensors</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
+    <button data-view="change">Tool change</button><button data-view="pot">C4 magazine</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
   </div>
   <div id="drives" role="region" aria-label="Simulated EtherCAT drives" tabindex="0">
     <div id="busSummary">
@@ -338,6 +338,7 @@
 <script src="sim_frame.js"></script>
 <script src="sim_surface.js"></script>
 <script src="sim_tilt.js"></script>
+<script src="carousel_data.js"></script>
 <script src="sim_mill.js"></script>
 <script src="sim_response.js"></script>
 <script src="sim_harmonics.js"></script>

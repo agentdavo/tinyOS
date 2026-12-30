@@ -14,8 +14,7 @@ enum class PodMotion : uint8_t {
 };
 
 // A tool changer with a chain magazine and a swing arm. The pod's chain turns on
-// `Pod::motion_axis`, one round of it is 360 degrees. The pot at the change place tips
-// down; a double arm on its own servo takes the tools of the pot and of the spindle at
+// `Pod::motion_axis`, one round of it is 360 degrees. The C4 socket stays upright; a double arm on its own servo takes the tools of the pot and of the spindle at
 // once, goes down, half a turn round and up again. Its jaws open to the front of the way
 // up in angle, so it comes to the tools from below their angle and leaves the same way.
 // Positions in mm and degrees. A machine whose file has no `changer` line changes tools
@@ -42,10 +41,7 @@ struct Changer {
     // input, empty = the arm has none: it is right down and both its jaws are bolted shut. Never on
     // while it is up, for there the jaws are open.
     char   arm_locked[32]{};
-    char   pot[32]{};                          // output: tip the pot down
-    char   pot_up[32]{}, pot_down[32]{};       // inputs
-    // For a valve with two coils, which stays where it is without power: the other coil.
-    char   lift[32]{};                         // output, empty = the pot goes up when `pot` is off
+    char   rear[32]{}, rear_open[32]{}, rear_shut[32]{};
     char   in_line[32]{};                      // input: a pocket stands right at the change place, empty = none
     char   door[32]{};                         // output, empty = no door
     char   door_opened[32]{}, door_shut[32]{}; // inputs

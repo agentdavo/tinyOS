@@ -30,30 +30,23 @@ h1,h2,h3{line-height:1.2}h1{font-size:clamp(28px,4vw,44px)}h2{margin-top:0}a{col
 <p>The old C3 spindle supplies the external fit geometry. The machine calculation uses a separate PSC 40 shaft spring. The detailed PSC 40 internals, bearing stack, lock, gripper and service feeds still need to be reconciled. The STEP omits internals and does not qualify the flange against cutting or release loads. The original ram DXFs cannot be used for this revised end plate.</p>
 <p>Review bearing contact, face separation, thread stripping, preload scatter, shear, fatigue and proof loads before a torque specification. See the <a href="https://www.unitedfasteners.com.au/media/158720/Socket-Screws-Technical-Information-United-Fasteners.pdf">socket head dimensions</a> and <a href="https://standards.nasa.gov/system/files/tmp/2025%20-01-05%20NASA-STD-5020B%20Final%20-Revalidated.pdf">NASA joint analysis guidance</a> for background.</p></section>
 <section><h2>02 &nbsp; Ballscrew nut to gantry</h2>
-<div class="pair"><figure>
-<svg viewBox="276 0 143 139" role="img" aria-label="Right gantry ear with 12, 20 and 26 millimetre regions and six nut fasteners">
-<g transform="translate(0,453) scale(1,-1)" stroke="#254f5f" stroke-width=".55">
-<path fill="#ccdbdd" d="M296 400H322V438H296Z"/><path fill="#88b4bc" d="M322 337H342V438H322Z"/><path fill="#49958f" d="M342 337H401V420L383 438H342Z"/>
-<circle cx="369" cy="378" r="25.2" fill="white"/><circle cx="369" cy="378" r="32.5" fill="none" stroke-dasharray="1 1"/><g id="nut"></g></g>
-<g font-size="4.6" text-anchor="middle" fill="#092f3e"><text x="309" y="36">12</text><text x="332" y="36">20</text><text x="360" y="27" fill="white">26 mm</text><text x="369" y="74">Ø50.4</text><text x="369" y="81">X369 Z378</text><text x="349" y="9">Bridge underside Z438</text><text x="349" y="129">Front elevation · right side</text></g></svg>
-<figcaption>Mirror about X0 for the other end. The rear datum remains Y231. Front faces are Y219 to |X|322, Y211 to 342 and Y205 farther out.</figcaption></figure>
-<div><strong>Keep one plate per side and thicken only the outboard section.</strong>
-<p>Start with a 26 mm blank. Machine the two shoulders before welding. The plate joins the foot, the longitudinal web and the underside of the bridge. Retain six M8 positions on a Ø65 pitch circle, the existing Ø50.4 bore and the Y202 access relief. Verify the actual supplier flange orientation, pilot, bolt pattern and tolerance before machining.</p>
-<p>The revised geometry clears 32 guide-bolt tool paths and the twelve straight nut-driver envelopes on the bare assembly. Install the guide bolts first. Fit the nuts with the gantry centred before covers and services. Full travel leaves a nominal 6 mm to each end housing, including Ø13 × 8 screw heads at the rear. The plate bore gives 0.20 mm radial clearance to the Ø50 body. Establish alignment to the screw before final tightening.</p>
-<a href="cad/y_mount.step" download>Download both Y mounting plates with nut envelopes</a></div></div>
+<p><a href="frame.html?show=service">Inspect both carriers</a> &middot; <a href="cad/y_mount.step">Carrier and fastener STEP</a> &middot; <a href="cad/bridge.step">Complete bridge</a></p>
+<p>Each Y screw is at |X|373 and Z378. The flange seats at Y231. A 6 mm integral rib braces the removable carrier. Four M10 &times; 25 screws enter from outside at Y242 and 262, Z377 and 420. The lower pair thread into the foot and the upper pair into the carrier pad. Nominal engagement is 17 mm. Fit after torquing both rows of Y block bolts and before installing the nut with its six M8 screws.</p>
+<p>At 1 kN the 2 mm carrier model gives 8.83 &micro;m and 27.4 MPa peak cell stress with four fixed patches. The assembly uses 9.45 &micro;m/kN from the 2.5 mm model. At the rear limit the ear has 5 mm lateral clearance and the nearest screw head has a nominal 3.16 mm corner gap. Check tolerance, seating, slip and local thread stress before release.</p>
+<h3>Previous welded plates</h3><p>These comparisons have different restraints from the removable housings.</p>
 <div class="scroll"><table><thead><tr><th>One side under axial thrust</th><th>9 mm mesh<br>µm/kN</th><th>6 mm mesh<br>µm/kN</th><th>kg</th><th>Finding</th></tr></thead><tbody>
-<tr><td>Current 20 mm</td><td>8.17</td><td>8.63</td><td>0.97</td><td>Reference</td></tr>
+<tr><td>Earlier 20 mm</td><td>8.17</td><td>8.63</td><td>0.97</td><td>Reference</td></tr>
 <tr><td>20 mm + rear brace</td><td>4.71</td><td>4.87</td><td>1.30</td><td>Y284 tool path blocked</td></tr>
 <tr><td>26 mm forward</td><td>4.39</td><td>4.52</td><td>1.24</td><td>Y202 access fails</td></tr>
 <tr><td>26 mm rearward</td><td>4.39</td><td>4.55</td><td>1.28</td><td>Zero rear gap</td></tr>
 <tr><td>30 mm rearward</td><td>3.15</td><td>3.26</td><td>1.49</td><td>Rear interference</td></tr>
-<tr><td><strong>26 mm stepped</strong></td><td>5.33</td><td>5.51</td><td>1.14</td><td>Current geometry</td></tr>
+<tr><td><strong>26 mm stepped</strong></td><td>5.33</td><td>5.51</td><td>1.14</td><td>Previous selection</td></tr>
 </tbody></table></div>
 <p>Quadratic local FE estimate with pressure over the nut footprint and rigid support at the web, foot and supported top edges. No weld compliance, reverse thrust separation or nut flange distortion. The 6 mm estimates give 36% less movement at roughly 0.34 kg extra for the pair. Including one nominal series screw path reduces the predicted 136 N/µm per screw to 63 with the original plate or 78 with the stepped plate.</p></section>
 <section><h2>03 &nbsp; Joint sensitivity at the gauge face</h2>
 <p><strong>For current results see the <a href="assembly.html">joint model</a>.</strong> The calculator below is an independent sensitivity check against the previous bonded analysis. Do not add it to the new model.</p>
 <p>The earlier bonded 16 mm study includes the shaft spring and treats the housing as bonded. Enter extra housing motion from a local test or explore a trial value. The Y estimate assumes equal sharing or an imposed load split. It is a first-order correction only.</p>
-<div class="controls"><label>Y plate<select id="plate"><option value="5.51">Stepped 26 mm</option><option value="8.63">Current 20 mm</option><option value="0">Ideal support</option></select></label>
+<div class="controls"><label>Y plate<select id="plate"><option value="9.45">Bolted carrier</option><option value="5.51">Stepped 26 mm</option><option value="8.63">Earlier 20 mm</option><option value="0">Ideal support</option></select></label>
 <label>Left thrust share %<input type="number" id="share" value="50" min="0" max="100"></label>
 <label>Joint slip µm/kN<input type="number" id="slip" min="0" max="100" step=".1" value="0"></label>
 <label>Tilt µrad per 100 Nm<input type="number" id="tilt" min="0" max="1000" value="0"></label></div>

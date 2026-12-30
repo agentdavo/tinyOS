@@ -34,7 +34,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <nav><a href="interfaces.html">Spindle and Y joints</a><a href="carousel_study.html">Upright carousel</a><a href="frame.html?show=supports&amp;apart=48">Frame</a><a href="voxel.html?part=bed-bay">Local voxel solver</a><a href="bed_modes.html">Pocket study</a><a href="sim.html">Simulator</a><a href="ASSEMBLY.md">Method</a></nav>
 <h1>Whole-machine dynamics</h1>
 <small id="version" data-version="">Local study</small>
-<p>Current design · twelve compliant flange pads and stepped Y nut plates. Older comparisons assume a bonded housing and ideal nut plates. <a href="interfaces.html">Check mounting compliance and access</a> before using the stiffness results.</p>
+<p>Current design · twelve compliant flange pads, ribbed Y nut housings and centred foot spines. Older comparisons assume a bonded housing and ideal nut plates. <a href="interfaces.html">Check mounting compliance and access</a> before using the stiffness results.</p>
 <p class="muted">Spindle to workpiece · centred X and Y · A at 0° · six elastic supports · 36 structural modes per case</p>
 <main>
 <aside>
@@ -124,7 +124,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <section class="wide"><h2>Mode participation</h2>
 <div class="scroll"><table><thead><tr><th>Mode</th><th>Hz</th><th>ζ %</th><th>10% decay s</th><th>Isolated peak µm/kN</th><th>Most strain energy</th><th>Order crossing rpm</th></tr></thead><tbody id="modes"></tbody></table></div></section>
 <section class="wide"><h2>Model limits</h2>
-<p>Linear tetrahedra for comparative response. Static reference uses quadratic elements, where available. A static PSC 40 spring in series contributes to reported compliance. The field shows the housing and table, excluding internal spindle deflection. Each flange point uses trial stiffness of 380 N/µm normal and 145 N/µm in shear. Each Y screw includes 5.51 µm/kN for its own plate. The model omits cutter bending, process force feedback, servo dynamics and joint separation. Neither resonance crossings nor the frequency target establish chatter-free cutting conditions.</p>
+<p>Linear tetrahedra for comparative response. Static reference uses quadratic elements, where available. A static PSC 40 spring in series contributes to reported compliance. The field shows the housing and table, excluding internal spindle deflection. Each flange point uses trial stiffness of 380 N/µm normal and 145 N/µm in shear. In the two nine-bay cases each Y screw includes 9.45 µm/kN for the ribbed housing. The model omits cutter bending, process force feedback, servo dynamics and joint separation. Neither resonance crossings nor the frequency target establish chatter-free cutting conditions.</p>
 <p>Steel, mineral, guide and foot loss factors are trial inputs expressed as damping ratios. Validate the relative response by impact testing in representative poses before selecting operating speeds or releasing the weldment.</p></section>
 </main>
 <script src="vendor/three.min.js"></script><script src="vendor/OrbitControls.js"></script>

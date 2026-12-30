@@ -304,7 +304,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             struct { const char* key; char* to; } names[] = {
                 {"unclamp", ch.unclamp}, {"clamped", ch.clamped}, {"unclamped", ch.unclamped}, {"empty", ch.empty},
                 {"lower", ch.lower}, {"arm_up", ch.arm_up}, {"arm_down", ch.arm_down}, {"arm_locked", ch.arm_locked},
-                {"pot", ch.pot}, {"pot_up", ch.pot_up}, {"pot_down", ch.pot_down}, {"pot_lift", ch.lift}, {"in_line", ch.in_line},
+                {"rear", ch.rear}, {"rear_open", ch.rear_open}, {"rear_shut", ch.rear_shut}, {"in_line", ch.in_line},
                 {"door", ch.door}, {"door_opened", ch.door_opened}, {"door_shut", ch.door_shut}};
             for (auto& n : names) {
                 const char* v = field_value(rest, n.key, d, sizeof(d));
@@ -312,7 +312,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             }
             ch.angle_mdeg = static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f);
             // Whatever is missing, the arm would move without knowing.
-            for (const char* n : {ch.unclamp, ch.clamped, ch.unclamped, ch.lower, ch.arm_up, ch.arm_down, ch.pot, ch.pot_up, ch.pot_down}) {
+            for (const char* n : {ch.unclamp, ch.clamped, ch.unclamped, ch.lower, ch.arm_up, ch.arm_down, ch.rear, ch.rear_open, ch.rear_shut, ch.door, ch.in_line, ch.arm_locked, ch.empty}) {
                 if (!n[0]) ch.used = false;
             }
             if (ch.door[0] && (!ch.door_opened[0] || !ch.door_shut[0])) ch.used = false;

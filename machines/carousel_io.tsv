@@ -1,0 +1,21 @@
+# Design review only. Signals at the changer interface, excluding buses, guards and safety circuits.
+function	direction	legacy	proposed
+Carrier alignment	DI	pocket_in_line	pocket_in_line
+Pocket tilt	DO	pot_lift	-
+Pocket tilt	DO	pot_lower	-
+Pocket tilt	DI	pot_is_up	-
+Pocket tilt	DI	pot_is_down	-
+Arm lift	DO	arm_lower	arm_lower
+Arm lift	DI	arm_is_up	arm_is_up
+Arm lift	DI	arm_is_down	arm_is_down
+Jaw lock	DI	arm_locked	arm_locked
+Spindle	DO	tool_unclamp	tool_unclamp
+Spindle	DI	tool_clamped	tool_clamped
+Spindle	DI	tool_unclamped	tool_unclamped
+Spindle	DI	tool_missing	tool_missing
+Front screens	DO	magazine_door	magazine_door
+Front screens	DI	magazine_open	magazine_open
+Front screens	DI	magazine_shut	magazine_shut
+Rear screens	DO	-	rear_screen_open_cmd
+Rear screens	DI	-	rear_screen_is_open
+Rear screens	DI	-	rear_screen_is_shut

@@ -65,7 +65,7 @@ public:
     // One thing by hand, for setting up and after giving up a change. Each asks for
     // what makes it safe. Null once it has begun, or why not. ArmTools goes to the
     // tools, and with the arm down half a turn round.
-    enum class Hand : uint8_t { PocketBack = 0, PocketOn, PotDown, PotUp, ArmPark, ArmTools, ArmDown, ArmUp, DoorOpen, DoorShut, Clamp, Unclamp, Count };
+    enum class Hand : uint8_t { PocketBack = 0, PocketOn, ArmPark = 4, ArmTools, ArmDown, ArmUp, DoorOpen, DoorShut, Clamp, Unclamp, Count };
     const char* by_hand(Hand what) noexcept;
     // Setting up the arm: a small move, then its place is kept as one of its three.
     enum class Place : uint8_t { Park = 0, Grip, Swap, Count };
@@ -84,8 +84,7 @@ public:
     bool arm_up() const noexcept;
     // The jaws hold their tools, or the arm has no switch that could tell.
     bool arm_locked() const noexcept;
-    bool pot_up() const noexcept;                // each end of its cylinder has a switch, and
-    bool pot_down() const noexcept;              // the other one has to be off
+    const char* screen_state(bool rear) const noexcept;
     // A pocket stands at the change place. The chain's motor cannot know that its belt jumped a tooth.
     bool in_line() const noexcept;
 
@@ -113,8 +112,7 @@ private:
     void select(uint16_t tool) noexcept;
     bool clear_of_arm() const noexcept;
     bool in_reach(float by = 0.05f) const noexcept;
-    bool tip(bool down) noexcept;
-    void watch_pot() noexcept;
+    void watch_transfer() noexcept;
     void watch_clamp() noexcept;
     void watch_jaws() noexcept;
     bool closed() const noexcept;                          // the clamp, on a tool or on nothing
@@ -134,7 +132,6 @@ private:
     bool     aligned_ = false;
     uint8_t  gone_ms_ = 0;                   // for so long the clamp has been empty although it should hold a tool
     uint8_t  open_ms_ = 0;                   // for so long the jaws have not been locked while the arm swings its tools
-    uint8_t  lost_ms_ = 0;                   // for so long the pot has not been where it has to be
     uint32_t epoch_ = 0;
     uint64_t until_us_ = 0;
     int32_t  goal_[32]{};

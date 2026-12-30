@@ -17,5 +17,5 @@ Z,Linear,X,0,0,1,0,0,0,-44,326,obj,0,2,mill5_z.obj
 spindle,Fixed,Z,0,0,0,0,0,0,0,0,obj,0,-1,mill5_spindle.obj
 A,Rotary,base,-1,0,0,0,0,25,-110,30,obj,0,3,mill5_b.obj
 C,Rotary,A,0,0,-1,0,0,-25,-3600,3600,obj,0,4,mill5_c.obj
-arm,Rotary,base,0,0,1,0,440,400,-5,275,obj,0,7,mill5_column.obj
-chain,Rotary,base,0,1,0,222.25,755,411.15,-36000,36000,obj,0,6,mill3_column.obj
+arm,Rotary,base,0,0,1,0,388,360,-5,275,obj,0,7,mill5_column.obj
+chain,Rotary,base,0,0,1,0,684,384,-36000,36000,obj,0,6,mill3_column.obj

@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Nine-bay bridge. Nominal finished sizes in mm."""
+import mill_plates as p
+from mill_plates import box, rod
+
+WEB_X = (-382,-286,-240,-144,-48,48,144,240,286,382)
+X_SEATS = ((459,205),(633,275))
+
+
+def bridge(shop,d):
+    profile = [(235,458),(426,458),(426,642),(305,642),(305,482),(235,482)]
+    for x in WEB_X:
+        shop.plate("bridge", "End" if abs(x)==382 else "Rib", 12, "x", x-6, profile,
+                   [(366,552,d['web_radius'])])
+        if not shop.cut:
+            shop.pieces[-1].solid -= rod("x",(366,552),d["web_radius"],x-7,x+7)
+    shop.rect("bridge","Upper rail plate",30,"y",275,-388,496,388,656)
+    shop.plate("bridge","Lower rail plate",30,"y",205,
+               [(-388,438),(-232,438),(-232,390),(232,390),(232,438),(388,438),(388,496),(-388,496)])
+    shop.rect("bridge","Step",14,"z",482,-388,235,388,305)
+    shop.rect("bridge","Bottom",20,"z",438,-388,235,388,426)
+    shop.rect("bridge","Top",14,"z",642,-388,305,388,426)
+    shop.rect("bridge","Back",14,"y",426,-388,438,388,656)
+    detail = bool(shop.gap) or not shop.cut
+    feet(shop, detail)
+    if detail:
+        legacy = p.Shop()
+        p.bridge(legacy,d)
+        for q in legacy.pieces:
+            if q.name in ('Mount of the X motor','Cover of the X bearing','Housing of the left X bearing'):
+                q.solid = q.solid.Move((-28 if q.name.startswith('Housing') else -120,32,0))
+                shop.pieces.append(q)
+        shop.rect("bridge","Fixed seat pad",38,"y",237,139,510,249,582)
+        shop.rect("bridge","Floating seat pad",38,"y",237,-302,520,-282,572)
+
+
+def feet(shop,detail,variant='deep'):
+    import math
+    top=389
+    def add(name,solid):
+        if name in ('Housing screw','Nut housing') and not detail:
+            return
+        lo,hi=solid.bounding_box
+        t,w,h=sorted(round(hi[i]-lo[i],3) for i in range(3))
+        shop.pieces.append(p.Piece('bridge',name,'milled',t,solid,[(0,0),(w,0),(w,h),(0,h)],
+                                   note='Finished envelope. Use solid for machining features.'))
+    for sgn in [-1,1]:
+     def X(a,b):return sorted([sgn*a,sgn*b])
+     def bx(x,y,z,X1,Y1,Z1):
+      l,r=X(x,X1);return box(l,y,z,r,Y1,Z1)
+     def cx(y,z,rad,a,b):return rod('x',(y,z),rad,*X(a,b))
+     def cy(x,z,rad,a,b):return rod('y',(sgn*x,z),rad,a,b)
+     foot=bx(234,46,365,322,440,top)-bx(230,44,364,252,104,top+1)
+     if detail:
+      for u,v in p.Y_BOLTS:
+       for rad,z in [(4.5,364),(7.5,380)]:foot-=rod('z',(sgn*(286+u),v),rad,z,top+1)
+     extended=variant in ('deep','six')
+     if extended and detail:
+         for y in (242,262):foot-=cx(y,377,4.25,301,323)
+     add('Foot',foot)
+     # Centre the continuous spine on the guide and on the matching diaphragm.
+     # Keep the bottom chord intact between the two, with both flanks open.
+     profile=[(62,top),(440,top),(440,438),(206,438),(206,417),(62,417)]
+     shop.plate('bridge','Foot spine',20,'x',X(276,296)[0],profile)
+     big=variant!='m8'
+     start=272 if big else 264
+     def cheek(l,r):
+        a=bx(l,220,top,r,440,438)
+        win=bx(l-1,start,top-1,r+1,424,422)+bx(l-1,start+6,421,r+1,418,428)
+        for y in [start+6,418]:win+=cx(y,422,6,l-1,r+1)
+        return (a-win).UnifySameDomain()
+     add('Inner cheek',bx(234,220,top,276,272,438))
+     add('Heel',bx(234,424,top,276,440,438))
+     outer=cheek(296,322)
+     nutcase=bx(322,205,337,414,231,432)-bx(321,204,336,330,232,372)
+     nutcase+=bx(322,231,390,338 if big else 336,start,436 if big else 432)
+     if extended:
+        nutcase+=bx(322,231,365,338,start,390)
+     if variant in ('rib','deep','six'):
+        nutcase+=p.poly([(sgn*338,231),(sgn*390,231),(sgn*338,269)],'z',430,6)
+     nutcase-=cy(373,378,25.2,204,232)
+     for ang in (60,90,120,240,270,300):
+      rad=math.radians(ang)
+      nutcase-=cy(373+32.5*math.cos(rad),378+32.5*math.sin(rad),3.4,204,232)
+     seat,drill,clear,head_r = (330,4.25,5.5,8) if big else (331,3.4,4.5,6.5)
+     for y in ([242,262] if big else [241,256]):
+      for z in ([377,420] if variant=='deep' else [377,400,420] if extended else [400,420] if big else [401,421]):
+       if detail and z>389:outer-=cx(y,z,drill,301,323)
+       nutcase-=cx(y,z,clear,321,339)
+       nutcase-=cx(y,z,head_r+1,seat,339)
+       end=seat+(10 if big else 8)
+       head=cx(y,z,head_r,seat,end)-cx(y,z,4 if big else 3,end-5,end+1)
+       if detail:
+           head+=cx(y,z,clear-.5,322,seat)+cx(y,z,drill,seat-25,322)
+       add('Housing screw',head)
+       if detail and variant=='deep':
+           shop.pieces[-1].note='M10 x 25. 17 mm nominal engagement. Fit before the nut flange.'
+     add('Carrier pad',outer)
+     add('Nut housing',nutcase.UnifySameDomain())
+     if variant=='deep' and detail:
+         shop.pieces[-1].note='Integral 6 mm top rib. Four M10 x 25 through the side, six M8 for the nut flange.'
+
+
+def saddle(shop):
+    for q in shop.pieces[:]:
+        if q.part!='carriage':
+            continue
+        if q.name in ('Holder of the X nut','Spacer of the X block'):
+            shop.pieces.remove(q)
+        elif q.name=='Main plate':
+            b=box(-194,124,423,194,154,716)+box(-114,124,716,114,154,986)
+            q.solid=b-box(-33,123,511,33,134,961)
+            q.t=30
+            q.note='Mill the central relief from the rear face before drilling the saddle.'
+            q.windows=[]
+            q.flat=[(-194,423),(194,423),(194,716),(114,716),(114,986),(-114,986),(-114,716),(-194,716)]
+        elif q.name in ('Tie','Tie, upper','Tower rib','Side gusset'):
+            q.solid-=box(-200,148,670,200,154,986)
+    for x in (-112,112):
+        for z,y in X_SEATS:
+            shop.milled('carriage','Spacer of the X block','x',x-79.05,x+79.05,
+                        [(154,z-36),(y-31,z-36),(y-31,z+36),(154,z+36)],'Fit to X blocks before installing saddle')
+            if y==275:
+                for r in (-48,0,48):
+                    shop.pieces[-1].solid-=rod("y",(x+r,z),9,153,245)
+    shop.milled('carriage','X nut boss','x',-74,-54,[(154,502),(241,502),(241,590),(154,590)],'Offset flange')
+    shop.pieces[-1].solid-=rod('x',(204,546),25.2,-75,-53)
+    for z in (502,582):
+        shop.plate('carriage','Nut gusset',8,'z',z,[(-74,154),(-130,154),(-74,231)])
+
+
+def floor(shop):
+    import math
+    y=450
+    h=p.fall(y)
+    a=[(92,p.fall(92)),(y,h),(700,h+250*math.tan(math.radians(10)))]
+    b=p.beside(a,-15)
+    b[2]=(700,a[2][1]-15/math.cos(math.radians(10)))
+    trim=p.poly([b[1],b[2],(700,400),(b[1][0],400)],'x',-231,462)
+    for q in shop.pieces[:]:
+        if q.part!='base':
+            continue
+        if q.name in ('Floor, rear','Back shelf'):
+            shop.pieces.remove(q)
+        elif q.name in ('Floor rib, long','Back'):
+            q.solid-=trim
+    for i in range(2):
+        shop.plate('base','Rear floor bend',462,'x',-231,[a[i],a[i+1],b[i+1],b[i]])

@@ -75,7 +75,7 @@
     a: () => [[1150, -1370, 465], [110, 45, -95]],
     tools: () => [[820, 2050, 860], [0, 800, 340]],
     change: () => [[-165, -280, 390], [0, 480, 335]],          // from the front, past the spindle at the arm and the pot behind it
-    pot: () => [[-125, 562, 723], [5, 745, 490]],            // how the pot is swung: its cylinder, valve and switches
+    pot: () => [[-420, 920, 620], [0, 527, 330]],           // upright pockets and arm
     setter: () => [[260, -330, 420], [-60, 200, 120]],
     screen: () => {
       mill.panel.updateWorldMatrix(true, false);
@@ -646,7 +646,7 @@
   let before = performance.now(), owed = 0, nextTable = 0, nextDrives = 0, loaded = false;
   let quick = 0, grown = -1e9, patience = 12000;
   const shadowAt = {};
-  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, arm_bolts: 4, pot_low: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
+  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, arm_bolts: 4, rear_shutter: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
   let busy = 0, slow = 0, pictures = 0, lastTurn = 0, lastMove = 0, heavy = 0, byHand = false;                              // frames in a row that took too long
   function runMachine(ms) {
     owed += ms;

@@ -49,7 +49,7 @@ const Voxel = (() => {
     const ram=kind.startsWith("ram"),bed=kind.startsWith("bed"), local=kind.endsWith("-bay");
     if(bed && !local && h!==5)throw Error("Use the seat bay for a 2 or 2.5 mm grid");
     // Bed exports retain cavities and use hundredths of a millimetre.
-    const bar=kind==="bar", shapes=bar||coupon?[]:bed||kind.startsWith("ram-")?[{p:parts.base.p.map(v=>v/10),t:parts.base.t}]:select(parts,kind);
+    const bar=kind==="bar", shapes=kind==="web"||kind==="carrier"?parts.shapes:bar||coupon?[]:bed||kind.startsWith("ram-")?[{p:parts.base.p.map(v=>v/10),t:parts.base.t}]:select(parts,kind);
     const lo=bar||coupon?[0,0,0]:[Infinity,Infinity,Infinity], hi=coupon?[60,60,200]:bar?[20,20,60]:lo.map(()=>-Infinity);
     for(const s of shapes) s.p.forEach((p,i)=>{
       const j=i%3; lo[j]=Math.min(lo[j],p/10); hi[j]=Math.max(hi[j],p/10);
@@ -141,6 +141,16 @@ const Voxel = (() => {
       if(ram){
         fix=close(y,62)&&Math.abs(Math.abs(x)-64)<=15&&Math.min(Math.abs(z-573),Math.abs(z-861))<=65.75;
         load=close(z,166)&&Math.hypot(x,y)<=72;
+      }
+      if(kind==="carrier"){
+        // Clamp only the cheek-side patches around the four side screws.
+        fix=close(x,322)&&options.bolts.some(([b,c])=>Math.hypot(y-b,z-c)<=options.radius);
+        load=close(y,231)&&Math.abs(x-373)<=30&&Math.hypot(x-373,z-378)<=40;
+      }
+      if(kind==="web"){
+        // Local stepped web. Clamp rear seam, push at the upper seat.
+        fix=close(y,426);
+        load=options.lower ? close(y,235)&&z>=448&&z<=477 : close(y,305)&&z>=615&&z<=642;
       }
       if(kind==="floor"){
         fix=close(Math.abs(y),65);

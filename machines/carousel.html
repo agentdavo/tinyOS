@@ -1,0 +1,162 @@
+<!doctype html><html lang=en><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1"><title>Gantry and rear tool changer · C4 duplex</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9eff2;color:#162f41;font:16px/1.5 system-ui}main{max-width:1300px;margin:auto;padding:20px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{font-size:clamp(24px,3vw,36px);margin:0;letter-spacing:-1px}small,b{font-weight:650;color:#116d69}p{margin:6px 0}button{font:inherit;color:#14364c;background:white;border:1px solid #bcccd2;border-radius:6px;padding:6px 12px;cursor:pointer}button.active{color:white;background:#164557}canvas{touch-action:none;width:100%;height:100%;display:block}#stage{position:relative;height:min(68vh,850px);background:radial-gradient(ellipse at 50% 38%,white,#e9eff2 84%);border-radius:12px;overflow:hidden;border:1px solid #c3d1dc;margin:12px 0}#key{position:absolute;top:18px;left:18px;font-size:14px;pointer-events:none}#key div{padding:3px 0}i{display:inline-block;width:12px;height:12px;margin-right:7px;border-radius:2px}#tag{position:absolute;bottom:14px;left:18px;font-size:15px;font-weight:600;background:#ffffffdd;padding:5px 10px;border-radius:5px;pointer-events:none}section{padding:16px 20px;background:#fffe;border-radius:10px}label{display:flex;align-items:center;gap:12px}input{width:min(260px,47vw);accent-color:#007577}#metrics{display:flex;gap:30px;flex-wrap:wrap;margin:14px 0}article{flex:1 1 200px}article b{display:block;font-size:22px}a{color:#006b72}@media(max-width:680px){#key{font-size:11px;top:5px;left:8px}#tag{font-size:11px}#stage{height:50vh}}
+body.print main{width:1520px;max-width:none;padding:20px 35px}body.print nav,body.print section,body.print #metrics{display:none}body.print #stage{height:872px}body.print #key{font-size:18px}body.print #tag{font-size:20px}
+</style><main><header><div><small>PREFERRED MAGAZINE &nbsp; / &nbsp; C4 &nbsp; / &nbsp; DESIGN REVIEW</small><h1 id="title">Stepped rail and offset nut</h1></div><b id="rev">TRIAL 10 &nbsp; · &nbsp; mm</b></header><div id=stage><div id=key></div><div id=tag></div></div>
+<nav><div id=menu></div><label>Y <input type=range id=pos min=-200 max=240 value=0 step=1><output id=num></output></label><label id=seq>Exchange <input type=range min=0 max=1000 id=cycle value=0><button id=run>Play</button></label><label>Index to <select id=choice style="max-width:66vw;font:inherit"></select></label></nav>
+<div id=metrics><article><b>10B-2</b>112 pitches · duplex chain</article><article><b>230 mm</b>Long-tool test gauge</article><article><b>28 pockets</b>63.5 mm chain pitch per tool</article><article><b>152 mm</b>Arm radius</article></div>
+<section><p><a href="carousel_comparison/plan.svg">Compare five and seven sprockets</a> &middot; <a href="?shot=17">Inspect the Y foot spine</a></p><p id="caption"></p><p>Drag to rotate and scroll to zoom. The Y slider moves the parked assembly. Exchange views pin the spindle at Y236 and the tool face at Z360. Scrub or play to inspect the gates, grip, withdrawal, swap and return. The selector changes the indexed tool at the start of an illustrative exchange. T1 represents the spindle tool unless T1 is requested. The orange Ø50 × 230 mm cylinder is a clearance gauge.</p><p><b>26 tools in 28 positions.</b> T25 and T27 stay empty alongside T26. T21–24 require orientation and runout checks. The simulated controller uses this layout with a 185 mm tool limit. Drive, sprocket teeth, latch, shutter seals and transfer interlocks await validation.</p><p>Duplex dimensions from the <a href="https://www.renold.com/media/228864/renold-synergy-tables.pdf">Renold Synergy GY10B2 table</a>. Tool meshes come from the simulator.</p></section><section id="io" style="margin-top:16px">
+<h2 style="margin:0">Upright pocket · simulated I/O</h2>
+<p><b id="phase"></b> · Animation only. No controller feedback.</p>
+<p>The chain presents the C4 socket upright. The passive catch needs no tipping cylinder, two-coil valve or end switches. Keep the chain and rotary arm drives, carrier alignment switch, 35 mm arm lift, jaw lock feedback and spindle drawbar checks.</p>
+<p><b>Two independently monitored screen banks</b> · Allow one output and two inputs per bank. This gives 4 outputs and 11 inputs for the exchange, down from 5 outputs and 11 inputs. Extra pocket seating and guard circuits are outside this estimate. The simulator monitors each bank separately.</p>
+</section><section id="retention" style="margin-top:16px"><h2 style="margin:0">C4 pocket retention</h2>
+<p>Passive pull-out trial. A spring lifts a tapered plunger and pushes six captive balls into the holder. A downward pull cams the balls inward. A cylindrical locking land would prevent this.</p>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px">
+<svg viewBox="0 0 470 376" style="width:480px;max-width:100%;flex:1 1 355px" role="img" aria-label="Cutaway of a spring-loaded C4 magazine cartridge">
+<defs><path id="holder" d="M9 9 L9 16.1 L10 17.1 L10 18.5 Q10 19.5 9 19.5 L9 20.9 L10 24 L14 24 L15 0 H20 V-2 H7V8Z"/>
+<path id="shell" d="M16 0 H26 V6 H22 V59 H16Z"/>
+<path id="guide" d="M6.8 11 H8.6 V15.85 H6.8Z M6.8 19.75 H8.6 V25 H15 V29 H5.2 V24 H6.8Z"/>
+</defs>
+<g transform="translate(164 340) scale(5 -5)" stroke="#1a3447" stroke-width=".21">
+<g fill="#40677d"><use href="#shell"/><use href="#shell" transform="scale(-1 1)"/></g>
+<g fill="#638391"><use href="#guide"/><use href="#guide" transform="scale(-1 1)"/></g>
+<path d="M-16 56 H16 V59 H-16Z" fill="#608798"/>
+<g id="toolSlide" fill="#a5c8dc"><use href="#holder"/><use href="#holder" transform="scale(-1 1)"/></g>
+<path id="cone" d="M-6.6 12 H6.6 V15.62 L4 20.12 V49 H12 V53 H-12 V49 H-4 V20.12 L-6.6 15.62Z" fill="#dd8540"/>
+<g fill="#ffcc57"><circle id="ballL" cy="17.8" r="2"/><circle id="ballR" cy="17.8" r="2"/></g>
+<path id="spring" stroke="#0b9089" stroke-width="1" fill="none"/>
+</g><g fill="#173c54" font-family="system-ui" font-size="14">
+<path fill="none" stroke="#496575" d="M211 146L302 122H315 M199 251L302 218H315 M227 289L306 289H315 M165 213L301 171H315"/>
+<text x="318" y="126">Spring return</text><text x="318" y="175">30° cone</text><text x="318" y="222">6 × Ø4 mm balls</text><text x="318" y="293">C4 shank</text>
+<text x="19" y="371" id="state"></text></g></svg>
+<div style="flex:1 1 360px">
+<label>Release motion <input id="stroke" type="range" min="0" max="100" value="0"></label>
+<p>Section shows the proposed action schematically. The release slider assumes free ball movement. The cage, end stops, contact radii, spring travel and shank profile need prototype checks.</p>
+<label>Tool mass <input id="kg" type="range" min=".5" max="4" value="4" step=".1"><b id="weight"></b></label>
+<label>Total breakaway <input id="force" type="range" min="40" max="200" value="59"><b id="load"></b></label>
+<p id="res"></p>
+<p><b>Design limit under study</b> · 4 kg including holder, extension and cutter. This slider calculates gravity and axial force only. It cannot qualify an overhead tool restraint. Keep an independent catch during trials.</p>
+</div></div></section></main>
+<script src="vendor/three.min.js"></script><script src="sim_tools.js"></script><script src="carousel_data.js"></script><script>
+const data=RearAssembly;
+const $=id=>document.getElementById(id),stage=$('stage'),q=new URLSearchParams(location.search);
+if(q.has('shot'))document.body.className="print";
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});stage.appendChild(R.domElement);R.setPixelRatio(Math.min(2,window.devicePixelRatio));R.outputEncoding=THREE.LinearEncoding;R.localClippingEnabled=true;
+const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-500,500,500,-500,1,6000);camera.up.set(0,0,1);
+const colours={'Servo':'#b73c44','Support':'#405b70','Screw':'#8f9fab','Nut':'#ef922f','Y block':'#37778b','Rail':'#b5c8cf','Sole':'#d9a248','Housing':'#11867e','Rail seat':'#cc8236','YZ web':'#19887e','M8':'#3d4853','Bracket':'#7299ae','Runway':'#cd9950','Duplex':'#475569','Bridge':'#3f6178','Ram':'#283e55','Saddle':'#879baa','Magazine':'#3b5365','Chain':'#617684','Pot':'#92a4b4','Tool':'#567586','Incoming':'#e38418','Outgoing':'#2aab9b','Arm':'#b8652e','Shutters':'#758999','Tray':'#aec1c9','Spindle':'#83745e'};
+$('key').innerHTML=Object.entries(colours).map(([k,c])=>'<div><i style="background:'+c+'"></i>'+k+'</div>').join('');
+const parts=[];
+for(let [name,mov,points,faces] of data){
+let type=name==='M8 head'?'M8':name==='End'||name==='Rib'||name==='Foot spine'?'YZ web':mov==='chain'?'Duplex':name==='Runway'?'Runway':/bracket/i.test(name)?'Bracket':/rail plate/.test(name)?'Rail seat':mov==='arm'||mov==='stand'?'Arm':mov==='old'?'Outgoing':mov==='new'?'Incoming':mov==='stock'?'Tool':mov==='pots'?(name==='Cap'?'Magazine':'Pot'):mov==='mag'?'Magazine':mov==='chain'?'Chain':mov==='floor'||mov==='guard'?'Tray':/^[FR]/.test(mov)?'Shutters':mov==='z'?(name==='ram'?'Ram':name==='moving rail'?'Rail':'Spindle'):name==='Foot'?'Sole':name==='Nut housing'?'Housing':name==='Housing screw'?'Screw':name==='Nut, Y'||name==='nut boss'?'Nut':name==='Block, Y'?'Y block':/Rail, Y|^rail$/.test(name)?'Rail':/Servo|servo/.test(name)?'Servo':/screw|shaft/i.test(name)?'Screw':mov==='x'?'Saddle':mov==='bridge'?'Bridge':'Support';
+const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(points.flat().map(v=>v/100),3));geo.setIndex(faces.flat());geo.computeVertexNormals();
+const mat=new THREE.MeshStandardMaterial({color:colours[type],metalness:.12,roughness:.58,flatShading:true,side:THREE.DoubleSide});
+const o=new THREE.Mesh(geo,mat);const outline=new THREE.LineSegments(new THREE.EdgesGeometry(geo,24),new THREE.LineBasicMaterial({color:0x162d3e,transparent:true,opacity:.46}));o.add(outline);scene.add(o);parts.push({o,mov,type,name});
+}
+const sky=new THREE.HemisphereLight(0xfafcff,0x9fadb8,.72);sky.position.set(0,0,1);scene.add(sky);
+for(const [x,y,z,v] of [[-.5,-.6,1,.84],[.7,-.45,.3,.52],[.2,.65,1,.53]]){let l=new THREE.DirectionalLight(0xffffff,v);l.position.set(x,y,z);scene.add(l)}
+function latch(){
+ const t=+$('stroke').value/100,r=7.65-.95*t;
+ $('ballL').setAttribute('cx',-r);$('ballR').setAttribute('cx',r);
+ const h=.95*t/Math.tan(Math.PI/6);
+ $('cone').setAttribute('transform','translate(0 '+(-h)+')');
+ $('toolSlide').setAttribute('transform','translate(0 '+(-2*t)+')');
+ $('spring').setAttribute('d',[-1,1].map(k=>Array.from({length:13},(_,j)=>(j?'L':'M')+k*(j%2?12:6)+' '+(29+j*(20-h)/12)).join(' ')).join(' '));
+ $('state').textContent='Ball envelope Ø'+(2*r+4).toFixed(2)+' mm    /    Plunger travel '+h.toFixed(2)+' mm';
+ const m=+$('kg').value,f=+$('force').value,w=m*9.81;
+ $('weight').textContent=m.toFixed(1)+' kg';$('load').textContent=f+' N';
+ $('res').textContent='Weight '+w.toFixed(1)+' N. '+(f>w?'The arm adds '+(f-w).toFixed(1)+' N downward at breakaway. The same force margin is consumed by an upward pocket acceleration of '+(f/w-1).toFixed(2)+' g.':'Gravity alone can release this tool.');
+}
+for(const n of ['stroke','force','kg'])$(n).oninput=latch;latch();
+const maker=SimTools.meshes(Object.fromEntries(Object.entries({
+ steel:0x668396,ground:0xabc1ce,black:0x26394a,brass:0xc69849,castingDark:0x485b65,lamp:0x78cfc6,mark:0xb24e38
+}).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color,metalness:.2,roughness:.5})])));
+const sockets=parts.filter(p=>p.name==='C4 socket').map(p=>{
+ p.o.geometry.computeBoundingBox();
+ return p.o.geometry.boundingBox.getCenter(new THREE.Vector3());
+});
+const tools=SimTools.pockets.map((q,j)=>{
+ if(!q)return null;
+ const item=SimTools.library[q.id],o=maker.build(item,q.ext),g=new THREE.Group();
+ g.add(o);scene.add(g);
+ const opt=new Option('T'+(j+1)+' · '+item.name+' · '+(item.length+q.ext)+' mm',j);
+ $('choice').add(opt);return {o,g};
+});
+$('choice').value='17';
+const gauge=new THREE.Mesh(new THREE.CylinderGeometry(25,25,230,48).rotateX(Math.PI/2).translate(0,0,-115),new THREE.MeshStandardMaterial({color:0xeb882f}));
+scene.add(gauge);
+function showTools(id,y,spin,lift){
+ const sel=+$('choice').value,out=sel===0?17:0;
+ const hidden=[1,2,10,12,14,15,16,17].includes(id);
+ const long=id===6||id===13;
+ gauge.visible=long;
+ gauge.position.set(-152*Math.sin(spin),388+152*Math.cos(spin),360-35*lift);
+ tools.forEach((q,j)=>{
+  if(!q)return;
+  const {g}=q,slot=(j-sel+28)%28,pt=sockets[slot];
+  g.visible=!hidden&&!(long&&j===sel)&&!(id===11&&pt.y>635);
+  if(j===sel||j===out){
+   const sign=j===sel?1:-1;
+   g.position.set(-sign*152*Math.sin(spin),388+sign*152*Math.cos(spin)+(sign<0?y-236:0),360-35*lift);
+   g.rotation.z=spin+(sign>0?.75:-.25)*Math.PI;
+  }else{
+   g.position.set(pt.x,pt.y,360);
+   const next=sockets[(slot+1)%28],prev=sockets[(slot+27)%28];
+   g.rotation.z=Math.atan2(next.y-prev.y,next.x-prev.x)+.75*Math.PI;
+  }
+ });
+}
+$('choice').onchange=()=>{stop();draw()};
+const views=[
+['Overview',0,[0,542,493],1.32,-1.46,1.24,1740,1430,'Stepped bridge, direct X drive and the 28-place horizontal rear magazine. Floor, gates and tray hidden for clarity.'],
+['Y drives',0,[-52,268,434],.76,-1.42,1.34,1490,998,'Separate Y feet carry a stepped box. Each nut housing bolts to its end plate.'],
+['Rear limit',240,[330,550,380],1.5,-.63,1.52,685,482,'Four M10 screws connect the ribbed housing to the cheek and foot. The rear Y screw bearings and motors move back 14 mm.'],
+['Carousel',0,[-62,780,282],.4,-1,1.82,1450,1240,'The centre pocket reaches the arm without a shuttle. The pitch model uses three 32-tooth sprockets. The drive and take-up are envelopes.'],
+['At pickup',300,[-46,423,290],1.3,-.48,.86,935,592,'The orange tool is at the front of the magazine. The arm engages both holders. Both sets of sliding screens are retracted. Upper steel hidden.'],
+['Exchange',500,[-25,428,286],.8,-.95,1.8,946,710,'The arm clears the holders by dropping 35 mm before the half turn.'],
+['Side section',400,[0,465,312],1,-.001,.05,920,640,'An orange Ø50 × 230 mm gauge clears the 10° floor by 21.2 mm normal to the slope.'],
+['Plan',0,[-60,552,380],0,-.001,1,2610,1610,'Plan of the box ends, outboard screws and triangular magazine. The new rear guard ends at Y1280.'],
+['Installed',280,[0,453,515],1.5,-.7,.69,1900,1650,'Shells removed. Both tools meet the grippers at Z360. The arm parks across X and drops beneath the gantry. The open cabinet is for layout review.'],
+['Gates',0,[-46,429,363],.9,-1.1,.85,1190,780,'The front screens stack to each side of the arm. A second pair of telescoping panels isolates the tool chain. Try the exchange slider.'],['Bolt access',0,[285,243,405],1,-.04,.08,640,360,'5.95 mm at both ends. Reach the inner row from the centre of the machine and the outer row from here. Torque before installing drives and covers.'],
+['Pocket',0,[-16,578,348],.62,-1,.55,466,300,'Twin 6 mm plates, two tie spacers and a replaceable C4 socket. The two attachment pins share one outer link. See the spring-and-ball section below.'],
+['Duplex',0,[-12,601,383],.68,-1,.26,420,248,'Two roller rows on common pins. Top and bottom carriers hidden for the chain inspection. Sprockets are tooth-root envelopes.'],
+['Tray',400,[0,807,92],1,-.001,.012,1690,880,'35° to 10° at Y450. Rear pan falls forward 2%. The conveyor elbows move rearward 56 mm. Head location unchanged.'],
+['Box beam',0,[-44,250,495],1.25,-1.32,.68,1280,735,'The two 30 mm faces carry the X rails directly. The lower face deepens between the feet. The Y housings bolt to the windowed cheeks.'],
+['Inside',0,[24,295,501],.57,1.55,1,1120,620,'Rear and top plates hidden. Eight internal 12 mm webs and two ends use the same stepped profile. The outer bays narrow over each Y foot.'],
+['End profile',0,[230,245,519],1,-.39,.39,880,580,'The upper X seat is 70 mm behind the lower seat. The end webs close both seats. Each rail ends 8 mm inside the box. Check weld preparation and machining stock before cutting.'],
+['Foot spine',0,[286,243,390],.43,-.20,2.55,640,435,'Right foot with the beam and outer cheek removed. The continuous 20 mm spine is centred under the 12 mm YZ web. Reach each row from its own side.']];
+let a,b,zoom,centre,id,play=0,prev=0;
+function stop(){cancelAnimationFrame(play);play=0;$('run').textContent='Play'}
+function select(i){stop();id=i;let [title,y,c,dx,dy,dz,w,h,cap]=views[i];a=Math.atan2(dy,dx);b=Math.atan2(dz,Math.hypot(dx,dy));zoom=1;centre=new THREE.Vector3(...c);
+$('pos').value=i<3||i===7||i===10||i>=14?y:236;$('cycle').value=([4,5,6,8,9,13].includes(i))?y:0;
+$('title').textContent=['Gantry and magazine','Boxed Y supports','Rear servo and nut','28-pocket C4 magazine','Two-tool pickup','Mid-swap below the plate','Long-tool clearance','Outboard drives and chain','Tool-change position','Retracting screens','Carriage bolt access','C4 pocket assembly','Duplex chain','Rear floor and return pan','Stepped box weldment','Nine bays from the rear','Rail support at each end','Two-sided bolt access'][i];$('caption').textContent=cap;
+$('pos').parentElement.style.display=i<3||i===7||i===10||i>=14?'flex':'none';$('seq').style.display=([4,5,6,8,9,13].includes(i))?'flex':'none';
+Array.from($('menu').children).forEach((el,k)=>el.classList.toggle('active',k===i));draw()}
+function draw(){let y=+$('pos').value,t=+$('cycle').value;
+const seg=(l,r)=>{let f=Math.max(0,Math.min(1,(t-l)/(r-l)));return f*f*(3-2*f)};
+const open=seg(0,110)-seg(890,1000), lift=seg(300,400)-seg(600,700), spin=seg(400,600)*Math.PI, turn=(seg(120,300)-seg(700,880))*Math.PI/2+spin;
+for(let {o,mov,name,type} of parts){
+const gate=type==='Shutters',axis=['move','base','bridge','x','z'].includes(mov),lower=mov==='base'||mov==='move'||(mov==='bridge'&&['Foot','Foot spine','Inner cheek','Carrier pad','Heel','Nut housing','Housing screw','Lower rail plate'].includes(name));
+o.visible=id===0?!gate&&!['floor','guard'].includes(mov):id===1||id===2?lower:id===3?['mag','chain','pots','new','stock','arm','stand','old'].includes(mov):id===7?lower||(!axis&&!gate&&!['floor','guard'].includes(mov)):id===8?mov!=='guard'&&!gate:id===9?!axis&&!['guard','floor'].includes(mov):(!axis||mov==='z')&&(id===6||!gate&&mov!=='floor')&&mov!=='guard';
+if((id===5||id===6)&&mov==='z')o.visible=false;
+if(id===10)o.visible=mov==='bridge'&&['M8 head','Rib','End','Foot','Foot spine','Inner cheek','Carrier pad','Heel','Bottom','Top','Back','Step','Upper rail plate','Lower rail plate'].includes(name)||name==='Block, Y'||name==='Rail, Y';
+if(id>=14)o.visible=mov==='bridge'&&['M8 head','End','Foot','Foot spine','Inner cheek','Carrier pad','Heel','Nut housing','Housing screw','Bottom','Top','Back','Step','Upper rail plate','Lower rail plate','Rib','rail'].includes(name);
+if(id===17)o.visible=o.geometry.attributes.position.getX(0)>0&&['M8 head','Foot','Foot spine','Inner cheek','Heel','Block, Y','Rail, Y'].includes(name);
+if(id===16&&mov==='move')o.visible=true;
+if(id===15&&['Back','Top','rail','Nut housing','Housing screw'].includes(name))o.visible=false;
+if(id===11||id===12)o.visible=['mag','chain','pots'].includes(mov)&&!(id===12&&mov==='pots');
+if(id===13)o.visible=['mag','pots','arm','stand','chain','floor','belt','guard'].includes(mov)&&name!=='Guard';
+if(['oldfloor','rib'].includes(mov)||mov==='belt'&&id!==13)o.visible=false;
+if(id===2||id===10){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();if(o.geometry.boundingBox.max.x<0)o.visible=false}
+if(id===6&&axis&&mov!=='z')o.visible=false;
+o.position.set(0,['move','bridge','x','z'].includes(mov)?y:0,mov==='z'?240:0);o.rotation.z=0;
+if(gate){let n=+mov.slice(1);o.position.x=Math.sign(n)*open*(mov[0]==='F'?196-49*(Math.abs(n)-1):180-45*(Math.abs(n)-1))}
+if(['arm','new','old'].includes(mov)){const r=mov==='arm'?turn:spin;o.rotation.z=r;o.position.set(388*Math.sin(r),388*(1-Math.cos(r))+(mov==='old'?y-236:0),-35*lift)}
+}
+$('key').innerHTML=Object.entries(colours).filter(([k])=>parts.some(p=>p.o.visible&&p.type===k)).map(([k,c])=>'<div><i style="background:'+c+'"></i>'+k+'</div>').join('');
+showTools(id,y,spin,lift);$('num').textContent=y+' mm';$('phase').textContent=t<110?'Open both screens':t<120?'Check clearance':t<300?'Grip both tools':t<400?'Withdraw from upright pocket':t<600?'Rotate with jaws locked':t<700?'Seat both tools':t<880?'Park arm':t<890?'Check park':'Close both screens';
+$('tag').textContent=id===17?'5.95 mm at each end   /   20 mm spine   /   outer cheek removed':id===15?'8 internal webs + 2 ends   /   12 mm plate   /   back and lid hidden':id>=14?'30 mm rail seats   /   70 mm setback':id===13?'10° rear floor    /    2% pan    /    230 mm gauge':id===12?'10B-2   /   15.875 mm pitch   /   16.59 mm row spacing':id===11?'C4   /   twin 6 mm plates    /    63.5 mm pitch':id===10?'24 mm foot   /   26 mm cheek   /   16 x M8 per side':id<3||id===7?'Y '+y+' mm    /    '+'rear limit at Y +240 mm':id===3?'28 × C4   /   112 links   /   3 sprockets':'Arm '+Math.round(turn*180/Math.PI)+'°   /   Drop '+(lift*35).toFixed(1)+' mm   /   '+(t<110?'Open screens':t<300?'Grip':t<400?'Withdraw':t<600?'Exchange':t<700?'Seat':t<880?'Park':'Close screens');
+let w=stage.clientWidth,h=stage.clientHeight,s=Math.max(views[id][6]/w,views[id][7]/h)/zoom;R.setSize(w,h,false);Object.assign(camera,{left:-w*s/2,right:w*s/2,top:h*s/2,bottom:-h*s/2});camera.updateProjectionMatrix();camera.position.set(Math.cos(b)*Math.cos(a),Math.cos(b)*Math.sin(a),Math.sin(b)).multiplyScalar(3000).add(centre);camera.lookAt(centre);R.render(scene,camera)}
+views.forEach((v,i)=>{let button=document.createElement('button');button.textContent=v[0];button.onclick=()=>select(i);$('menu').appendChild(button)});
+let p;stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);p=[e.clientX,e.clientY]};stage.onpointermove=e=>{if(p){a-=(e.clientX-p[0])*.008;b=Math.max(-1.56,Math.min(1.56,b+(e.clientY-p[1])*.008));p=[e.clientX,e.clientY];draw()}};stage.onlostpointercapture=()=>p=null;stage.onwheel=e=>{e.preventDefault();zoom=Math.max(.5,Math.min(6,zoom*Math.exp(-e.deltaY/700)));draw()};$('pos').oninput=draw;$('cycle').oninput=()=>{stop();draw()};$('run').onclick=()=>{if(play)return stop();if(+$('cycle').value===1000)$('cycle').value=0;prev=performance.now()-9*(+$('cycle').value);$('run').textContent='Pause';function step(time){$('cycle').value=Math.min(1000,Math.round((time-prev)/9));draw();if(+$('cycle').value<1000)play=requestAnimationFrame(step);else stop()}play=requestAnimationFrame(step)};window.onresize=draw;select(+(q.get('shot')||3));
+</script></html>

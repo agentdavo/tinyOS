@@ -82,8 +82,6 @@ const check = (a, b, at) => {
         if (a === "A" && b === "base" && m.userData.tiltRole === "shaft" && n.userData.tiltRole === "bearing" &&
             Math.abs(p.x) >= 293.99 && Math.abs(p.x) <= (p.x > 0 ? 338.01 : 316.01) &&
             Math.abs(Math.hypot(p.y, p.z - 25) - 40) < 0.25) continue;
-        // The lever hangs on its pin.
-        if ((a === "magazine" || a === "lever") && b === "base" && Math.abs(p.x) < 60 && Math.hypot(p.y - CHANGER.hinge[0], p.z - CHANGER.hinge[1]) < 9.2) continue;
         if (box.containsPoint(p) && inside(t, p)) { hits.add(`${a} and ${b} at ${at}: ${p.toArray().map((v) => v.toFixed(0)).join(", ")}`); return; }
       }
     }
@@ -145,7 +143,7 @@ state.tool_held = 1;
 if (part === "change" || part === "arm") {
 // The change: the arm to the tools, down, half a turn round, up and away. The table may
 // stand at any angle.
-state.shutter = 1000;
+state.shutter = state.rear_shutter = 1000;
 // The longest that miniOS lets into the magazine.
 const C = CHANGER, most = 80, longest = library.filter((t) => t.length + most <= C.longest).reduce((a, b) => (b.length > a.length ? b : a));
 if (longest.length + most !== C.longest) throw new Error(`no tool of ${C.longest} mm to try`);
@@ -159,31 +157,15 @@ const change = (arm, low, held, a = 0) => {
   for (const l of ["base", "Y", "shutter"]) check("magazine", l, at);
   if (low === 1) for (const l of ["spindle", "magazine"]) check("arm", l, at);
 };
-// The pot tips down and up with the longest tool it may hold, among the longest there are.
-for (const n of [C.pockets - 2, C.pockets - 1, C.pockets, 1, 2, 3, 4]) mill.setTool(n, longest.id, most);
-Object.assign(state, { tool_held: 9, jaw_0: 0, jaw_1: 0, pockets: Array.from({ length: C.pockets }, (_, i) => (i === 8 ? 0 : i + 1)) });
-// On its way it passes the other tools and pots of the chain.
-{
-  const T = require(path.join(root, "machines", "sim_tools.js"));
-  for (let n = 10; n <= C.pockets - 3; ++n) mill.setTool(n, longest.id, most);
-  // Beside each other only tools that are not `wide`; those have empty pockets next to them (part chain).
-  const size = (t) => 2 * Math.max(0, ...T.solids(t, most).filter((q) => q.from < t.length + most).map((q) => q.r));
-  const thick = Math.max(...library.map(size).filter((d) => d <= C.wide));
-  if (!(thick < C.pitch)) hits.add(`two tools of ${thick} mm side by side in pockets ${C.pitch} mm apart`);
-  if (Math.max(...library.map(size)) > C.widest) hits.add(`a tool in the library is thicker than ${C.widest} mm`);
+// Both gates must be completely open before either jaw enters the transfer zone.
+if (part === "change") for (let i=0;i<=10;i++) {
+  state.shutter = Math.min(1000,110*i);
+  state.rear_shutter = 100*i;
+  change(0,0,{});
 }
-if (part === "change") for (let tip = 0; tip <= 1000; tip += 50) {
-  state.pot_low = tip; if (tip % 100 === 0) change(0, 0, {}); else { pose(C.x, C.y, C.z, 0, 0, 0); collect(); }
-  const own = new Set(); mill.tools[1].group.traverse((o) => own.add(o));
-  parts.swinging = parts.magazine.filter((m) => own.has(m)); parts.chain = parts.magazine.filter((m) => !own.has(m) && !mill.lever.children.includes(m));
-  if (!parts.swinging.length) throw new Error("the tool that swings down is not there");
-  check("swinging", "chain", `the pot ${tip / 10} % down`);
-}
-if (part === "change") for (const p of [0, 0.25, 0.5, 0.75]) { state.pot_low = 0; pose(0, 0, 300, 0, 0, 0, p); collect(); for (const l of ["base", "Y"]) check("magazine", l, `chain ${p}`); }
 if (part === "arm") {
-state.pot_low = 1000;
 for (let q = 0; q <= 90; q += 10) change(q, 0, {});
-for (const low of [0.3, 0.6, 1]) change(90, low, { tool_held: 0, jaw_0: 9, jaw_1: 1, pockets: [0, ...Array.from({ length: C.pockets - 1 }, (_, i) => (i === 7 ? 0 : i + 2))] });
+for (const low of [0.3, 0.6, 1]) change(90, low, { tool_held: 0, jaw_0: 9, jaw_1: 1, pockets: Solids.pockets.map((t,i) => !t || i===0 || i===8 ? 0 : i+1) });
 for (let q = 90; q <= 270; q += 10) change(q, 1, {}, [-110, -60, 0, 30][(q / 10) % 4]);
 for (let q = 270; q >= 180; q -= 10) change(q, 0, { tool_held: 1, jaw_0: 0, jaw_1: 0 });
 }
@@ -192,7 +174,7 @@ if (part === "chain") {
 // The widest tool goes once round with the chain, past everything that stands still inside the magazine.
 const n = Object.keys(mill.tools).map(Number).reduce((a, b) => (radius(b) > radius(a) ? b : a));
 if (radius(n) * 2 !== CHANGER.widest) throw new Error(`the widest tool of the magazine is not ${CHANGER.widest} mm`);
-Object.assign(state, { tool_held: 0, jaw_0: 0, jaw_1: 0, pot_low: 0, pockets: Array.from({ length: CHANGER.pockets }, (_, i) => (i + 1 === n ? n : 0)) });
+Object.assign(state, { tool_held: 0, jaw_0: 0, jaw_1: 0, pockets: Array.from({ length: CHANGER.pockets }, (_, i) => (i + 1 === n ? n : 0)) });
 for (let at = 0; at < CHANGER.pockets; at += 0.2) {
   pose(0, 0, 300, 0, 0, 0, at); collect();
   const own = new Set(), tool = new Set(), g = mill.tools[n].group;
@@ -203,43 +185,34 @@ for (let at = 0; at < CHANGER.pockets; at += 0.2) {
 }
 }
 if (part === "pots" || part === "round") {
-// The pots, their carriers and what holds them. They are drawn many at once, which the other
-// parts leave out: here each becomes a shape of its own.
-const N = CHANGER.pockets, front = (at) => ((Math.round(at) % N) + N) % N;
-const one = (list, i) => list.map((m) => {
-  const q = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  m.getMatrixAt(i, q.matrix); m.updateWorldMatrix(true, false); q.matrix.premultiply(m.matrixWorld);
-  q.matrixAutoUpdate = false; q.updateMatrixWorld(true); q.geometry.computeBoundingBox();
-  return q;
-});
-const { pot, carrier } = mill.chainParts;
-Object.assign(state, { tool_held: 0, jaw_0: 0, jaw_1: 0, shutter: 1000, pockets: Array.from({ length: N }, (_, i) => (Solids.pockets[i] ? i + 1 : 0)) });
-const set = (at, tip, arm = 0, low = 0) => {
-  state.pot_low = tip * 1000; state.arm_low = low * 1000;
-  pose(CHANGER.x, CHANGER.y, CHANGER.z, 0, 0, arm, at); collect();
-  parts.lever = parts.magazine.filter((m) => mill.lever.children.includes(m));
+const {pots} = mill.chainParts;
+const inPocket = (i) => {
+  const meshes = [];
+  pots[i].traverse(m => {if (m.isMesh && !m.isInstancedMesh) meshes.push(m);});
+  return meshes;
 };
-// One swings down between its neighbours and out of its carrier.
-if (part === "pots") for (let tip = 0; tip <= 1.001; tip += 0.04) {
-  set(0, tip);
-  const at = `the pot ${Math.round(tip * 100)} % down`;
-  parts.pot = one(pot, 0); parts.carrier = one(carrier, 0);
-  parts.beside = [1, N - 1].flatMap((i) => [...one(pot, i), ...one(carrier, i)]);
-  for (const l of ["carrier", "beside", "base", "lever", "Y"]) check("pot", l, at);
-  for (const l of ["carrier", "beside", "base"]) check("lever", l, at);
+Object.assign(state,{tool_held:0,shutter:1000,rear_shutter:1000,pockets: Array(CHANGER.pockets).fill(0)});
+if (part === "round") for (let step=0; step<8; ++step) {
+  pose(0,0,300,0,0,0,step/8);
+  for(let i=0;i<pots.length;i++){
+    parts.pot=inPocket(i);
+    parts.next=inPocket((i+1)%pots.length);
+    check("pot","next","adjacent sockets "+i+" phase "+step);
+    check("pot","base","fixed structures "+i+" phase "+step);
+  }
 }
-// All of them go round: past the lever, through the guides, along the rail and round the wheels.
-if (part === "round") for (let at = 0; at < 1; at += 0.2) {
-  set(at, 0);
-  const all = Array.from({ length: N }, (_, i) => ({ pot: one(pot, i), carrier: one(carrier, i) }));
-  all.forEach((q, i) => {
-    parts.pot = q.pot; parts.carrier = q.carrier; parts.next = [...all[(i + 1) % N].pot, ...all[(i + 1) % N].carrier];
-    for (const l of ["base", "lever", "next"]) { check("pot", l, `pot ${i}, chain ${at.toFixed(1)}`); check("carrier", l, `carrier ${i}, chain ${at.toFixed(1)}`); }
-  });
+if (part === "pots") {
+  parts.pot=inPocket(0);
+  for(let q=0;q<=90;q+=5) {
+    pose(CHANGER.x,CHANGER.y,CHANGER.z,0,0,q);
+    check("arm","pot","grip "+q);
+  }
+  for(let i=0;i<=10;i++) {
+    state.arm_low=i*100;
+    pose(CHANGER.x,CHANGER.y,CHANGER.z,0,0,90);
+    check("arm","pot","extraction "+i);
+  }
 }
-// The arm takes hold of the tool in the pot and pulls it out downwards.
-if (part === "pots") for (let q = 0; q <= 90; q += 10) { set(0, 1, q); parts.pot = one(pot, 0); check("arm", "pot", `arm ${q}`); }
-if (part === "pots") for (let low = 0; low <= 1; low += 0.2) { set(0, 1, 90, low); parts.pot = one(pot, 0); check("arm", "pot", `arm down ${low.toFixed(1)}`); }
 }
 for (const h of hits) console.log(`HIT ${h}`);
 console.log(hits.size ? `${hits.size} collisions` : "clear");
