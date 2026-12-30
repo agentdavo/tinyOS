@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mill · Local stress study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f5;color:#1c3239;font:14px/1.47 system-ui,sans-serif}
+body,main{min-height:100vh}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px}
+aside{padding:22px 24px;max-height:100vh;overflow:auto;border-left:1px solid #bacacb}
+h1{font-size:22px;letter-spacing:-.6px;margin:18px 0 6px} h2{font-size:15px;margin:20px 0 6px}
+p{margin:7px 0} a{color:#086a74}
+label{display:block;font-weight:600;font-size:13px;margin:10px 0}
+input,select,button{width:100%;accent-color:#057875;font:inherit;cursor:pointer}
+select,button{border:1px solid #9eb1b3;background:white;padding:8px;border-radius:5px;color:#16363b}
+button{background:#086961;color:#fff;font-weight:600;border-color:#086961}
+button:disabled{opacity:.5} #stop,#reset{background:#fff;color:#134849}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#stage{position:relative;min-width:0;background:#e6ecec}
+canvas{display:block;position:absolute;width:100%;height:100%;touch-action:none}
+#banner,.legend{position:absolute;left:20px;right:20px;pointer-events:none}
+#banner{top:18px;font-size:13px} #name{font-size:20px;display:block}
+.legend{bottom:20px;width:min(370px,90%);font-size:12px;background:#ffffffeb;padding:12px 16px;border:1px solid #c2cfd0;border-radius:6px}
+#scale{height:9px;background:linear-gradient(90deg,#224a88,#138fa4,#6fbf85,#f7c448,#db4c30);margin:7px 0 3px}
+.line{display:flex;justify-content:space-between;gap:10px}
+#readout{padding:10px 0;margin-top:16px;border-block:1px solid #cbd5d4;font-variant-numeric:tabular-nums}
+output{float:right;font-weight:500} .note,#progress{font-size:12px;color:#425e66} #progress{min-height:35px;overflow-wrap:anywhere}
+#probe{min-height:18px} #error{color:#952719}
+@media(max-width:820px){main{display:block}#stage{height:54vh}aside{max-height:none;padding:12px 18px}#banner,.legend{left:10px}#name{font-size:16px}}
+</style>
+</head>
+<body>
+<main>
+<section id="stage">
+<canvas id="scene" aria-label="Local finite-element model, drag to rotate and scroll to zoom"></canvas>
+<div id="banner"><strong id="name"></strong><span id="grid"></span></div>
+<div class="legend">
+<div id="key">Dark blue supports · orange load · grey steel</div>
+<div id="stressKey" hidden>Cell-centre von Mises stress · MPa<div id="scale"></div><div class="line"><span>0</span><span id="limit"></span></div></div>
+<div id="probe">Drag to rotate · scroll to zoom · click a cell to inspect</div>
+</div>
+</section>
+<aside>
+<a href="frame.html?flex=X">Frame</a> &nbsp; / &nbsp; <a href="sim.html#view=a">Simulator</a> &nbsp; / &nbsp; <a href="clamp_study.html">Stiffness</a>
+<h1>Local stress study</h1>
+<p class="note">Isolated, bonded steel components · E 210 GPa · ν 0.30. Compare grid sizes on the same fixture.</p>
+<label>Component<select id="kind">
+<option value="backer">Z saddle backing rail</option><option value="ram">Z ram weldment</option>
+<option value="floor">C cradle floor</option><option value="bar">Reference tensile bar</option></select></label>
+<div class="choices">
+<label>Grid pitch<select id="pitch"><option value="5">5 mm</option><option value="2.5">2.5 mm</option></select></label>
+<label>Load axis<select id="axis"><option value="0">X</option><option value="1">Y</option></select></label>
+</div>
+<label>Solver<select id="backend"><option value="Auto">Auto · prefer WebGPU</option><option>WebGPU</option><option>CPU</option></select></label>
+<p class="note" id="fixture"></p>
+<div class="choices"><button id="run">Solve</button><button id="stop">Cancel</button></div>
+<p id="progress" role="status"></p><p id="error" role="alert"></p>
+<label>Applied force <output id="load"></output><input id="force" type="range" min="25" max="1000" step="25" value="300"></label>
+<div id="readout">
+<div class="line">Mean load-point motion <strong id="motion">—</strong></div>
+<div class="line">Peak cell stress <strong id="peak">—</strong></div>
+<div class="line">Local stiffness <strong id="rate">—</strong></div>
+</div>
+<label>Display<select id="display"><option value="stress">Stress · clip at 99th percentile</option><option value="peak">Stress · full range</option><option value="fixtures">Supports and loads</option></select></label>
+<label>Section along Y <output id="cutLabel"></output><input id="cut" type="range" min="5" max="100" step="1" value="100"></label>
+<button id="reset">Fit component</button>
+<h2>Interpretation</h2>
+<p class="note">This local linear model omits contact slip, backlash, bolt preload and cutting dynamics. Compare with the full-machine FE result separately. Peak values near stepped surfaces and rigid constraints can be mesh-sensitive.</p>
+<p class="note">The finer pitch applies to the selected component. Large CPU solves can take several minutes. WebGPU requires a compatible browser and secure origin.</p>
+</aside>
+</main>
+<span id="version" hidden data-version="">Local</span>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="voxel_view.js"></script>
+</body></html>

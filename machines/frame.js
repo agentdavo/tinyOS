@@ -42,13 +42,16 @@
   for (const [k, c] of Object.entries(tint)) mats[k] = new THREE.MeshStandardMaterial({ color: c, metalness: 0.25, roughness: 0.6, side: THREE.DoubleSide });
   // The lower base is an assembly of its own: a little darker than what is bolted on it.
   for (const k of Object.keys(tint)) { mats["base " + k] = mats[k].clone(); mats["base " + k].color.multiplyScalar(0.62); }
-  const own = (q) => mats[(q.part === "base" ? "base " : "") + q.kind];
+  const cMaterials = {stationary:new THREE.MeshStandardMaterial({color:0x637b8e}),
+    turning:new THREE.MeshStandardMaterial({color:0xc1b491}), fastener:new THREE.MeshStandardMaterial({color:0x33424c})};
+  const own = (q) => q.part === "cstage" ? (/screw|tie/.test(q.name) ? cMaterials.fastener :
+    /inner|Platen|hub|Encoder/.test(q.name) ? cMaterials.turning : cMaterials.stationary) : mats[(q.part === "base" ? "base " : "") + q.kind];
   const picked = new THREE.MeshStandardMaterial({ color: 0xd9601a, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x2c363b });
 
   // Where each assembly goes when the machine is pulled apart; bought parts go with
   // the axis they belong to.
-  const away = { trunnion: [0, -930, -140], base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
+  const away = { cstage: [0, -760, 510], trunnion: [0, -930, -140], base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
     conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "shutter lower": [0, 260, -60], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], "cabin floor": [0, -900, -420], "cabin front": [0, -1350, 0],
     "cabin left": [-420, 0, 0], "cabin right": [420, 0, 0], "cabin top": [0, 0, 950], "cabin back": [0, 1250, 200], "cabin door": [0, -1600, 0], "cabin seals": [0, -1475, 0], spindle: [620, -1000, 700] };
   const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
@@ -80,7 +83,7 @@
     }
     return ({ram:"Ram and spindle housing", spindle:"PSC 40 shaft", bridge:"Bridge",
       base:"Base", walls:"Walls, rails, feet and residual", carriage:"Carriage", cradle:"Cradle",
-      trunnion:"A interfaces"})[q.part];
+      cstage:"C table and bearing", trunnion:"A interfaces"})[q.part];
   };
   const colours = ["#286b92","#389e9b","#b4bd62","#e39935","#c24532"];
   const heat = colours.map(color => new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide}));
@@ -104,6 +107,11 @@
   }
   const move = new THREE.Vector3();
   $("cabin").addEventListener("change", () => fit());
+  // Pull the C stack apart on its own axis. Keep each bolt circle in register.
+  const cLift = {"Platen screw, C":315, "Platen, C":255, "Encoder envelope, C":218,
+    "Drive hub, C":143, "Inner ring screw, C":-95, "ZKLDF120 inner, C":50,
+    "Outer ring screw, C":80, "ZKLDF120 outer, C":0, "Locating body, C":-195,
+    "Torque motor reserve, C":-112, "Seat tie, C":-280};
   function place() {
     const f = $("apart").value / 100, one = shown && shown !== "bought";
     // First the assemblies part, then their pieces.
@@ -112,6 +120,7 @@
       p.mesh.visible = shown ? p.q.part === shown : $("cabin").checked || !p.q.part.startsWith("cabin ") || p.i === chosen;      // it would hide all the rest
       move.copy(p.mid).sub(centre[p.q.part]).multiplyScalar(p.q.part === "bought" ? 0 : wide * (one ? 1.1 : 0.55));
       if (p.q.part === "spindle") move.set(0, 0, move.z * 1.6);
+      if (p.q.part === "cstage") move.set(0,0,(cLift[p.q.name]||0)*wide*(one?1:.5));
       p.mesh.position.copy(p.out).multiplyScalar(far).add(move);
       const key = loadGroup(p.q);
       const mapped = $("flex").value && budget[key];

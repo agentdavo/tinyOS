@@ -101,23 +101,42 @@ def parts():
             return ring(axis,ro,ri,a*s,b*s)
         end = 338 if s>0 else 316
         bore = 0
-        add(label+" cartridge", block(s), "Normalised C45, 160 × 195 incl. foot",
+        body = block(s)
+        clear_bore = 49 if s < 0 else 46
+        cap = ann(62.5,54,290,294)+ann(72,clear_bore,284,290)
+        # Rear service access bypasses the rotor and the clamp track.
+        for j in range(8):
+            a = j*math.pi/4
+            yz = (67.25*math.cos(a),P+67.25*math.sin(a))
+            body -= ring(yz,2.75,0,s*289,s*386)+ring(yz,4.5,0,s*375,s*386)
+            cap -= ring(yz,2.5,0,s*283,s*291)
+            add("Retainer tie",ring(yz,2.5,0,s*285,s*375)+ring(yz,4.25,0,s*375,s*380),
+                "M5 × 90, Ø134.5 PCD","From rear before labyrinth and encoder. Verify 5 mm effective engagement and preload.","tie")
+        add(label+" cartridge", body, "Normalised C45, 160 × 195 incl. foot",
             "Finish bore and sole together. Four M12 side-access seats. Align both cartridges before pinning.",kind="milled")
         for x,y in p.A_FEET:
-            add("Foot screw", p.rod("z",(s*x,y),6.0,-107,-67)+p.rod("z",(s*x,y),9,-67,-55),
-                "M12 × 40 socket head","Use a low-profile 10 mm hex tool from the side. Fit before covers.")
+            at = (s*x, y)
+            add("Foot stud", p.rod("z",at,6,-107,-51), "M12 × 56 stud",
+                "Pre-fit to bed. Lower supported assembly over studs. Confirm 17 mm engagement.")
+            add("Foot washer",p.rod("z",at,11,-67,-65)-p.rod("z",at,6.5,-68,-64),
+                "Hardened Ø22/13 × 2","Check washer bearing pressure and edge.")
+            hexagon = [(s*x+6*math.sqrt(3)*math.cos(j*math.pi/3),
+                        y+6*math.sqrt(3)*math.sin(j*math.pi/3)) for j in range(6)]
+            add("Foot nut",p.poly(hexagon,"z",-65,10)-p.rod("z",at,6,-66,-54),
+                "M12, 18 AF × 10","Side entry above stud. Use calibrated offset tool before covers.")
         shaft = ann(40,bore,244,248)+ann(66,bore,248,270)+ann(45,bore,270,294)+ann(40,bore,294,end)+ann(35,bore,end,end+32)
         shaft += ann(82,66,260,270)
         if s>0:
             shaft += ann(27.5,0,370,478)
         else:
+            shaft += ann(47.1,45,289,294)  # NU 1016 db >= 94, pass through cap and yoke
             shaft += ann(27.5,0,348,478)
             shaft -= ann(20,0,243,479)
         for y,z in p.flange_holes():
             shaft -= ring((y,z),5.5,0,s*247,s*271)
             shaft -= ring((y,z),9,0,s*259,s*271)
-            add("Flange screw",ring((y,z),5,0,s*229,s*259)+ring((y,z),8,0,s*259,s*269),
-                "M10 × 30 socket head","Ø112 PCD. Fit from the outside before installing bearing and housing.","bolt")
+            add("Flange screw",ring((y,z),5,0,s*234,s*259)+ring((y,z),8,0,s*259,s*269),
+                "M10 × 25 socket head","Ø112 PCD. Fit from the outside before installing bearing and housing.","bolt")
         add(label+" flanged journal",shaft,"42CrMo4 QT, ground seats",
             "Integral Ø164 × 10 dry rotor" if s>0 else "Integral Ø164 × 10 dry rotor, Ø40 service passage for the C motor and cooling", "shaft","turned")
         if s>0:
@@ -125,10 +144,11 @@ def parts():
                 add("Locating bearing",ann(62.5,40,i,i+22),"SKF 7016 ACD · 25° · P4A","Order a matched DB pair. Preload class A for screening.","bearing")
         else:
             add("Floating bearing",ann(62.5,40,294,316),"SKF NU 1016","Centre the internal axial travel at assembly. Qualify hot and cold radial play.","bearing")
-        add("Ground abutment",ann(46,35,end,end+4),"Ø92 × Ø70 × 4","Check ring land and locknut face contact.","shaft","turned")
+        add("Ground abutment",ann(44 if s<0 else 46,35,end,end+4),
+            "Ø88 × Ø70 × 4" if s<0 else "Ø92 × Ø70 × 4","Check ring land and locknut face contact.","shaft","turned")
         add("Inner locknut",ann(50,35,end+4,end+32),"SKF KMT 14 · M70×2","Lock on the bench before inserting the cartridge in the bed.","shaft")
         add("Rear labyrinth",ann(53,28.5,375,385),"Ø106 × 10 seal envelope","Provide drain and a ground running land.","seal","turned")
-        add("Outer retainer",ann(62.5,54,290,294)+ann(72,46,284,290),"Steel, stepped",
+        add("Outer retainer",cap,"Steel, stepped",
             "Seat against the outer ring. Set cap depth from measured stack.","seal","turned")
         if s<0:
             add("Output encoder",ann(57.5,27.5,389,399),"RESA30 Ø115 envelope","Independent output position. Reserve a separate receiver.","encoder")
@@ -137,7 +157,7 @@ def parts():
         # torque keyed to the fixed cartridge and self-centres on the rotor.
         add("Split reaction cheek",ann(89,67,249,257),"Steel, two halves","Fit after bolting the shaft.","yoke","turned")
         bridge = (ann(89,84,257,271) + ann(89,82,271,273) + ann(84,82,273,274)
-                  + ann(84,80,274,282) + ann(84,46,282,283.6) + ann(84,73,283.6,289.6))
+                  + ann(84,80,274,282) + ann(84,clear_bore,282,283.6) + ann(84,73,283.6,289.6))
         add("Clamp bridge",bridge,
             "Steel annular yoke","Axial float and torque keys required. Seal, drain and monitor release.","yoke","turned")
         for x,role in ((257,"padIn"),(270.2,"padOut")):

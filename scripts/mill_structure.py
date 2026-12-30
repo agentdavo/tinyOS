@@ -79,8 +79,9 @@ BASELINE = {
 # earlier machine for the stiffness comparison and sensitivity study.
 FIRST_CLEAR = dict(BASELINE, clear5=True, long_x=True, simple_legs=True, locating=True, upper=801.,
                    ramw=82., front_extent=110., ram=10., back=16., nose_plate=30., motor_seat=15.)
-DESIGN = dict(FIRST_CLEAR, stiff=True, upper=861., rails=87., back=20., cheek=16., front_extent=104.,
+PRE_SUPPORT = dict(FIRST_CLEAR, stiff=True, upper=861., rails=87., back=20., cheek=16., front_extent=104.,
               nut_relief=8., reinforced=True, twin_index=True, box_saddle=True, tower=25.)
+DESIGN = dict(PRE_SUPPORT, ribbed_ram=True, c_seat=True, c_annulus=True, ram=12.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
@@ -192,7 +193,11 @@ def build(d, bare=False):
     lock = 500. if d.get('twin_index') and d.get('indexed', True) else 0.
     for name, a, k in (("aL", -STUB, (0.01+lock,480)), ("aR", STUB-4, (223+lock,500))):
         layers[name] = (rod("x", (0, PIVOT), 45, a, a+4) - rod("x", (0, PIVOT), 20, a-1, a+5), "x", None, k, 0)
-    layers["c"] = (rod("z", (0, 0), plates.C_R, -32, -30), "z", None, C_BEARING, 0)
+    # K_theta = K_ax * (Ro²+Ri²)/4 = 5.484 MN m/rad (catalogue 5.5).
+    contact = rod("z", (0, 0), plates.C_R, -32, -30)
+    if d.get("c_annulus"):
+        contact -= rod("z", (0, 0), 60, -33, -29)
+    layers["c"] = (contact, "z", None, C_BEARING, 0)
     return parts, layers
 
 
@@ -654,6 +659,12 @@ def write_mesh(d, name):
     for item in tr.parts():
         points, facets = triangles(item.solid)
         tilt["parts"].append(dict(role=item.role, p=[c for q in points for c in q], t=[c for q in facets for c in q]))
+    if d.get("c_seat"):
+        import mill_c_table as ct
+        tilt["cparts"] = []
+        for item in ct.parts():
+            points, facets = triangles(item.solid)
+            tilt["cparts"].append(dict(name=item.name, role=item.role, p=[c for q in points for c in q], t=[c for q in facets for c in q]))
     text += f"  tilt: {json.dumps(tilt, separators=(',', ':'))},\n"
     text += f"  chain: {json.dumps({'motor': plates.CHAIN_MOTOR, 'lever': plates.LEVER, 'guide': plates.GUIDE, 'posts': [[round(v, 1) for v in q] for q in plates.GUIDE_POSTS], 'inner': [[round(v, 1) for v in q] for q in plates.INNER_POSTS], 'pot': plates.pots.page(), 'house': (plates.MAG_X, plates.MAG_Y, *plates.MAG_Z)}, separators=(',', ':'))},\n"
     text += f"  swing: {json.dumps(plates.swing.page(), separators=(',', ':'))},\n"
@@ -665,9 +676,9 @@ def write_mesh(d, name):
 
 GROUPS = {"base": "Base", "walls": "Side walls", "bridge": "Bridge", "carriage": "X carriage", "ram": "Z ram", "cradle": "Tilting cradle", "rack": "Tool changer", "arm": "Swap arm",
           "conveyor": "Chip conveyor", "covers": "Chutes and covers", "bridge covers": "Bridge covers", "shutter": "Shutter, upper leaf", "shutter lower": "Shutter, lower leaf", "magazine cover": "Cover of the magazine", "cabinet": "Electric cabinet", "door left": "Cabinet door, left", "door right": "Cabinet door, right", "cabin floor": "Enclosure: floor and gutters", "cabin front": "Enclosure: front",
-          "cabin left": "Enclosure: left side", "cabin right": "Enclosure: right side", "cabin top": "Enclosure: roof", "cabin back": "Enclosure: back", "cabin door": "Enclosure: door", "cabin seals": "Enclosure: seals", "spindle": "Spindle", "bought": "Guides and drives", "trunnion": "A trunnion, clamp and drive"}
+          "cabin left": "Enclosure: left side", "cabin right": "Enclosure: right side", "cabin top": "Enclosure: roof", "cabin back": "Enclosure: back", "cabin door": "Enclosure: door", "cabin seals": "Enclosure: seals", "spindle": "Spindle", "bought": "Guides and drives", "trunnion": "A trunnion, clamp and drive", "cstage": "C table, bearing and seat"}
 
-CODES = dict(zip(GROUPS, ("A", "W", "B", "C", "D", "E", "F", "L", "K", "G", "H", "J", "M", "N", "Q", "U", "V", "PA", "PF", "PL", "PR", "PT", "PB", "PD", "PS", "S", "X", "T")))
+CODES = dict(zip(GROUPS, ("A", "W", "B", "C", "D", "E", "F", "L", "K", "G", "H", "J", "M", "N", "Q", "U", "V", "PA", "PF", "PL", "PR", "PT", "PB", "PD", "PS", "S", "X", "T", "CT")))
 
 
 def write_page(d, r, name):
@@ -735,6 +746,13 @@ def main():
     if q.step:
         os.makedirs(q.step, exist_ok=True)
         list_ = plates.pieces(d)
+        if d.get("c_seat"):
+            import mill_c_table as ct
+            from netgen.occ import Compound
+            ct.floor_bores(list_)
+            import mill_saddle
+            mill_saddle.bores(list_)
+            Compound([i.solid for i in ct.parts()]).WriteStep(os.path.join(q.step, "cstage.step"))
         for name in SHOWN[:8]:
             group = list_
             if name == "bridge" and d.get("nut_relief"):

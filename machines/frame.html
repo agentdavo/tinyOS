@@ -79,7 +79,7 @@
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
   <section id="energy">
-    <script type="application/json" id="flexData">{"PSC 40 shaft": [11.58, 11.58], "Base": [1.977, 1.842], "Bridge": [4.873, 9.636], "Carriage": [4.447, 9.802], "Ram and spindle housing": [13.129, 9.803], "Cradle": [9.05, 6.791], "Walls, rails, feet and residual": [3.47, 0.502], "C table and bearing": [8.807, 8.873], "Y guides and drive": [2.178, 4.827], "X guides and drive": [9.164, 4.681], "Z guides and drive": [6.072, 5.953], "A interfaces": [1.388, 1.173]}</script>
+    <script type="application/json" id="flexData">{"PSC 40 shaft": [11.58, 11.58], "Base": [1.979, 1.844], "Bridge": [4.891, 9.628], "Carriage": [4.367, 9.499], "Ram and spindle housing": [12.051, 8.721], "Cradle": [8.625, 6.439], "Walls, rails, feet and residual": [3.471, 0.502], "C table and bearing": [7.376, 7.429], "Y guides and drive": [2.179, 4.827], "X guides and drive": [9.164, 4.675], "Z guides and drive": [5.991, 5.755], "A interfaces": [1.371, 1.172]}</script>
     <h2>Where the machine flexes</h2>
     <div class="row">
       <label>Colour by <select id="flex"><option value="">Material</option><option value="X">X compliance</option><option value="Y">Y compliance</option></select></label>
@@ -97,7 +97,10 @@
     <p><a href="?show=trunnion">Isolate drive assembly</a> · <a href="cad/trunnion.step">STEP model</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/TRUNNION.md">Sizing and assumptions</a> · <a href="sim.html#view=a">Try the load study</a></p>
     <p>18 to 108 teeth on each side. A supported pinion keeps belt load off the servo. Allow 1,846 mm across the motors plus service space.</p>
     <p>A 7016 DB pair locates the right end. The left NU 1016 allows axial float when released. Both ends have a dry clamp and an independent axial locking sleeve. Allow 0.20 mm per pad and 0.05 mm radial release at each sleeve.</p>
-    <p>Four integral haunches stiffen the cradle. The one-piece 25 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
+    <p><a href="?show=cstage&amp;apart=62">Explode C cartridge</a> · <a href="cad/cstage.step">C assembly STEP</a> · <a href="voxel.html?part=backer&amp;pitch=2.5">Saddle stress</a> · <a href="voxel.html?part=ram">Ram</a> · <a href="voxel.html?part=floor">C seat</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md">Fit review</a></p>
+    <p><strong>Design hold</strong> · Gold parts turn with C. Blue parts stay with the cradle. Dark screws follow their respective rings. The C drive has only 19 mm of axial reserve. Motor fit, clamp restraint and hot running clearances remain open.</p>
+    <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/Z_ACCESS.md">Z assembly sequence</a> · Torque all 24 Z screws on the bench. X spacers cover four heads. Six X ties require a supported block transfer.</p>
+    <p>Four integral haunches stiffen the cradle. Four compression bars support the C seat. The 12 mm ram has two windowed diaphragms. The one-piece 25 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
     <p>S355J2+N structural plate, finish-machined after welding. C45+N cartridges and 42CrMo4+QT journals are separate bolted parts. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/TRUNNION.md#materials-and-vibration">Steel selection and vibration checks</a></p>
     <p class="note">Concept only. The clamps need pressure and separate holding brakes. Confirm belt rating, fits, hot clearance, synchronised drives and guarding before manufacture.</p>
   </section>

@@ -19,7 +19,7 @@ const TiltStudy = (() => {
     const cut = load * arm / 1000;
     const hold = 4 * mu * force * 0.074; // two friction faces on each of two ends
     // Worst gravity from assumed 20 kg load plus nominal cradle, adverse sign.
-    const demand = 65.5 + 20 * 9.81 * 0.1 + cut;
+    const demand = 71 + 20 * 9.81 * 0.1 + cut;
     // Incremental A-only error. Ignore ideal position recovery and all other springs.
     const error = k => 1000 * arm * cut / k;
     return {steady, hold, demand, rpm: rpm * ratio,

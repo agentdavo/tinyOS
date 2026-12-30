@@ -531,7 +531,8 @@ def carriage(shop, d):
             lo, hi = sorted((s*(zr-w), s*edge))
             shop.milled(P, "Z saddle backing rail", "z", centers[0]-h, centers[1]+h,
                         [(lo,y),(hi,y),(hi,124),(lo,124)], "ground pair, bolted after stress relief. Finish slot before grinding")
-            shop.pieces[-1].solid -= box(lo+12, y-1, centers[0]+h+10, hi-12, 125, centers[1]-h-10)
+            web = 20 if d.get("ribbed_ram") else 12
+            shop.pieces[-1].solid -= box(lo+web, y-1, centers[0]+h+10, hi-web, 125, centers[1]-h-10)
         else:
             for z in centers:
                 shop.milled(P, "Spacer of the Z block", "z", z-h, z+h, [(m-w, y), (m+w, y), (m+w, 124), (m-w, 124)], "both faces ground; bolted")
@@ -571,7 +572,8 @@ def carriage(shop, d):
     shop.milled(P, "Housing of the lower Z bearing", "z", Z_THREAD[0] - 24, Z_THREAD[0] - 4, [(-24, 79), (24, 79), (24, 124), (-24, 124)], "floating: the bearing slides in its bore of 32 H7 when the screw grows; two M6 into the main plate")
     if shop.cut:
         shop.pieces[-1].solid -= rod("z", (0, Z_SCREW), 16, Z_THREAD[0] - 25, Z_THREAD[0] - 7) + rod("z", (0, Z_SCREW), 11, Z_THREAD[0] - 8, Z_THREAD[0])
-    for x in (-85.5, -7.5, 70.5):
+    rib_offset = 64 if d.get("ribbed_ram") else 78
+    for x in (-rib_offset-7.5, -7.5, rib_offset-7.5):
         shop.plate(P, "Tower rib", 15, "x", x, [(124 + c, tie+15), (230, tie+15), (230, 716), (170, 971), (124 + t, 971)] + ([] if t == c else [(124 + t, 716), (124 + c, 716)]))
     for x in (-wide, wide - 15):
         shop.plate(P, "Side gusset", 15, "x", x, [(124 + c, tie+15), (225, tie+15), (165, 716), (124 + c, 716)])
@@ -610,6 +612,12 @@ def ram(shop, d):
             q.bores.append((0, 0, CARTRIDGE))
         if q.name not in ("Head", "Front") and shop.cut:
             q.solid -= rod("z", (0, 0), CARTRIDGE, 165, 465)
+    if d.get("ribbed_ram"):
+        for z in (468, 670):
+            shop.plate(P, "Rail diaphragm", 10, "z", z,
+                       [(a,front+t),(b,front+t),(b,62-back),(a,62-back)],
+                       windows=[[(-50,-64),(50,-64),(50,30),(-50,30)]],
+                       note="Fit before closing the ram. Keep the centre open for services.")
     if d.get("clear5"):
         face = z_nut(d)
         shop.milled(P,"Holder of the Z nut","z",face-32,face,
@@ -664,7 +672,7 @@ def cradle(shop, d):
         solid = shop.pieces[-1].solid + (neck(q, top + Q) - rod("x", (0, Q), A_FLANGE[0] - 1, *sorted((q * (x0 - 1), q * (x1 + 1)))))
         def cut(at, radius, a, b):
             return rod("x", at, radius, *sorted((q*a, q*b)))
-        solid -= cut((0,Q), 40, end-4, end+1)
+        solid -= cut((0,Q), 40, end-4.5, end+1)
         if shop.cut:
             for y,z in flange_holes():
                 solid -= cut((y,z), 4.25, end-19, end+1)
@@ -672,6 +680,12 @@ def cradle(shop, d):
         shop.pieces[-1].stock = f"round {2 * r:g}, bore 40"
     for x in (-130, -60, 60 - t, 130 - t):
         shop.rect(P, "Floor rib", t, "x", x, a, low + t + Q, b, low + f - t + Q)
+    if d.get("c_seat"):
+        # Under the C cartridge. Compression bars between skins, finish drill in assembly.
+        for x in (-85, -27, 27, 85):
+            shop.rect(P, "C seat compression bar", 22, "x", x-11, a, low+t+Q, b, low+f-t+Q,
+                      note="Match drill vertical through holes after stress relief. See C cartridge drawing.")
+
 
 
 # The tool changer; the same numbers are in CHANGER of machines/sim_tools.js. Its arm
@@ -1039,11 +1053,15 @@ def bought(d):
         add("Nut, Z", body-rod("z",(0,Z_SCREW),10,f-41,f+12), "20 x 5", "confirm flange, return and grease fittings")
     add("Servo motor, X", box(m, y - h, z - h, m + SERVO["long"], y + h, z + h) + box(m + SERVO["long"] - 50, y - 35, z, m + SERVO["long"] - 8, y + 35, z + SERVO["plug"]), TEKNIC, "as on Y")
     h, m, k = SERVO_Z["half"], Z_THREAD[1] + MOTOR["z"], Z_THREAD[1] + BRAKE["from"]
-    add("Servo motor, Z", box(-h, Z_SCREW - h, m, h, Z_SCREW + h, m + SERVO_Z["long"]) + box(-h, Z_SCREW, m + SERVO_Z["long"] - 51, h, Z_SCREW + SERVO_Z["plug"], m + SERVO_Z["long"]), "Teknic CPM-ECHP-2346F-ELNB, NEMA 23", "4.38 Nm at its peak, 0.99 Nm for good; the head asks 0.6 to stand still")
+    add("Servo motor, Z", box(-h, Z_SCREW - h, m, h, Z_SCREW + h, m + SERVO_Z["long"]) + box(-h, Z_SCREW, m + SERVO_Z["long"] - 51, h, Z_SCREW + SERVO_Z["plug"], m + SERVO_Z["long"]), "Teknic CPM-ECHP-2346F-ELNB, NEMA 23", "4.38 Nm at its peak, 0.99 Nm for good; check holding duty with the actual head mass")
     add("Brake of Z", rod("z", (0, Z_SCREW), BRAKE["r"], k, k + BRAKE["long"]) - rod("z", (0, Z_SCREW), 11, k - 1, k + BRAKE["long"] + 1), "mayr ROBA-stop-M 2/891.011.0, 24 V, bore 14",
         "2 Nm by springs, open with current; three M4 on 66; switch it on the DC side, or it closes ten times slower")
-    add("Torque motor, C", rod("z", (0, 0), C_R, -d["depth"] + d["floor"] + PIVOT, -32), "direct drive, 210 diameter, wound for 3000 rpm")
-    add("Table with ring encoder, C", rod("z", (0, 0), TABLE, -30, 0), "340 diameter, on a ZKLDF120 bearing, 3000 rpm; RESA30 ring of 255 mm")
+    if d.get("c_seat"):
+        from mill_c_table import parts as cartridge
+        shop.pieces.extend(cartridge())
+    else:
+        add("Torque motor, C", rod("z",(0,0),C_R,-d["depth"]+d["floor"]+PIVOT,-32),"Ø210 reserve")
+        add("Table with ring encoder, C",rod("z",(0,0),TABLE,-30,0),"Ø340")
     belt = beside(WAY, 88), beside(WAY, 18)
     trim = lambda q: [(-262.0, q[0][1]), *q[1:3], (1455.0, q[3][1])]
     for q, name in zip(belt, ("Hinged belt, upper run", "Hinged belt, lower run")):
@@ -1181,6 +1199,11 @@ def pieces(d, holes=True, joints=False):
     cabinet(shop)
     covers(shop, d)
     enclosure(shop,d)
+    if joints and d.get("c_seat"):
+        from mill_c_table import floor_bores
+        floor_bores(shop.pieces)
+        import mill_saddle
+        mill_saddle.bores(shop.pieces)
     if joints:
         import mill_joints
         mill_joints.join(shop.pieces, seats(d), locating=d.get("locating",False))

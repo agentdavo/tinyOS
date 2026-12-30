@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Independent bench checks. Test tool envelopes, not fastener strength or preload."""
+from collections import Counter
+from math import hypot, pi, cos, sin
+import mill_plates as p
+import mill_structure as ms
+import mill_trunnion as tr
+import mill_c_table as ct
+
+
+def check():
+    a, c = tr.parts(), ct.parts()
+    shop = p.Shop(True, True)
+    p.cradle(shop, ms.DESIGN)
+    ct.floor_bores(shop.pieces)
+    counts = Counter()
+    def clear(label, tool, parts):
+        counts[label] += 1
+        lo, hi = tool.bounding_box
+        for item in parts:
+            l, h = item.solid.bounding_box
+            if any(min(hi[j], h[j])-max(lo[j], l[j]) < 1e-5 for j in range(3)):
+                continue
+            clash = (tool * item.solid).mass
+            assert clash < 1e-3, (label, item.name, clash)
+
+    # Test insertion up to the back of each head and a straight bit extension.
+    # The housing is absent for the flange screws. Tie rods go in before rear gear.
+    for s in (-1, 1):
+        shaft = [q for q in a if q.name.endswith("flanged journal")]
+        housings = [q for q in a if q.name in ("Left cartridge", "Right cartridge", "Inner locknut")]
+        for yz in p.flange_holes():
+            clear("A flange Ø17", tr.ring(yz, 8.5, 0, s*259, s*525), shaft)
+        for i in range(8):
+            yz = (67.25*cos(i*pi/4), p.PIVOT+67.25*sin(i*pi/4))
+            clear("A retainer Ø8.6", tr.ring(yz, 4.3, 0, s*375, s*500), housings)
+        # Pre-installed studs end at -51. Nut and washer pass sideways over them.
+        for x,y in p.A_FEET:
+            low, high = sorted((y-13 if y>0 else y+13, 90 if y>0 else -90))
+            clear("A foot side entry 26 × 30", p.box(s*x-13, low, -65, s*x+13, high, -35), housings)
+            assert -51+10 < -34
+    def pick(*names):
+        return [q for q in c if q.name in names]
+    rings = pick("ZKLDF120 inner, C", "ZKLDF120 outer, C", "Drive hub, C")
+    for i, xy in enumerate(ct.pitch(67.5, 24)):
+        if i%12:
+            clear("C inner Ø10.4", p.rod("z",xy,5.2,-150,-63.8),rings)
+    for i, xy in enumerate(ct.pitch(97.5, 24, .5)):
+        if i%8:
+            clear("C outer Ø10.4",p.rod("z",xy,5.2,-36.2,45),rings+pick("Locating body, C"))
+    for xy in ct.pitch(38, 8, .5):
+        clear("C face Ø13.4",p.rod("z",xy,6.7,-8.5,50),pick("Platen, C"))
+    for xy in ct.SEATS:
+        clear("C seat Ø17",p.rod("z",xy,8.5,-260,-163),shop.pieces)
+    assert list(counts.values()) == [16,16,8,22,21,8,8]
+    print("Tool paths (mm)",counts)
+
+    # Smallest pass-throughs on the bench, with no bearing or nut in place.
+    for s in (-1,1):
+        shoulder = 47.1 if s<0 else 45
+        for name in ("Outer retainer","Clamp bridge"):
+            clear(name+" shoulder passage",tr.ring(tr.axis,shoulder,0,s*271,s*295),
+                  [q for q in a if q.name == name])
+
+    # Rotational union of moving C components. Fill the fastener holes and include
+    # bolt heads. All moving features lie inside these bodies of revolution.
+    zones = [(0,24,-91,-69),(0,59.995,-69,-30),(60,79.5,-70,-30),
+             (0,79,-30,-16),(0,170,-16,0),(80,170,-24,-16),
+             (111,170,-30,-24),(119,127.5,-42,-30)]
+    for ri,ro,z0,z1 in zones:
+        sweep = p.rod("z",(0,0),ro,z0,z1)
+        if ri:
+            sweep -= p.rod("z",(0,0),ri,z0-1,z1+1)
+        clear("C full turn",sweep,[q for q in c if q.role=="stationary"]+shop.pieces)
+    print("C full turn, all 8 zones clear")
+    # Uniform steel density for an envelope estimate, including the motor reserve.
+    items = shop.pieces + c
+    mass = sum(q.solid.mass*7.85e-6 for q in items)
+    g = [sum(q.solid.mass*7.85e-6*.00981*(q.solid.center[i]-origin)
+             for q in items) for i,origin in ((1,0),(2,p.PIVOT))]
+    print("A load excluding symmetric shafts, kg and N m",mass,hypot(*g))
+    assert hypot(*g) < 71
+    # Cold nominal, unsigned grip in tapped material and bottom allowance in mm.
+    for joint, length, stack, depth in [
+        ("A flange",25,259-248,19),("A cap through",90,375-290,6),
+        ("C seat",65,163-109,15),("C platen",20,12-8.5,19),
+        ("C inner",45,63.8-30,13),("C outer",30,56-36.2,13)]:
+        engaged = length-stack
+        print(joint, "overlap / reserve", round(engaged,2),round(depth-engaged,2))
+        assert 0 < engaged < depth
+    print("Nominal checks only. See machines/FITS.md for unresolved release gates.")
+
+
+if __name__ == "__main__":
+    check()

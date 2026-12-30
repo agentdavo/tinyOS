@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # The frame and the spindle of the browser machine
 
+> Current design · [A and C fit review](FITS.md) · [Z mounting sequence](Z_ACCESS.md) · [Current static estimates](TRUNNION.md#static-estimates). The historical vibration and mass comparisons below predate the ribbed ram and C cartridge.
+
 A design study in CAD (Open CASCADE), with a finite element model of the whole
 machine. Nobody has built it. [Pull it apart on screen](https://agentdavo.github.io/tinyOS/machines/frame.html):
 that page has every plate with its flat pattern, the parts list and the weights.

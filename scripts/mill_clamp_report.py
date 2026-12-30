@@ -3,7 +3,7 @@
 
 Run without arguments to check archived matrices and print deflection by part.
 To regenerate, run scripts/mill_clamp_study.py once for each of single, dual,
-short, haunch, axial, limit and combined. Then run this script with --refresh --publish.
+short, haunch, axial, limit, previous, reference and combined. Then run this script with --refresh --publish.
 The direct-drive matrix comes from ed4915a (build/head_clearance/spectrum_42.json).
 Run scripts/mill_tilt_check.py separately for nominal CAD intersections.
 """
@@ -121,7 +121,7 @@ if __name__ == "__main__":
     parser.add_argument("--combined", action="store_true", help="Refresh just the new design using archived comparisons")
     args = parser.parse_args()
     if args.refresh:
-        data = collect(["single", "dual", "short", "haunch", "axial", "limit", "combined"])
+        data = collect(["single", "dual", "short", "haunch", "axial", "limit", "previous", "reference", "combined"])
     else:
         data = read(DATA)
         if args.combined:

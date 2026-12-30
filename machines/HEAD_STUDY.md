@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Four SPS20LR blocks on Z and simplified bridge feet
 
+> Current design · [A and C fit review](FITS.md) · [Z mounting sequence](Z_ACCESS.md) · [Current static estimates](TRUNNION.md#static-estimates). The historical vibration and mass comparisons below predate the ribbed ram and C cartridge.
+
 **Current saddle.** See [the indexed and released results](TRUNNION.md) and
 [the comparison](clamp_study.html). The continuous saddle replaces the split
 plate and four spacers below. The rail positions and stroke are unchanged.

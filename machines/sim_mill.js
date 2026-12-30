@@ -1118,7 +1118,7 @@ void main() {
 
     // Both A motors follow one virtual output. Mesh coordinates are absolute at A zero.
     const cradle = group(root, 0, 0, PIVOT), pinions = group(base, 0, ...T.pinion), clamp = [];
-    const appearance = { bearing: M.rail, shaft: M.steel, bolt: M.black, wheel: M.ground, encoder: M.brass,
+    const appearance = { bearing: M.rail, tie: M.black, shaft: M.steel, bolt: M.black, wheel: M.ground, encoder: M.brass,
       pinion: M.steel, belt: M.hose, servo: M.castingDark, seal: M.black, guard: M.clear, piston: M.copper,
       padIn: M.brakeOpen, padOut: M.brakeOpen, yoke: M.ground, collar: M.steel, lock: M.copper };
     for (const part of T.parts) {
@@ -1136,26 +1136,25 @@ void main() {
       }
     }
     cast(cradle, "cradle", -PIVOT);
-    rod(cradle, M.castingDark, T.motor, T.floor, -PIVOT - 32, T.motor, 96);
-    // C: a torque motor in the round housing, right under the table. Coolant for the
-    // motor and its cables come through the hollow trunnion on the left.
-    many(cradle, new THREE.TorusGeometry(T.motor, 2.2, 8, 96), M.castingDark, [0, 1, 2, 3, 4].map((k) => [0, 0, T.floor + 10 + k * 12]));
-    box(cradle, M.castingDark, -30, -T.motor - 14, T.floor + 6, 30, -T.motor + 8, T.floor + 44);
-    for (const x of [-16, 0, 16]) { const c = rod(cradle, M.steel, 6, -4, 10); point(c, VX.clone().negate()); c.position.set(-34, -T.motor - 3, T.floor + 25 + x * 0.75); c.userData.os = false; }
-    for (const [k, m] of [[-1, M.hose], [0, M.hose], [1, M.copper]]) {
-      const z = T.floor + 25 + k * 12;
-      hose(cradle, m, 4, [[-42, -T.motor - 3, z], [-66, -T.motor + 1, z + 2], [-112, -56, z + 14], [-146, -26 + k * 10, z + 40], [-T.arm + 46, -14 + k * 14, -44]]);
-    }
-    box(cradle, M.castingDark, -T.arm + 45, -36, -58, -T.arm + 52, 22, -30).userData.os = false;
-
     const table = group(cradle, 0, 0, -PIVOT);
-    rod(table, M.ground, T.table, -30, 0, T.table, 160);
-    // Its ring encoder: a RESA30 of 255 mm on the rotor. The readhead tilts with it.
-    rod(table, M.steel, 127.5, -42, -30, 127.5, 160).userData.os = false;
+    for (const part of T.cparts) {
+      const rotates = part.role === "rotating", platen = part.name === "Platen, C";
+      const color = platen ? M.ground : /screw|tie/.test(part.name) ? M.black :
+        /ZKLDF/.test(part.name) ? M.rail : rotates ? M.steel : M.castingDark;
+      const mesh = cast(rotates ? table : cradle, part, rotates ? 0 : -PIVOT, color);
+      // Budget two conservative solids in the controller. The viewer retains the drilled parts.
+      mesh.userData.os = false;
+      if (platen || part.name === "Locating body, C") {
+        const r = platen ? T.table : 108, h = platen ? 30 : 79;
+        mesh.userData.os = new THREE.CylinderGeometry(r, r, h, 48).rotateX(Math.PI/2)
+          .translate(0, 0, (platen ? 0 : -PIVOT-30)-h/2);
+      }
+    }
+    // Encoder markings and provisional readhead. Route services once a motor fits.
     many(table, new THREE.BoxGeometry(0.5, 0.4, 8), M.black, Array.from({ length: 240 }, (_, k) => [127.6 * Math.cos(k / 240 * TAU), 127.6 * Math.sin(k / 240 * TAU), -37]));
     const eye = group(cradle, 0, 0, -PIVOT);
     box(eye, M.black, -18, 129, -47, 18, 143, -31.5).userData.os = false; box(eye, M.optic, 18, 133, -42, 19, 139, -37).userData.os = false;
-    box(eye, M.castingDark, -14, 98, -62, 14, 143, -47).userData.os = false;
+    box(eye, M.castingDark, -14, 108, -62, 14, 143, -47).userData.os = false;
     hose(eye, M.hose, 2.5, [[-18, 136, -40], [-44, 130, -48], [-112, 70, -62], [-150, 24, -66], [-T.arm + 46, 10, -66]]);
     for (let k = 0; k < 8; ++k) {                             // T-slots
       const s = add(table, new THREE.BoxGeometry(108, 10, 1), M.black, 0, 0, 0.1);
@@ -1164,7 +1163,6 @@ void main() {
     for (const r of [60, 90, 120, 150]) add(table, new THREE.TorusGeometry(r, 0.35, 4, 128), M.castingDark, 0, 0, 0).userData.os = false;   // to centre work by eye
     box(table, M.mark, T.table - 12, -3, -31, T.table + 1.5, 3, -4);            // where C zero is
     const work = group(table);
-    many(table, screwHead(5), M.steel, Array.from({ length: 8 }, (_, i) => [45 * Math.cos((i + 0.5) / 8 * TAU), 45 * Math.sin((i + 0.5) / 8 * TAU), -1]));
     const blocks = { block: new Stock.Block(work, false), round: new Stock.Block(work, true), gear: new Stock.GearBlank(work, false), ring: new Stock.GearBlank(work, true), both: new Stock.BothBlank(work), gauge: new Stock.Gauge(work), ball: new Stock.BallGauge(work) };
     const osBlock = new THREE.BoxGeometry(STOCK.block.x, STOCK.block.y, STOCK.block.z); osBlock.translate(0, 0, STOCK.block.z / 2);
     blocks.block.mesh.userData.os = osBlock;

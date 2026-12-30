@@ -33,5 +33,12 @@ if __name__ == "__main__":
                 continue
             size = float(sys.argv[1]) if len(sys.argv)>1 else 42.
             print(state, size, flush=True)
-            result = ms.solve(dict(ms.DESIGN, a_torsion=k, indexed=state == "clamped"), size=size, quiet=True, static_check=check)
+            def both(mesh, v, form, answer, ask, contributions):
+                if state == "clamped":
+                    from mill_clamp_study import study, Path
+                    data = study(mesh, v, form, answer, ask, contributions)
+                    Path("build").mkdir(exist_ok=True)
+                    Path("build/clamp_combined.json").write_text(json.dumps(data, indent=2), encoding="utf8")
+                return check(mesh, v, form, answer, ask)
+            result = ms.solve(dict(ms.DESIGN, a_torsion=k, indexed=state == "clamped"), size=size, quiet=True, static_study=both)
             print(json.dumps(result), flush=True)

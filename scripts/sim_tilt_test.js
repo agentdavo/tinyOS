@@ -12,7 +12,14 @@ const assembly = parts.lines.filter(q => q.part === "trunnion");
 assert.equal(assembly.reduce((n,q) => n + q.n, 0), frame.tilt.parts.length);
 assert.equal(assembly.find(q => q.name === "Servo and fan").n, 2);
 assert.equal(assembly.find(q => q.name === "Flange screw").n, 16);
-assert.equal(assembly.find(q => q.name === "Foot screw").n, 8);
+for (const name of ["Foot stud","Foot washer","Foot nut"]) assert.equal(assembly.find(q=>q.name===name).n,8);
+assert.equal(assembly.find(q=>q.name==="Retainer tie").n,16);
+const cartridge=parts.lines.filter(q=>q.part==="cstage");
+assert.equal(cartridge.reduce((n,q)=>n+q.n,0),frame.tilt.cparts.length);
+for(const [name,n] of [["Inner ring screw",22],["Outer ring screw",21],["Seat tie",8],["Platen screw",8]]) {
+  assert.equal(cartridge.find(q=>q.name===name+", C").n,n);
+}
+assert.ok(frame.tilt.cparts.some(q=>q.role==="rotating" && q.name==="Platen, C"));
 assert.equal(frame.tilt.parts.filter(q => q.role === "belt").length, 2);
 assert.equal(frame.tilt.parts.filter(q => q.role === "servo").length, 2);
 assert.ok(Math.abs(tilt.continuous(0)-150.61)<0.02);

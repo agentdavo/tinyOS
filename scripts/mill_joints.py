@@ -51,9 +51,9 @@ ORDER = {
                "Lay the back plate on them. The mount of the X motor is bolted on after milling.",
                "Drop two ribs and the nut plate over each web, push the web into the bottom plate, then push the foot on from below."],
     "carriage": ["Lay the one-piece saddle flat. Stand the middle rib on the lower tie and fit ties, ribs and cheeks. Stress relieve and finish both rail seats together before bolting on the two ground backers."],
-    "ram": ["Lay the front plate down and stand nose, motor seats and head in it.",
+    "ram": ["Lay the front plate down. Fit the nose, motor seats, both windowed diaphragms and head before closing.",
             "Push the two sides on, then lay the back plate on top."],
-    "cradle": ["Lay one side of the yoke down, stand all skins and ribs in it, and lay the other side on top."],
+    "cradle": ["Fit the skins, ribs and four C compression bars between the U plates. Finish the seat after welding and stress relief. Drill the bars and open the underside for head access."],
 }
 
 

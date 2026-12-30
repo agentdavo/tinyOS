@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Finish-machining only. Drill after stress relief. Dimensions in mm; see Z_ACCESS.md."""
+import mill_plates as p
+
+
+def bores(pieces):
+    for item in pieces:
+        if item.part != "carriage":
+            continue
+        plate = item.name == "Main plate"
+        rail = item.name == "Z saddle backing rail"
+        spacer = item.name == "Spacer of the X block"
+        if not (plate or rail or spacer):
+            continue
+        lo, hi = item.solid.bounding_box
+        def drill(x, z, r, a, b):
+            if lo[0] < x < hi[0] and lo[2] < z < hi[2]:
+                item.solid -= p.rod("y", (x,z), r, a,b)
+        if rail:
+            side = 1 if lo[0]>0 else -1
+            notch = [(side*x,y) for x,y in ((97.5,89),(100,89),(100,125),(90.5,125),(97.5,118))]
+            item.solid -= p.poly(notch,"z",500,440)
+            item.note += ". Cheek side skim 0.5, relieve 6 × 6 for weld. Match drill Ø6.6."
+        if plate:
+            item.note += ". Finish bore 24 Z screws from rear and 30 X spacer ties from front. See Z_ACCESS.md."
+        if spacer:
+            item.note += ". Preassemble 8 M8 × 25 per X block before saddle. Match tap spacer ties."
+        for sign in (-1,1):
+            if plate or rail:
+                for x in (44,84):
+                    for z0,seat in ((573,132),(861,142)):
+                        for dz in (-45,0,45):
+                            drill(sign*x,z0+dz,3.3,89,150)
+                            if plate:
+                                drill(sign*x,z0+dz,6,seat,150)
+            if spacer or plate:
+                for z0 in (459,633):
+                    if spacer:
+                        for x in (52,92,132,172):
+                            for dz in (-23.5,23.5):
+                                drill(sign*x,z0+dz,4.5,148,175)
+                                drill(sign*x,z0+dz,7.5,148,158)
+                    ties = [(x,z0+dz) for x in (128,178) for dz in (-10,10)]
+                    ties.extend([(152,z0-17),(152,z0+17)])
+                    ties.extend([(68,443),(68,475)] if z0==459 else [(68,658)])
+                    for x,z in ties:
+                        if plate:
+                            drill(sign*x,z,4.5,123,150)
+                            drill(sign*x,z,7.5,123,133)
+                        else:
+                            drill(sign*x,z,3.4,148,168)

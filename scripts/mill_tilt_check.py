@@ -15,6 +15,8 @@ def check():
     a = parts()
     assert all(sum(x.role == role for x in a) == 2 for role in ("lock","padIn","padOut","piston"))
     b = p.pieces(ms.DESIGN, joints=True)
+    from mill_c_table import parts as cparts
+    c = cparts()
     errors = []
     tests = 0
     def pair(x,y):
@@ -28,12 +30,18 @@ def check():
         if volume>1e-3:
             print(x.name,y.name,round(volume,2),flush=True)
             errors.append((x.name,y.name))
+    for i,x in enumerate(c):
+        for y in c[:i]:
+            pair(x,y)
+        for y in b:
+            if y.part == "cradle":
+                pair(x,y)
     for i,x in enumerate(a):
         for y in a[:i]:
             pair(x,y)
         for y in b:
             # Fasteners engage tapped holes. Cradle co-rotates with hub.
-            if (x.name,y.name) == ("Foot screw","Seat plate") or (x.name=="Flange screw" and y.part=="cradle"):
+            if (x.name,y.name) == ("Foot stud","Seat plate") or (x.name=="Flange screw" and y.part=="cradle"):
                 continue
             pair(x,y)
     # Include travel to both faces, also checking the floating reaction shell.
