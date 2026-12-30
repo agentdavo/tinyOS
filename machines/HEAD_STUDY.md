@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Four SPS20LR blocks on Z and simplified bridge feet
 
+**Current saddle.** See [the indexed and released results](TRUNNION.md) and
+[the comparison](clamp_study.html). The continuous saddle replaces the split
+plate and four spacers below. The rail positions and stroke are unchanged.
+The vibration study below describes the earlier assembly.
+
 **Gantry update.** Both Y nut plates now have an 8 mm front step.
 See the [assembly, weld and torque checks](Y_ACCESS.md) for the revised
 machining, local compliance change and installation order. The original

@@ -14,7 +14,7 @@ See [the original stiffness comparison](STIFFNESS.md) for the baseline.
 
 ## How it is made
 
-- **Weldments** of laser-cut S355J2 plate for base, two side walls, bridge, X carriage, Z ram and tilting
+- **Weldments** of laser-cut S355J2+N plate for base, two side walls, bridge, X carriage, Z ram and tilting
   cradle, stress relieved before the seats of guides and bearings are milled.
 - **Tabs, slots and notches** on every plate of the six kinds of weldment, so that they hold
   themselves in place before welding: see below.
@@ -72,8 +72,7 @@ left and right, are two weldments of their own that are bolted on.
   5.6 and 3 um. A ring of 150 mm on A would give +/-5.5, if its hood grew with it.
 - **Beside a bought table**: Detron's DTFS-170P, also with torque motors, has a face of 170 mm, turns at
   250 rpm, indexes within 20 and 30 arc seconds, takes 30 kg and clamps with air: 230 Nm on the
-  table and 400 Nm on the tilt, if its list is read in that order. Ours has no clamp on C, and only
-  a brake on one end of A. For heavy cuts it needs both; they are not designed.
+  table and 400 Nm on the tilt, if its list is read in that order. The new design has two indexing clamps on A. C still has no clamp.
 - **Table bearing**: ZKLDF120, 120 x 210 x 40 mm, for up to 3,000 rpm in turning. Schaeffler's catalogue
   (TPI 120) allows 4,300 rpm without load, against 900 for the YRTC120-XL that was here and fits the
   same seat and bolts. It is softer: 1,500 N/µm axially, 400 radially and 5.5 kNm/mrad, against 5,800,

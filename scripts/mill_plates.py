@@ -492,7 +492,7 @@ def z_layout(d):
     """
     if d.get("clear5"):
         top = 990. if d.get("stiff") else 930.
-        return LM, 64., (573., d["upper"]), (166., top-4), top
+        return LM, 64., (573. - d.get("lower_drop", 0.), d["upper"]), (166., top-4), top
     if d.get("z25"):
         return LY, 64., (585., d["upper"]), (166., 926.), 930.
     if d.get("long_z"):
@@ -507,23 +507,39 @@ def carriage(shop, d):
     clear = d.get("clear5")
     stiff = d.get("stiff")
     left, bottom, tie = (-26,423,674) if stiff else (-55,451,666)
+    # Reduced-stroke FE study only. Keep the plate level with the new lower row.
+    drop = d.get("lower_drop", 0.)
+    if drop:
+        bottom = min(bottom, centers[0] - block["L"]/2 - 10)
     window = [[(left,500),(22,500),(22,592),(left,592)]] if clear else []
-    shop.plate(P, "Main plate", c, "y", 124, [(-wide,bottom),(wide,bottom),(wide,716),(-wide,716)],
+    edge = max(W + 16, zr + block["W"]/2 + 2)
+    tw = edge+d["cheek"] if stiff else 100
+    continuous = d.get("box_saddle")
+    t = c if continuous else d["tower"]
+    outline = [(-wide,bottom),(wide,bottom),(wide,716)]
+    if continuous:
+        outline.extend([(tw,716),(tw,986),(-tw,986),(-tw,716)])
+    shop.plate(P, "Main plate", c, "y", 124, outline + [(-wide,716)],
                note="milled after welding, pockets for the X motor's bolts and the Z nut", windows=window)
     for s in (-1, 1):
         for z in (546 - d["rails"], 546 + d["rails"]):
             m = s * d["apart"]
             shop.milled(P, "Spacer of the X block", "x", m - LY["L1"] / 2, m + LY["L1"] / 2, [(124 + c, z - 36), (205 - LY["M"], z - 36), (205 - LY["M"], z + 36), (124 + c, z + 36)], "both faces ground; bolted")
-        for z in centers:
-            m, w, h, y = s * zr, block["W"]/2, block["L1"]/2, 62 + block["M"]
-            shop.milled(P, "Spacer of the Z block", "z", z-h, z+h, [(m-w, y), (m+w, y), (m+w, 124), (m-w, 124)], "both faces ground; bolted")
-    t = d["tower"]
-    edge = max(W + 16, zr + block["W"]/2 + 2)
-    tw = edge+d["cheek"] if stiff else 100
-    shop.rect(P, "Tower plate", t, "y", 124, -tw, 716, tw, 986, note="milled after welding, groove for the Z nut")
+        m, w, h, y = s * zr, block["W"]/2, block["L1"]/2, 62 + block["M"]
+        if continuous:
+            # Bridge the pad lands along Z. Two longitudinal webs straddle a lightening slot.
+            lo, hi = sorted((s*(zr-w), s*edge))
+            shop.milled(P, "Z saddle backing rail", "z", centers[0]-h, centers[1]+h,
+                        [(lo,y),(hi,y),(hi,124),(lo,124)], "ground pair, bolted after stress relief. Finish slot before grinding")
+            shop.pieces[-1].solid -= box(lo+12, y-1, centers[0]+h+10, hi-12, 125, centers[1]-h-10)
+        else:
+            for z in centers:
+                shop.milled(P, "Spacer of the Z block", "z", z-h, z+h, [(m-w, y), (m+w, y), (m+w, 124), (m-w, 124)], "both faces ground; bolted")
+    if not continuous:
+        shop.rect(P, "Tower plate", t, "y", 124, -tw, 716, tw, 986, note="milled after welding, groove for the Z nut")
     for x in (-edge - d["cheek"], edge):
         # Keep the flat edge clear of the closed magazine shutter at full Y.
-        shop.rect(P, "Cheek", d["cheek"], "x", x, 124 - d["flange"], 441 if stiff else bottom, 124, 934 if stiff else 716)
+        shop.rect(P, "Cheek", d["cheek"], "x", x, 124 - d["flange"], 441 if stiff and not drop else bottom, 124, 934 if stiff else 716)
     # Above the bridge there is room to go deep.
     shop.rect(P, "Tie", 15, "z", tie, -wide, 124 + c, wide, 230)
     shop.rect(P, "Tie, upper", 15, "z", 971, -100, 124 + t, 100, 170)
@@ -556,7 +572,7 @@ def carriage(shop, d):
     if shop.cut:
         shop.pieces[-1].solid -= rod("z", (0, Z_SCREW), 16, Z_THREAD[0] - 25, Z_THREAD[0] - 7) + rod("z", (0, Z_SCREW), 11, Z_THREAD[0] - 8, Z_THREAD[0])
     for x in (-85.5, -7.5, 70.5):
-        shop.plate(P, "Tower rib", 15, "x", x, [(124 + c, tie+15), (230, tie+15), (230, 716), (170, 971), (124 + t, 971), (124 + t, 716), (124 + c, 716)])
+        shop.plate(P, "Tower rib", 15, "x", x, [(124 + c, tie+15), (230, tie+15), (230, 716), (170, 971), (124 + t, 971)] + ([] if t == c else [(124 + t, 716), (124 + c, 716)]))
     for x in (-wide, wide - 15):
         shop.plate(P, "Side gusset", 15, "x", x, [(124 + c, tie+15), (225, tie+15), (165, 716), (124 + c, 716)])
     cut = [box(L - 105 - 165, 114 + c, 506, wide + 1, 125 + c, 586),
@@ -620,6 +636,10 @@ def cradle(shop, d):
     knee, foot = KNEE + 0.4 * k, m - 0.6 * k
     out = [(-X, top), (-X, KNEE), (-m, low), (m, low), (X, KNEE), (X, top)]
     inn = [(X - k, top), (X - k, knee), (foot, low + f), (-foot, low + f), (-X + k, knee), (-X + k, top)]
+    if d.get("reinforced"):
+        # Integral corner haunches on both U profiles, retaining existing box skins.
+        half = [(X-k,top), (X-k,knee), (165,knee), (110,-118), (110,low+f)]
+        inn = half + [(-x,z) for x,z in reversed(half)]
     for y in (-w, w - s):
         shop.plate(P, "Side of the yoke", s, "y", y, up(out + inn))
     a, b, Q = -w + s, w - s, PIVOT

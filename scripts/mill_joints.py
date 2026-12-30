@@ -50,7 +50,7 @@ ORDER = {
     "bridge": ["Lay the front plate on its face and stand ribs, ends, top and bottom in it.",
                "Lay the back plate on them. The mount of the X motor is bolted on after milling.",
                "Drop two ribs and the nut plate over each web, push the web into the bottom plate, then push the foot on from below."],
-    "carriage": ["Lay main plate and tower plate on their backs side by side; stand the middle rib on the lower tie, then push ties, ribs and cheeks in."],
+    "carriage": ["Lay the one-piece saddle flat. Stand the middle rib on the lower tie and fit ties, ribs and cheeks. Stress relieve and finish both rail seats together before bolting on the two ground backers."],
     "ram": ["Lay the front plate down and stand nose, motor seats and head in it.",
             "Push the two sides on, then lay the back plate on top."],
     "cradle": ["Lay one side of the yoke down, stand all skins and ribs in it, and lay the other side on top."],

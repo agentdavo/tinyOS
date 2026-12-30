@@ -21,15 +21,53 @@ assert.throws(() => tilt.continuous(101), RangeError);
 const cut = tilt.screen(100,300,.16);
 assert.equal(cut.rpm,600);
 assert.ok(cut.loose > 11 && cut.locked < 0.54);
-assert.ok(cut.hold > 465 && cut.hold < 467);
+assert.ok(cut.hold > 930 && cut.hold < 934);
+assert.ok(Math.abs(cut.locked - 0.27075) < 1e-6);
 assert.equal(tilt.screen(100,500,.16).loose,null);
-assert.equal(tilt.screen(0,1800,.08).locked,null);
+assert.equal(tilt.screen(0,4200,.08).locked,null);
 assert.ok(fe.clamped[120][1] > fe.released[120][1]);
 assert.ok(fe.released[120][1] < fe.released[70][1]);
 const sim = read("sim.html");
+const raw = sim.match(/id="aRates" type="application\/json">([^<]+)/)[1];
+const rates = JSON.parse(raw);
+const frameBudget = JSON.parse(read("frame.html").match(/id="flexData">([^<]+)/)[1]);
+const study = JSON.parse(read("clamp_study.html").match(/id="results">([^<]+)/)[1]);
+assert.deepEqual(frameBudget,study.combined.budget);
+for (const state of ["released", "clamped"]) {
+  const xy = rates[state];
+  assert.equal(xy.length, 2);
+  const row = study[state === "clamped" ? "combined" : state];
+  for (const [i, value] of xy.entries()) {
+    const k = 1/(1/fe[state][120][i] + 1/fe.psc40.side);
+    assert.ok(Math.abs(k-value)<.000001);
+    assert.ok(Math.abs(1000/row.motion[i]-k)<.003);
+  }
+}
+const fields = {};
 tilt.panel({getElementById(id) {
   assert.ok(sim.includes('id="' + id + '"'));
-  return {addEventListener() {}, value: 0};
+  return fields[id] ||= {addEventListener(_, fn) { this.input = fn; },
+    value: ({aSpeed: 50, aLoad: 300, aMu: .16})[id], textContent: id === "aRates" ? raw : ""};
 }});
+assert.ok(fields.aStiffness.textContent.includes(rates.clamped[0].toFixed(2)));
+fields.aLoad.value = 500;
+fields.aLoad.input();
+assert.ok(fields.aMotion.textContent.includes((500/rates.clamped[1]).toFixed(2)));
 assert.ok(sim.indexOf("sim_tilt.js") < sim.indexOf('src="sim.js"'));
+global.THREE = require("../machines/vendor/three.min.js");
+const mill = require("../machines/sim_mill.js").build(new THREE.Scene(), null);
+for (const closed of [true,false]) {
+  mill.indexClamp(closed);
+  const counts = {};
+  mill.root.traverse(mesh => {
+    const role = mesh.userData.tiltRole;
+    if (!["padIn","padOut","yoke","piston","lock"].includes(role)) return;
+    mesh.geometry.computeBoundingBox();
+    const side = Math.sign(mesh.geometry.boundingBox.min.x);
+    counts[role] = (counts[role] || 0) + 1;
+    const offset = role === "padIn" || role === "yoke" ? .2 : -.2;
+    assert.equal(mesh.position.x, closed && role !== "lock" ? side * offset : 0);
+  });
+  assert.deepEqual(counts, {padIn:2, padOut:2, yoke:4, piston:2, lock:2});
+}
 console.log("PASS twin A geometry, parts, FE data, drive curve, clamp slip and load panel");

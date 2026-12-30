@@ -3,13 +3,17 @@
 import math
 from netgen.occ import Vec
 import mill_structure as ms
-from mill_trunnion import parts, motor, C, length, count, pitch, R, r, p
+from mill_trunnion import parts, ring, axis, motor, C, length, count, pitch, R, r, p
+
+
+MOVING = ("padIn", "yoke", "padOut", "piston")
 
 
 def check():
     assert abs(length(C)-count*pitch)<1e-8
     print("Centre",C,"pinion",motor,"wrap",180-2*math.degrees(math.asin((R-r)/C)),flush=True)
     a = parts()
+    assert all(sum(x.role == role for x in a) == 2 for role in ("lock","padIn","padOut","piston"))
     b = p.pieces(ms.DESIGN, joints=True)
     errors = []
     tests = 0
@@ -34,10 +38,14 @@ def check():
             pair(x,y)
     # Include travel to both faces, also checking the floating reaction shell.
     for item in a:
-        if item.role in ("padIn","yoke","padOut","piston"):
-            item.solid=item.solid.Move(Vec(.2 if item.role in ("padIn","yoke") else -.2,0,0))
+        if item.role in MOVING:
+            outward = math.copysign(.2, item.solid.center.x)
+            item.solid = item.solid.Move(Vec(outward if item.role in ("padIn", "yoke") else -outward, 0, 0))
+        elif item.role == "lock":
+            s = math.copysign(1, item.solid.center.x)
+            item.solid = ring(axis, 86, 84, 275*s, 289*s)
     for x in a:
-        if x.role in ("padIn","yoke","padOut","piston"):
+        if x.role in MOVING + ("lock",):
             for y in a:
                 if x is not y:
                     pair(x,y)

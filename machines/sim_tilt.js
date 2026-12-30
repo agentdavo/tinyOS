@@ -17,22 +17,29 @@ const TiltStudy = (() => {
   function screen(rpm, load, mu, arm = 95) {
     const steady = continuous(rpm);
     const cut = load * arm / 1000;
-    const hold = 2 * mu * force * 0.074;
+    const hold = 4 * mu * force * 0.074; // two friction faces on each of two ends
     // Worst gravity from assumed 20 kg load plus nominal cradle, adverse sign.
-    const demand = 64 + 20 * 9.81 * 0.1 + cut;
+    const demand = 65.5 + 20 * 9.81 * 0.1 + cut;
     // Incremental A-only error. Ignore ideal position recovery and all other springs.
     const error = k => 1000 * arm * cut / k;
     return {steady, hold, demand, rpm: rpm * ratio,
       loose: demand + 3 <= steady / 1.1 ? error(240000) : null,
-      locked: demand <= hold ? error(5120000) : null,
+      locked: demand <= hold ? error(10000000) : null,
       tension: (demand + 3) * 0.55 / pitchRadius};
   }
   function panel(doc) {
     const get = id => doc.getElementById(id);
+    const rates = JSON.parse(get("aRates").textContent);
+    const xy = a => "X " + a[0].toFixed(2) + " · Y " + a[1].toFixed(2);
+    get("aStiffness").textContent = "Released " + xy(rates.released) + " N/µm. Indexed " +
+      xy(rates.clamped) + " N/µm. Target 20 N/µm on both axes.";
     function update() {
       const n = +get("aSpeed").value, f = +get("aLoad").value;
       const result = screen(n, f, +get("aMu").value);
       const fmt = v => v === null ? "over capacity" : v.toFixed(1) + " µm";
+      get("aMotion").textContent = result.locked === null ? "Indexed grip exceeded." :
+        "Indexed deflection at " + f + " N, one direction at a time · " + xy(rates.clamped.map(k => f/k)) +
+        " µm. Target ≤ " + (f/20).toFixed(2) + " µm.";
       get("aValues").textContent = n + " rpm at A  ·  " + result.rpm + " motor rpm  ·  " + f + " N cut";
       get("aFree").textContent = "Moving · " + (result.demand+3).toFixed(1) + " N·m needed / " +
         (result.steady/1.1).toFixed(1) + " available at 55/45 sharing. A deflection " + fmt(result.loose) + ".";

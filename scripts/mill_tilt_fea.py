@@ -33,5 +33,5 @@ if __name__ == "__main__":
                 continue
             size = float(sys.argv[1]) if len(sys.argv)>1 else 42.
             print(state, size, flush=True)
-            result = ms.solve(dict(ms.DESIGN, a_torsion=k), size=size, quiet=True, static_check=check)
+            result = ms.solve(dict(ms.DESIGN, a_torsion=k, indexed=state == "clamped"), size=size, quiet=True, static_check=check)
             print(json.dumps(result), flush=True)

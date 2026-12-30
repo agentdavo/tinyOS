@@ -1120,14 +1120,14 @@ void main() {
     const cradle = group(root, 0, 0, PIVOT), pinions = group(base, 0, ...T.pinion), clamp = [];
     const appearance = { bearing: M.rail, shaft: M.steel, bolt: M.black, wheel: M.ground, encoder: M.brass,
       pinion: M.steel, belt: M.hose, servo: M.castingDark, seal: M.black, guard: M.clear, piston: M.copper,
-      padIn: M.brakeOpen, padOut: M.brakeOpen, yoke: M.ground };
+      padIn: M.brakeOpen, padOut: M.brakeOpen, yoke: M.ground, collar: M.steel, lock: M.copper };
     for (const part of T.parts) {
       const role = part.role, rotates = ["shaft", "bolt", "wheel", "encoder"].includes(role);
       const mesh = cast(rotates ? cradle : role === "pinion" ? pinions : base, part, rotates ? -PIVOT : 0, appearance[role]);
       mesh.userData.tiltRole = role;
       if (role === "pinion") mesh.geometry.translate(0, -T.pinion[0], -T.pinion[1]);
       if (role === "guard") mesh.castShadow = false;
-      if (["padIn", "padOut", "piston", "yoke"].includes(role)) clamp.push({mesh, role});
+      if (["padIn", "padOut", "piston", "yoke", "lock"].includes(role)) clamp.push({mesh, role, side: Math.sign(part.p[0])});
       mesh.userData.os = false;
       if (role === "servo" || (role === "fixed" && Math.abs(part.p[0]) <= 38500)) {
         mesh.geometry.computeBoundingBox();
@@ -1144,7 +1144,7 @@ void main() {
     for (const x of [-16, 0, 16]) { const c = rod(cradle, M.steel, 6, -4, 10); point(c, VX.clone().negate()); c.position.set(-34, -T.motor - 3, T.floor + 25 + x * 0.75); c.userData.os = false; }
     for (const [k, m] of [[-1, M.hose], [0, M.hose], [1, M.copper]]) {
       const z = T.floor + 25 + k * 12;
-      hose(cradle, m, 4, [[-42, -T.motor - 3, z], [-66, -T.motor + 1, z + 2], [-112, -62, z + 14], [-146, -26 + k * 10, z + 40], [-T.arm + 46, -14 + k * 14, -44]]);
+      hose(cradle, m, 4, [[-42, -T.motor - 3, z], [-66, -T.motor + 1, z + 2], [-112, -56, z + 14], [-146, -26 + k * 10, z + 40], [-T.arm + 46, -14 + k * 14, -44]]);
     }
     box(cradle, M.castingDark, -T.arm + 45, -36, -58, -T.arm + 52, 22, -30).userData.os = false;
 
@@ -1467,8 +1467,12 @@ void main() {
         beam.lamps.forEach((l) => l.material.color.setHex(!s.mains ? 0x333333 : broken ? 0xff3322 : 0x33dd66).convertSRGBToLinear());
       },
       indexClamp(closed) {
-        for (const {mesh, role} of clamp) {
-          mesh.position.x = closed ? (role === "padIn" || role === "yoke" ? 0.2 : -0.2) : 0;
+        for (const {mesh, role, side} of clamp) {
+          if (role === "lock") {
+            mesh.material = closed ? M.brakeShut : M.copper;
+            continue;
+          }
+          mesh.position.x = closed ? side * (role === "padIn" || role === "yoke" ? 0.2 : -0.2) : 0;
           if (role.startsWith("pad")) mesh.material = closed ? M.brakeShut : M.brakeOpen;
         }
       },

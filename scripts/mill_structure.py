@@ -80,12 +80,12 @@ BASELINE = {
 FIRST_CLEAR = dict(BASELINE, clear5=True, long_x=True, simple_legs=True, locating=True, upper=801.,
                    ramw=82., front_extent=110., ram=10., back=16., nose_plate=30., motor_seat=15.)
 DESIGN = dict(FIRST_CLEAR, stiff=True, upper=861., rails=87., back=20., cheek=16., front_extent=104.,
-              nut_relief=8.)
+              nut_relief=8., reinforced=True, twin_index=True, box_saddle=True, tower=25.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
 STEEL = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.0015)
-WELDED = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.002)      # S355, stress relieved
+WELDED = (210e3, 0.30, 7.85e-9, 11.5e-6, 0.002)      # S355J2+N, stress relieved
 MINERAL = (35e3, 0.22, 2.35e-9, 12.5e-6, 0.012)      # polymer concrete cast into the steel
 # Stiffness of the bought parts, N/um: across the layer, sideways, and how much they damp.
 # Guides of size 25, preloaded: vertical, sideways. THK prints curves for the SPS25LR with the
@@ -188,8 +188,9 @@ def build(d, bare=False):
         for z in centers:
             layers[f"z{s}{z}"] = (box(s * zr - rw, 62 + up, z - half, s * zr + rw, 62 + up + THIN, z + half), "y", "z", Z_BLOCK, drive["z"] / 4)
     # Equivalent journal faces. Left NU floats axially. Both ends
-    # transmit drive torque. The dry clamp is on the right. See the directional law in solve().
-    for name, a, k in (("aL", -STUB, (0.01,480)), ("aR", STUB-4, (223,500))):
+    # transmit drive torque. Credit independent axial locks only while indexed.
+    lock = 500. if d.get('twin_index') and d.get('indexed', True) else 0.
+    for name, a, k in (("aL", -STUB, (0.01+lock,480)), ("aR", STUB-4, (223+lock,500))):
         layers[name] = (rod("x", (0, PIVOT), 45, a, a+4) - rod("x", (0, PIVOT), 20, a-1, a+5), "x", None, k, 0)
     layers["c"] = (rod("z", (0, 0), plates.C_R, -32, -30), "z", None, C_BEARING, 0)
     return parts, layers
@@ -209,12 +210,15 @@ def layer_law(solid, across, travel, k, drive):
     return m
 
 
-def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, spectrum=False):
+def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, spectrum=False, static_study=None, study_support=None):
     import ngsolve as ng
     import scipy.sparse as sp
     import scipy.sparse.linalg as sla
     ng.ngsglobals.msg_level = 0
     parts, layers = build(d)
+    # Optional sensitivity cases can modify this run's solids and layers in memory.
+    if study_support is not None:
+        study_support(parts, layers)
     law, mass = {}, {}
     solids = []
     for name, (own, m) in parts.items():
@@ -268,7 +272,9 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
         # of radial and tangential moduli) without locking A in torsion.
         y, z = ng.y, ng.z - PIVOT
         shear = 0
-        for n, kt in (("aL", 120000.), ("aR", d.get("a_torsion", 5.0e6))):
+        right = d.get("a_torsion", 5e6 if d.get("indexed", True) else 120000.)
+        left = d.get("a_left_torsion", right if d.get("twin_index") else 120000.)
+        for n, kt in (("aL", left), ("aR", right)):
             # K [Nm/rad] = k [N/um] * mean squared radius [mm²]
             tangent = kt / ((45**2 + 20**2) / 2)
             radial = layers[n][3][1]
@@ -311,6 +317,12 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
     # force and its reaction, and by reciprocity they read any other load's answer.
     unit = [ng.CoefficientFunction(tuple(1.0 if j == i else 0.0 for j in range(3))) for i in range(3)]
     ask = [form(e / area["nose"] * v * ng.ds("nose") - e / area["face"] * v * ng.ds("face")) for e in unit]
+    if static_study is not None:
+        def contributions(g):
+            # Unit-load strain work by material, converted from mm/N to µm/kN.
+            values = ng.Integrate(energy(g, g), mesh, region_wise=True)
+            return {k: float(x) * 1e6 for k, x in zip(mesh.GetMaterials(), values)}
+        return static_study(mesh, v, form, answer, ask, contributions)
     if static_check is not None:
         return static_check(mesh, v, form, answer, ask)
     shape = [answer(f) for f in ask]                   # mm for 1 N

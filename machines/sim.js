@@ -564,7 +564,7 @@
     preview.disabled = now - stillSince < 500 || !s.mains;
     const locked = preview.checked && !preview.disabled;
     mill.indexClamp(locked);
-    text($("aState"), (locked ? "Indexed preview" : "Clamp released") +
+    text($("aState"), (locked ? "Both clamps and axial locks seated" : "Both clamps and locks released") +
       (s.brake_a_closed ? " · holding brake on" : " · holding brake off") +
       " · one simulated A output");
   }

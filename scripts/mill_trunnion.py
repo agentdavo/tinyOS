@@ -107,8 +107,8 @@ def parts():
             add("Foot screw", p.rod("z",(s*x,y),6.0,-107,-67)+p.rod("z",(s*x,y),9,-67,-55),
                 "M12 × 40 socket head","Use a low-profile 10 mm hex tool from the side. Fit before covers.")
         shaft = ann(40,bore,244,248)+ann(66,bore,248,270)+ann(45,bore,270,294)+ann(40,bore,294,end)+ann(35,bore,end,end+32)
+        shaft += ann(82,66,260,270)
         if s>0:
-            shaft += ann(82,66,260,270)
             shaft += ann(27.5,0,370,478)
         else:
             shaft += ann(27.5,0,348,478)
@@ -119,7 +119,7 @@ def parts():
             add("Flange screw",ring((y,z),5,0,s*229,s*259)+ring((y,z),8,0,s*259,s*269),
                 "M10 × 30 socket head","Ø112 PCD. Fit from the outside before installing bearing and housing.","bolt")
         add(label+" flanged journal",shaft,"42CrMo4 QT, ground seats",
-            "Integral Ø164 × 10 dry rotor" if s>0 else "Ø40 service passage for the C motor and cooling", "shaft","turned")
+            "Integral Ø164 × 10 dry rotor" if s>0 else "Integral Ø164 × 10 dry rotor, Ø40 service passage for the C motor and cooling", "shaft","turned")
         if s>0:
             for i in (294,316):
                 add("Locating bearing",ann(62.5,40,i,i+22),"SKF 7016 ACD · 25° · P4A","Order a matched DB pair. Preload class A for screening.","bearing")
@@ -133,14 +133,22 @@ def parts():
         if s<0:
             add("Output encoder",ann(57.5,27.5,389,399),"RESA30 Ø115 envelope","Independent output position. Reserve a separate receiver.","encoder")
             add("Readhead",p.box(-402,-16,84,-386,16,97),"BiSS-C head envelope","Final read gap from supplier drawing.","seal")
-    # Annular, opposed, dry friction faces. Floating reaction shell is
-    # torque keyed to the fixed cartridge and self-centres on the rotor.
-    add("Split reaction cheek",ring(axis,89,67,249,257),"Steel, two halves","Fit after bolting the shaft.","yoke","turned")
-    add("Clamp bridge",ring(axis,89,84,257,282)+ring(axis,89,46,282,283.6)+ring(axis,89,73,283.6,289.6),
-        "Steel annular yoke","Axial float and torque keys required. Seal, drain and monitor release.","yoke","turned")
-    for x,role in ((257,"padIn"),(270.2,"padOut")):
-        add("Dry friction ring",ring(axis,81,67,x,x+2.8),"Ø162/134 × 2.8","Replaceable lining. Verify dry friction, wear and shear stiffness.",role)
-    add("Apply piston",ring(axis,78,64,273,279),"Ø156/128 annular piston","35 bar applied, spring return. Hydraulic ports and seals omitted.","piston","turned")
+        # Annular, opposed, dry friction faces. Floating reaction shell is
+        # torque keyed to the fixed cartridge and self-centres on the rotor.
+        add("Split reaction cheek",ann(89,67,249,257),"Steel, two halves","Fit after bolting the shaft.","yoke","turned")
+        bridge = (ann(89,84,257,271) + ann(89,82,271,273) + ann(84,82,273,274)
+                  + ann(84,80,274,282) + ann(84,46,282,283.6) + ann(84,73,283.6,289.6))
+        add("Clamp bridge",bridge,
+            "Steel annular yoke","Axial float and torque keys required. Seal, drain and monitor release.","yoke","turned")
+        for x,role in ((257,"padIn"),(270.2,"padOut")):
+            add("Dry friction ring",ann(81,67,x,x+2.8),"Ø162/134 × 2.8","Replaceable lining. Verify dry friction, wear and shear stiffness.",role)
+        add("Apply piston",ann(78,64,273,279),"Ø156/128 annular piston","35 bar applied, spring return. Hydraulic ports and seals omitted.","piston","turned")
+        # Independent contraction sleeve grips the centred yoke OD after pad seating.
+        # Released clearance shown. Seals, torque keys and pressure feed omitted.
+        add("Axial lock sleeve",ann(86,84.05,275,289),"Split sleeve, Ø168.10 released",
+            "Contract onto the seated bridge. Vent before pad release. Verify thrust and slip.","lock","turned")
+        add("Axial lock housing",ann(90,86,274,290),"Cartridge-mounted pressure collar",
+            "Anchor to cartridge corners. Detail split, pressure chamber and mounting before manufacture.","collar","turned")
     # Twin mirrored pinion cartridges. X increases outboard in this loop.
     for s in (-1,1):
         def slab(a,b):

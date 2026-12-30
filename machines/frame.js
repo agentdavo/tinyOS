@@ -8,8 +8,18 @@
   const { lines, shapes, groups, order, result, spindle, design } = Parts;
   const text = (tag, s, cls) => { const e = document.createElement(tag); e.textContent = s; if (cls) e.className = cls; return e; };
   const f1 = (v) => v.toFixed(1), whole = (v) => Math.round(v).toLocaleString("en");
-  const material = (q) => (q.kind === "bought" ? "" : q.kind === "turned" ? (q.part === "spindle" ? "steel, see note" : "S355J2")
-    : /stainless/.test(q.note) ? "1.4301" : q.kind === "sheet" ? "DC01" : "S355J2");
+  function material(q) {
+    if (q.stock.includes("42CrMo4 QT")) return "42CrMo4+QT";
+    if (q.stock.includes("42CrMo4")) return "42CrMo4";
+    if (q.stock.includes("Normalised C45")) return "C45+N";
+    if (q.kind === "bought") return "";
+    if (q.part === "spindle" && q.kind === "turned") return "steel, see note";
+    if (/stainless/.test(q.note)) return "1.4301";
+    if (q.kind === "sheet") return "DC01";
+    if ((q.kind === "plate" && q.t >= 6) || q.stock.startsWith("S355,")) return "S355J2+N";
+    if (q.part === "trunnion") return "grade pending";
+    return "S355J2";
+  }
   const sizeOf = (q) => (q.kind === "plate" || q.kind === "sheet" ? `${q.t} × ${f1(q.size[0])} × ${f1(q.size[1])}`
     : q.kind === "section" ? `${q.stock}, ${f1(q.size[0])} long` : q.kind === "turned" || q.kind === "milled" ? `${q.stock}, ${f1(q.t)} long` : q.stock);
 
@@ -61,6 +71,37 @@
     centre[part] = b.getCenter(new THREE.Vector3());
   }
   let shown = "", chosen = -1, dirty = true;
+  // Unit-force strain energy totals. Each colour represents an entire load path.
+  const budget = JSON.parse($("flexData").textContent);
+  const loadGroup = q => {
+    if (q.part === "bought") {
+      if (/^(Block|Rail|Ballscrew|Nut), [XYZ]$/.test(q.name)) return q.name.slice(-1) + " guides and drive";
+      if (q.name.endsWith(", C")) return "C table and bearing";
+    }
+    return ({ram:"Ram and spindle housing", spindle:"PSC 40 shaft", bridge:"Bridge",
+      base:"Base", walls:"Walls, rails, feet and residual", carriage:"Carriage", cradle:"Cradle",
+      trunnion:"A interfaces"})[q.part];
+  };
+  const colours = ["#286b92","#389e9b","#b4bd62","#e39935","#c24532"];
+  const heat = colours.map(color => new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide}));
+  const axis = () => $("flex").value === "Y" ? 1 : 0;
+  const band = k => Math.min(4, Math.floor(Math.max(0,budget[k][axis()])/4));
+  function showBudget() {
+    const a = axis(), f = +$("force").value;
+    $("load").textContent = f + " N";
+    const rows = Object.entries(budget).sort((p,q) => q[1][a]-p[1][a]);
+    const total = rows.reduce((s,p) => s + p[1][a],0);
+    $("movement").textContent = "Indexed " + (a ? "Y" : "X") + " · " + (total*f/1000).toFixed(2) +
+      " µm at spindle face · target ≤ " + (f/20).toFixed(2) + " µm";
+    $("contributions").replaceChildren(...rows.map(([name, pair]) => {
+      const tr = document.createElement("tr"), cell = text("td",name);
+      cell.style.borderLeft = "10px solid " + colours[band(name)];
+      cell.style.paddingLeft = "8px";
+      tr.append(cell, text("td",(pair[a]*f/1000).toFixed(2)+" µm","n"),text("td",f1(100*pair[a]/total)+"%","n"));
+      return tr;
+    }));
+    $("flexLoad").hidden = $("contributionTable").hidden = !$("flex").value;
+  }
   const move = new THREE.Vector3();
   $("cabin").addEventListener("change", () => fit());
   function place() {
@@ -72,7 +113,10 @@
       move.copy(p.mid).sub(centre[p.q.part]).multiplyScalar(p.q.part === "bought" ? 0 : wide * (one ? 1.1 : 0.55));
       if (p.q.part === "spindle") move.set(0, 0, move.z * 1.6);
       p.mesh.position.copy(p.out).multiplyScalar(far).add(move);
-      p.mesh.material = p.i === chosen ? picked : own(p.q);
+      const key = loadGroup(p.q);
+      const mapped = $("flex").value && budget[key];
+      p.mesh.material = p.i === chosen ? picked : mapped ? heat[band(key)] : own(p.q);
+      if ($("flex").value && !shown && !mapped && p.i !== chosen) p.mesh.visible = false;
     }
     dirty = true;
   }
@@ -161,6 +205,9 @@
     row.classList.add("on");
     if (scroll) row.scrollIntoView({ block: "center" });
     box.append(text("h2", `${q.id}  ${q.name}`), text("p", `${q.n} × ${sizeOf(q)}${material(q) ? ", " + material(q) : ""}${q.kg ? `, ${q.kg} kg each` : ""}`));
+    const key = loadGroup(q);
+    if ($("flex").value && budget[key]) box.append(text("p", key + " · " + f1(budget[key][axis()]) +
+      " µm/kN for the whole group", "note"));
     if (q.flat.length) {
       box.append(pattern(q));
       if (q.folds.length) box.append(text("p", "Fold lines from the lower edge: " + q.folds.map(([v, a]) => `${v} mm (${Math.abs(a)}° ${a > 0 ? "up" : "down"})`).join(", "), "note"));
@@ -216,6 +263,8 @@
     if (design.clear5) {
       fact("Z guides", design.stiff ? "4 × THK SPS20LR · 2 × 820 mm rails · 128 mm across · 288 mm between blocks" :
         "4 × THK SPS20LR · 2 × 760 mm rails · 128 mm across · 228 mm between blocks");
+      if (design.box_saddle) fact("Z saddle", "One 25 mm plate · two ground 34 mm backers · 370 mm travel · 5.75 mm remaining per end");
+      if (design.twin_index) fact("A axis", "Two dry clamps · two axial locks · four integral cradle haunches");
       fact("Bridge attachment", "Three plates per side · two SPS25LR blocks per Y rail");
     }
     if (result.clamped && result.released) {
@@ -257,11 +306,13 @@
   // ----- controls
   $("group").append(new Option("the whole machine", ""), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
   $("group").onchange = () => { shown = $("group").value; choose(-1); fit(); };
+  $("flex").onchange = () => { showBudget(); choose(-1); fit(); };
+  $("force").oninput = showBudget;
   $("apart").oninput = place; $("apart").onchange = fit;
   $("fit").onclick = fit;
   $("cut").onchange = () => {
     renderer.localClippingEnabled = $("cut").checked;
-    for (const m of [...Object.values(mats), picked, edgeMat]) m.clippingPlanes = $("cut").checked ? [plane] : null;
+    for (const m of [...Object.values(mats), ...heat, picked, edgeMat]) m.clippingPlanes = $("cut").checked ? [plane] : null;
     dirty = true;
   };
   $("csv").onclick = () => {
@@ -288,5 +339,7 @@
   const want = new URLSearchParams(location.search);
   if (groups[want.get("show")]) { shown = want.get("show"); $("group").value = shown; }
   if (want.has("apart")) $("apart").value = want.get("apart");
+  if (["X","Y"].includes(want.get("flex"))) $("flex").value = want.get("flex");
+  showBudget();
   draw(); choose(-1); fit();
 })();
