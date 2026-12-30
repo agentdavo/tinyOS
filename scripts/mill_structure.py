@@ -81,7 +81,8 @@ FIRST_CLEAR = dict(BASELINE, clear5=True, long_x=True, simple_legs=True, locatin
                    ramw=82., front_extent=110., ram=10., back=16., nose_plate=30., motor_seat=15.)
 PRE_SUPPORT = dict(FIRST_CLEAR, stiff=True, upper=861., rails=87., back=20., cheek=16., front_extent=104.,
               nut_relief=8., reinforced=True, twin_index=True, box_saddle=True, tower=25.)
-DESIGN = dict(PRE_SUPPORT, ribbed_ram=True, c_seat=True, c_annulus=True, ram=12.)
+PRE_PAD = dict(PRE_SUPPORT, ribbed_ram=True, c_seat=True, c_annulus=True, ram=12.)
+DESIGN = dict(PRE_PAD, pad_extension=15.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
@@ -745,14 +746,16 @@ def main():
         d[k] = v if isinstance(d[k], str) else type(d[k])(float(v))
     if q.step:
         os.makedirs(q.step, exist_ok=True)
+        from netgen.occ import Compound
         list_ = plates.pieces(d)
         if d.get("c_seat"):
             import mill_c_table as ct
-            from netgen.occ import Compound
             ct.floor_bores(list_)
             import mill_saddle
             mill_saddle.bores(list_)
             Compound([i.solid for i in ct.parts()]).WriteStep(os.path.join(q.step, "cstage.step"))
+        Compound([i.solid for i in list_ if i.part == "magazine cover"]).WriteStep(
+            os.path.join(q.step, "magazine.step"))
         for name in SHOWN[:8]:
             group = list_
             if name == "bridge" and d.get("nut_relief"):
@@ -768,7 +771,6 @@ def main():
                         part -= rod("z", (s*x, y), 5.1, JOINT-21, JOINT+1)
             part.WriteStep(os.path.join(q.step, name + ".step"))
         import mill_trunnion as tr
-        from netgen.occ import Compound
         Compound([i.solid for i in tr.parts()]).WriteStep(os.path.join(q.step, "trunnion.step"))
     if q.mesh:
         write_mesh(d, q.mesh)

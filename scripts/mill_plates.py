@@ -353,9 +353,20 @@ def walls(shop, d):
         a, b = rng(WALL, HALF)
         shop.rect(P, "Joint plate", t, "z", JOINT, a, 92, b, 700, [(side * x, y, 6.75) for x in BOLT_X for y in BOLT_Y] + [(side * PIN_X, y, 5.9) for y in PIN_Y] if shop.gap else [],
                   "milled after stress relief and filling; twenty hexagon bolts M12 x 50, 10.9, and two pins of 12, their holes reamed in the same clamping")
-        shop.rect(P, "Rail pad", d["pad"], "z", pad, a, -150, b, 700, note="milled with its shoulder while the wall stands on its joint face and pins")
+        edge = HALF + d.get("pad_extension", 0)
+        if edge > HALF:
+            # Same wall, screw and rail datums. Keep the bearing land to X401
+            # and carry the entire 88 mm motor plate on an integral local ear.
+            face = y_thread(d)[1] + MOTOR["y"]
+            outer = Y_SCREW + 44
+            outline = [(WALL,-150),(edge,-150),(edge,face-35),(outer,face-25),
+                       (outer,face),(edge,face),(edge,700),(WALL,700)]
+            shop.plate(P, "Rail pad", d["pad"], "z", pad, [(side*x,y) for x,y in outline],
+                       note="One piece with rear ear. Finish rail shoulder and both bearing lands together. Mill 3 deep outboard of X±324 over Y0 to 494.")
+        else:
+            shop.rect(P, "Rail pad", d["pad"], "z", pad, a, -150, b, 700, note="milled with its shoulder while the wall stands on its joint face and pins")
         if d.get("clear5"):
-            u, v = rng(324, HALF+1)
+            u, v = rng(324, edge+1)
             shop.pieces[-1].solid -= box(u, 0, TOP-3, v, 494, TOP+1)
     # Bearings and motor of the Y screws stand on the pad beside the blocks, screwed from above.
     y0, y1 = y_thread(d)
@@ -715,7 +726,7 @@ LEVER = [(-8, 6), (8, 8), (14, -20), (18, -60), (36, -72.5), (_T[0][0], -72.5), 
 GUIDE = 17.5, 29.5, 34.0
 GUIDE_POSTS = [(s * x, CHAIN_LOW - 23) for s in (-1, 1) for x in (60, 180)] + [(s * (CHAIN_X + WHEEL + 23), z) for s in (-1, 1) for z in (232,)] + [(s * 92, CHAIN_ROW + 23) for s in (-1, 1)]
 INNER_POSTS = [(s * 110, CHAIN_LOW + 14) for s in (-1, 1)] + [(s * (CHAIN_X + WHEEL - 14), 345) for s in (-1, 1)] + [(s * 80, CHAIN_ROW - 14) for s in (-1, 1)]
-MAG_X, MAG_Y, MAG_Z = 350.0, 1014.0, (91.0, 604.0)    # the housing of the magazine; its roof clears the pot's cylinder, which stands over the widest tool of the top row
+MAG_X, MAG_Y, MAG_Z = 360.0, 1014.0, (85.0, 604.0)    # the housing of the magazine; its roof clears the pot's cylinder, which stands over the widest tool of the top row
 
 
 def rack(shop):
@@ -806,13 +817,40 @@ def covers(shop, d):
     shop.fold("shutter", "Upper leaf of the shutter", 2, "x", [(331, 431), (341, 431), (341, 304)], -246, 246, note="stainless")
     shop.fold("shutter lower", "Lower leaf of the shutter", 2, "x", [(346, 310), (346, 160), (356, 160)], -246, 246, note="stainless")
     m, y1, (z0, z1) = MAG_X, MAG_Y, MAG_Z
-    for s in (-1, 1):
-        shop.plate("magazine cover", "Side of the magazine", 2, "x", m if s > 0 else -m - 2, [(700, z0), (y1, z0), (y1, z1), (700, z1), (700, 452), (730, 452), (730, 328), (700, 328)])
-        # The Y motors reach into its lower corners, where nothing of the chain comes.
-        shop.fold("magazine cover", "Recess for the Y motor", 2, "z", [(s * 319, 712), (s * 319, 729), (s * m, 729)], 328, 452)
-        for z in (326, 452):
-            shop.rect("magazine cover", "End of the recess", 2, "z", z, *sorted((s * 318, s * m))[:1], 712 if z < 400 else 700, sorted((s * 318, s * m))[1], 730)
-        shop.plate("magazine cover", "Front of the magazine", 2, "y", 712, [(s * x, z) for x, z in ((54, 463), (262, 463), (318, 355), (318, 452), (m, 452), (m, z1 - 2), (54, z1 - 2))], [(s * CHAIN_X, CHAIN_Z[1], 36)] if CHAIN_Z[1] + 36 > 463 else (), "over the plate of the chain")
+    P = "magazine cover"
+    for s in (-1,1):
+        side = m if s > 0 else -m-2
+        # Leave a step over the electrical roof. The first removable blade
+        # clears the motor laterally. The second slides towards -Y first.
+        holes = [(y,z,2.25) for y in (739,753) for z in (320,460)]
+        shop.plate(P, "Side of the magazine", 2, "x", side,
+                   [(700,91),(770,91),(770,z0),(y1,z0),(y1,z1),(700,z1),
+                    (700,452),(770,452),(770,328),(700,328)], holes,
+                   "Seal to the trough. Four M4 clearance holes for service straps. Check captive hardware inside.")
+        def span(lo, hi):
+            return (lo,hi) if s>0 else (-hi,-lo)
+        shop.rect(P, "Inner cheek of Y recess", 2, "x", span(318,320)[0], 712,328,731.5,452)
+        for z in (326,452):
+            shop.rect(P, "End of the recess", 2, "z", z, span(318,m)[0], 712 if z<400 else 700,
+                      span(318,m)[1],734)
+        shop.rect(P, "Y service blade", 2, "y", 732, span(318,m+2)[0],328.5,span(318,m+2)[1],451.5,
+                  note="Join to the front insert and strap. Withdraw outwards before moving the rear insert.")
+        for front, y, lo, hi in ((True,739,734,745),(False,753,745.5,769.5)):
+            which = "front" if front else "rear"
+            shop.rect(P, "Y service insert, "+which, 2, "x", side, lo,328.5,hi,451.5,
+                      note="Join to matching strap. Allow for the seal. Slide rear insert 10 mm forward before lifting out sideways.")
+            shop.rect(P, "Y service strap, "+which, 2, "x", span(m+2,m+4)[0],
+                      732 if front else 745.5,312,745 if front else 761,468,
+                      [(y,z,2.25) for z in (320,460)], "Removable. Two M4 into captive hardware. Check head, flange and seal.")
+        valve = [[(-101,517),(-59,517),(-59,576),(-101,576)]] if s<0 else []
+        sensor = [(PITCH+12,504.5,10)] if s>0 else []
+        shop.plate(P, "Front of the magazine", 2, "y", 712,
+                   [(s*x,z) for x,z in ((54,463),(262,463),(318,355),(318,454),(m,454),(m,z1-2),(54,z1-2))],
+                   sensor, "Valve window on left. Index switch opening on right. Seal both penetrations.", valve)
+        front = shop.pieces[-1]
+        front.slots = front.windows[:]  # cover sheets have no automatic weld tabs
+        if not shop.cut and sensor:
+            front.solid -= rod("y",(PITCH+12,504.5),10,711,715)
     shop.rect("magazine cover", "Roof of the magazine", 2, "z", z1 - 2, -m, 712, m, y1)
     shop.fold("magazine cover", "Floor of the magazine", 2, "x", [(713, z0 + 13), (y1 - 6, z0 + 2), (y1 - 6, z0 - 10)], -m, m, note="stainless; falls to the rear: what drips from the tools runs off behind the electric cabinet, into the tank")
 

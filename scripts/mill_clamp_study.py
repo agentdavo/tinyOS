@@ -61,13 +61,15 @@ def rigid_table(parts, layers):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("state", choices=["single", "dual", "short", "haunch", "axial", "limit", "previous", "reference", "combined"])
+    parser.add_argument("state", choices=["single", "dual", "short", "haunch", "axial", "limit", "previous", "reference", "pre_pad", "combined"])
     state = parser.parse_args().state
     Path("build").mkdir(exist_ok=True)
     cfg = dict(ms.PRE_SUPPORT, reinforced=False, twin_index=False, box_saddle=False, tower=20.)
     support = None
     if state == "combined":
         cfg = dict(ms.DESIGN)
+    elif state == "pre_pad":
+        cfg = dict(ms.PRE_PAD)
     elif state in ("reference", "previous"):
         cfg = dict(ms.PRE_SUPPORT, c_annulus=state == "reference")
     elif state == "limit":

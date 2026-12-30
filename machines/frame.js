@@ -112,8 +112,20 @@
     "Drive hub, C":143, "Inner ring screw, C":-95, "ZKLDF120 inner, C":50,
     "Outer ring screw, C":80, "ZKLDF120 outer, C":0, "Locating body, C":-195,
     "Torque motor reserve, C":-112, "Seat tie, C":-280};
+  // Show the cover removal path with the enclosure sides and screws off.
+  // Keep the motor installed. An axial pull would run into the roller track.
+  const servicePart = q => ["magazine cover", "cabin back"].includes(q.part) ||
+    ["Servo motor, Y", "Mount of the Y motor", "Rail pad", "Guide of the rollers", "Plate of the chain"].includes(q.name);
+  const accent = color => new THREE.MeshStandardMaterial({color, side: THREE.DoubleSide});
+  const frontInsert = accent(0x198a8d), rearInsert = accent(0x3569a4), track = accent(0xdb8031);
   function place() {
     const f = $("apart").value / 100, one = shown && shown !== "bought";
+    const service = shown === "service", stage = $("serviceStage");
+    stage.hidden = !service;
+    $("motionLabel").textContent = service ? "Cover removal" : "Pull apart";
+    if (service) stage.textContent = f < .4 ? "1 / Withdraw the green front insert sideways" :
+      f < .6 ? "2 / Slide the blue rear insert 10 mm forward" :
+      f < 1 ? "3 / Withdraw the rear insert sideways" : "Roller guide in orange · motor withdrawal limited to 11.8 mm";
     // First the assemblies part, then their pieces.
     const far = one ? 0 : Math.min(1, f * 1.6), wide = one ? f : Math.max(0, (f - 0.35) / 0.65);
     for (const p of pieces) {
@@ -125,6 +137,20 @@
       const key = loadGroup(p.q);
       const mapped = $("flex").value && budget[key];
       p.mesh.material = p.i === chosen ? picked : mapped ? heat[band(key)] : own(p.q);
+      if (service) {
+        const name = p.q.name;
+        p.mesh.visible = servicePart(p.q);
+        p.mesh.position.set(0,0,0);
+        if (name.startsWith("Y service")) {
+          const rear = name.endsWith("rear");
+          const slide = Math.max(0, Math.min(1, (f - .4) / .2));
+          const pull = Math.max(0, (f - (rear ? .6 : 0)) / .4);
+          p.mesh.visible = pull < 1;
+          p.mesh.position.set(Math.sign(p.mid.x)*105*pull, rear ? -10*slide : 0, 0);
+          if (p.i !== chosen) p.mesh.material = rear ? rearInsert : frontInsert;
+        }
+        if (name === "Guide of the rollers" && p.i !== chosen) p.mesh.material = track;
+      }
       if ($("flex").value && !shown && !mapped && p.i !== chosen) p.mesh.visible = false;
     }
     dirty = true;
@@ -137,6 +163,10 @@
     const half = Math.atan(Math.tan(camera.fov / 360 * Math.PI) * Math.min(1, camera.aspect));
     orbit.target.copy(c);
     camera.position.set(-0.62, -1, 0.5).normalize().multiplyScalar(r / Math.sin(half) * (shown ? 1.15 : 0.95)).add(c);
+    if (shown === "service") {
+      orbit.target.set(380,730,390);
+      camera.position.set(1,-.74,.42).normalize().multiplyScalar(158 / Math.sin(half)).add(orbit.target);
+    }
     orbit.update();
     dirty = true;
   }
@@ -224,7 +254,7 @@
       box.append(b);
     }
     if (q.note) box.append(text("p", q.note, "note"));
-    if (shown && shown !== q.part) { shown = q.part; $("group").value = shown; fit(); } else place();
+    if (shown && shown !== q.part && !(shown === "service" && servicePart(q))) { shown = q.part; $("group").value = shown; fit(); } else place();
   }
 
   // ----- the tables
@@ -313,7 +343,7 @@
   }
 
   // ----- controls
-  $("group").append(new Option("the whole machine", ""), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
+  $("group").append(new Option("the whole machine", ""), new Option("Y motor access", "service"), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
   $("group").onchange = () => { shown = $("group").value; choose(-1); fit(); };
   $("flex").onchange = () => { showBudget(); choose(-1); fit(); };
   $("force").oninput = showBudget;
@@ -321,7 +351,7 @@
   $("fit").onclick = fit;
   $("cut").onchange = () => {
     renderer.localClippingEnabled = $("cut").checked;
-    for (const m of [...Object.values(mats), ...heat, picked, edgeMat]) m.clippingPlanes = $("cut").checked ? [plane] : null;
+    for (const m of [...Object.values(mats), ...heat, frontInsert, rearInsert, track, picked, edgeMat]) m.clippingPlanes = $("cut").checked ? [plane] : null;
     dirty = true;
   };
   $("csv").onclick = () => {
@@ -346,7 +376,7 @@
     if (hit) choose(pieces.find((p) => p.mesh === hit.object).i, true);
   });
   const want = new URLSearchParams(location.search);
-  if (groups[want.get("show")]) { shown = want.get("show"); $("group").value = shown; }
+  if (groups[want.get("show")] || want.get("show") === "service") { shown = want.get("show"); $("group").value = shown; }
   if (want.has("apart")) $("apart").value = want.get("apart");
   if (["X","Y"].includes(want.get("flex"))) $("flex").value = want.get("flex");
   showBudget();

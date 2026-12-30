@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # The frame and the spindle of the browser machine
 
-> Current design · [A and C fit review](FITS.md) · [Z mounting sequence](Z_ACCESS.md) · [Current static estimates](TRUNNION.md#static-estimates). The historical vibration and mass comparisons below predate the ribbed ram and C cartridge.
+> Current design · [Y bearing seats and magazine](Y_SUPPORT.md) · [A and C fit review](FITS.md) · [Z mounting sequence](Z_ACCESS.md) · [Current static estimates](TRUNNION.md#static-estimates). The historical vibration and mass comparisons below predate the ribbed ram and C cartridge.
 
 A design study in CAD (Open CASCADE), with a finite element model of the whole
 machine. Nobody has built it. [Pull it apart on screen](https://agentdavo.github.io/tinyOS/machines/frame.html):
@@ -296,7 +296,7 @@ X and the two of Y are 32 x 5 mm, Z is 20 x 5. Each is held at its motor and flo
   beside it, as guide block and cable chain pass there, so its front bolts go through the bottom of the bore.
   The motor is 87 mm square, and the blocks and feet run past it. So the screws stand 83 mm beside the
   rails, 13 more than for a NEMA 23; the outer 13 mm of the mount hang over the edge of the wall. The motors reach
-  into a recess in each lower corner of the magazine's cover, where nothing of the chain comes.
+  into a recess in each lower corner of the magazine cover. The roller guide limits withdrawal to 11.8 mm with both service inserts out.
 - **X**: one milled block, 72 mm wide, bolted to the face of the bridge between the guide blocks. The
   carriage passes over it with a groove of 10 mm in its main plate. The plate for the motor is 88 mm wide and
   stands behind the end of the bridge, 2 mm beyond where the blocks get to. For this motor the enclosure is

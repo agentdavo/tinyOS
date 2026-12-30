@@ -1,6 +1,6 @@
 # A axis with two 6:1 belts
 
-Design study for the 340 mm table. Read the [bearing, fit and assembly review](FITS.md) and [Z screw access sequence](Z_ACCESS.md) first. Use [the assembly](frame.html?show=trunnion) to inspect the parts and [the simulator](sim.html#view=a) to vary cut force, speed and friction. [STEP](cad/trunnion.step) is a packaging model. The assembly is **not released for manufacture or powered motion**.
+Design study for the 340 mm table. Read the [bearing, fit and assembly review](FITS.md) and [Z screw access sequence](Z_ACCESS.md) first. Open the [section through both bearing carriers](a_section.svg) to identify the disc, yoke, pulley and bearing envelopes. Use [the assembly](frame.html?show=trunnion) to inspect the parts and [the simulator](sim.html#view=a) to vary cut force, speed and friction. [STEP](cad/trunnion.step) is a packaging model. The assembly is **not released for manufacture or powered motion**.
 
 ## Choice of drive
 
@@ -79,7 +79,7 @@ A at zero, head centred. Quadratic NGSolve solids at nominal 42 mm maximum mesh 
 
 The former twin-clamp study gave 13.13 / 13.25 N/µm indexed at 120 mm. Re-running that steel with a corrected annular C bearing layer gives 13.36 / 13.50 N/µm. With the same bearing model, revising the ram, saddle and C seat improves X / Y by 2.5 / 2.8 percent. The corrected support distributes the 1,500 N/µm axial spring over radii 60–105 mm. Its tilt stiffness is 5.48 MN·m/rad compared with 4.13 for the previous solid layer. See [fit review](FITS.md) for the source and limitations.
 
-The bare frame gives 16.270 / 16.532 N/µm at 120 mm. Achieving 20 including the PSC 40 spring requires 26.03 before adding the spindle. A 1 kN load still gives 73.0 / 72.1 µm against a 50 µm target. The [comparison](clamp_study.html) separates the assumptions from the steel changes. The 150 mm stroke reduction trial is excluded.
+The bare frame gives 16.271 / 16.532 N/µm at 120 mm. Achieving 20 including the PSC 40 spring requires 26.03 before adding the spindle. A 1 kN load still gives 73.0 / 72.1 µm against a 50 µm target. The [comparison](clamp_study.html) separates the assumptions from the steel changes. The 150 mm stroke reduction trial is excluded.
 
 See the [X](frame.html?flex=X) and [Y](frame.html?flex=Y) unit-load energy contributions. The model includes the shifted tower ribs but excludes individual fastening holes, local reliefs, welds, joint opening, actual ring and motor internals and clamp hardware. The measured compliance of these interfaces could change the ranking.
 
