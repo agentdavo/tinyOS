@@ -143,7 +143,7 @@ state.tool_held = 1;
 if (part === "change" || part === "arm") {
 // The change: the arm to the tools, down, half a turn round, up and away. The table may
 // stand at any angle.
-state.shutter = state.rear_shutter = 1000;
+state.shutter = 1000;
 // The longest that miniOS lets into the magazine.
 const C = CHANGER, most = 80, longest = library.filter((t) => t.length + most <= C.longest).reduce((a, b) => (b.length > a.length ? b : a));
 if (longest.length + most !== C.longest) throw new Error(`no tool of ${C.longest} mm to try`);
@@ -157,10 +157,9 @@ const change = (arm, low, held, a = 0) => {
   for (const l of ["base", "Y", "shutter"]) check("magazine", l, at);
   if (low === 1) for (const l of ["spindle", "magazine"]) check("arm", l, at);
 };
-// Both gates must be completely open before either jaw enters the transfer zone.
+// The linked screen must be completely open before either jaw enters the transfer zone.
 if (part === "change") for (let i=0;i<=10;i++) {
-  state.shutter = Math.min(1000,110*i);
-  state.rear_shutter = 100*i;
+  state.shutter = 100*i;
   change(0,0,{});
 }
 if (part === "arm") {
@@ -191,7 +190,7 @@ const inPocket = (i) => {
   pots[i].traverse(m => {if (m.isMesh && !m.isInstancedMesh) meshes.push(m);});
   return meshes;
 };
-Object.assign(state,{tool_held:0,shutter:1000,rear_shutter:1000,pockets: Array(CHANGER.pockets).fill(0)});
+Object.assign(state,{tool_held:0,shutter:1000,pockets: Array(CHANGER.pockets).fill(0)});
 if (part === "round") for (let step=0; step<8; ++step) {
   pose(0,0,300,0,0,0,step/8);
   for(let i=0;i<pots.length;i++){

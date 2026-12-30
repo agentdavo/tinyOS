@@ -52,7 +52,7 @@
   // Where each assembly goes when the machine is pulled apart; bought parts go with
   // the axis they belong to.
   const away = { cstage: [0, -760, 510], trunnion: [0, -930, -140], base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
-    conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "shutter lower": [0, 260, -60], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], "cabin floor": [0, -900, -420], "cabin front": [0, -1350, 0],
+    conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], "cabin floor": [0, -900, -420], "cabin front": [0, -1350, 0],
     "cabin left": [-420, 0, 0], "cabin right": [420, 0, 0], "cabin top": [0, 0, 950], "cabin back": [0, 1250, 200], "cabin door": [0, -1600, 0], "cabin seals": [0, -1475, 0], spindle: [620, -1000, 700] };
   const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
   const pieces = shapes.map((s) => {
@@ -118,6 +118,24 @@
   const servicePart = q => ["Nut housing","Housing screw","Foot","Carrier pad","Inner cheek","Heel","Foot spine","Block, Y","Rail, Y","Nut, Y","Ballscrew, Y","Nut screw, Y"].includes(q.name);
   const accent = color => new THREE.MeshStandardMaterial({color, side: THREE.DoubleSide});
   const frontInsert = accent(0x198a8d), rearInsert = accent(0x3569a4), track = accent(0xdb8031);
+  // Windowed assembly view. The two centre edges have 196 mm of travel.
+  let cycle=0;
+  function stopScreen(){
+    cancelAnimationFrame(cycle); cycle=0;
+    $("screenPlay").textContent="Cycle screen";
+  }
+  $("screenPlay").onclick=()=>{
+    if(cycle) return stopScreen();
+    const start=performance.now();
+    $("screenPlay").textContent="Pause";
+    function tick(now){
+      const t=Math.min(1,(now-start)/4000);
+      $("apart").value=Math.round(100*Math.min(1,t*2.5,(1-t)*2.5));
+      place();
+      if(t<1)cycle=requestAnimationFrame(tick);else stopScreen();
+    }
+    cycle=requestAnimationFrame(tick);
+  };
   function place() {
     const f = $("apart").value / 100, one = shown && shown !== "bought";
     const bed = shown === "supports";
@@ -125,6 +143,11 @@
     stage.hidden = !(service || bed);
     if (bed) stage.textContent = "Outer skins and slopes hidden · orange ledge ribs under A · blue ribs under side walls";
     $("motionLabel").textContent = service ? "Explode housing" : bed ? "Lift seat plates" : "Pull apart";
+    $("screenControls").hidden=shown!=="shutter";
+    if(shown==="shutter"){
+      $("motionLabel").textContent="Open screen";
+      $("screenLimits").textContent=(f===1?"OPEN":f===0?"SHUT":"MOVING")+" · "+(f*196).toFixed(1)+" mm";
+    }
     if (service) stage.textContent = "Exploded view · assemble the feet first, then the housing, then the nut";
     // First the assemblies part, then their pieces.
     const far = one ? 0 : Math.min(1, f * 1.6), wide = one ? f : Math.max(0, (f - 0.35) / 0.65);
@@ -134,6 +157,13 @@
       if (p.q.part === "spindle") move.set(0, 0, move.z * 1.6);
       if (p.q.part === "cstage") move.set(0,0,(cLift[p.q.name]||0)*wide*(one?1:.5));
       p.mesh.position.copy(p.out).multiplyScalar(far).add(move);
+      if(shown==="shutter"){
+        const x=p.mid.x, n=p.q.name;
+        // The drive carriage follows the right leading edge. Its wiper mate follows the left.
+        const travel=n==="Front screen"?Math.sign(x)*49*(4-Math.floor(Math.abs(x)/49)):
+          n==="Screen carriage"?196:n==="Centre wiper"?-196:0;
+        p.mesh.position.set(travel*f,0,0);
+      }
       const key = loadGroup(p.q);
       const mapped = $("flex").value && budget[key];
       p.mesh.material = p.i === chosen ? picked : mapped ? heat[band(key)] : own(p.q);
@@ -338,10 +368,10 @@
 
   // ----- controls
   $("group").append(new Option("the whole machine", ""), new Option("Y nut housings", "service"), new Option("Lower bed supports", "supports"), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
-  $("group").onchange = () => { shown = $("group").value; choose(-1); fit(); };
+  $("group").onchange = () => { stopScreen(); shown = $("group").value; choose(-1); fit(); };
   $("flex").onchange = () => { showBudget(); choose(-1); fit(); };
   $("force").oninput = showBudget;
-  $("apart").oninput = place; $("apart").onchange = fit;
+  $("apart").oninput = () => { stopScreen(); place(); }; $("apart").onchange = fit;
   $("fit").onclick = fit;
   $("cut").onchange = () => {
     renderer.localClippingEnabled = $("cut").checked;

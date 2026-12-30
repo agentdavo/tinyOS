@@ -758,7 +758,8 @@ def write_page(d, r, name):
             "Finish the seats together. Fit and torque the gantry to the Y blocks before fitting the saddle, shutters and sides."])
     if d.get("nine"):
         out["design"] = dict(d,carriage=30)
-        out["groups"] = dict(GROUPS, shutter="Front screen", **{"shutter lower":"Rear screen"})
+        out["groups"] = dict(GROUPS, shutter="Linked front screen")
+        del out["groups"]["shutter lower"]
         out["order"]["bridge"] = [
             "Fixture the two 30 mm rail plates and step. Fit the eight ribs and both end webs before closing the box.",
             "Finish both seats and the Y feet together. Centre the 760 mm rails with 8 mm margins.",

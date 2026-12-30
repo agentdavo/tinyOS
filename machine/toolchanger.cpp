@@ -26,10 +26,10 @@ enum Step : size_t {
     Swap, ArmRaise, Clamp, ArmBack, Close, Leave, kSteps
 };
 constexpr const char* kText[kSteps] = {
-    "STOPPING THE SPINDLE", "RAISING Z", "TO THE CHANGE POSITION", "OPEN BOTH SCREENS",
+    "STOPPING THE SPINDLE", "RAISING Z", "TO THE CHANGE POSITION", "OPEN FRONT SCREEN",
     "SPINDLE TO THE ARM", "ARM TO THE TOOLS", "UNCLAMPING", "ARM DOWN WITH THE TOOLS",
     "SWAPPING", "ARM UP", "CLAMPING", "ARM TO ITS PARK PLACE",
-    "CLOSE BOTH SCREENS", "RAISING Z"};
+    "CLOSE FRONT SCREEN", "RAISING Z"};
 constexpr const char* kPath = "system/machine/magazine.cfg";
 constexpr size_t kX = 0, kY = 1, kZ = 2;
 constexpr int32_t kNear = 200;                               // 0.02 mm or degrees
@@ -68,18 +68,13 @@ bool still(size_t axis) noexcept {
     return state == motion::TrajState::Holding || state == motion::TrajState::Idle;
 }
 bool all_still() noexcept { return still(kX) && still(kY) && still(kZ) && still(chain()) && still(it().arm_axis); }
-bool screen(bool rear, bool open) noexcept {
-    const auto& ch = it();
-    const bool a = on(rear ? ch.rear_open : ch.door_opened);
-    const bool b = on(rear ? ch.rear_shut : ch.door_shut);
+bool screen(bool open) noexcept {
+    const bool a = on(it().door_opened), b = on(it().door_shut);
     return a != b && a == open;
 }
-bool shut() noexcept { return screen(false, false) && screen(true, false); }
-bool screens(bool open) noexcept {
-    const bool front = output(it().door, open);
-    const bool rear = output(it().rear, open);
-    return front && rear;
-}
+bool shut() noexcept { return screen(false); }
+bool wet() noexcept { return on("coolant_flood") || on("coolant_mist"); }
+bool command_screen(bool open) noexcept { return (!open || !wet()) && output(it().door, open); }
 
 // Diameter of a tool, mm. The library's counts too: a radius edited in the table does not make
 // a face mill any smaller.
@@ -201,7 +196,7 @@ const char* Service::start(uint16_t tool) noexcept {
         if (a.fault_latched || !a.enabled || !a.drive || !a.drive->live()) return "the drives are off";
     }
     if (!parked() || !arm_up()) return "the arm is not up and parked";
-    if (!shut()) return "both screens must be shut";
+    if (!shut()) return "front screen must be shut";
     if (workprobe::g_service.on()) workprobe::g_service.abort();       // no radio in the magazine
     target_     = two ? 0 : tool;
     then_       = two ? tool : 0;
@@ -252,11 +247,12 @@ uint16_t Service::pocket_tool() const noexcept {
 float Service::arm() const noexcept { return present() ? at(it().arm_axis) : 0.0f; }
 bool Service::clamp_open() const noexcept { return present() && !closed(); }
 bool Service::closed() const noexcept { return !on(it().unclamped) && (on(it().clamped) || (it().empty[0] != '\0' && on(it().empty))); }
-bool Service::door_open() const noexcept { return present() && screen(false, true) && screen(true, true); }
-const char* Service::screen_state(bool rear) const noexcept {
-    if (screen(rear, true)) return "OPEN";
-    if (screen(rear, false)) return "SHUT";
-    return on(rear ? it().rear_open : it().door_opened) ? "FAULT" : "MOVING";
+bool Service::screen_shut() const noexcept { return present() && shut(); }
+bool Service::door_open() const noexcept { return present() && screen(true); }
+const char* Service::screen_state() const noexcept {
+    if (screen(true)) return "OPEN";
+    if (screen(false)) return "SHUT";
+    return on(it().door_opened) ? "FAULT" : "MOVING";
 }
 bool Service::arm_up() const noexcept { return on(it().arm_up) && !on(it().arm_down); }
 bool Service::arm_locked() const noexcept { return it().arm_locked[0] == '\0' || on(it().arm_locked); }
@@ -291,12 +287,12 @@ void Service::watch_transfer() noexcept {
     const bool indexing = !still(chain());
     const bool transfer = (working && s >= ToHeight && s <= ArmBack) || !still(ch.arm_axis) || !parked();
     const char* fault = nullptr;
-    if ((on(ch.door_opened) && on(ch.door_shut)) || (on(ch.rear_open) && on(ch.rear_shut)))
+    if (on(ch.door_opened) && on(ch.door_shut))
         fault = "contradictory screen switches";
     else if (on(ch.arm_up) && on(ch.arm_down))
         fault = "contradictory arm switches";
     else if (indexing && (!parked() || !arm_up() || !shut()))
-        fault = "index requires parked arm and shut screens";
+        fault = "index requires parked arm and shut front screen";
     else if (transfer && (!in_line() || indexing))
         fault = "carrier moved: no pocket_in_line";
     else if (transfer && !door_open())
@@ -347,14 +343,14 @@ const char* Service::by_hand(Hand what) noexcept {
     switch (what) {
         case Hand::PocketBack:
         case Hand::PocketOn: {
-            if (!home || !raised || !shut()) return "park and raise arm, shut both screens";
+            if (!home || !raised || !shut()) return "park and raise arm, shut front screen";
             const size_t n = toolpods::g_service.pod(ch.pod)->station_count;
             return turn_to((pocket() - 1 + (what == Hand::PocketOn ? 1 : n - 1)) % n) ? nullptr : kRefused;
         }
         case Hand::ArmPark: {
             if (!raised) return "lift the arm first";
             if (home) return nullptr;
-            if (!door_open() || !in_line() || !still(chain())) return "open both screens and align carrier";
+            if (!door_open() || !in_line() || !still(chain())) return "open front screen and align carrier";
             // Away from the tools only backwards, or the jaws drag them along.
             const bool second = angle > (ch.grip + ch.swap) * 0.5f;
             const float to = second ? park2() : ch.park, tools = second ? ch.swap : ch.grip;
@@ -365,7 +361,7 @@ const char* Service::by_hand(Hand what) noexcept {
             return m.move_smooth(ch.arm_axis, counts(to)) ? nullptr : kRefused;
         }
         case Hand::ArmTools:
-            if (!door_open() || !in_line() || !still(chain())) return "open both screens and align carrier";
+            if (!door_open() || !in_line() || !still(chain())) return "open front screen and align carrier";
             if (!reach && !clear_of_arm()) return kAway;
             // With what it holds, half a turn; or on from where a change was given up.
             if (lowered && !arm_locked()) return "the jaws are not locked: lift the arm again";
@@ -373,20 +369,21 @@ const char* Service::by_hand(Hand what) noexcept {
             if (!raised) return "lift the arm first";
             if (grip) return nullptr;
             if (!home) return kPark;
-            if (!in_line() || !door_open()) return "check carrier and screens";
+            if (!in_line() || !door_open()) return "check carrier and screen";
             return m.move_smooth(ch.arm_axis, counts(near(angle, ch.park) ? ch.grip : ch.swap)) ? nullptr : kRefused;
         case Hand::ArmDown:
         case Hand::ArmUp:
             if (!grip) return "bring the arm to the tools first";
-            if (!in_line() || !door_open()) return "check carrier and screens";
+            if (!in_line() || !door_open()) return "check carrier and screen";
             if (reach ? !(on(ch.unclamped) && !on(ch.clamped)) : !clear_of_arm()) return reach ? "unclamp the tool first" : kAway;
             if (what == Hand::ArmDown) known_.store(false, std::memory_order_release);
             return output(ch.lower, what == Hand::ArmDown) ? nullptr : kWired;
         case Hand::DoorOpen:
         case Hand::DoorShut:
+            if (what == Hand::DoorOpen && wet()) return "M9 before opening screen";
             if (ch.door[0] == '\0') return "there is no shutter";
             if (!home || !raised) return kPark;
-            return screens(what == Hand::DoorOpen) ? nullptr : kWired;
+            return command_screen(what == Hand::DoorOpen) ? nullptr : kWired;
         case Hand::Clamp:
         case Hand::Unclamp:
             // What it held falls, or stays in the arm.
@@ -405,7 +402,7 @@ const char* Service::nudge(float degrees) noexcept {
     if (m.estop_latched() || m.stop_active() || m.hold_active()) return "the machine is stopped";
     if (!motion::Kernel::cycle_permitted()) return motion::Kernel::cycle_refusal();
     if (!arm_up()) return "lift the arm first";
-    if (!door_open() || !in_line() || !still(chain())) return "open both screens and align carrier";
+    if (!door_open() || !in_line() || !still(chain())) return "open front screen and align carrier";
     if (!all_still()) return "an axis is off, or moving";
     const float to = static_cast<float>(m.axis(ch.arm_axis).commanded_position) / static_cast<float>(motion::COUNTS_PER_UNIT) + degrees;
     // Only round its places: anywhere else there is nothing to teach, and much to hit.
@@ -474,7 +471,7 @@ bool Service::enter() noexcept {
             return motion::g_motion.set_axis_velocity(spindle(), 0);
         case RaiseZ:       return move(kZ, ch.z_safe);
         case ToPosition:   return shut() && arm_up() && parked() && move(kX, ch.x) && move(kY, ch.y) && turn_to(station_);
-        case Open:         return in_line() && still(chain()) && screens(true);
+        case Open:         return in_line() && still(chain()) && command_screen(true);
         case ToHeight:     return move(kZ, ch.z);
         case ArmIn:        return arm_up() && in_line() && door_open() && swing(other_ ? ch.swap : ch.grip);
         case Unclamp:      return output(ch.unclamp, true);
@@ -485,7 +482,7 @@ bool Service::enter() noexcept {
         case ArmRaise:     return output(ch.lower, false);
         case Clamp:        return output(ch.unclamp, false);
         case ArmBack:      return arm_up() && swing(other_ ? ch.park : park2());
-        case Close:        return in_line() && arm_up() && parked() && screens(false);
+        case Close:        return in_line() && arm_up() && parked() && command_screen(false);
         case Leave:        return move(kZ, ch.z_safe);
         default:           return false;
     }
@@ -601,7 +598,7 @@ void Service::tick() noexcept {
     if (s == StopSpindle && spindlelock::g_service.state() == spindlelock::State::Failed) { stop(spindlelock::g_service.problem()); return; }
     if (now_us() <= until_us_) return;
     const auto& ch = it();
-    const char* missing = s == ToPosition ? ch.in_line : s == Open ? (!in_line() ? ch.in_line : screen(false, true) ? ch.rear_open : ch.door_opened) : s == Close ? (screen(false, false) ? ch.rear_shut : ch.door_shut)
+    const char* missing = s == ToPosition ? ch.in_line : s == Open ? (!in_line() ? ch.in_line : ch.door_opened) : s == Close ? ch.door_shut
                         : s == Unclamp ? ch.unclamped : s == Clamp ? ch.clamped : s == ArmLower ? (on(ch.arm_down) ? ch.arm_locked : ch.arm_down) : s == ArmRaise ? ch.arm_up : nullptr;
     if (!missing) return;
     char why[48];

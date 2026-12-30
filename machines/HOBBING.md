@@ -1,9 +1,16 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Rotating hob and spindle–table synchronisation
 
-Open [spur](sim.html#demo=shape&view=work) or [helix](sim.html#demo=shape_helix&view=work)
-and choose **Hobbing · T18**. The button also works from other demos.
-The normal START button operates the selected main program.
+Select **Rotating hob** from the demo menu or run the [spur](sim.html#demo=hob&view=hob&run=1&speed=10)
+or [6° helix](sim.html#demo=hob_helix&view=hob&run=1&speed=10) at 10×. **Hob contact** frames the
+extended T18 C4 holder and the raised blank. These simulations use 45 m/min
+(286 rpm), rough and finish feeds of 1 and 0.6 mm per work revolution and
+20 µm normal finishing stock. The blank shows the ideal generating envelope
+at each layer based on measured pose during synchronised feed. It does
+not resolve individual gash impacts, runout or profile errors.
+
+**Hobbing · T18** opens the separate setup study with the selected demo
+parameters. From other demos it opens with the slower 34 m/min defaults.
 The hob dialog has a dedicated controller. **Calculate** updates the geometry, phase law, feed, times
 and program together. **Run miniOS** executes that program on a dedicated
 WebAssembly controller, with the Curvic coupling released. Stop it or close
@@ -36,7 +43,7 @@ use an external gear of normal module 2, pressure angle 20° and face width
 4 mm. Check all values against the drawing and tool certificate. A photograph
 cannot establish the bore, starts, module, pressure angle or lead.
 
-The following is the default 6° program. The spur version uses J0 on M81.
+The following is the slower default 6° setup program. The spur version uses J0 on M81.
 
 ```gcode
 M85 P1
@@ -180,8 +187,8 @@ and [skiving forces](https://eprints.whiterose.ac.uk/id/eprint/174381/1/machines
 
 | C45 program | Cycle s | Motor S / C N·m | Cut S / C N·m | S drop rpm | Phase / limit µm |
 |---|---:|---:|---:|---:|---:|
-| demo_hob | 1139.65 | 4.408 / 1.393 | 4.004 / 0.538 | 0.811 | 0.237 / 10.001 |
-| demo_hob_helix | 1140.80 | 4.408 / 1.777 | 4.010 / 0.916 | 0.810 | 0.227 / 9.999 |
+| demo_hob | 439.20 | 8.406 / 2.216 | 7.878 / 1.059 | 1.863 | 0.461 / 10.001 |
+| demo_hob_helix | 440.25 | 8.396 / 2.979 | 7.868 / 1.798 | 1.869 | 0.446 / 9.999 |
 | demo_gear | 377.15 | 0.695 / 9.683 | 1.140 / 9.197 | 0.310 | 1.284 / 2.853 |
 | demo_ring | 108.50 | 1.244 / 3.523 | 0.931 / 2.343 | 0.146 | 0.399 / 2.619 |
 

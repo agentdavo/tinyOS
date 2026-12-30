@@ -575,6 +575,43 @@ const SimStock = ((Gear, Heat, Shape) => {
     }
   }
 
+  // Ideal generating envelope on a raised mandrel. The controller supplies
+  // the actual pose and synchronisation. This is not per-gash chip simulation.
+  class HobBlank extends GearBlank {
+    constructor(parent,helical) {
+      super(parent,false);
+      this.hobbing=true;
+      this.top=102; // G54 is 50 above the table, virtual riser adds 50
+      this.fit({teeth:20,module:2,helix:(helical?6:0)*TAU/360,pressure:20*TAU/360},4);
+    }
+    half(radius,left) {
+      // Match the setup study's radial continuation below the base circle.
+      return super.half(Math.max(radius,this.w.rb),left);
+    }
+    hob(tip,s) {
+      if (s.gear_step!==6 || !s.sync_on || s.gear_model!==1) return "";
+      const centre=tip.p.map((v,i)=>v+20*tip.u[i]);
+      const {w}=this, x=Math.abs(centre[0]);
+      if (Math.abs(centre[1])>.5) return "Hob is out of the fixture plane.";
+      for(let l=0;l<this.layers;l++){
+        const z=this.layerZ(l), gap=Math.abs(centre[2]-z);
+        if(gap>=25)continue;
+        const left=Math.max(0,x-Math.sqrt(625-gap*gap)-w.root);
+        if (left>=this.left[l]-1e-5) continue;
+        const weight=(l===0||l===this.layers-1)?.5:1;
+        this.removed+=weight*(this.space(left)-this.space(this.left[l]))*w.z*this.width/(this.layers-1);
+        this.phase[l]=(z-100)*w.twist;
+        this.left[l]=left;
+        this.known[l]=1;
+        this.shape(l);
+        if(l===0)this.shape(this.layers);
+        if(l===this.layers-1)this.shape(this.layers+1);
+        this.dirty=true;
+      }
+      return "";
+    }
+  }
+
   // One angular interval per radius and height, expressed in a frame
   // following the helix. Start with a solid disc. No pre-cut flank geometry.
   class ShapeBlank extends GearBlank {
@@ -701,7 +738,7 @@ const SimStock = ((Gear, Heat, Shape) => {
     }
   }
 
-  return { Block, GearBlank, ShapeBlank, BothBlank, Gauge, BallGauge, SIZE, CELLS, FIELD };
+  return { Block, GearBlank, HobBlank, ShapeBlank, BothBlank, Gauge, BallGauge, SIZE, CELLS, FIELD };
 })(typeof SimGear !== "undefined" ? SimGear : require("./sim_gear.js"), typeof SimHeat !== "undefined" ? SimHeat : require("./sim_heat.js"),
    typeof SimShape !== "undefined" ? SimShape : require("./sim_shape.js"));
 if (typeof module !== "undefined") module.exports = SimStock;

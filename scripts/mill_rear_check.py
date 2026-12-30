@@ -42,10 +42,10 @@ def verify():
             profile=min(profile,hypot(r,t)-40.04)
     assert clearance>5 and pinerr<(6.1-5.08)/2 and profile>5
     rad=max(t['radius'] for t in tools if t)
-    # Motion at the two shutters and indexed positions. The shoulder of
+    # Motion at the linked front screen and indexed positions. The shoulder of
     # an empty pot remains above the cutter plane.
-    gaps=dict(front_open=hypot(196,51)-152-rad,rear_open=hypot(180,94)-152-rad,
-              parked_behind_gate=540-rad-493,runway=144-98-rad,
+    gaps=dict(front_open=hypot(192,51)-152-rad,
+              jamb=hypot(190,66)-152-rad,runway=144-98-rad,
               magazine_posts=profile,brackets=clearance,guide_fit_radial=.51-pinerr)
     assert min(gaps.values())>0
     # Only the ideal straight and arc layout is checked. A supplier must

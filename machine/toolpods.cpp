@@ -304,7 +304,7 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             struct { const char* key; char* to; } names[] = {
                 {"unclamp", ch.unclamp}, {"clamped", ch.clamped}, {"unclamped", ch.unclamped}, {"empty", ch.empty},
                 {"lower", ch.lower}, {"arm_up", ch.arm_up}, {"arm_down", ch.arm_down}, {"arm_locked", ch.arm_locked},
-                {"rear", ch.rear}, {"rear_open", ch.rear_open}, {"rear_shut", ch.rear_shut}, {"in_line", ch.in_line},
+                {"in_line", ch.in_line},
                 {"door", ch.door}, {"door_opened", ch.door_opened}, {"door_shut", ch.door_shut}};
             for (auto& n : names) {
                 const char* v = field_value(rest, n.key, d, sizeof(d));
@@ -312,7 +312,6 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
             }
             ch.angle_mdeg = static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f);
             // The horizontal changer requires an independent proof for each input.
-            // In particular the two screen banks cannot share one feedback name.
             for (const auto& n : names) {
                 if (!n.to[0]) ch.used = false;
                 for (const auto& previous : names) {

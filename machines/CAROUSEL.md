@@ -1,6 +1,6 @@
 # Preferred C4 magazine and box gantry • design review 10
 
-[Open the exchange viewer](carousel.html). Use the selector to choose a tool and play the exchange. Scroll down to the passive ball cartridge. The simulator, controller sequence and HMI now use the upright C4 pocket and two screen banks. The [shorter five- and seven-wheel options](carousel_comparison/README.md) remain packaging studies. The active magazine retains 28 sockets and three sprockets. The 230 mm gauge is a clearance trial only.
+[Open the exchange viewer](carousel.html). Use the selector to choose a tool and play the exchange. Scroll down to the passive ball cartridge. The simulator, controller sequence and HMI now use the upright C4 pocket and a single front screen. The [shorter five- and seven-wheel options](carousel_comparison/README.md) remain packaging studies. The active magazine retains 28 sockets and three sprockets. The 230 mm gauge is a clearance trial only.
 
 ## Pocket and tool retention
 
@@ -21,7 +21,7 @@ These are ideal thresholds, not safety ratings. A real catch varies with coolant
 
 - The default library contains 26 loaded positions. Leave T25 and T27 empty for T26, the Ø80 face mill. The longest loaded gauge is 152 mm. T21–24 have as little as 3.92 mm between circular bounds and 14.37 mm in the modelled straight-run tangential projection. Check clocking physically. The arbitrary tool selector previews one exchange without recording a new pocket map.
 - 3,584 phase samples give 7.50 mm minimum separation of the bracket polygons. The largest mismatch between idealised pin and bore centres is 0.201 mm. This is a reason to resolve actual link geometry and location before specifying fits. Do not rely on loose pins for pickup repeatability. Use a positive locating feature at the exchange station.
-- The Ø80 mill drove the runway inside radius 98 and the shutter redesign. Front and rear openings give 10.50 and 11.04 mm minimum radial sweep allowance against the nominal cutter envelope. The stand clears the front shutter by 7 mm. The front shutter stack comes within 5 mm of the Y pad and block. The rear opening passes the lowered cutter at 1° sampling. The arm study tests selected obstacles and two bounding cutters, not the actual jaw contact or every possible workholding arrangement.
+- The Ø80 mill drove the runway inside radius 98 and the shutter redesign. The open screen gives about 6.6 mm nominal radial clearance for a Ø80 tool on a 152 mm swing radius. The raised arm reaches Z356 under a Z361 header. The withdrawn C4 shank reaches Z349. The top cover reaches Z384 below the Z390 bridge. The arm study tests selected obstacles and two bounding cutters, not the actual jaw contact or every possible workholding arrangement.
 - At 4 kg for all 26 tools, the tool load alone reaches 104 kg. With steel-equivalent pocket volumes and catalogue chain mass, the moving estimate is 130.4 kg before unmodelled internals. At assumed friction 0.12 and 1 m/s², a simple translation calculation gives 23 N·m at the sprocket. It omits wheel inertia, turning losses, sag, shocks and drive losses. Verify drive and support sizing before adoption.
 
 ## Rear floor
@@ -38,13 +38,15 @@ The carrier stays upright. Delete the tip cylinder, its two-coil valve (`pot_lif
 
 | Discrete changer I/O | Outputs | Inputs |
 |---|---:|---:|
-| Previous simulator | 5 | 11 |
-| Upright pocket with one screen bank | 3 | 9 |
-| Simulated with independent front and rear banks | 4 | 11 |
+| Legacy tipping pocket | 5 | 11 |
+| Previous two-bank screen | 4 | 11 |
+| Current upright pocket with front screen | 3 | 9 |
 
-Each screen bank here assumes linked leaves, one command and two end switches. Both banks receive the same command. The preview and controller simulation allow 400 ms for the front and 440 ms for the rear. These are model assumptions. The controller waits for both sets of switches. This is a functional count, excluding the drive buses, separate pocket seating detection and safety circuits. The simulator stores feedback as writable simulated bits. Its addresses are not physical terminal allocations. Do not remove an I/O terminal on these counts alone.
+[Cycle the screen in the frame viewer](frame.html?show=shutter&apart=50). One rodless pneumatic cylinder moves the leading edge 196 mm. A mechanical synchroniser is assumed to drive the opposite edge and telescope four leaves per side. The model allows 400 ms for full travel. One valve output drives the screen. Open and shut inputs must agree with the requested endpoint and never be asserted together. This is a functional count, excluding the drive buses, separate pocket seating detection and safety circuits. The simulator stores feedback as writable simulated bits. Its addresses are not physical terminal allocations. Do not remove an I/O terminal on these counts alone.
 
-Before implementing this on hardware, define how both screen banks prove clear, how the chain is stopped and located at exchange, and how seating and retention are proved. Keep the chain stationary during transfer. Require arm park and lift clearance before indexing. Include stale and contradictory feedback, lost alignment, blocked gates, tool loss and recovery in testing. The simulator exercises these transitions with synthetic signals. Verify the physical I/O and safety architecture separately.
+The screen has 4 mm laps, a centre wiper, two jambs, a sill and a covered header. Run `node scripts/sim_screen_test.js` to check the swept leaves and 75,625 direct lines from the cutting area to the parked arm and sockets. This geometric check excludes mist, ricochet, runoff and wear. Test the seams, header, drain and shutoff delay with actual coolant pressure and residual line flow. The screen is a splash barrier only.
+
+Before implementing this on hardware, size the actuator and synchroniser, check air loss and prove that a disconnected leaf cannot falsely indicate clear, how the chain is stopped and located at exchange, and how seating and retention are proved. Keep the chain stationary during transfer. Require arm park and lift clearance before indexing. Include stale and contradictory feedback, lost alignment, blocked gates, tool loss and recovery in testing. The simulator exercises these transitions with synthetic signals. Verify the physical I/O and safety architecture separately.
 
 ## Gantry
 
@@ -54,7 +56,7 @@ Each 24 mm foot now runs from Y46 to Y440. Two SPS25LRs at Y142 and Y344 leave 5
 
 [Foot cutaway](carousel.html?shot=17) · [Side view](carousel.html?shot=10) · [Carrier assembly](frame.html?show=service)
 
-- Install the bridge before the saddle, screw assemblies, screens and services. Approach the inner M8 row from inside and the outer row from outside. The outer cheek has a 152 × 39 mm window with R6 upper corners. Each M8×25 seats at Z380 with 10 mm nominal penetration.
+- Install the bridge before the saddle, screw assemblies, screen and services. Approach the inner M8 row from inside and the outer row from outside. The outer cheek has a 152 × 39 mm window with R6 upper corners. Each M8×25 seats at Z380 with 10 mm nominal penetration.
 - The tool screen checks 32° of swing with a 17.2 mm head, trial 4 mm toes and 236 mm rear grip reach. For inner rear bolts keep the first 56 mm slim and the hand within Z365–433. The two inner Y404 positions use an arc from 13° toward the rear to 19° toward the front. Check torque capability and hand room on a mock-up. Prove the weld sequence, backing and torch access, particularly at the 24 mm step throat and joints to the foot spine. No locating tabs or weld properties are credited.
 - Fit each carrier with four M10×25 screws, nominal engagement 17 mm. The lower two engage the foot, the upper two the cheek. Install the nut with six M8×30 screws last and withdraw it first for service. Y screw centres are at |X|373, Z378. At full rear travel nominal clearance to the fixed mount is 5 mm at the ear and 3.16 mm at the nearest M10 head. Include machining and assembly tolerances before acceptance.
 
@@ -92,9 +94,9 @@ At the same rail centre, the 120 mm block extends to |X|346. This crosses the nu
 
 ## Running a tool change
 
-In the [eight-change simulator demo](sim.html#demo=tools&view=pot), a T word preselects a pocket behind closed screens. T followed by M6 requests the automatic sequence. T0 M6 returns the held tool. A wide holder requires its reserved neighbours and a separate return before pickup. The generic turret example M303 is unrelated to this mill.
+In the [eight-change simulator demo](sim.html#demo=tools&view=pot), a T word preselects a pocket behind the closed front screen. T followed by M6 requests the automatic sequence. T0 M6 returns the held tool. A wide holder requires its reserved neighbours and a separate return before pickup. The generic turret example M303 is unrelated to this mill.
 
-M6 stops and orients the spindle, raises Z and moves to X0 Y236. Once the chain is stationary and aligned, both screens open. The spindle approaches Z240 (gauge face at 360). The arm grips, the drawbar releases, and the arm withdraws 35 mm. The 180 degree exchange requires a lowered arm and locked jaws. The arm rises, the drawbar closes and the tool state is checked before parking. Both banks must prove shut before indexing again.
+M6 stops and orients the spindle, raises Z and moves to X0 Y236. Once the chain is stationary and aligned, the front screen opens. An actual exchange cancels mist and flood before approach. Request M7 or M8 again after the change. Manual opening requires coolant off. Loss of shut feedback cancels commanded coolant and stops a running wet program. Restart checks the screen before restoring coolant. The spindle approaches Z240 (gauge face at 360). The arm grips, the drawbar releases, and the arm withdraws 35 mm. The 180 degree exchange requires a lowered arm and locked jaws. The arm rises, the drawbar closes and the tool state is checked before parking. The screen must prove shut before indexing or restarting coolant.
 
 ## Reproduce
 

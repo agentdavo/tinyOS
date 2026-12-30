@@ -403,14 +403,11 @@ public:
             clamp_ = step(clamp_, 0.0f, 1.0f / DRAWBAR_MS);
             oil_ = step(oil_, 0.0f, 3.0f);
         }
-        door_  = step(door_, want("magazine_door"), 1.0f / SHUTTER_MS);
+        if (screen_fault_ != ScreenFault::Stuck) door_ = step(door_, want("magazine_door"), 1.0f / SHUTTER_MS);
         low_   = cushioned(low_, want("arm_lower"), ARM_MS);
         // The slide in the hub follows its spring as the arm leaves its upper end: after 14.5 of the 35 mm
         // both bolts are out. One that is jammed holds the slide, and so its ring, back.
         bolts_ = arm_fault_ == ArmFault::Jammed ? 0.0f : low_ * 35.0f / 14.5f < 1.0f ? low_ * 35.0f / 14.5f : 1.0f;
-        // Independent rear screen actuator and end switches.
-        if (screen_fault_ != ScreenFault::Stuck)
-            rear_ = step(rear_, want("rear_screen_open_cmd"), 1.0f / (SHUTTER_MS + 40.0f));
         const double x = at(X), y = at(Y1), z = at(Z), arm = at(ARM), chain = at(CHAIN);
         const double at_ = chain * POCKETS / 360.0 + (screen_fault_ == ScreenFault::Belt ? 8.0 / 60.0 : 0.0);      // the belt jumped one of 60 teeth
         const double turn = at_ - static_cast<int>(at_ / POCKETS) * POCKETS;
@@ -431,15 +428,15 @@ public:
             if (!grip) hit(4);
             if (place && held_ != 0) { if (clamp_ < 1.0f) hit(1); else { jaw_[end] = held_; held_ = 0; } }
             else if (!place && !away) hit(3);
-            if (rear_ < 1.0f || !lined) hit(5); else { jaw_[1 - end] = pocket_[front]; pocket_[front] = 0; }
+            if (door_ < 1.0f || !lined) hit(5); else { jaw_[1 - end] = pocket_[front]; pocket_[front] = 0; }
         }
         if (low > 0.0f && low_ <= 0.0f) {                       // and pushes them in
             if (!grip) hit(4);
             if (place && jaw_[end] != 0) { if (clamp_ < 1.0f || held_ != 0) hit(1); held_ = jaw_[end]; jaw_[end] = 0; }
-            if (jaw_[1 - end] != 0) { if (rear_ < 1.0f || !lined || pocket_[front] != 0) hit(5); pocket_[front] = jaw_[1 - end]; jaw_[1 - end] = 0; }
+            if (jaw_[1 - end] != 0) { if (door_ < 1.0f || !lined || pocket_[front] != 0) hit(5); pocket_[front] = jaw_[1 - end]; jaw_[1 - end] = 0; }
         }
         // Anything that would hit something.
-        if (!parked && (door_ < 1.0f || rear_ < 1.0f)) hit(2);
+        if (!parked && door_ < 1.0f) hit(2);
         if (!parked && !place && !away) hit(3);
         if (moves && low_ > 0.0f && low_ < 1.0f) hit(4);
         if (moves && low_ <= 0.0f && ((arm > 90.3 && arm < 176.0) || arm > 270.3 || jaw_[0] != 0 || jaw_[1] != 0)) hit(4);
@@ -448,18 +445,17 @@ public:
         // Two tools side by side in the chain, 63.5 mm apart. No holder is thinner than its flange of 40.
         const auto half = [this](int tool) { const Real* t = real(tool); return tool == 0 ? 0.0 : t && t->side > 20.0 ? t->side : 20.0; };
         for (size_t i = 0; i < POCKETS; ++i) if (half(pocket_[i]) + half(pocket_[(i + 1) % POCKETS]) > 63.5) hit(5);
-        if (turns && (!parked || low_ > 0.0f || door_ > 0.0f || rear_ > 0.0f)) hit(5);
+        if (turns && (!parked || low_ > 0.0f || door_ > 0.0f)) hit(5);
         if (!parked && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) hit(6);
         if (clamp_ > 0.0f && motion::g_motion.axis(AXIS_OF[SPINDLE]).target_velocity != 0) hit(7);
         arm_ = arm; chain_ = chain;
         const auto put = [](const char* name, bool v) { (void)machine::g_registry.set_bool(name, v); };
         put("tool_clamped", clamp_ <= 0.0f && held_ != 0); put("tool_missing", clamp_ <= 0.0f && held_ == 0); put("tool_unclamped", clamp_ >= 1.0f);
-        put("magazine_shut", door_ <= 0.0f); put("magazine_open", door_ >= 1.0f);
+        put("magazine_shut", (door_ <= 0.0f && screen_fault_ != ScreenFault::NoShut) || screen_fault_ == ScreenFault::Both);
+        put("magazine_open", (door_ >= 1.0f && screen_fault_ != ScreenFault::NoOpen) || screen_fault_ == ScreenFault::Both);
         put("arm_is_up", low_ <= 0.0f || arm_fault_ == ArmFault::Both);
         put("arm_is_down", (low_ >= 1.0f && arm_fault_ != ArmFault::NoDown) || arm_fault_ == ArmFault::Both);
         put("arm_locked", arm_fault_ == ArmFault::StuckOn || (low_ >= 1.0f && bolts_ >= 1.0f && arm_fault_ != ArmFault::Dead));
-        put("rear_screen_is_shut", (rear_ <= 0.0f && screen_fault_ != ScreenFault::NoShut) || screen_fault_ == ScreenFault::Both);
-        put("rear_screen_is_open", (rear_ >= 1.0f && screen_fault_ != ScreenFault::NoOpen) || screen_fault_ == ScreenFault::Both);
         put("pocket_in_line", lined);
         put("tool_setter", touching_);
         // The radio of the probe. Until it has an answer it shows an error, and a probe
@@ -567,7 +563,6 @@ public:
     float clamp() const noexcept { return clamp_; }
     float door() const noexcept { return door_; }
     float low() const noexcept { return low_; }
-    float rear_screen() const noexcept { return rear_; }
     float bolts() const noexcept { return bolts_; }
     enum class ArmFault : uint8_t { None = 0, Jammed, Dead, StuckOn, Both, NoDown, Count };
     void spoil_arm(ArmFault f) noexcept { arm_fault_ = f; }
@@ -631,7 +626,7 @@ private:
     uint8_t held_ = 0;
     int crash_ = 0;
     uint8_t jaw_[2]{};                                      // tools in the arm
-    float clamp_ = 0.0f, door_ = 0.0f, low_ = 0.0f, rear_ = 0.0f;
+    float clamp_ = 0.0f, door_ = 0.0f, low_ = 0.0f;
     ScreenFault screen_fault_ = ScreenFault::None;
     ArmFault arm_fault_ = ArmFault::None;
     float bolts_ = 0.0f;                                    // across the jaws of the arm, 0 to 1
@@ -805,7 +800,7 @@ Door g_door;
     X(cia_x) X(cia_y) X(cia_y2) X(cia_z) X(cia_a) X(cia_c) X(cia_s) X(cia_chain) X(cia_arm) X(sw_x) X(sw_y) X(sw_y2) X(sw_z) X(sw_a) X(sw_c) X(sw_s) X(sw_chain) X(sw_arm) X(cw_x) X(cw_y) X(cw_y2) X(cw_z) X(cw_a) X(cw_c) X(cw_s) X(cw_chain) X(cw_arm) X(err_x) X(err_y) X(err_y2) X(err_z) X(err_a) X(err_c) X(err_s) X(err_chain) X(err_arm) X(al_x) X(al_y) X(al_y2) X(al_z) X(al_a) X(al_c) X(al_s) X(al_chain) X(al_arm) \
     X(min_x) X(min_y) X(min_y2) X(min_z) X(min_a) X(min_c) X(min_s) X(min_chain) X(min_arm) X(max_x) X(max_y) X(max_y2) X(max_z) X(max_a) X(max_c) X(max_s) X(max_chain) X(max_arm) X(trq_x) X(trq_y) X(trq_y2) X(trq_z) X(trq_a) X(trq_c) X(trq_s) X(trq_chain) X(trq_arm) X(skew) X(max_skew) X(squaring) X(tcp) \
     X(brake_fitted) X(brake_closed) X(brake_a_closed) X(torque_z) X(torque_a) X(mains) \
-    X(tool_held) X(tool_known) X(clamp_open) X(shutter) X(arm_low) X(arm_bolts) X(rear_shutter) X(jaw_0) X(jaw_1) X(changer_state) X(changer_step) X(changer_crash) \
+    X(tool_held) X(tool_known) X(clamp_open) X(shutter) X(arm_low) X(arm_bolts) X(jaw_0) X(jaw_1) X(changer_state) X(changer_step) X(changer_crash) \
     X(setter_on) X(setter_state) X(probe_on) X(probe_touch) X(probe_state) X(lock_mdeg) X(lock_ring) X(lock_state) X(table_turning) X(table_rpm) X(css) X(per_rev) \
     X(gear_model) X(gear_overload) X(gear_lost) X(gear_s_peak) X(gear_c_peak) X(gear_s_cut) X(gear_c_cut) X(gear_drop) X(gear_phase_nm) X(gear_limit_nm) X(gear_now_s) X(gear_now_c) X(gear_now_drop) \
     X(sync_on) X(sync_error) X(sync_peak) X(sync_limit) \
@@ -912,7 +907,6 @@ void refresh_state() {
     s.shutter       = static_cast<int32_t>(g_gear.door() * 1000.0f);
     s.arm_low       = static_cast<int32_t>(g_gear.low() * 1000.0f);
     s.arm_bolts     = static_cast<int32_t>(g_gear.bolts() * 1000.0f);
-    s.rear_shutter       = static_cast<int32_t>(g_gear.rear_screen() * 1000.0f);
     s.jaw_0         = g_gear.jaw(0);
     s.jaw_1         = g_gear.jaw(1);
     s.changer_state = static_cast<int32_t>(machine::toolchanger::g_service.state());
@@ -1462,7 +1456,7 @@ SIM_EXPORT(sim_test_work_offset) int32_t sim_test_work_offset(int32_t idx, int32
 }
 SIM_EXPORT(sim_carry_on) int32_t sim_carry_on() { return machine::toolchanger::g_service.carry_on() == nullptr; }
 // Test hook: 1 = the ring of the spindle lock is stuck, 2 = it loses its oil, 0 = it works.
-// Rear screen faults and chain registration. See ScreenFault.
+// Front screen faults and chain registration. See ScreenFault.
 SIM_EXPORT(sim_test_screen) void sim_test_screen(int32_t how) {
     if (how >= 0 && how < static_cast<int32_t>(ToolGear::ScreenFault::Count)) g_gear.spoil_screen(static_cast<ToolGear::ScreenFault>(how));
 }

@@ -59,7 +59,11 @@ const parts = {
   // The beam: coolant in it, calibrating it, and a cutter that is not what the table says.
   async laser() {
     let os = await machine();
-    let s = run(os, "M8\nT17 M6\nM37");
+    let wet = false;
+    let s = run(os, "M7\nM8\nT17 M6\nM37", q => { if (q.shutter && (q.coolant & 3)) wet = true; });
+    check("M6 cancels mist and flood before screen travel", !wet && s.program_state === 6 && row(os,17).measured, os.faultText());
+    os = await machine();
+    s = run(os, "T17 M6\nM8\nM37");
     check("coolant blocks the beam: M37 is refused", s.program_state === 7 && /M9 first/.test(os.faultText()), os.faultText());
     os = await machine();
     s = run(os, "M8\nM9\nT17 M6\nM37\nM38");
@@ -338,7 +342,7 @@ const parts = {
     press("ar_hand_7"); os.step(500); press("ar_hand_10"); os.step(400);
     press("ar_hand_4"); os.step(1500); press("ar_hand_9"); os.step(600);
     s = os.state();
-    check("up, clamp, park: T17 is in, T1 in its pocket", s.tool_held === 17 && s.pockets[16] === 1 && !s.changer_crash && !s.shutter && !s.rear_shutter, `T${s.tool_held}, crash ${s.changer_crash}`);
+    check("up, clamp, park: T17 is in, T1 in its pocket", s.tool_held === 17 && s.pockets[16] === 1 && !s.changer_crash && !s.shutter, `T${s.tool_held}, crash ${s.changer_crash}`);
     // The list still has T17 in that pocket. The number starts at T1.
     press("ar_holds", "ar_back", "ac_plus_1", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_plus_0", "ac_declare");
     s = run(os, "T1 M6");
@@ -347,13 +351,28 @@ const parts = {
   // What can go wrong with screen feedback or chain alignment.
   async pot() {
     const said = (os) => os.faultText();
+    for (const code of ["M7","M8"]) {
+      const os = await machine();
+      os.x.sim_test_screen(3);
+      os.step(20);
+      const s = run(os,code);
+      check(code+" needs closed feedback",s.program_state===7 && !(s.coolant&3) && /front screen/.test(said(os)),said(os));
+    }
+    {
+      const os = await machine();
+      let wet=false;
+      const s = run(os,"M7\nM8\nG4 P1000",q=>{
+        if((q.coolant&3)===3){wet=true;os.x.sim_test_screen(3);}
+      });
+      check("lost shut proof cancels wet cut",wet && s.program_state===7 && !(s.coolant&3) && /shut feedback lost/.test(said(os)),said(os));
+    }
     for (const [name, how, from, want] of [
-      ["rear screen stuck", 1, 0, /rear_screen_is_open/],
-      ["open switch dead", 4, 0, /rear_screen_is_open/],
-      ["closed switch dead", 3, 0, /both screens must be shut/],
+      ["front screen stuck", 1, 0, /magazine_open/],
+      ["open switch dead", 4, 0, /magazine_open/],
+      ["closed switch dead", 3, 0, /front screen must be shut/],
       ["belt skipped", 5, 0, /pocket_in_line/],
       ["open feedback lost during swap", 4, 9, /screen open feedback lost/],
-      ["stuck open", 1, 13, /rear_screen_is_shut/],
+      ["stuck open", 1, 13, /magazine_shut/],
     ]) {
       const os = await machine();
       if (!from) os.x.sim_test_screen(how);
@@ -385,7 +404,7 @@ const parts = {
     let since = -1;
     run(b, "T9 M6", (q, ms) => { if (q.changer_step === 7 && since < 0) since = ms; return since < 0 || ms < since + 50; });
     b.estop(); b.step(3000);
-    check("E-STOP leaves both screens open with the arm at it", b.state().shutter === 1000 && b.state().rear_shutter === 1000 && !b.state().changer_crash, `${b.state().rear_shutter}`);
+    check("E-STOP leaves front screen open with the arm at it", b.state().shutter === 1000 && !b.state().changer_crash, `${b.state().shutter}`);
   },
   // The bolts across the jaws of the arm, and how gently it swings what they hold.
   async jaws() {

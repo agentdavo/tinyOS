@@ -1790,8 +1790,8 @@ button	id=ac_hand_4	parent=ac_root	x=40	y=1168	w=244	h=74	text=ARM TO PARK	bg=#3
 button	id=ac_hand_5	parent=ac_root	x=292	y=1168	w=244	h=74	text=ARM TO TOOLS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1226
 button	id=ac_hand_6	parent=ac_root	x=544	y=1168	w=244	h=74	text=ARM DOWN	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1228
 button	id=ac_hand_7	parent=ac_root	x=796	y=1168	w=244	h=74	text=ARM UP	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1230
-button	id=ac_hand_8	parent=ac_root	x=40	y=1250	w=244	h=74	text=SCREENS OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1232
-button	id=ac_hand_9	parent=ac_root	x=292	y=1250	w=244	h=74	text=SCREENS SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
+button	id=ac_hand_8	parent=ac_root	x=40	y=1250	w=244	h=74	text=SCREEN OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1232
+button	id=ac_hand_9	parent=ac_root	x=292	y=1250	w=244	h=74	text=SCREEN SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
 button	id=ac_hand_10	parent=ac_root	x=544	y=1250	w=244	h=74	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
 button	id=ac_hand_11	parent=ac_root	x=796	y=1250	w=244	h=74	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1238
 
@@ -1873,8 +1873,8 @@ button	id=ar_hand_4	parent=ar_root	x=40	y=982	w=244	h=74	text=ARM TO PARK	bg=#33
 button	id=ar_hand_5	parent=ar_root	x=292	y=982	w=244	h=74	text=ARM TO TOOLS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1228
 button	id=ar_hand_6	parent=ar_root	x=544	y=982	w=244	h=74	text=ARM DOWN	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1230
 button	id=ar_hand_7	parent=ar_root	x=796	y=982	w=244	h=74	text=ARM UP	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1232
-button	id=ar_hand_8	parent=ar_root	x=40	y=1064	w=244	h=74	text=SCREENS OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
-button	id=ar_hand_9	parent=ar_root	x=292	y=1064	w=244	h=74	text=SCREENS SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
+button	id=ar_hand_8	parent=ar_root	x=40	y=1064	w=244	h=74	text=SCREEN OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
+button	id=ar_hand_9	parent=ar_root	x=292	y=1064	w=244	h=74	text=SCREEN SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
 button	id=ar_hand_10	parent=ar_root	x=544	y=1064	w=244	h=74	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1238
 button	id=ar_hand_11	parent=ar_root	x=796	y=1064	w=244	h=74	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1240
 
@@ -3699,7 +3699,8 @@ action	widget=lo_pause	event=click	target=jobs:pause
 action	widget=lo_resume	event=click	target=jobs:resume
 action	widget=lo_skip	event=click	target=jobs:skip
 action	widget=lo_abort	event=click	target=jobs:abort
-include	page=bottom_nav`;
+include	page=bottom_nav
+`;
 // ---- END SYNCED DEFAULTS ----
 
 function newDoc() {

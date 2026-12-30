@@ -570,8 +570,8 @@ void text(int bind, char* out, size_t size) noexcept {
         }
         case ByHand:
             if (!changer.present()) { k_snprintf(out, size, "---"); return; }
-            k_snprintf(out, size, "C4 %s  ARM %.2f %s  F %s R %s  %s", changer.in_line() ? "IN" : "OUT", static_cast<double>(changer.arm()),
-                       changer.arm_up() ? "UP" : changer.arm_locked() ? "DOWN, LOCKED" : "NOT LOCKED", changer.screen_state(false), changer.screen_state(true), changer.clamp_open() ? "LOOSE" : "CLAMPED");
+            k_snprintf(out, size, "C4 %s  ARM %.2f %s  SCREEN %s  %s", changer.in_line() ? "IN" : "OUT", static_cast<double>(changer.arm()),
+                       changer.arm_up() ? "UP" : changer.arm_locked() ? "DOWN, LOCKED" : "NOT LOCKED", changer.screen_state(), changer.clamp_open() ? "LOOSE" : "CLAMPED");
             return;
         case ArmAngle:
         case ArmPark:

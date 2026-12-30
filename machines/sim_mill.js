@@ -779,11 +779,11 @@ void main() {
         if (name === "Hub") m.userData.os = osRod(75,357,413).translate(w.position.x,w.position.y,0);
       } else if (kind === "guard" || kind === "stand" || kind === "mag" || name === "Drip pan") {
         detail(name === "Guard" ? cover : base, [row], name === "Drip pan" ? M.sheet : M.castingDark);
-      } else if (/^[FR]-?\d+$/.test(kind)) {
-        const n = Number(kind.slice(1)), front = kind[0] === "F";
-        const m = detail(shutter,[row],M.sheet);
+      } else if (kind === "shield" || /^F-?\d+$/.test(kind)) {
+        const n = kind === "shield" ? 0 : Number(kind.slice(1));
+        const m = detail(shutter,[row],name.includes("limit") ? M.brass : name.includes("cylinder") ? M.black : M.sheet);
         m.geometry.computeBoundingBox();
-        gates.push({m, front, dx: Math.sign(n)*(5-Math.abs(n))*(front ? 49 : 45)});
+        gates.push({m, name, dx: Math.sign(n)*(5-Math.abs(n))*49});
       }
     }
     function chainTo(turn) {
@@ -1009,6 +1009,8 @@ void main() {
           }
         }
         if (shaping && !blocks[kind]) blocks[kind] = new Stock.ShapeBlank(work, kind === "shape_helix");
+        if ((kind === "hob" || kind === "hob_helix") && !blocks[kind])
+          blocks[kind] = new Stock.HobBlank(work,kind === "hob_helix");
         this.block = blocks[kind];
         Object.assign(stands, { x: 0, y: 0, turn: 0 }, at);
         this.block.mesh.position.set(stands.x, stands.y, 0);
@@ -1046,7 +1048,7 @@ void main() {
        *  way. Returns what is wrong, or "". */
       run(s) {
         // The program names its gear: the blank is turned to suit.
-        const b0 = this.block.gear && !this.block.shaping && s.gear_teeth ? this.block.part(s.gear_teeth) : null;
+        const b0 = this.block.gear && !this.block.shaping && !this.block.hobbing && s.gear_teeth ? this.block.part(s.gear_teeth) : null;
         if (b0 && b0.removed === 0) {
           const g = { teeth: s.gear_teeth, module: s.gear_module / 1000, helix: s.gear_helix / 1000 * TAU / 360, pressure: s.gear_pressure / 1000 * TAU / 360 };
           const width = s.gear_bottom < s.gear_top ? (s.gear_top - s.gear_bottom) / 1000 : 12, a = b0.want;
@@ -1069,7 +1071,12 @@ void main() {
           return error;
         }
         if (t.item.kind === "hob") {
-          // This stock model has no rolling contact. The hob dialog handles the virtual fixture.
+          if(b.hobbing){
+            if(s.gear_teeth && (s.gear_teeth!==b.want.teeth || s.gear_module!==2000 ||
+                Math.abs(s.gear_helix/1000-b.want.helix*360/TAU)>.001))
+              return "Select the matching T18 hob blank.";
+            return b.hob(p.lathe,s);
+          }
           return b.pass(from, p, false, t) ? "T18 needs the dedicated hobbing simulation." : "";
         }
         if (t.item.kind === "skive") {
@@ -1138,9 +1145,8 @@ void main() {
         if (ax > WALL && ax < HALF && Y > -150 && Z > under && Z < TOP) return was <= WALL ? stop(0, side * (WALL - 1), side) : was >= HALF ? stop(0, side * (HALF + 1), -side) : Y < 92 ? stop(2, under - 1, 1) : false;
         if (ax > SIDE && Y < 92 && Math.abs(x) <= SIDE && Z < bedAt(T.right[0] + 1, Y) - 4) return stop(0, side * (SIDE - 1), side);
         if (Z < LEDGE && ax > T.centre && Y >= 92) return stop(0, side * (T.centre - 1), side);
-        // Chips can pass through a partial opening, but the rear bank may
-        // still be shut. Use the moving leaves from the actual magazine.
-        if (Y > 325 && y < 494 && Y > y) for (const {m} of gates) {
+        // Fixed splash returns and the moving leaves share the CAD extents.
+        if (Y > 319 && y < 355 && Y > y) for (const {m} of gates) {
           const {min, max} = m.geometry.boundingBox, localX = X - m.position.x;
           if (y <= min.y && Y > min.y && Z >= min.z && Z <= max.z && localX >= min.x && localX <= max.x)
             return stop(1, min.y - 1, 1);
@@ -1188,7 +1194,7 @@ void main() {
         chainTo(turns("chain") / C.turns);
         hold(s.tool_held || 0, s.jaw_0 || 0, s.jaw_1 || 0, s.pockets);
         inSpindle.position.z = N;
-        for (const gate of gates) gate.m.position.x = gate.dx*((gate.front ? s.shutter : s.rear_shutter) || 0)/1000;
+        for (const gate of gates) gate.m.position.x = gate.dx*(s.shutter || 0)/1000;
         root.updateMatrixWorld();
         const e = spindle.matrixWorld.elements, down = held ? N - tools[held].gauge - tools[held].slack : N;
         this.gaugeNow = N - down;

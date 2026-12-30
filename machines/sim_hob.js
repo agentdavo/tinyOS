@@ -4,6 +4,7 @@
 "use strict";
 const SimHob=((Gear)=>{
   const tau=2*Math.PI, rad=tau/360;
+  const demo=Object.freeze({vc:45,rough:1,finish:.6});
   // Fixed tool family. Thread starts and work teeth determine the signed
   // electronic gearing. Cutting edges determine only the engagement rate.
   function study(helix,material,opts={}){
@@ -98,7 +99,7 @@ const SimHob=((Gear)=>{
     $("hobInfo").textContent="S "+j.rpm+" rpm · C "+Number(j.base.toFixed(4))+" rpm nominal · A "+j.tilt.toFixed(2)+"° · "+j.starts+" start(s) · 14 gashes";
     $("hobTime").textContent="Two traverses · "+j.minutes.toFixed(1)+" min feed only · "+
       material.name+" · rough traverse mean ≈ "+j.force.toFixed(1)+" N tangential / "+j.torque.toFixed(3)+" N·m";
-    $("hobFit").textContent="Ø22 bore matches the nominal arbor diameter. Estimated minimum centre height for the hob body alone is "+
+    $("hobFit").textContent="T18 · extended C4 · 120 mm gauge. Ø22 bore matches the nominal arbor diameter. Estimated minimum centre height for the hob body alone is "+
       j.minimumHeight.toFixed(1)+" mm. Verify the key, retention, holder and trunnion clearance separately.";
     const inputs=$("hobSettings");
     for(const [key,value] of Object.entries(j.cfg))inputs.elements.namedItem(key).value=value;
@@ -148,7 +149,10 @@ const SimHob=((Gear)=>{
     }
     rod(work,.72*w.root,26,-15,0x687f91);
     const root=j.od/2-2.25*w.m;
-    rod(spindle,j.bore/2,46,0,0x657e91);
+    // Relative to hob centre. The C4 gauge face is 100 mm above it.
+    rod(spindle,j.bore/2,40,0,0x657e91);
+    rod(spindle,18,40,40,0x657e91);
+    rod(spindle,20,40,80,0x364550);
     rod(spindle,root,32,0,0x43525a);
     for(const end of [-1,1]) {
       rod(spindle,16,4,18*end,0xadb8be);
@@ -286,6 +290,6 @@ const SimHob=((Gear)=>{
     dialog.onclose=dispose;
     draw();play.click();
   }
-  return {study,state,open,program,report};
+  return {study,state,open,program,report,demo};
 })(typeof SimGear!=="undefined"?SimGear:require("./sim_gear.js"));
 if(typeof module!=="undefined")module.exports=SimHob;

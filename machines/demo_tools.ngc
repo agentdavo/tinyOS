@@ -1,9 +1,9 @@
 (miniOS demo: watch the tools being changed. Block of 80 x 80 x 50 mm)
 (eight changes with one short cut after each of the first four. Best seen from C4 magazine)
 (A T alone is a preload: the chain brings that tool while this one still cuts)
-(M6 stops and orients the spindle, aligns the upright pocket and opens both screens)
+(M6 stops and orients the spindle, aligns the upright pocket and opens the front screen)
 (The arm grips, withdraws 35 mm and swaps with both jaws locked)
-(It reseats the holders and parks before the screens close and the chain can index)
+(It reseats the holders and parks before the screen closes and the chain can index)
 G90 G21 G17 G54 G94 G40 G49 G80
 G28 (up and back, table level)
 T9 M6 (shell mill 40: nothing was preloaded, so the change waits for the chain)

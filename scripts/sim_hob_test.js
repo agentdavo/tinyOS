@@ -27,7 +27,7 @@ for(const helix of [false,true]){
   const dual=Hob.study(helix,MATERIAL.steel,{teeth:24,starts:2});
   assert.equal(dual.base,18);
   assert(Hob.program(dual).includes("M81 I24 K2")&&Hob.program(dual).includes("P2 Q10"));
-  assert.equal(require("node:fs").readFileSync("machines/demo_hob"+(helix?"_helix":"")+".ngc","utf8").replace(/\r/g,""),Hob.program(j));
+  assert.equal(require("node:fs").readFileSync("machines/demo_hob"+(helix?"_helix":"")+".ngc","utf8").replace(/\r/g,""),Hob.program(Hob.study(helix,MATERIAL.steel,Hob.demo)));
   for(const module of [2.01,4,.49,NaN]) assert.throws(()=>Hob.study(helix,MATERIAL.steel,{module}));
   for(const module of [.5,1,1.5,2]){
     const a=Hob.study(helix,MATERIAL.steel,{module});

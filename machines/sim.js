@@ -67,6 +67,7 @@
 
   const VIEWS = {
     machine: () => [[1050, -2500, 1050], [130, 60, 40]],
+    hob: () => [[-68, -260, 136], [19, -75, 38]],
     work: () => [[230, -420, 330], [0, 0, 20]],
     cabinet: () => [[-900, 2150, 420], [-90, 900, -110]],
     x: () => [[380, -520, 900], [110, 190, 560]],
@@ -367,7 +368,7 @@
     const b=mill.block;
     if(last && running(last)) return;
     stopPreview();
-    SimHob.open(b.shaping?b.job:{helix:false},SimPhysics.MATERIAL[cutting.material],wasm);
+    SimHob.open(b.shaping?b.job:{helix:!!(b.hobbing && b.want.helix)},SimPhysics.MATERIAL[cutting.material],wasm,b.hobbing?SimHob.demo:undefined);
   };
   function study() {
     stopPreview();
@@ -390,6 +391,7 @@
   }
   const renew = () => {
     mill.stock($("stock").value, askew()); mill.forget();
+    $("hobDemo").hidden = !mill.block.hobbing;
     $("shapeStudy").hidden = !mill.block.shaping;
     $("shapeStatus").textContent = ""; study();
   };
@@ -646,7 +648,7 @@
   let before = performance.now(), owed = 0, nextTable = 0, nextDrives = 0, loaded = false;
   let quick = 0, grown = -1e9, patience = 12000;
   const shadowAt = {};
-  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, arm_bolts: 4, rear_shutter: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
+  const MOVING = { enc_x: 15000, enc_y: 15000, enc_z: 15000, enc_a: 72, enc_c: 72, enc_chain: 1000, enc_arm: 100, tool_held: 1, arm_low: 4, arm_bolts: 4, shutter: 2, jaw_0: 1, jaw_1: 1, door: 2 };
   let busy = 0, slow = 0, pictures = 0, lastTurn = 0, lastMove = 0, heavy = 0, byHand = false;                              // frames in a row that took too long
   function runMachine(ms) {
     owed += ms;

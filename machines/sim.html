@@ -131,6 +131,8 @@
     <div class="row" style="margin-bottom:8px"><label>Demo <select id="demo">
       <option value="demo_5axis.ngc" data-stock="block">5-axis milling</option>
       <option value="demo_millturn.ngc" data-stock="round">Turning, drilling and milling</option>
+      <option value="demo_hob.ngc" data-stock="hob" data-material="steel" data-look="hob">Rotating hob · T18 C4 · 20T spur, module 2</option>
+      <option value="demo_hob_helix.ngc" data-stock="hob_helix" data-material="steel" data-look="hob">Rotating hob · T18 C4 · 20T helical, 6°</option>
       <option value="demo_gear_both.ngc" data-stock="both" data-material="steel">Power skiving · steel gear, outside + inside</option>
       <option value="demo_gear.ngc" data-stock="gear" data-material="steel">Power skiving · helical gear</option>
       <option value="demo_shape.ngc" data-stock="shape" data-look="work" data-material="steel">Spur involute · solid blank</option>
@@ -140,6 +142,7 @@
       <option value="demo_probe.ngc" data-stock="block" data-crooked="1">Probe a crooked block, mill it, check it</option>
       <option value="demo_probe_cal.ngc" data-stock="gauge">Calibrate the probe in a ring gauge</option>
       <option value="demo_ball.ngc" data-stock="ball" data-errors="1">Find the errors of all five axes with a ball (18 minutes, try 10×)</option></select></label></div>
+    <p class="note" id="hobDemo" hidden>T18 · extended C4 · 120 mm gauge · Ø50 × 40 mm · 22 mm bore · 14 gashes. Virtual raised fixture. Ideal involute envelope. Select 10× to follow both passes.</p>
     <button id="hobOpen" style="width:100%;margin-top:8px;background:#195362;color:#fff">Hobbing · T18 · Ø50 / 22 mm · module ≤ 2</button>
     <p class="note">Touchscreen setup · OFFSETS → SKIVE or HOBBING</p>
     <div id="shapeStudy" hidden>
@@ -165,7 +168,7 @@
     <h2>Work</h2>
     <div class="row">
       <button id="block">New workpiece</button>
-      <label>Stock <select id="stock"><option value="block">Block 80 × 80 × 50</option><option value="round">Round 96 × 50</option><option value="gear">Gear blank</option><option value="ring">Ring gear blank</option><option value="both">Blank for teeth outside and inside</option><option value="shape">Solid spur · virtual button</option><option value="shape_helix">Solid helix · virtual button</option><option value="gauge">Ring gauge 50 mm, for the probe</option><option value="ball">20 mm ball on a block, for the probe and the axes</option></select></label>
+      <label>Stock <select id="stock"><option value="block">Block 80 × 80 × 50</option><option value="round">Round 96 × 50</option><option value="hob">Raised spur hob blank</option><option value="hob_helix">Raised helical hob blank</option><option value="gear">Gear blank</option><option value="ring">Ring gear blank</option><option value="both">Blank for teeth outside and inside</option><option value="shape">Solid spur · virtual button</option><option value="shape_helix">Solid helix · virtual button</option><option value="gauge">Ring gauge 50 mm, for the probe</option><option value="ball">20 mm ball on a block, for the probe and the axes</option></select></label>
       <label>Speed <select id="speed"><option value="1">1×</option><option value="4">4×</option><option value="10">10×</option></select></label>
     </div>
     <div style="margin-top:8px"><label><input type="checkbox" id="crooked"> Put the workpiece down crooked, for the probe to find</label>
@@ -280,7 +283,7 @@
     <button data-view="work">Workpiece</button>
     <button data-view="x">X screw</button><button data-view="y">Y screws</button><button data-view="z">Z screw and brake</button><button data-view="a">A · twin clamps</button>
     <button data-view="tools">Tool changer</button>
-    <button data-view="change">Tool change</button><button data-view="pot">C4 magazine</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
+    <button data-view="hob">Hob contact</button><button data-view="change">Tool change</button><button data-view="pot">C4 magazine</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
   </div>
   <div id="drives" role="region" aria-label="Simulated EtherCAT drives" tabindex="0">
     <div id="busSummary">

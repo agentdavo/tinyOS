@@ -132,6 +132,28 @@ def parts():
  yield 'Magazine spine','mag',frame.UnifySameDomain()
 
 
+def screen():
+    # One double-acting rodless cylinder, 196 mm stroke. Drive carriage
+    # and opposed synchroniser fit inside the head. Supplier fit is open.
+    yield 'Rodless cylinder','shield',B(-78,326,364,224,350,382)
+    yield 'Screen carriage','F1',B(-14,326,362,14,338,364)
+    yield 'Screen shut limit','shield',B(-5,322,365,5,326,375)
+    yield 'Screen open limit','shield',B(191,322,365,201,326,375)
+    yield 'Screen header','shield',B(-228,320,361,228,322,384)
+    yield 'Header cover','shield',B(-228,322,382,228,354,384)
+    yield 'Screen sill','shield',B(-230,320,p.fall(322),230,322,6)
+    for s in (-1,1):
+        def side(x,y,z,u,v,w):
+            return B(x if s>0 else -u,y,z,u if s>0 else -x,v,w)
+        yield 'Screen jamb','shield',side(190,320,6,249,322,361)
+        for i in range(4):
+            # A 4 mm lap at the three sliding joints on each side.
+            x=i*49
+            y=326+3*i
+            yield 'Front screen','F'+str(s*(i+1)),side(x-(4 if i else 0),y,-12,x+49,y+2,362)
+    yield 'Centre wiper','F-1',B(-6,324,-12,6,326,362)
+
+
 def assembly():
     # Build in the neutral pose. Keep the original arm module's dimensions
     # separate so legacy studies can be repeated in the same process.
@@ -153,13 +175,7 @@ def assembly():
     for x in [-100,80]:
      posts.append(yz([(rear-16,pan(rear-16)),(rear+16,pan(rear+16)),(rear+16,206),(rear-16,206)],x,20))
     posts.append(C(0,676,80,20,126)-slope(plane,650,700,-50,0,-25,50))
-    for s in (-1,1):
-     for i in range(4):
-      x=i*49;y=326+3*i
-      add('Front screen','F'+str(s*(i+1)),B(x if s>0 else -x-49,y,-12,x+49 if s>0 else -x,y+2,354))
-     for i in range(4):
-      x=i*45;y=482+3*i
-      add('Rear screen','R'+str(s*(i+1)),B(x if s>0 else -x-45,y,104,x+45 if s>0 else -x,y+2,428))
+    shapes.extend(screen())
     # Shaft-driven swing head with underside rotary cartridge. Jaw kinematics are an envelope.
     arm.REACH=152;arm.FREE=152-arm.RING;arm.DEEP=97
     arm.HUB.update(top=-4,roof=-7,floor=-22)
@@ -187,12 +203,22 @@ def items():
     for name,k,solid in assembly():
         part = {'mag':'rack','pots':'rack','chain':'rack','stand':'arm','arm':'arm',
                 'guard':'magazine cover','floor':'covers'}.get(k)
-        if not part: part='shutter' if k.startswith('F') else 'shutter lower'
+        if not part: part='shutter'
         lo,hi=solid.bounding_box
         dims=sorted(hi[i]-lo[i] for i in range(3))
         yield p.Piece(part,name,'bought',0,solid,[(0,0),tuple(dims[1:])],
                       note='Packaging model. Verify supplier interfaces and swept clearances.')
 
+
+def refresh_screen():
+    import mill_structure as ms
+    path=Path('machines/carousel_data.js')
+    before,scene=path.read_text(encoding='utf8').split('const RearAssembly=',1)
+    rows=json.loads(scene.split(';',1)[0])
+    start=next(i for i,row in enumerate(rows) if row[1] in ('F-1','shield'))
+    rows=[row for row in rows if row[1]!='shield' and row[1][0] not in 'FR']
+    rows[start:start]=[[n,k,*ms.triangles(a)] for n,k,a in screen()]
+    path.write_text(before+'const RearAssembly='+json.dumps(rows,separators=(',',':'))+';\nif(typeof module!=="undefined")module.exports=RearAssembly;\n',encoding='utf8')
 
 def refresh_magazine():
  """Replace only the magazine in the displayed context, leaving the trial axes alone."""
@@ -227,6 +253,7 @@ def refresh_bridge():
 if __name__=='__main__':
  import sys
  if '--refresh' in sys.argv:
+  refresh_screen()
   refresh_magazine()
   refresh_bridge()
  d=Path("build/rev7");d.mkdir(exist_ok=True,parents=True)

@@ -3362,6 +3362,9 @@ static bool bring_back(Runtime::ChannelState& state, Runtime& runtime, size_t ch
             return next(Step::Coolant);
         }
         case Step::Coolant:
+            if ((r.mist || r.flood) && machine::toolchanger::g_service.present() &&
+                !machine::toolchanger::g_service.screen_shut())
+                return refuse("close the front screen before restoring coolant");
             state.coolant_mist = r.mist;
             state.coolant_flood = r.flood;
             if (r.whole || r.mist) (void)automation::signals::set_named_signal_bool("coolant_mist", r.mist);
@@ -3702,6 +3705,11 @@ bool Runtime::tick_channel(size_t channel) noexcept {
                 if (state.tool_length_active) apply_tool_length(channel);
                 continue;
             }
+            // M6 with a real exchange cancels flood and mist before approach.
+            // A following cut must request M7/M8 again, as after M9.
+            state.coolant_flood = state.coolant_mist = false;
+            (void)automation::signals::set_named_signal_bool("coolant_flood", false);
+            (void)automation::signals::set_named_signal_bool("coolant_mist", false);
             state.spindle = 0;
             state.spindle_on = false;
             return wait(ChannelState::For::Changer);
@@ -3718,6 +3726,9 @@ bool Runtime::tick_channel(size_t channel) noexcept {
             }
             continue;
         }
+        if ((mc == 7 || mc == 8) && machine::toolchanger::g_service.present() &&
+            !machine::toolchanger::g_service.screen_shut())
+            return refuse(mc == 7 ? "M7" : "M8", "close the front screen first");
         if (mc == 7) {
             state.coolant_mist = true;
             (void)automation::signals::set_named_signal_bool("coolant_mist", true);
@@ -3904,6 +3915,18 @@ void Runtime::tick() noexcept {
             if (const size_t target = channels_[channel].scan_target) (void)scan_to(channel, target, 500);
         }
         const bool executing = this->executing(channel);
+        auto& ch = channels_[channel];
+        if ((ch.coolant_mist || ch.coolant_flood) && machine::toolchanger::g_service.present() &&
+            !machine::toolchanger::g_service.screen_shut()) {
+            ch.coolant_mist = ch.coolant_flood = false;
+            (void)automation::signals::set_named_signal_bool("coolant_mist", false);
+            (void)automation::signals::set_named_signal_bool("coolant_flood", false);
+            if (executing) {
+                motion::g_motion.stop_all();
+                set_fault(ch, "coolant off: front screen shut feedback lost");
+                continue;
+            }
+        }
         if (executing && halt_if_stopped(channel)) continue;
         if (executing && !motion::Kernel::cycle_permitted()) continue;
         if (executing) drive_table(channels_[channel], *this, channel);

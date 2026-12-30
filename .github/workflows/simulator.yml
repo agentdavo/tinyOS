@@ -65,13 +65,16 @@ jobs:
           node scripts/sim_bed_modes_test.js
           node scripts/sim_assembly_test.js
           node scripts/sim_magazine_test.js
+          node scripts/sim_screen_test.js
           node scripts/sim_chassis_test.js
           node scripts/sim_y_access_test.js
           node scripts/wasm_mill_clearance.js
 
       - name: Check hob measurement, paired encoders and skiving overload
         run: |
+          node scripts/sim_hob_test.js
           node scripts/wasm_hob_test.js
+          node scripts/wasm_hob_demo_test.js
           node scripts/wasm_gear_load_test.js overload
 
       - uses: actions/upload-artifact@v4

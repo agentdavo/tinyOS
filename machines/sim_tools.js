@@ -246,7 +246,7 @@ const SimTools = (() => {
     const tau=2*Math.PI, pitch=25-1.25*module, root=25-2.25*module;
     const leadAngle=Math.asin(module*starts/(2*pitch)), rows=Math.ceil(16/(Math.PI*module))+2;
     // Each relieved trapezoidal edge follows the same right-hand thread.
-    // Build a single indexed mesh for all rows to keep the preview light.
+    // Build all rows as one mesh. Split the faces for sharp cutting edges.
     const verts=[],ids=[],lead=tau*module/2/Math.cos(leadAngle);
     for(let g=0;g<gashes;g++){
       const a=tau*g/gashes;
@@ -261,13 +261,15 @@ const SimTools = (() => {
             verts.push((r-face*.2*module)*Math.cos(theta),(r-face*.2*module)*Math.sin(theta),z+sign*d-face*.26*starts*lead/tau);
           }
         }
-        for(const [a,b,c,d] of [[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]])
+        for(const [a,b,c,d] of [[3,2,1,0],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]])
           ids.push(start+a,start+b,start+c,start+a,start+c,start+d);
       }
     }
     const teeth=new THREE.BufferGeometry();
     teeth.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));teeth.setIndex(ids);
-    return teeth;
+    const faces=teeth.toNonIndexed();
+    faces.computeVertexNormals();
+    return faces;
   }
 
   function solids(t, ext) {

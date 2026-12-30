@@ -1,5 +1,5 @@
-# Design review only. Signals at the changer interface, excluding buses, guards and safety circuits.
-function	direction	legacy	proposed
+# Simulation schedule only. Signals at the changer interface, excluding buses, guards and safety circuits.
+function	direction	legacy	current
 Carrier alignment	DI	pocket_in_line	pocket_in_line
 Pocket tilt	DO	pot_lift	-
 Pocket tilt	DO	pot_lower	-
@@ -13,9 +13,6 @@ Spindle	DO	tool_unclamp	tool_unclamp
 Spindle	DI	tool_clamped	tool_clamped
 Spindle	DI	tool_unclamped	tool_unclamped
 Spindle	DI	tool_missing	tool_missing
-Front screens	DO	magazine_door	magazine_door
-Front screens	DI	magazine_open	magazine_open
-Front screens	DI	magazine_shut	magazine_shut
-Rear screens	DO	-	rear_screen_open_cmd
-Rear screens	DI	-	rear_screen_is_open
-Rear screens	DI	-	rear_screen_is_shut
+Front screen	DO	magazine_door	magazine_door
+Front screen	DI	magazine_open	magazine_open
+Front screen	DI	magazine_shut	magazine_shut

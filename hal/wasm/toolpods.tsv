@@ -31,7 +31,7 @@ station	pod=magazine	index=24	position=3085714	physical_tool=0	virtual_tool=0	na
 station	pod=magazine	index=25	position=3214286	physical_tool=26	virtual_tool=26	library=27	ext=0	angle=0	name=FACE MILL 80
 station	pod=magazine	index=26	position=3342857	physical_tool=0	virtual_tool=0	name=EMPTY
 station	pod=magazine	index=27	position=3471429	physical_tool=28	virtual_tool=28	library=84	ext=60	angle=180	name=TURN R
-changer	pod=magazine	arm_axis=7	park=0	grip=90	swap=270	x=0	y=236	z=240	z_safe=326	longest=185	wide=54	widest=80	angle=45	lower=arm_lower	arm_up=arm_is_up	arm_down=arm_is_down	arm_locked=arm_locked	rear=rear_screen_open_cmd	rear_open=rear_screen_is_open	rear_shut=rear_screen_is_shut	in_line=pocket_in_line	unclamp=tool_unclamp	clamped=tool_clamped	unclamped=tool_unclamped	empty=tool_missing	door=magazine_door	door_opened=magazine_open	door_shut=magazine_shut
+changer	pod=magazine	arm_axis=7	park=0	grip=90	swap=270	x=0	y=236	z=240	z_safe=326	longest=185	wide=54	widest=80	angle=45	lower=arm_lower	arm_up=arm_is_up	arm_down=arm_is_down	arm_locked=arm_locked	in_line=pocket_in_line	unclamp=tool_unclamp	clamped=tool_clamped	unclamped=tool_unclamped	empty=tool_missing	door=magazine_door	door_opened=magazine_open	door_shut=magazine_shut
 setter	kind=laser	x=0	y=208	z=94	radius=0	z_safe=326	signal=tool_setter
 probe	output=probe_on	signal=probe_touch	error=probe_error	battery=probe_battery
 lock	output=spindle_lock	locked=spindle_locked	unlocked=spindle_unlocked	teeth=48

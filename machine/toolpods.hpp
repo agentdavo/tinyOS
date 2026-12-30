@@ -35,15 +35,14 @@ struct Changer {
     int32_t angle_mdeg = 0;                    // of the spindle
     char   unclamp[32]{};                      // output: open the clamp
     char   clamped[32]{}, unclamped[32]{};     // inputs
-    char   empty[32]{};                        // input, may be missing: the clamp has closed on nothing
+    char   empty[32]{};                        // input: the clamp has closed on nothing
     char   lower[32]{};                        // output: the arm down, with the tools
     char   arm_up[32]{}, arm_down[32]{};       // inputs
-    // input, empty = the arm has none: it is right down and both its jaws are bolted shut. Never on
+    // input: it is right down and both its jaws are bolted shut. Never on
     // while it is up, for there the jaws are open.
     char   arm_locked[32]{};
-    char   rear[32]{}, rear_open[32]{}, rear_shut[32]{};
-    char   in_line[32]{};                      // input: a pocket stands right at the change place, empty = none
-    char   door[32]{};                         // output, empty = no door
+    char   in_line[32]{};                      // input: a pocket stands right at the change place
+    char   door[32]{};                         // output: single front screen
     char   door_opened[32]{}, door_shut[32]{}; // inputs
 };
 

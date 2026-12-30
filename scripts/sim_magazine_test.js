@@ -46,7 +46,9 @@ require("./sim_rear_io_test");
 const C = CHANGER, {pots,links,gates} = mill.chainParts;
 assert.equal(pots.length,C.pockets);
 assert.equal(links.length,112);
-assert.equal(gates.length,16);
+assert.equal(gates.filter(g=>g.name==="Front screen").length,8);
+assert.equal(gates.filter(g=>g.name==="Rodless cylinder").length,1);
+assert.equal(gates.filter(g=>g.name.endsWith("limit")).length,2);
 assert.equal(C.pitch,4*C.duplex);
 assert.equal(C.widest, Math.max(...Solids.pockets.map((_,i)=>radius(i+1)*2)));
 assert.equal(frame.guides.y.screw,373);
@@ -66,21 +68,15 @@ for (let step=0;step<28*8;step++){
   }
 }
 assert.ok(smallest>63.49);
-for(const front of [true,false]){
-  state.shutter=front?1000:0;
-  state.rear_shutter=front?0:1000;
+for(const travel of [0,.25,.5,.75,1]){
+  state.shutter=travel*1000;
   pose(0,0,0,0,0);
-  for(const gate of gates) assert.equal(Math.abs(gate.m.position.x),front===gate.front?Math.abs(gate.dx):0);
+  for(const gate of gates) assert.equal(gate.m.position.x,travel*gate.dx);
 }
-// With the first bank halfway open, chips on centre pass to the second
-// bank while those just outside the opening still hit the front leaves.
-Object.assign(state,{shutter:500,rear_shutter:0});
+const chip=(x,y)=>mill.keepIn([x,y+8,250],[0,100,0],0,x,y);
+state.shutter=500;
 pose(0,0,0,0,0);
-const chip=(x,y)=>mill.keepIn([x,y+4,250],[0,100,0],0,x,y);
-assert.equal(chip(0,324),false);
-assert.equal(chip(105,324),true);
-assert.equal(chip(0,480),true);
-state.rear_shutter=1000;
-pose(0,0,0,0,0);
+assert.equal(chip(0,323),false);
+assert.equal(chip(105,323),true);
 assert.equal(chip(0,480),false);
-console.log("28 upright pockets, minimum spacing",smallest,"mm, both screens independent");
+console.log("28 upright pockets, minimum spacing",smallest,"mm, single linked front screen");

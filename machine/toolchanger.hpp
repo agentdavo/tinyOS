@@ -81,10 +81,11 @@ public:
     /** Why everything stands still: the tool in the spindle is gone. Until the next stop or RESET. */
     const char* tripped() const noexcept;
     bool door_open() const noexcept;
+    bool screen_shut() const noexcept;
     bool arm_up() const noexcept;
     // The jaws hold their tools, or the arm has no switch that could tell.
     bool arm_locked() const noexcept;
-    const char* screen_state(bool rear) const noexcept;
+    const char* screen_state() const noexcept;
     // A pocket stands at the change place. The chain's motor cannot know that its belt jumped a tooth.
     bool in_line() const noexcept;
 
