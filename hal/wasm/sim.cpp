@@ -455,7 +455,8 @@ public:
         const auto put = [](const char* name, bool v) { (void)machine::g_registry.set_bool(name, v); };
         put("tool_clamped", clamp_ <= 0.0f && held_ != 0); put("tool_missing", clamp_ <= 0.0f && held_ == 0); put("tool_unclamped", clamp_ >= 1.0f);
         put("magazine_shut", door_ <= 0.0f); put("magazine_open", door_ >= 1.0f);
-        put("arm_is_up", low_ <= 0.0f); put("arm_is_down", low_ >= 1.0f);
+        put("arm_is_up", low_ <= 0.0f || arm_fault_ == ArmFault::Both);
+        put("arm_is_down", (low_ >= 1.0f && arm_fault_ != ArmFault::NoDown) || arm_fault_ == ArmFault::Both);
         put("arm_locked", arm_fault_ == ArmFault::StuckOn || (low_ >= 1.0f && bolts_ >= 1.0f && arm_fault_ != ArmFault::Dead));
         put("rear_screen_is_shut", (rear_ <= 0.0f && screen_fault_ != ScreenFault::NoShut) || screen_fault_ == ScreenFault::Both);
         put("rear_screen_is_open", (rear_ >= 1.0f && screen_fault_ != ScreenFault::NoOpen) || screen_fault_ == ScreenFault::Both);
@@ -568,7 +569,7 @@ public:
     float low() const noexcept { return low_; }
     float rear_screen() const noexcept { return rear_; }
     float bolts() const noexcept { return bolts_; }
-    enum class ArmFault : uint8_t { None = 0, Jammed, Dead, StuckOn, Count };
+    enum class ArmFault : uint8_t { None = 0, Jammed, Dead, StuckOn, Both, NoDown, Count };
     void spoil_arm(ArmFault f) noexcept { arm_fault_ = f; }
     enum class ScreenFault : uint8_t { None = 0, Stuck, Both, NoShut, NoOpen, Belt, Count };
     void spoil_screen(ScreenFault f) noexcept { screen_fault_ = f; }

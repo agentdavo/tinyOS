@@ -72,4 +72,15 @@ for(const front of [true,false]){
   pose(0,0,0,0,0);
   for(const gate of gates) assert.equal(Math.abs(gate.m.position.x),front===gate.front?Math.abs(gate.dx):0);
 }
+// With the first bank halfway open, chips on centre pass to the second
+// bank while those just outside the opening still hit the front leaves.
+Object.assign(state,{shutter:500,rear_shutter:0});
+pose(0,0,0,0,0);
+const chip=(x,y)=>mill.keepIn([x,y+4,250],[0,100,0],0,x,y);
+assert.equal(chip(0,324),false);
+assert.equal(chip(105,324),true);
+assert.equal(chip(0,480),true);
+state.rear_shutter=1000;
+pose(0,0,0,0,0);
+assert.equal(chip(0,480),false);
 console.log("28 upright pockets, minimum spacing",smallest,"mm, both screens independent");

@@ -3,7 +3,7 @@
 # anyone can open it directly from a URL — no clone, no python http.server.
 #
 # Layout published to Pages (artifact root):
-#   /                     -> redirects to ./editor/
+#   /                     -> simulator, studies, gallery and editor links
 #   /editor/              -> tools/ui_editor/index.html (the editor itself)
 #   /editor/screenshot.sh, /editor/serve.sh, /editor/sync_defaults.sh,
 #   /editor/README.md
@@ -111,6 +111,8 @@ jobs:
   build:
     needs: [capture, simulator]
     runs-on: ubuntu-24.04
+    outputs:
+      manifest: ${{ steps.checks.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
 
@@ -254,6 +256,10 @@ jobs:
 
           ls -la _site _site/editor _site/devices
 
+      - name: Record the exact Pages manifest
+        id: checks
+        run: echo "digest=$(sha256sum _site/pages.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -266,5 +272,15 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/verify_pages.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify every live HTML page against this build
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+          DIGEST: ${{ needs.build.outputs.manifest }}
+        run: python3 scripts/verify_pages.py "$SITE" "$GITHUB_SHA" "$DIGEST"

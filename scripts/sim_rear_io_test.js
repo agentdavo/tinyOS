@@ -29,4 +29,21 @@ assert.equal(configured.size, 0);
 assert.equal(proposed.get("rear_screen_open_cmd"), "DO");
 for (const p of ["open", "shut"]) assert.equal(proposed.get("rear_screen_is_" + p), "DI");
 assert.deepEqual(["DO", "DI"].map(d => [...proposed.values()].filter(x => x === d).length), [4, 11]);
+const read = file => fs.readFileSync(require("node:path").join(__dirname,"..",file),"utf8").replace(/\r\n/g,"\n");
+const ui = read("devices/embedded_ui.tsv");
+const defaults = read("tools/ui_editor/index.html").split("const DEFAULT_UI_TSV = `")[1].split("`;")[0];
+assert.equal(defaults.trim(),ui.trim(),"Run tools/ui_editor/sync_defaults.sh after changing the operator UI");
+assert.doesNotMatch(ui,/text=POT (UP|DOWN)/i);
+assert.doesNotMatch(read("machines/demo_tools.ngc"),/pot swings/i);
+const signals = rows("hal/wasm/signals.tsv").map(([, ...fields])=>Object.fromEntries(fields.map(f=>f.split("="))));
+const addresses = new Set();
+for(const name of proposed.keys()){
+  const matches=signals.filter(s=>s.name===name);
+  assert.equal(matches.length,1,name);
+  const s=matches[0];
+  addresses.add([s.master,s.slave,s.bit].join("/"));
+}
+assert.equal(addresses.size,proposed.size,"Each simulated changer signal needs its own bit");
+for(const [group,,old] of io) if(group==="Pocket tilt")
+  assert.ok(!signals.some(s=>s.name===old) && !Object.values(changer).includes(old),old);
 console.log("Changer schedule verified. Legacy 5 DO / 11 DI. Upright pockets and two screens 4 DO / 11 DI.");

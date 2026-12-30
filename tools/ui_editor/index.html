@@ -787,7 +787,7 @@ action	widget=nav_offsets	event=click	target=goto:offsets
 action	widget=nav_service	event=click	target=goto:service
 
 # ============================================================
-# setup_tabs -- shared 7-tab commissioning & setup strip.
+# setup_tabs -- shared 8-tab commissioning & setup strip.
 # Included across Service / EtherCAT / Homing / Network / Comp /
 # Alarms / Lights-Out / Probe / Macros so operators switch between
 # setup workflows in a single tap without bouncing back to Service.
@@ -795,13 +795,14 @@ action	widget=nav_service	event=click	target=goto:service
 # ============================================================
 page	id=setup_tabs	title=Setup Tabs
 panel	id=stabs_root	x=20	y=72	w=1040	h=76	bg=#0C1322	border=#2D3B50
-button	id=stab_service	parent=stabs_root	x=26	y=78	w=140	h=64	text=SERVICE	bg=#182234	color=#CBD5E1	action=goto:service	scale=1	focus=850
-button	id=stab_ethercat	parent=stabs_root	x=174	y=78	w=140	h=64	text=ETHERCAT	bg=#182234	color=#CBD5E1	action=goto:ethercat	scale=1	focus=851
-button	id=stab_homing	parent=stabs_root	x=322	y=78	w=140	h=64	text=HOMING	bg=#182234	color=#CBD5E1	action=goto:homing	scale=1	focus=852
-button	id=stab_network	parent=stabs_root	x=470	y=78	w=140	h=64	text=NETWORK	bg=#182234	color=#CBD5E1	action=goto:network	scale=1	focus=853
-button	id=stab_comp	parent=stabs_root	x=618	y=78	w=140	h=64	text=COMP	bg=#182234	color=#CBD5E1	action=goto:pec	scale=1	focus=854
-button	id=stab_alarms	parent=stabs_root	x=766	y=78	w=140	h=64	text=ALARMS	bg=#182234	color=#CBD5E1	action=goto:alarms	scale=1	focus=855
-button	id=stab_batch	parent=stabs_root	x=914	y=78	w=140	h=64	text=BATCH	bg=#182234	color=#CBD5E1	action=goto:lights_out	scale=1	focus=856
+button	id=stab_service	parent=stabs_root	x=26	y=78	w=122	h=64	text=SERVICE	bg=#182234	color=#CBD5E1	action=goto:service	scale=1	focus=850
+button	id=stab_spindle	parent=stabs_root	x=155	y=78	w=122	h=64	text=SPINDLE	bg=#182234	color=#CBD5E1	action=goto:spindle	scale=1	focus=857
+button	id=stab_ethercat	parent=stabs_root	x=284	y=78	w=122	h=64	text=ETHERCAT	bg=#182234	color=#CBD5E1	action=goto:ethercat	scale=1	focus=851
+button	id=stab_homing	parent=stabs_root	x=413	y=78	w=122	h=64	text=HOMING	bg=#182234	color=#CBD5E1	action=goto:homing	scale=1	focus=852
+button	id=stab_network	parent=stabs_root	x=542	y=78	w=122	h=64	text=NETWORK	bg=#182234	color=#CBD5E1	action=goto:network	scale=1	focus=853
+button	id=stab_comp	parent=stabs_root	x=671	y=78	w=122	h=64	text=COMP	bg=#182234	color=#CBD5E1	action=goto:pec	scale=1	focus=854
+button	id=stab_alarms	parent=stabs_root	x=800	y=78	w=122	h=64	text=ALARMS	bg=#182234	color=#CBD5E1	action=goto:alarms	scale=1	focus=855
+button	id=stab_batch	parent=stabs_root	x=929	y=78	w=122	h=64	text=BATCH	bg=#182234	color=#CBD5E1	action=goto:lights_out	scale=1	focus=856
 
 # ============================================================
 # comp_tabs -- shared 3-tab compensation sub-strip (y=156..220).
@@ -1461,13 +1462,14 @@ include	page=bottom_nav
 # ============================================================
 page	id=tool_tabs	title=Tool Tabs
 panel	id=ttabs_root	x=20	y=72	w=1040	h=76	bg=#0C1322	border=#2D3B50
-button	id=ttab_offsets	parent=ttabs_root	x=26	y=78	w=148	h=64	text=OFFSETS	bg=#182234	color=#CBD5E1	action=goto:offsets	scale=2	focus=1080
-button	id=ttab_tools	parent=ttabs_root	x=180	y=78	w=130	h=64	text=TOOLS	bg=#182234	color=#CBD5E1	action=goto:tools	scale=2	focus=1082
-button	id=ttab_changer	parent=ttabs_root	x=316	y=78	w=148	h=64	text=CHANGER	bg=#182234	color=#CBD5E1	action=goto:changer	scale=2	focus=1084
-button	id=ttab_millturn	parent=ttabs_root	x=470	y=78	w=170	h=64	text=MILL/TURN	bg=#182234	color=#CBD5E1	action=goto:millturn	scale=2	focus=1086
-button	id=ttab_gear	parent=ttabs_root	x=646	y=78	w=136	h=64	text=SKIVE	bg=#182234	color=#CBD5E1	action=goto:gear	scale=2	focus=1088
-button	id=ttab_hob	parent=ttabs_root	x=788	y=78	w=140	h=64	text=HOBBING	bg=#182234	color=#CBD5E1	action=goto:hob	scale=2	focus=1094
-button	id=ttab_measure	parent=ttabs_root	x=934	y=78	w=120	h=64	text=PROBE	bg=#182234	color=#CBD5E1	action=goto:measure	scale=2	focus=1090
+button	id=ttab_offsets	parent=ttabs_root	x=26	y=78	w=127	h=64	text=OFFSETS	bg=#182234	color=#CBD5E1	action=goto:offsets	scale=2	focus=1080
+button	id=ttab_tools	parent=ttabs_root	x=159	y=78	w=95	h=64	text=TOOLS	bg=#182234	color=#CBD5E1	action=goto:tools	scale=2	focus=1082
+button	id=ttab_pockets	parent=ttabs_root	x=260	y=78	w=127	h=64	text=POCKETS	bg=#182234	color=#CBD5E1	action=goto:pockets	scale=2	focus=1084
+button	id=ttab_changer	parent=ttabs_root	x=393	y=78	w=127	h=64	text=CHANGER	bg=#182234	color=#CBD5E1	action=goto:changer	scale=2	focus=1086
+button	id=ttab_millturn	parent=ttabs_root	x=526	y=78	w=153	h=64	text=MILL/TURN	bg=#182234	color=#CBD5E1	action=goto:millturn	scale=2	focus=1088
+button	id=ttab_gear	parent=ttabs_root	x=685	y=78	w=126	h=64	text=SKIVE	bg=#182234	color=#CBD5E1	action=goto:gear	scale=2	focus=1090
+button	id=ttab_hob	parent=ttabs_root	x=817	y=78	w=129	h=64	text=HOBBING	bg=#182234	color=#CBD5E1	action=goto:hob	scale=2	focus=1094
+button	id=ttab_measure	parent=ttabs_root	x=952	y=78	w=97	h=64	text=PROBE	bg=#182234	color=#CBD5E1	action=goto:measure	scale=2	focus=1092
 
 # ============================================================
 # tools -- the tool table, the tool library and measuring. Every tools: bind
@@ -1602,6 +1604,147 @@ action	widget=tl_do_3	event=click	target=tools:save
 include	page=bottom_nav
 
 # ============================================================
+# pockets -- what is in each pocket of the magazine, how long it has cut, and its limit.
+# ============================================================
+page	id=pockets	title=Pockets
+panel	id=pk_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=pk_root_title	parent=pk_root	x=40	y=20	w=1000	h=40	text=TOOLS IN THE MAGAZINE	bg=#080D18	color=#F8FAFC	align=center	scale=2
+include	page=tool_tabs
+
+# --- the pockets (y=164, h=1024): 15 on each side ---
+panel	id=pk_list	parent=pk_root	x=20	y=164	w=1040	h=1024	bg=#111827	border=#2D3B50
+label	id=pk_spin_lbl	parent=pk_root	x=40	y=186	w=170	h=28	text=IN SPINDLE	color=#CBD5E1	bg=#111827	scale=2
+label	id=pk_spin	parent=pk_root	x=220	y=174	w=820	h=48	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:in_spindle	align=center	scale=2
+label	id=pk_key	parent=pk_root	x=40	y=232	w=1000	h=24	text=* its tool is in the spindle     > at the change place     Right: part of its hours used up	color=#94A3B8	bg=#111827	scale=1	align=center
+button	id=pk_pot_0	parent=pk_root	x=36	y=262	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:0:name	active_if=tools:pot:0:selected:1	align=left	focus=1100
+label	id=pk_life_0	parent=pk_root	x=428	y=262	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:0:life	active_if=tools:pot:0:due:1	align=center	scale=2
+button	id=pk_pot_1	parent=pk_root	x=36	y=323	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:1:name	active_if=tools:pot:1:selected:1	align=left	focus=1101
+label	id=pk_life_1	parent=pk_root	x=428	y=323	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:1:life	active_if=tools:pot:1:due:1	align=center	scale=2
+button	id=pk_pot_2	parent=pk_root	x=36	y=384	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:2:name	active_if=tools:pot:2:selected:1	align=left	focus=1102
+label	id=pk_life_2	parent=pk_root	x=428	y=384	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:2:life	active_if=tools:pot:2:due:1	align=center	scale=2
+button	id=pk_pot_3	parent=pk_root	x=36	y=445	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:3:name	active_if=tools:pot:3:selected:1	align=left	focus=1103
+label	id=pk_life_3	parent=pk_root	x=428	y=445	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:3:life	active_if=tools:pot:3:due:1	align=center	scale=2
+button	id=pk_pot_4	parent=pk_root	x=36	y=506	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:4:name	active_if=tools:pot:4:selected:1	align=left	focus=1104
+label	id=pk_life_4	parent=pk_root	x=428	y=506	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:4:life	active_if=tools:pot:4:due:1	align=center	scale=2
+button	id=pk_pot_5	parent=pk_root	x=36	y=567	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:5:name	active_if=tools:pot:5:selected:1	align=left	focus=1105
+label	id=pk_life_5	parent=pk_root	x=428	y=567	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:5:life	active_if=tools:pot:5:due:1	align=center	scale=2
+button	id=pk_pot_6	parent=pk_root	x=36	y=628	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:6:name	active_if=tools:pot:6:selected:1	align=left	focus=1106
+label	id=pk_life_6	parent=pk_root	x=428	y=628	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:6:life	active_if=tools:pot:6:due:1	align=center	scale=2
+button	id=pk_pot_7	parent=pk_root	x=36	y=689	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:7:name	active_if=tools:pot:7:selected:1	align=left	focus=1107
+label	id=pk_life_7	parent=pk_root	x=428	y=689	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:7:life	active_if=tools:pot:7:due:1	align=center	scale=2
+button	id=pk_pot_8	parent=pk_root	x=36	y=750	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:8:name	active_if=tools:pot:8:selected:1	align=left	focus=1108
+label	id=pk_life_8	parent=pk_root	x=428	y=750	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:8:life	active_if=tools:pot:8:due:1	align=center	scale=2
+button	id=pk_pot_9	parent=pk_root	x=36	y=811	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:9:name	active_if=tools:pot:9:selected:1	align=left	focus=1109
+label	id=pk_life_9	parent=pk_root	x=428	y=811	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:9:life	active_if=tools:pot:9:due:1	align=center	scale=2
+button	id=pk_pot_10	parent=pk_root	x=36	y=872	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:10:name	active_if=tools:pot:10:selected:1	align=left	focus=1110
+label	id=pk_life_10	parent=pk_root	x=428	y=872	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:10:life	active_if=tools:pot:10:due:1	align=center	scale=2
+button	id=pk_pot_11	parent=pk_root	x=36	y=933	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:11:name	active_if=tools:pot:11:selected:1	align=left	focus=1111
+label	id=pk_life_11	parent=pk_root	x=428	y=933	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:11:life	active_if=tools:pot:11:due:1	align=center	scale=2
+button	id=pk_pot_12	parent=pk_root	x=36	y=994	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:12:name	active_if=tools:pot:12:selected:1	align=left	focus=1112
+label	id=pk_life_12	parent=pk_root	x=428	y=994	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:12:life	active_if=tools:pot:12:due:1	align=center	scale=2
+button	id=pk_pot_13	parent=pk_root	x=36	y=1055	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:13:name	active_if=tools:pot:13:selected:1	align=left	focus=1113
+label	id=pk_life_13	parent=pk_root	x=428	y=1055	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:13:life	active_if=tools:pot:13:due:1	align=center	scale=2
+button	id=pk_pot_14	parent=pk_root	x=36	y=1116	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:14:name	active_if=tools:pot:14:selected:1	align=left	focus=1114
+label	id=pk_life_14	parent=pk_root	x=428	y=1116	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:14:life	active_if=tools:pot:14:due:1	align=center	scale=2
+button	id=pk_pot_15	parent=pk_root	x=548	y=262	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:15:name	active_if=tools:pot:15:selected:1	align=left	focus=1115
+label	id=pk_life_15	parent=pk_root	x=940	y=262	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:15:life	active_if=tools:pot:15:due:1	align=center	scale=2
+button	id=pk_pot_16	parent=pk_root	x=548	y=323	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:16:name	active_if=tools:pot:16:selected:1	align=left	focus=1116
+label	id=pk_life_16	parent=pk_root	x=940	y=323	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:16:life	active_if=tools:pot:16:due:1	align=center	scale=2
+button	id=pk_pot_17	parent=pk_root	x=548	y=384	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:17:name	active_if=tools:pot:17:selected:1	align=left	focus=1117
+label	id=pk_life_17	parent=pk_root	x=940	y=384	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:17:life	active_if=tools:pot:17:due:1	align=center	scale=2
+button	id=pk_pot_18	parent=pk_root	x=548	y=445	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:18:name	active_if=tools:pot:18:selected:1	align=left	focus=1118
+label	id=pk_life_18	parent=pk_root	x=940	y=445	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:18:life	active_if=tools:pot:18:due:1	align=center	scale=2
+button	id=pk_pot_19	parent=pk_root	x=548	y=506	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:19:name	active_if=tools:pot:19:selected:1	align=left	focus=1119
+label	id=pk_life_19	parent=pk_root	x=940	y=506	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:19:life	active_if=tools:pot:19:due:1	align=center	scale=2
+button	id=pk_pot_20	parent=pk_root	x=548	y=567	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:20:name	active_if=tools:pot:20:selected:1	align=left	focus=1120
+label	id=pk_life_20	parent=pk_root	x=940	y=567	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:20:life	active_if=tools:pot:20:due:1	align=center	scale=2
+button	id=pk_pot_21	parent=pk_root	x=548	y=628	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:21:name	active_if=tools:pot:21:selected:1	align=left	focus=1121
+label	id=pk_life_21	parent=pk_root	x=940	y=628	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:21:life	active_if=tools:pot:21:due:1	align=center	scale=2
+button	id=pk_pot_22	parent=pk_root	x=548	y=689	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:22:name	active_if=tools:pot:22:selected:1	align=left	focus=1122
+label	id=pk_life_22	parent=pk_root	x=940	y=689	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:22:life	active_if=tools:pot:22:due:1	align=center	scale=2
+button	id=pk_pot_23	parent=pk_root	x=548	y=750	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:23:name	active_if=tools:pot:23:selected:1	align=left	focus=1123
+label	id=pk_life_23	parent=pk_root	x=940	y=750	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:23:life	active_if=tools:pot:23:due:1	align=center	scale=2
+button	id=pk_pot_24	parent=pk_root	x=548	y=811	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:24:name	active_if=tools:pot:24:selected:1	align=left	focus=1124
+label	id=pk_life_24	parent=pk_root	x=940	y=811	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:24:life	active_if=tools:pot:24:due:1	align=center	scale=2
+button	id=pk_pot_25	parent=pk_root	x=548	y=872	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:25:name	active_if=tools:pot:25:selected:1	align=left	focus=1125
+label	id=pk_life_25	parent=pk_root	x=940	y=872	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:25:life	active_if=tools:pot:25:due:1	align=center	scale=2
+button	id=pk_pot_26	parent=pk_root	x=548	y=933	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:26:name	active_if=tools:pot:26:selected:1	align=left	focus=1126
+label	id=pk_life_26	parent=pk_root	x=940	y=933	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:26:life	active_if=tools:pot:26:due:1	align=center	scale=2
+button	id=pk_pot_27	parent=pk_root	x=548	y=994	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:27:name	active_if=tools:pot:27:selected:1	align=left	focus=1127
+label	id=pk_life_27	parent=pk_root	x=940	y=994	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:27:life	active_if=tools:pot:27:due:1	align=center	scale=2
+button	id=pk_pot_28	parent=pk_root	x=548	y=1055	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:28:name	active_if=tools:pot:28:selected:1	align=left	focus=1128
+label	id=pk_life_28	parent=pk_root	x=940	y=1055	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:28:life	active_if=tools:pot:28:due:1	align=center	scale=2
+button	id=pk_pot_29	parent=pk_root	x=548	y=1116	w=388	h=57	text= 	bg=#182234	color=#F8FAFC	scale=2	bind=tools:pot:29:name	active_if=tools:pot:29:selected:1	align=left	focus=1129
+label	id=pk_life_29	parent=pk_root	x=940	y=1116	w=104	h=57	text= 	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=tools:pot:29:life	active_if=tools:pot:29:due:1	align=center	scale=2
+
+# --- life of the tool picked (y=1200, h=290) ---
+panel	id=pk_life	parent=pk_root	x=20	y=1200	w=1040	h=290	bg=#111827	border=#2D3B50
+label	id=pk_selected	parent=pk_root	x=40	y=1210	w=1000	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=tools:selected	align=center	scale=2
+label	id=pk_used	parent=pk_root	x=40	y=1260	w=1000	h=46	text=---	color=#FDE68A	bg=#0A101D	border=#2D3B50	bind=tools:life_used	align=center	scale=2
+button	id=pk_field_0	parent=pk_root	x=40	y=1314	w=328	h=72	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:life_limit	active_if=tools:life_field:0	focus=1130
+button	id=pk_field_1	parent=pk_root	x=376	y=1314	w=328	h=72	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:life_side	active_if=tools:life_field:1	focus=1131
+button	id=pk_field_2	parent=pk_root	x=712	y=1314	w=328	h=72	text= 	bg=#1E3A8A	color=#F8FAFC	scale=2	bind=tools:life_length	active_if=tools:life_field:2	focus=1132
+button	id=pk_by_0	parent=pk_root	x=40	y=1394	w=160	h=56	text=-50	bg=#334155	color=#F8FAFC	scale=2	focus=1133
+button	id=pk_by_1	parent=pk_root	x=208	y=1394	w=160	h=56	text=-10	bg=#334155	color=#F8FAFC	scale=2	focus=1134
+button	id=pk_by_2	parent=pk_root	x=376	y=1394	w=160	h=56	text=-1	bg=#334155	color=#F8FAFC	scale=2	focus=1135
+button	id=pk_by_3	parent=pk_root	x=544	y=1394	w=160	h=56	text=+1	bg=#334155	color=#F8FAFC	scale=2	focus=1136
+button	id=pk_by_4	parent=pk_root	x=712	y=1394	w=160	h=56	text=+10	bg=#334155	color=#F8FAFC	scale=2	focus=1137
+button	id=pk_by_5	parent=pk_root	x=880	y=1394	w=160	h=56	text=+50	bg=#334155	color=#F8FAFC	scale=2	focus=1138
+label	id=pk_life_info	parent=pk_root	x=40	y=1454	w=1000	h=28	text=The wear is what is gone when the hours are used up. It comes off the size evenly, between cuts.	color=#94A3B8	bg=#111827	scale=1	align=center
+label	id=pk_message	parent=pk_root	x=40	y=1500	w=1000	h=52	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
+button	id=pk_do_0	parent=pk_root	x=40	y=1560	w=328	h=76	text=BRING ITS POCKET	bg=#1D4ED8	color=#F8FAFC	scale=2	hold=1000	focus=1139
+button	id=pk_do_1	parent=pk_root	x=376	y=1560	w=328	h=76	text=CHANGE TO IT	bg=#1D4ED8	color=#F8FAFC	scale=2	hold=1000	focus=1140
+button	id=pk_do_2	parent=pk_root	x=712	y=1560	w=328	h=76	text=MEASURE WEAR	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1141
+button	id=pk_do_3	parent=pk_root	x=40	y=1644	w=664	h=76	text=NEW EDGE: START AT 0 HOURS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1142
+button	id=pk_do_4	parent=pk_root	x=712	y=1644	w=328	h=76	text=SAVE TABLE	bg=#15803D	color=#F8FAFC	scale=2	focus=1143
+
+action	widget=pk_pot_0	event=click	target=tools:pocket:0
+action	widget=pk_pot_1	event=click	target=tools:pocket:1
+action	widget=pk_pot_2	event=click	target=tools:pocket:2
+action	widget=pk_pot_3	event=click	target=tools:pocket:3
+action	widget=pk_pot_4	event=click	target=tools:pocket:4
+action	widget=pk_pot_5	event=click	target=tools:pocket:5
+action	widget=pk_pot_6	event=click	target=tools:pocket:6
+action	widget=pk_pot_7	event=click	target=tools:pocket:7
+action	widget=pk_pot_8	event=click	target=tools:pocket:8
+action	widget=pk_pot_9	event=click	target=tools:pocket:9
+action	widget=pk_pot_10	event=click	target=tools:pocket:10
+action	widget=pk_pot_11	event=click	target=tools:pocket:11
+action	widget=pk_pot_12	event=click	target=tools:pocket:12
+action	widget=pk_pot_13	event=click	target=tools:pocket:13
+action	widget=pk_pot_14	event=click	target=tools:pocket:14
+action	widget=pk_pot_15	event=click	target=tools:pocket:15
+action	widget=pk_pot_16	event=click	target=tools:pocket:16
+action	widget=pk_pot_17	event=click	target=tools:pocket:17
+action	widget=pk_pot_18	event=click	target=tools:pocket:18
+action	widget=pk_pot_19	event=click	target=tools:pocket:19
+action	widget=pk_pot_20	event=click	target=tools:pocket:20
+action	widget=pk_pot_21	event=click	target=tools:pocket:21
+action	widget=pk_pot_22	event=click	target=tools:pocket:22
+action	widget=pk_pot_23	event=click	target=tools:pocket:23
+action	widget=pk_pot_24	event=click	target=tools:pocket:24
+action	widget=pk_pot_25	event=click	target=tools:pocket:25
+action	widget=pk_pot_26	event=click	target=tools:pocket:26
+action	widget=pk_pot_27	event=click	target=tools:pocket:27
+action	widget=pk_pot_28	event=click	target=tools:pocket:28
+action	widget=pk_pot_29	event=click	target=tools:pocket:29
+action	widget=pk_field_0	event=click	target=tools:life_field:0
+action	widget=pk_field_1	event=click	target=tools:life_field:1
+action	widget=pk_field_2	event=click	target=tools:life_field:2
+action	widget=pk_by_0	event=click	target=tools:life:-50
+action	widget=pk_by_1	event=click	target=tools:life:-10
+action	widget=pk_by_2	event=click	target=tools:life:-1
+action	widget=pk_by_3	event=click	target=tools:life:+1
+action	widget=pk_by_4	event=click	target=tools:life:+10
+action	widget=pk_by_5	event=click	target=tools:life:+50
+action	widget=pk_do_0	event=click	target=tools:fetch
+action	widget=pk_do_1	event=click	target=tools:change
+action	widget=pk_do_2	event=click	target=tools:wear
+action	widget=pk_do_3	event=click	target=tools:renew
+action	widget=pk_do_4	event=click	target=tools:save
+include	page=bottom_nav
+
+# ============================================================
 # changer -- the automatic tool changer and the tool setter.
 # ============================================================
 page	id=changer	title=Changer
@@ -1643,14 +1786,12 @@ label	id=ac_pocket	parent=ac_root	x=250	y=976	w=790	h=44	text=---	color=#FDE68A	
 label	id=ac_hand	parent=ac_root	x=40	y=1026	w=1000	h=50	text=---	color=#CBD5E1	bg=#0A101D	border=#2D3B50	bind=tools:by_hand	align=center	scale=2
 button	id=ac_hand_0	parent=ac_root	x=40	y=1086	w=244	h=74	text=POCKET -	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1216
 button	id=ac_hand_1	parent=ac_root	x=292	y=1086	w=244	h=74	text=POCKET +	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1218
-button	id=ac_hand_2	parent=ac_root	x=544	y=1086	w=244	h=74	text=POT DOWN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1220
-button	id=ac_hand_3	parent=ac_root	x=796	y=1086	w=244	h=74	text=POT UP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1222
 button	id=ac_hand_4	parent=ac_root	x=40	y=1168	w=244	h=74	text=ARM TO PARK	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1224
 button	id=ac_hand_5	parent=ac_root	x=292	y=1168	w=244	h=74	text=ARM TO TOOLS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1226
 button	id=ac_hand_6	parent=ac_root	x=544	y=1168	w=244	h=74	text=ARM DOWN	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1228
 button	id=ac_hand_7	parent=ac_root	x=796	y=1168	w=244	h=74	text=ARM UP	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1230
-button	id=ac_hand_8	parent=ac_root	x=40	y=1250	w=244	h=74	text=SHUTTER OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1232
-button	id=ac_hand_9	parent=ac_root	x=292	y=1250	w=244	h=74	text=SHUTTER SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
+button	id=ac_hand_8	parent=ac_root	x=40	y=1250	w=244	h=74	text=SCREENS OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1232
+button	id=ac_hand_9	parent=ac_root	x=292	y=1250	w=244	h=74	text=SCREENS SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
 button	id=ac_hand_10	parent=ac_root	x=544	y=1250	w=244	h=74	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
 button	id=ac_hand_11	parent=ac_root	x=796	y=1250	w=244	h=74	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1238
 
@@ -1658,12 +1799,13 @@ button	id=ac_hand_11	parent=ac_root	x=796	y=1250	w=244	h=74	text=UNCLAMP	bg=#B91
 panel	id=ac_set_panel	parent=ac_root	x=20	y=1354	w=1040	h=144	bg=#111827	border=#2D3B50
 label	id=ac_set_title	parent=ac_root	x=40	y=1366	w=300	h=36	text=TOOL SETTER	color=#94A3B8	bg=#111827	scale=2
 label	id=ac_setter	parent=ac_root	x=350	y=1362	w=690	h=48	text=---	color=#38BDF8	bg=#0A101D	border=#2D3B50	bind=tools:setter	align=center	scale=2
-button	id=ac_calibrate	parent=ac_root	x=40	y=1416	w=496	h=74	text=FIND ITS HEIGHT (M37 P3)	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1240
-button	id=ac_teach	parent=ac_root	x=544	y=1416	w=496	h=74	text=ARM AND POCKETS	bg=#1E3A8A	color=#F8FAFC	action=goto:arm	scale=2	focus=1242
+button	id=ac_calibrate	parent=ac_root	x=40	y=1416	w=328	h=74	text=CALIBRATE (M37 P3)	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1240
+button	id=ac_height	parent=ac_root	x=376	y=1416	w=328	h=74	text=HEIGHT ONLY (P7)	bg=#0F766E	color=#F8FAFC	scale=2	hold=1000	focus=1241
+button	id=ac_teach	parent=ac_root	x=712	y=1416	w=328	h=74	text=ARM AND POCKETS	bg=#1E3A8A	color=#F8FAFC	action=goto:arm	scale=2	focus=1242
 label	id=ac_message	parent=ac_root	x=40	y=1508	w=1000	h=52	text=---	color=#FBBF24	bg=#0A101D	border=#2D3B50	bind=tools:message	align=center	scale=2
 panel	id=ac_info_panel	parent=ac_root	x=20	y=1570	w=1040	h=154	bg=#111827	border=#2D3B50
 label	id=ac_info_0	parent=ac_root	x=40	y=1576	w=1000	h=34	text=- After power-on, say once what the spindle holds, before the first change.	color=#94A3B8	bg=#111827	scale=1
-label	id=ac_info_1	parent=ac_root	x=40	y=1612	w=1000	h=34	text=- The arm puts the old tool in the pocket of the new one: the list follows by itself.	color=#94A3B8	bg=#111827	scale=1
+label	id=ac_info_1	parent=ac_root	x=40	y=1612	w=1000	h=34	text=- The arm puts the old tool in the pocket of the new one. A wide tool goes back to its own.	color=#94A3B8	bg=#111827	scale=1
 label	id=ac_info_2	parent=ac_root	x=40	y=1648	w=1000	h=34	text=- E-STOP, RESET and an open door stop a change. Until it is done, no axis can be jogged.	color=#94A3B8	bg=#111827	scale=1
 label	id=ac_info_3	parent=ac_root	x=40	y=1684	w=1000	h=34	text=- ARM TO TOOLS with the arm down swaps the two tools. No jogging until the arm is parked.	color=#94A3B8	bg=#111827	scale=1
 
@@ -1677,8 +1819,6 @@ action	widget=ac_carry_on	event=click	target=tools:carry_on
 action	widget=ac_give_up	event=click	target=tools:give_up
 action	widget=ac_hand_0	event=click	target=tools:hand:0
 action	widget=ac_hand_1	event=click	target=tools:hand:1
-action	widget=ac_hand_2	event=click	target=tools:hand:2
-action	widget=ac_hand_3	event=click	target=tools:hand:3
 action	widget=ac_hand_4	event=click	target=tools:hand:4
 action	widget=ac_hand_5	event=click	target=tools:hand:5
 action	widget=ac_hand_6	event=click	target=tools:hand:6
@@ -1688,6 +1828,7 @@ action	widget=ac_hand_9	event=click	target=tools:hand:9
 action	widget=ac_hand_10	event=click	target=tools:hand:10
 action	widget=ac_hand_11	event=click	target=tools:hand:11
 action	widget=ac_calibrate	event=click	target=tools:calibrate
+action	widget=ac_height	event=click	target=tools:height
 include	page=bottom_nav
 
 # ============================================================
@@ -1728,14 +1869,12 @@ button	id=ar_teach_2	parent=ar_root	x=752	y=780	w=288	h=78	text=TAKE THIS ANGLE	
 panel	id=ar_hand_panel	parent=ar_root	x=20	y=888	w=1040	h=270	bg=#111827	border=#2D3B50
 button	id=ar_hand_0	parent=ar_root	x=40	y=900	w=244	h=74	text=POCKET -	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1218
 button	id=ar_hand_1	parent=ar_root	x=292	y=900	w=244	h=74	text=POCKET +	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1220
-button	id=ar_hand_2	parent=ar_root	x=544	y=900	w=244	h=74	text=POT DOWN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1222
-button	id=ar_hand_3	parent=ar_root	x=796	y=900	w=244	h=74	text=POT UP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1224
 button	id=ar_hand_4	parent=ar_root	x=40	y=982	w=244	h=74	text=ARM TO PARK	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1226
 button	id=ar_hand_5	parent=ar_root	x=292	y=982	w=244	h=74	text=ARM TO TOOLS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1228
 button	id=ar_hand_6	parent=ar_root	x=544	y=982	w=244	h=74	text=ARM DOWN	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1230
 button	id=ar_hand_7	parent=ar_root	x=796	y=982	w=244	h=74	text=ARM UP	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1232
-button	id=ar_hand_8	parent=ar_root	x=40	y=1064	w=244	h=74	text=SHUTTER OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
-button	id=ar_hand_9	parent=ar_root	x=292	y=1064	w=244	h=74	text=SHUTTER SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
+button	id=ar_hand_8	parent=ar_root	x=40	y=1064	w=244	h=74	text=SCREENS OPEN	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1234
+button	id=ar_hand_9	parent=ar_root	x=292	y=1064	w=244	h=74	text=SCREENS SHUT	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1236
 button	id=ar_hand_10	parent=ar_root	x=544	y=1064	w=244	h=74	text=CLAMP	bg=#334155	color=#F8FAFC	scale=2	hold=1000	focus=1238
 button	id=ar_hand_11	parent=ar_root	x=796	y=1064	w=244	h=74	text=UNCLAMP	bg=#B91C1C	color=#F8FAFC	scale=2	hold=2000	focus=1240
 
@@ -1765,8 +1904,6 @@ action	widget=ar_teach_1	event=click	target=tools:teach:1
 action	widget=ar_teach_2	event=click	target=tools:teach:2
 action	widget=ar_hand_0	event=click	target=tools:hand:0
 action	widget=ar_hand_1	event=click	target=tools:hand:1
-action	widget=ar_hand_2	event=click	target=tools:hand:2
-action	widget=ar_hand_3	event=click	target=tools:hand:3
 action	widget=ar_hand_4	event=click	target=tools:hand:4
 action	widget=ar_hand_5	event=click	target=tools:hand:5
 action	widget=ar_hand_6	event=click	target=tools:hand:6
@@ -2295,6 +2432,86 @@ action	widget=service_geometry	event=click	target=goto:geometry
 action	widget=service_sphere	event=click	target=goto:sphere
 action	widget=service_network	event=click	target=goto:network
 action	widget=service_lights_out	event=click	target=goto:lights_out
+include	page=bottom_nav
+
+# ============================================================
+# spindle -- SPINDLE HEALTH: temperatures, vibration, the tool clamp and hours; every
+# health: bind and action is in ui/spindle_page.cpp, the limits in machine/spindlehealth.
+# ============================================================
+page	id=spindle	title=Spindle
+panel	id=sph_root	x=0	y=0	w=1080	h=1736	bg=#080D18	border=#1E293B
+label	id=sph_title	parent=sph_root	x=40	y=20	w=1000	h=40	text=SPINDLE HEALTH	color=#F8FAFC	bg=#080D18	align=center	scale=2
+include	page=setup_tabs
+
+# --- how it is (y=164, h=152) ---
+panel	id=sph_state_panel	parent=sph_root	x=20	y=164	w=1040	h=152	bg=#111827	border=#2D3B50
+label	id=sph_state	parent=sph_root	x=40	y=176	w=1000	h=56	text=---	color=#86EFAC	bg=#0A101D	border=#2D3B50	bind=health:state	active_if=health:state_bad:1	align=center	scale=2
+label	id=sph_s_l0	parent=sph_root	x=40	y=240	w=241	h=20	text=SPEED	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_s_v0	parent=sph_root	x=40	y=262	w=241	h=44	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:speed	align=center	scale=2
+label	id=sph_s_l1	parent=sph_root	x=293	y=240	w=241	h=20	text=LOAD	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_s_v1	parent=sph_root	x=293	y=262	w=241	h=44	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:load	align=center	scale=2
+label	id=sph_s_l2	parent=sph_root	x=546	y=240	w=241	h=20	text=TOOL CLAMP	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_s_v2	parent=sph_root	x=546	y=262	w=241	h=44	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:clamp	align=center	scale=2
+label	id=sph_s_l3	parent=sph_root	x=799	y=240	w=241	h=20	text=SHAFT LOCK	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_s_v3	parent=sph_root	x=799	y=262	w=241	h=44	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:lock	align=center	scale=2
+
+# --- six sensors (y=332, h=404) ---
+panel	id=sph_sens_panel	parent=sph_root	x=20	y=332	w=1040	h=404	bg=#111827	border=#2D3B50
+label	id=sph_n_0	parent=sph_root	x=40	y=344	w=322	h=30	text=FRONT BEARINGS	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_0	parent=sph_root	x=40	y=378	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:0	active_if=health:bad:0:1	align=center	scale=3
+progress	id=sph_b_0	parent=sph_root	x=40	y=454	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:0
+label	id=sph_l_0	parent=sph_root	x=40	y=480	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:0	align=center	scale=1
+label	id=sph_n_1	parent=sph_root	x=379	y=344	w=322	h=30	text=REAR BEARINGS	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_1	parent=sph_root	x=379	y=378	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:1	active_if=health:bad:1:1	align=center	scale=3
+progress	id=sph_b_1	parent=sph_root	x=379	y=454	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:1
+label	id=sph_l_1	parent=sph_root	x=379	y=480	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:1	align=center	scale=1
+label	id=sph_n_2	parent=sph_root	x=718	y=344	w=322	h=30	text=MOTOR WINDING	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_2	parent=sph_root	x=718	y=378	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:2	active_if=health:bad:2:1	align=center	scale=3
+progress	id=sph_b_2	parent=sph_root	x=718	y=454	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:2
+label	id=sph_l_2	parent=sph_root	x=718	y=480	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:2	align=center	scale=1
+label	id=sph_n_3	parent=sph_root	x=40	y=538	w=322	h=30	text=VIBRATION	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_3	parent=sph_root	x=40	y=572	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:3	active_if=health:bad:3:1	align=center	scale=3
+progress	id=sph_b_3	parent=sph_root	x=40	y=648	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:3
+label	id=sph_l_3	parent=sph_root	x=40	y=674	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:3	align=center	scale=1
+label	id=sph_n_4	parent=sph_root	x=379	y=538	w=322	h=30	text=DRAWBAR, FROM OPEN	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_4	parent=sph_root	x=379	y=572	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:4	active_if=health:bad:4:1	align=center	scale=3
+progress	id=sph_b_4	parent=sph_root	x=379	y=648	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:4
+label	id=sph_l_4	parent=sph_root	x=379	y=674	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:4	align=center	scale=1
+label	id=sph_n_5	parent=sph_root	x=718	y=538	w=322	h=30	text=CLAMP SPRINGS	color=#94A3B8	bg=#111827	scale=2
+label	id=sph_v_5	parent=sph_root	x=718	y=572	w=322	h=68	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:text:5	active_if=health:bad:5:1	align=center	scale=3
+progress	id=sph_b_5	parent=sph_root	x=718	y=648	w=322	h=20	max=100	color=#0EA5E9	bg=#1E293B	bind=health:bar:5
+label	id=sph_l_5	parent=sph_root	x=718	y=674	w=322	h=24	text=---	color=#94A3B8	bg=#111827	bind=health:note:5	align=center	scale=1
+
+# --- the last hour (y=752, h=568) ---
+graph	id=sph_c_0	parent=sph_root	x=20	y=752	w=514	h=276	bind=health:chart:0
+graph	id=sph_c_1	parent=sph_root	x=546	y=752	w=514	h=276	bind=health:chart:1
+graph	id=sph_c_2	parent=sph_root	x=20	y=1040	w=514	h=276	bind=health:chart:2
+graph	id=sph_c_3	parent=sph_root	x=546	y=1040	w=514	h=276	bind=health:chart:3
+
+# --- what it has done (y=1332, h=228) ---
+panel	id=sph_life_panel	parent=sph_root	x=20	y=1332	w=1040	h=228	bg=#111827	border=#2D3B50
+label	id=sph_h_l0	parent=sph_root	x=40	y=1342	w=322	h=20	text=HOURS TURNED	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v0	parent=sph_root	x=40	y=1364	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:hours	align=center	scale=2
+label	id=sph_h_l1	parent=sph_root	x=379	y=1342	w=322	h=20	text=OF THESE OVER 10,000 rpm	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v1	parent=sph_root	x=379	y=1364	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:fast_hours	align=center	scale=2
+label	id=sph_h_l2	parent=sph_root	x=718	y=1342	w=322	h=20	text=HIGHEST VIBRATION	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v2	parent=sph_root	x=718	y=1364	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:peak	align=center	scale=2
+label	id=sph_h_l3	parent=sph_root	x=40	y=1420	w=322	h=20	text=CLAMP OPENED, TIMES	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v3	parent=sph_root	x=40	y=1442	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:clamps	align=center	scale=2
+label	id=sph_h_l4	parent=sph_root	x=379	y=1420	w=322	h=20	text=OIL WHEN THE DRAWBAR MOVED	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v4	parent=sph_root	x=379	y=1442	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:force	align=center	scale=2
+label	id=sph_h_l5	parent=sph_root	x=718	y=1420	w=322	h=20	text=RELEASE OIL NOW	color=#94A3B8	bg=#111827	align=center	scale=1
+label	id=sph_h_v5	parent=sph_root	x=718	y=1442	w=322	h=46	text=---	color=#F8FAFC	bg=#0A101D	border=#2D3B50	bind=health:oil	align=center	scale=2
+label	id=sph_note	parent=sph_root	x=40	y=1504	w=1000	h=44	text=Every tool change measures the springs: the oil that first moves the drawbar equals their pull.	color=#94A3B8	bg=#0A101D	border=#1E293B	scale=1
+
+button	id=sph_springs	parent=sph_root	x=40	y=1576	w=322	h=96	text=NEW SPRINGS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1960
+button	id=sph_bearings	parent=sph_root	x=379	y=1576	w=322	h=96	text=NEW BEARINGS	bg=#B45309	color=#F8FAFC	scale=2	hold=1500	focus=1962
+button	id=sph_peaks	parent=sph_root	x=718	y=1576	w=322	h=96	text=CLEAR HIGHEST	bg=#334155	color=#F8FAFC	scale=2	focus=1964
+label	id=sph_hold	parent=sph_root	x=40	y=1680	w=1000	h=24	text=After a repair, hold: the next tool change is the 100 % of new springs, hours start at zero.	color=#64748B	bg=#080D18	scale=1
+
+action	widget=sph_springs	event=click	target=health:springs
+action	widget=sph_bearings	event=click	target=health:bearings
+action	widget=sph_peaks	event=click	target=health:peaks
 include	page=bottom_nav
 
 # ============================================================

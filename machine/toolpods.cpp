@@ -311,11 +311,15 @@ bool Service::load_tsv(const char* buf, size_t len) noexcept {
                 kernel::util::k_snprintf(n.to, sizeof(ch.unclamp), "%s", v ? v : "");
             }
             ch.angle_mdeg = static_cast<int32_t>(parse_float(field_value(rest, "angle", e, sizeof(e))) * 1000.0f);
-            // Whatever is missing, the arm would move without knowing.
-            for (const char* n : {ch.unclamp, ch.clamped, ch.unclamped, ch.lower, ch.arm_up, ch.arm_down, ch.rear, ch.rear_open, ch.rear_shut, ch.door, ch.in_line, ch.arm_locked, ch.empty}) {
-                if (!n[0]) ch.used = false;
+            // The horizontal changer requires an independent proof for each input.
+            // In particular the two screen banks cannot share one feedback name.
+            for (const auto& n : names) {
+                if (!n.to[0]) ch.used = false;
+                for (const auto& previous : names) {
+                    if (&previous == &n) break;
+                    if (kernel::util::kstrcmp(previous.to, n.to) == 0) ch.used = false;
+                }
             }
-            if (ch.door[0] && (!ch.door_opened[0] || !ch.door_shut[0])) ch.used = false;
             if (arm < 0 || arm >= static_cast<long>(motion::MAX_AXES) || ch.grip <= ch.park || ch.swap <= ch.grip ||
                 pods_[ch.pod].motion_axis < 0) ch.used = false;
             if (!ch.used) { early_uart_puts("[toolpods] the changer line is not complete: tools are changed by hand\n"); continue; }

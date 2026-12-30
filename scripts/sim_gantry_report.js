@@ -46,8 +46,27 @@ for(const i of [0,1]){
   const total=Object.values(compliance).reduce((s,c)=>s+c[i],0);
   if(Math.abs(total-A.model(clamped,i,reference.psc40).at(0).value)>1e-4)throw Error("Check group names");
 }
-const page=fs.readFileSync(file("frame.html"),"utf8");
-fs.writeFileSync(file("frame.html"),page.replace(/(id="flexData">)[^<]+/,(_,prefix)=>prefix+JSON.stringify(compliance,(_,x)=>typeof x==="number"?+x.toFixed(3):x)));
+// The two operating states and the frame map must describe the same bridge.
+// Keep the historical comparison rows intact.
+function replaceData(name,id,make) {
+  const html=fs.readFileSync(file(name),"utf8");
+  const pattern=new RegExp('(<script[^>]* id="'+id+'"[^>]*>)([^<]+)');
+  if(!pattern.test(html)) throw Error("Missing "+id+" in "+name);
+  fs.writeFileSync(file(name),html.replace(pattern,(_,prefix,raw)=>prefix+JSON.stringify(make(JSON.parse(raw)))));
+}
+const budget=JSON.parse(JSON.stringify(compliance,(_,x)=>typeof x==="number"?+x.toFixed(3):x));
+const rates={};
+replaceData("frame.html","flexData",()=>budget);
+replaceData("clamp_study.html","results",rows=>{
+  for(const [state,key] of [["clamped","combined"],["released","released"]]){
+    const motion=reference[state][120].slice(0,2).map(k=>1000/k+1000/reference.psc40.side);
+    rates[state]=motion.map(v=>+(1000/v).toFixed(6));
+    rows[key]={motion:motion.map(v=>+v.toFixed(4))};
+  }
+  rows.combined.budget=budget;
+  return rows;
+});
+replaceData("sim.html","aRates",()=>rates);
 const parts=fs.readFileSync(file("sim_parts.js"),"utf8"), data=JSON.parse(parts.split("const Parts = ")[1].trim().slice(0,-1));
 data.result=reference;
 fs.writeFileSync(file("sim_parts.js"),parts.split("const Parts = ")[0]+"const Parts = "+JSON.stringify(data).replaceAll('{"i":','\n{"i":').replaceAll('{"id":','\n{"id":')+";\n");

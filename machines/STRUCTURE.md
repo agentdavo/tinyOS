@@ -112,6 +112,10 @@ left and right, are two weldments of their own that are bolted on.
 - **The electric cabinet** hangs on the back of the base, over the level part of the conveyor and
   under the tool chain, on rubber. The conveyor climbs right behind its middle, so it has a door on
   each side and a panel that is screwed on between them. Its weight is not in the model.
+### Archived vertical magazine and arm sizing
+
+The [current horizontal C4 magazine](CAROUSEL.md) replaces the tipping mechanism below. Use the current I/O schedule and tool limits for the nine-bay machine.
+
 - **The tool chain** is a wide loop of 656 x 402 mm over the pots: 28 pockets for PSC 40, 63.5 mm apart, which is
   four links of 10B chain. The change place is the middle of its top row. There a lever swings the pot
   down through the loop and through a gap in the plate, and the tool hangs over the end of the arm. That

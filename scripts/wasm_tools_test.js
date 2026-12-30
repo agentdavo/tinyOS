@@ -393,6 +393,8 @@ const parts = {
       ["a bolt jams: the arm does not swing", 1, 0, /no arm_locked/],
       ["the switch for the bolts is always on", 3, 0, /arm_locked is on with the arm up/],
       ["the switch goes dead while the arm swaps: it stops", 2, 9, /not locked: no arm_locked/],
+      ["conflicting arm limits during swap", 4, 9, /contradictory arm switches/],
+      ["loss of withdrawal proof during swap", 5, 9, /arm down feedback lost/],
     ]) {
       const os = await machine();
       if (!from) os.x.sim_test_arm(how);

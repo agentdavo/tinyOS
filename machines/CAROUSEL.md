@@ -42,7 +42,7 @@ The carrier stays upright. Delete the tip cylinder, its two-coil valve (`pot_lif
 | Upright pocket with one screen bank | 3 | 9 |
 | Simulated with independent front and rear banks | 4 | 11 |
 
-Each screen bank here assumes linked leaves, one command and two end switches. The preview moves both banks together. This is a functional count, excluding the drive buses, separate pocket seating detection and safety circuits. The simulator stores feedback as writable simulated bits. Its addresses are not physical terminal allocations. Do not remove an I/O terminal on these counts alone.
+Each screen bank here assumes linked leaves, one command and two end switches. Both banks receive the same command. The preview and controller simulation allow 400 ms for the front and 440 ms for the rear. These are model assumptions. The controller waits for both sets of switches. This is a functional count, excluding the drive buses, separate pocket seating detection and safety circuits. The simulator stores feedback as writable simulated bits. Its addresses are not physical terminal allocations. Do not remove an I/O terminal on these counts alone.
 
 Before implementing this on hardware, define how both screen banks prove clear, how the chain is stopped and located at exchange, and how seating and retention are proved. Keep the chain stationary during transfer. Require arm park and lift clearance before indexing. Include stale and contradictory feedback, lost alignment, blocked gates, tool loss and recovery in testing. The simulator exercises these transitions with synthetic signals. Verify the physical I/O and safety architecture separately.
 
@@ -89,6 +89,12 @@ For uniform vertical springs over L1, the ratio of pitch stiffness is 2 × (101�
 THK gives 13.2 kN·m for one 45 versus 9.08 for two touching 20s and 13.1 for two touching 25s. These are static MA and MB limits. Y currently uses two 25s per rail, while the 20s are on Z. The same distributed spring estimate gives 4.48 × k25/k45 for the pair relative to one 45. There is no measured stiffness ratio for the actual preload here.
 
 At the same rail centre, the 120 mm block extends to |X|346. This crosses the nut flange envelope starting at |X|330 by 16 mm. At full rear travel the block reaches Y627.25 and also crosses the motor plate envelope starting at Y602 and |X|329. The outer M14 row at |X|325 misses the foot entirely. The assembly height rises 21 mm. Each 7 kg block replaces 3 kg of moving blocks. A 780 mm size 45 rail would leave 25.75 mm nominally at each end of the 440 mm stroke if centred. The 93.6 mm reduction in block span would need redesigned feet, rail pads, screw and motor mounts. Check actual contact geometry before crediting any extra space.
+
+## Running a tool change
+
+In the [eight-change simulator demo](sim.html#demo=tools&view=pot), a T word preselects a pocket behind closed screens. T followed by M6 requests the automatic sequence. T0 M6 returns the held tool. A wide holder requires its reserved neighbours and a separate return before pickup. The generic turret example M303 is unrelated to this mill.
+
+M6 stops and orients the spindle, raises Z and moves to X0 Y236. Once the chain is stationary and aligned, both screens open. The spindle approaches Z240 (gauge face at 360). The arm grips, the drawbar releases, and the arm withdraws 35 mm. The 180 degree exchange requires a lowered arm and locked jaws. The arm rises, the drawbar closes and the tool state is checked before parking. Both banks must prove shut before indexing again.
 
 ## Reproduce
 

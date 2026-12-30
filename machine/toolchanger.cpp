@@ -293,12 +293,18 @@ void Service::watch_transfer() noexcept {
     const char* fault = nullptr;
     if ((on(ch.door_opened) && on(ch.door_shut)) || (on(ch.rear_open) && on(ch.rear_shut)))
         fault = "contradictory screen switches";
+    else if (on(ch.arm_up) && on(ch.arm_down))
+        fault = "contradictory arm switches";
     else if (indexing && (!parked() || !arm_up() || !shut()))
         fault = "index requires parked arm and shut screens";
     else if (transfer && (!in_line() || indexing))
         fault = "carrier moved: no pocket_in_line";
     else if (transfer && !door_open())
         fault = "screen open feedback lost";
+    else if (working && s == Swap && !on(ch.arm_down))
+        fault = "arm down feedback lost during swap";
+    else if (working && (s == ArmIn || s == Unclamp || s == Clamp || s == ArmBack) && !arm_up())
+        fault = "arm up feedback lost at transfer";
     if (!fault) return;
     if (indexing) motion::g_motion.stop_axis(chain());
     if (!still(ch.arm_axis)) motion::g_motion.stop_axis(ch.arm_axis);

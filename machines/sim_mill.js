@@ -781,7 +781,9 @@ void main() {
         detail(name === "Guard" ? cover : base, [row], name === "Drip pan" ? M.sheet : M.castingDark);
       } else if (/^[FR]-?\d+$/.test(kind)) {
         const n = Number(kind.slice(1)), front = kind[0] === "F";
-        gates.push({m: detail(shutter,[row],M.sheet), front, dx: Math.sign(n)*(5-Math.abs(n))*(front ? 49 : 45)});
+        const m = detail(shutter,[row],M.sheet);
+        m.geometry.computeBoundingBox();
+        gates.push({m, front, dx: Math.sign(n)*(5-Math.abs(n))*(front ? 49 : 45)});
       }
     }
     function chainTo(turn) {
@@ -1136,7 +1138,13 @@ void main() {
         if (ax > WALL && ax < HALF && Y > -150 && Z > under && Z < TOP) return was <= WALL ? stop(0, side * (WALL - 1), side) : was >= HALF ? stop(0, side * (HALF + 1), -side) : Y < 92 ? stop(2, under - 1, 1) : false;
         if (ax > SIDE && Y < 92 && Math.abs(x) <= SIDE && Z < bedAt(T.right[0] + 1, Y) - 4) return stop(0, side * (SIDE - 1), side);
         if (Z < LEDGE && ax > T.centre && Y >= 92) return stop(0, side * (T.centre - 1), side);
-        if (Y > 330 && y <= 330 && ax < WALL && Z < 455 && shutter.userData.closed) return stop(1, 329, 1);
+        // Chips can pass through a partial opening, but the rear bank may
+        // still be shut. Use the moving leaves from the actual magazine.
+        if (Y > 325 && y < 494 && Y > y) for (const {m} of gates) {
+          const {min, max} = m.geometry.boundingBox, localX = X - m.position.x;
+          if (y <= min.y && Y > min.y && Z >= min.z && Z <= max.z && localX >= min.x && localX <= max.x)
+            return stop(1, min.y - 1, 1);
+        }
         return false;
       },
       screws: { x, y: ys[0], y2: ys[1], z }, nuts: { x: xnut, z: znut }, brake: { group: brake, lower, upper },
@@ -1180,7 +1188,6 @@ void main() {
         chainTo(turns("chain") / C.turns);
         hold(s.tool_held || 0, s.jaw_0 || 0, s.jaw_1 || 0, s.pockets);
         inSpindle.position.z = N;
-        shutter.userData.closed = !(s.shutter > 0);
         for (const gate of gates) gate.m.position.x = gate.dx*((gate.front ? s.shutter : s.rear_shutter) || 0)/1000;
         root.updateMatrixWorld();
         const e = spindle.matrixWorld.elements, down = held ? N - tools[held].gauge - tools[held].slack : N;

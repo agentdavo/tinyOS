@@ -1,7 +1,9 @@
 (miniOS demo: watch the tools being changed. Block of 80 x 80 x 50 mm)
-(eight changes with one short cut after each of the first four. Best seen from Pot and sensors)
+(eight changes with one short cut after each of the first four. Best seen from C4 magazine)
 (A T alone is a preload: the chain brings that tool while this one still cuts)
-(M6 is the change: the pot swings down, the arm swaps both tools, the pot swings up)
+(M6 stops and orients the spindle, aligns the upright pocket and opens both screens)
+(The arm grips, withdraws 35 mm and swaps with both jaws locked)
+(It reseats the holders and parks before the screens close and the chain can index)
 G90 G21 G17 G54 G94 G40 G49 G80
 G28 (up and back, table level)
 T9 M6 (shell mill 40: nothing was preloaded, so the change waits for the chain)
@@ -12,7 +14,7 @@ G0 X-66 Y0
 G0 Z-1
 G1 X66 F2500
 G0 Z30
-T4 M6 (end mill 12: its pot is in line already, only the arm has to work)
+T4 M6 (end mill 12: its upright pocket is already in line)
 T19 (nearly half a round of the chain, the longest way there is)
 G43 H4
 S9000 M3 M8
