@@ -309,7 +309,7 @@ struct Axis {
     // Kernel::move_smooth(): how long the move takes in all, 0 = not such a move, and how much
     // of that is over. HOLD and the feed knob slow that clock.
     uint32_t  smooth_us                = 0;
-    uint32_t  smooth_gone_us           = 0;
+    double    smooth_gone_us           = 0;
 
     // Look-ahead chain ring (depth N). When a fresh `move_to` arrives
     // while the trajectory is mid-flight, the new {target, vmax} pair is
@@ -699,8 +699,8 @@ struct Axis {
 
     // Advance the trapezoidal generator by `dt_us` microseconds and update
     // `commanded_position` + `traj_state`. Emits one new setpoint per call.
-    void step_trajectory(uint32_t dt_us) noexcept;
-    void step_smooth(uint32_t dt_us) noexcept;
+    void step_trajectory(uint32_t dt_us, double smooth_dt_us) noexcept;
+    void step_smooth(double dt_us) noexcept;
 
     // CSV (Cyclic Synchronous Velocity) step for spindle and jog. Ramps
     // `target_velocity` toward `velocity_goal` at accel_cps2, or toward zero
@@ -2027,6 +2027,7 @@ private:
     // How far the owning channel lets its axes advance this cycle. The
     // CiA-402 FSA and drive I/O are pumped whatever it says.
     struct ChannelStep {
+        uint32_t path_scale = Channel::kPathScaleOne;  // unrounded time for smooth moves
         uint32_t path_us = DEFAULT_PERIOD_US;  // time step for position moves
         bool     hold    = false;              // a jog ramps to zero
         bool     spindle_hold = false;         // so does the spindle

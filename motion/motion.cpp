@@ -361,7 +361,7 @@ void Axis::on_connection_lost(uint64_t t_now) noexcept {
 // S-curve trajectory with jerk limiting
 // Uses jerk_cps3 for smooth acceleration/deceleration transitions
 // -----------------------------------------------------------------------------
-void Axis::step_trajectory(uint32_t dt_us) noexcept {
+void Axis::step_trajectory(uint32_t dt_us, double smooth_dt_us) noexcept {
     if (traj_state == TrajState::Holding) {
         // If a reverse-direction (or zero-start) block is waiting in the chain
         // ring after a full stop, pop it now so it never strands in Holding.
@@ -393,7 +393,7 @@ void Axis::step_trajectory(uint32_t dt_us) noexcept {
         return;
     }
 
-    if (smooth_us != 0) { step_smooth(dt_us); return; }
+    if (smooth_us != 0) { step_smooth(smooth_dt_us); return; }
 
     // Power skiving: if spindle indexer is active, compute indexed position
     if (spindle_indexer.active && spindle_indexer.configured) {
@@ -562,7 +562,7 @@ void Axis::step_trajectory(uint32_t dt_us) noexcept {
 // Along 35 u^4 - 84 u^5 + 70 u^6 - 20 u^7, u from 0 to 1 over the time of the move.
 static double smooth_speed(double u) noexcept { const double k = u * (1.0 - u); return 140.0 * k * k * k; }
 
-void Axis::step_smooth(uint32_t dt_us) noexcept {
+void Axis::step_smooth(double dt_us) noexcept {
     if (traj_state == TrajState::MoveReady) {
         traj_start_pos      = commanded_position;
         smooth_gone_us      = 0;
@@ -1493,8 +1493,13 @@ void Kernel::advance_axis(Axis& a, const ChannelStep& gate) noexcept {
         if (!gate.frozen) a.step_csv_trajectory(DEFAULT_PERIOD_US, hold);
     } else if (a.turn.aligning) {
         if (!gate.spindle_hold) a.step_align(DEFAULT_PERIOD_US);
-    } else if (gate.path_us != 0) {
-        a.step_trajectory(gate.path_us);
+    } else if (gate.path_us != 0 || (a.smooth_us && !gate.frozen && gate.path_scale)) {
+        // Whole microseconds alternate during HOLD and resume. At 600 deg/s
+        // a single us changes the arm command by six counts. Integrate
+        // the exact fixed-point scale on the smooth trajectory instead.
+        const double smooth_dt = a.smooth_us ? static_cast<double>(gate.path_scale) *
+            DEFAULT_PERIOD_US / Channel::kPathScaleOne : 0.0;
+        a.step_trajectory(gate.path_us, smooth_dt);
     }
 }
 
@@ -1949,6 +1954,7 @@ void Kernel::cycle_channel(Channel& ch, uint64_t t_now) noexcept {
         gate.path_us = 0;
     } else {
         ch.path_scale = next_path_scale(ch);
+        gate.path_scale = ch.path_scale;
         const uint32_t us = ch.path_scale * DEFAULT_PERIOD_US + ch.path_frac;
         gate.path_us = us / Channel::kPathScaleOne;
         ch.path_frac = us % Channel::kPathScaleOne;
