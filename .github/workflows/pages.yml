@@ -138,7 +138,9 @@ jobs:
           # Dev-only helpers stay out of the site.
           mkdir -p _site/machines
           cp -a machines/. _site/machines/
-          for asset in assembly.html assembly.js assembly_view.js assembly_gpu.js assembly_grid.js assembly_data.js assembly_mounted.js assembly_free.js interfaces.html; do
+          for asset in assembly.html assembly.js assembly_view.js assembly_gpu.js assembly_grid.js assembly_data.js assembly_mounted.js assembly_free.js interfaces.html \
+                       sim.html sim_frame.js sim_response.js frame.html sim_parts.js gantry_web.svg \
+                       carousel.html carousel_data.js carousel_io.tsv carousel_comparison/plan.svg; do
             test -s "_site/machines/$asset"
           done
           test -f _site/machines/miniOS.wasm   # from the simulator job
@@ -192,6 +194,8 @@ jobs:
               <p><a class="button" href="./machines/sim.html">Open the simulator</a>
                 <a class="button" href="./machines/assembly.html">Whole-machine dynamics</a>
                 <a class="button" href="./machines/frame.html">Frame and parts list</a>
+                <a class="button" href="./machines/carousel.html?shot=14">Stepped gantry</a>
+                <a class="button" href="./machines/carousel.html?shot=3">C4 tool changer</a>
                 <a class="button" href="./machines/spindle.html">The spindle, cut open</a></p>
             </div>
 

@@ -37,7 +37,10 @@ body.print main{width:1520px;max-width:none;padding:20px 35px}body.print nav,bod
 <label>Total breakaway <input id="force" type="range" min="40" max="200" value="59"><b id="load"></b></label>
 <p id="res"></p>
 <p><b>Design limit under study</b> · 4 kg including holder, extension and cutter. This slider calculates gravity and axial force only. It cannot qualify an overhead tool restraint. Keep an independent catch during trials.</p>
-</div></div></section></main>
+</div></div></section>
+<footer><a href="frame.html?show=bridge">Gantry parts</a> · <a href="sim.html">Simulator</a> · <a href="assembly.html">Whole-machine dynamics</a> <span id="version" data-version=""></span></footer>
+</main>
+<script src="version.js"></script>
 <script src="vendor/three.min.js"></script><script src="sim_tools.js"></script><script src="carousel_data.js"></script><script>
 const data=RearAssembly;
 const $=id=>document.getElementById(id),stage=$('stage'),q=new URLSearchParams(location.search);
