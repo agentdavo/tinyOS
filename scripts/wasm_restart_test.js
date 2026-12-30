@@ -242,7 +242,11 @@ const parts = {
       "G91 G3 X-10 Y10 R10", "G90 G20 G1 X0.5 F40", "G21 G92 X0 Y0", "G1 X12 F900", "G92.1", "T4", "G61 M49", "M64 P1 M7", "G55 G0 X20 Y0",
       "G64 M48 G54 M62 P3", "G05.1 Q1 R8", "S700", "G53 G0 Z300", "M6", "G43 H4 G0 Z60", "M4 S900 M65 P1", "G18 G2 X30 Z60 I15 K0 F800", "G49 M5", "G91 G28 Z0 M9", "G90 T0 M6"], null, from, to);
   },
-  mill2: () => parts.mill(15, 29),
+  async mill2() {
+    await parts.mill(15, 29);
+    // Preserve coolant on a no-op M6, cancel both on exchange, then restore only the requested mode.
+    await everyLine("coolant across M6", ["G90 G54", "T1 M6", "M7 M8", "T1 M6", "T4 M6", "M8"], null, 4);
+  },
   async cycles() {
     await everyLine("cycles", ["G90 G54 G17", "T16 M6", "G43 H16 M3 S2000", "G0 X0 Y0 Z30", "G98 G81 X10 Y10 Z0 R12 F800", "X20", "G99 X30 R14", "Y20",
       "G82 X10 Z4 P200", "G83 X0 Z0 Q6 R15", "G98 X-10", "G80 M0", "G91 G81 X5 Z-8 R-10", "G90 G80 G0 X0"].filter((l) => !/M0$/.test(l)));

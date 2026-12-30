@@ -2901,6 +2901,8 @@ static bool dry_code(Runtime::ChannelState& state, Runtime& runtime, size_t chan
                 else state.tool_length_active = false;
                 if (!r.tool_known || r.tool != want) {
                     const auto& c = machine::toolpods::g_service.changer();
+                    // Mirror a real exchange. A same-tool M6 keeps its coolant modes.
+                    state.coolant_flood = state.coolant_mist = false;
                     state.spindle = 0;
                     state.spindle_on = false;
                     state.lock_mdeg = c.angle_mdeg;

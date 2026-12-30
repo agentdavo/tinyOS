@@ -42,10 +42,48 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           make wasm -j$(nproc)
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-wasm
+          path: machines/miniOS.wasm
+          if-no-files-found: error
+
+  # Check the same binary in parallel with the program tests. Pages waits
+  # for all of these checks, even when the first failure is in a different job.
+  checks:
+    needs: wasm
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [control, geometry, hobbing]
+    steps:
+      - name: Install Node
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git nodejs
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator-wasm
+          path: build/wasm
+      - run: cp build/wasm/miniOS.wasm machines/miniOS.wasm
+
       - name: Test the control
+        if: matrix.suite == 'control'
         run: node scripts/wasm_test.js
 
       - name: Test the motion
+        if: matrix.suite == 'control'
         run: |
           parts="numbers feed arcs lookahead knob refused mcodes panel tcp large"
           printf '%s\n' $parts | xargs -P "$(nproc)" -I{} sh -c \
@@ -54,6 +92,7 @@ jobs:
           ! ls motion_*.failed 2>/dev/null
 
       - name: Test the machine model for contact
+        if: matrix.suite == 'geometry'
         run: |
           node scripts/wasm_tools.js --check
           node scripts/sim_physics_test.js
@@ -71,17 +110,12 @@ jobs:
           node scripts/wasm_mill_clearance.js
 
       - name: Check hob measurement, paired encoders and skiving overload
+        if: matrix.suite == 'hobbing'
         run: |
           node scripts/sim_hob_test.js
           node scripts/wasm_hob_test.js
           node scripts/wasm_hob_demo_test.js
           node scripts/wasm_gear_load_test.js overload
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: simulator-wasm
-          path: machines/miniOS.wasm
-          if-no-files-found: error
 
   # The long ones, side by side: one runner took longer than the 30 minutes it has. A new test
   # goes into the shard with the least to do.
