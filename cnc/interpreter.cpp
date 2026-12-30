@@ -2188,7 +2188,7 @@ static const char* begin_gear(Runtime::ChannelState& state, Runtime& runtime, si
 
     // The work turns about the table's axis, whatever the work offset says of X and Y.
 #ifdef __wasm__
-    constexpr double centre = 20, fixture = 50; // virtual elevated blank
+    constexpr double centre = 20, fixture = 66; // G54 Z50 + 66 = Z116, 4 mm blank on the 114 mm stepped mandrel
 #else
     constexpr double centre = machine::hobbing::setup.centre_from_tip, fixture = 0; // G54 at face centre
 #endif

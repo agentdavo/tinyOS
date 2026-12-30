@@ -13,6 +13,21 @@ for(const helix of [false,true]){
     assert.equal(j.cuttingTorque(p,-19),0);
   }
   const at=t=>Hob.state(j,t);
+  const gap=Hob.clearance(j), slides=Hob.strokeGaps(j);
+  assert.equal(Hob.fixture.height-Hob.fixture.shoulder,50);
+  assert(Math.min(...Object.values(gap))>=5 && Math.min(...Object.values(slides))>=5);
+  assert(slides.rail>(helix?8:25));
+  if(helix){
+    // The lower left rail used to cut through the rim. This point is inside
+    // the rail end and inside the old Ø340 × 30 platter at the low endpoint.
+    const c=Math.cos(j.delta), s=Math.sin(j.delta), offset=100-25-j.travel/2;
+    const x=j.w.r+j.pitch-64, y=77-c*offset, dz=167+5+s*offset-25;
+    const axial=25-c*y+s*dz;
+    assert(axial<0 && axial>-30 && Math.hypot(x,s*y+c*dz)<170);
+    assert(Hob.strokeGaps(j,100).rail<0 && Hob.strokeGaps(j,100,125).rail>15);
+    const drop=Hob.strokeGaps(j,100,170,64);
+    assert(drop.rail>34 && drop.nose>13 && drop.flange>17);
+  }
   const edge=j.passes[0].minutes;
   assert(j.bore===22 && j.od===50 && j.minimumHeight<50 && j.travel===38 && j.w.m===2);
   assert(j.tilt>=-110 && j.tilt<=30 && j.base===10.8 && j.gashes===14);

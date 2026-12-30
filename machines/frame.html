@@ -81,7 +81,7 @@
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
   <section id="energy">
-    <script type="application/json" id="flexData">{"PSC 40 shaft":[11.58,11.58],"Base":[1.39,1.266],"Bridge":[3.86,3.268],"Carriage":[3.545,5.781],"Ram and spindle housing":[9.882,7.326],"Cradle":[5.585,4.499],"Walls, rails, feet and residual":[2.997,0.387],"C table and bearing":[6.856,6.904],"Spindle flange":[0.757,0.887],"Y guides and drive":[1.87,9.533],"X guides and drive":[8.634,3.295],"Z guides and drive":[5.712,4.822],"A interfaces":[1.126,1.149]}</script>
+    <script type="application/json" id="flexData">{"PSC 40 shaft":[11.58,11.58],"Base":[1.39,1.266],"Bridge":[3.855,3.266],"Carriage":[3.551,5.711],"Ram and spindle housing":[9.229,7.161],"Cradle":[5.585,4.499],"Walls, rails, feet and residual":[2.997,0.387],"C table and bearing":[6.856,6.904],"Spindle flange":[0.757,0.887],"Y guides and drive":[1.87,9.533],"X guides and drive":[8.628,3.292],"Z guides and drive":[5.717,4.912],"A interfaces":[1.126,1.149]}</script>
     <h2>Where the machine flexes</h2>
     <div class="row">
       <label>Colour by <select id="flex"><option value="">Material</option><option value="X">X compliance</option><option value="Y">Y compliance</option></select></label>
@@ -104,7 +104,7 @@
     <p><a href="?show=cstage&amp;apart=62">Explode C cartridge</a> · <a href="cad/cstage.step">C assembly STEP</a> · <a href="voxel.html?part=backer&amp;pitch=2.5">Saddle stress</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Ram</a> · <a href="voxel.html?part=floor">C seat</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md">Fit review</a></p>
     <p><strong>Design hold</strong> · Gold parts turn with C. Blue parts stay with the cradle. Dark screws follow their respective rings. The C drive has only 19 mm of axial reserve. Motor fit, clamp restraint and hot running clearances remain open.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/Z_ACCESS.md">Z assembly sequence</a> · Torque all 24 Z screws on the bench. X spacers cover four heads. Six X ties require a supported block transfer.</p>
-    <p>Four integral haunches stiffen the cradle. Four compression bars support the C seat. The ram uses 16 mm sides and front, a 20 mm rail plate, a 12 mm head and a full 30 mm spindle end plate with twelve M8 positions. The ribbed Y nut carriers unbolt from each side. The one-piece 30 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=ram">Inspect ram</a> · <a href="cad/spindle_mount.step">Spindle joint STEP</a> · <a href="cad/y_mount.step">Y nut assemblies STEP</a> · <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
+    <p>Four integral haunches stiffen the cradle. Four compression bars support the C seat. The <a href="?show=ram&amp;apart=45">reinforced ram</a> has 20 mm sides, a 16 mm front, a 24 mm rail plate, a 12 mm head and a full 30 mm spindle end plate with twelve M8 positions. The ribbed Y nut carriers unbolt from each side. The M10 heads sit 2 mm from the nut flat and must go on first. The one-piece 30 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=ram">Inspect ram</a> · <a href="cad/spindle_mount.step">Spindle joint STEP</a> · <a href="cad/y_mount.step">Y nut assemblies STEP</a> · <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
     <p>S355J2+N structural plate. <a href="STABILISATION.md">Furnace stress relief and dimensional checks</a> before finishing. C45+N cartridges and 42CrMo4+QT journals are separate bolted parts. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/TRUNNION.md#materials-and-vibration">Steel selection and vibration checks</a></p>
     <p class="note">Concept only. The clamps need pressure and separate holding brakes. Confirm belt rating, fits, hot clearance, synchronised drives and guarding before manufacture.</p>
   </section>
@@ -112,6 +112,46 @@
   <section id="bed">
     <h2>R20T bed and trunnion seats</h2>
     <p><a href="carousel.html">Upright C4 magazine · 28 pockets, duplex chain and stepped box gantry</a> · <a href="carousel.html#io">Simulated changer I/O</a> · <a href="carousel_study.html">Earlier storage study</a></p>
+    <p>Two Ø100 front ports and four Ø68 side ports sit above the ram diaphragms. Allow for flush service covers. The gantry retains its Ø60 rib holes.</p>
+    <p><a href="?show=mandrel">Stepped hobbing mandrel</a> · <a href="cad/mandrel.step">Fixture STEP</a> · <a href="sim.html#demo=hob&amp;view=hob&amp;run=1&amp;speed=10">Run spur demo</a>. The Ø40 × 64 mm foot carries an Ø22 × 50 mm nose beneath a 4 mm blank. Centring and retention remain open.</p>
+    <details id="rail-study"><summary>Platter clearance and projecting bearing housing</summary>
+      <svg viewBox="0 0 466 253" role="img" aria-label="Side sections at the same gauge line. On the right the square ram ends 64 mm higher and the four front bearings project below it." style="display:block;width:100%;background:#edf2f3;margin-top:8px">
+        <defs>
+          <g id="bearingPair" fill="#cce6dd" stroke="#216659" stroke-width="1">
+            <rect x="-42.5" width="12.5" height="13"/><rect x="30" width="12.5" height="13"/>
+            <circle cx="-36.25" cy="6.5" r="4.3"/><circle cx="36.25" cy="6.5" r="4.3"/>
+          </g>
+          <g id="roundPack">
+            <path fill="#506575" d="M-53 50H53V172H57.5V194H23V218H-23V194H-57.5V172H-53Z"/>
+            <rect x="-30" y="102" width="60" height="86" fill="#b7c7d1"/>
+            <use href="#bearingPair" y="120"/><use href="#bearingPair" y="133"/>
+            <use href="#bearingPair" y="146"/><use href="#bearingPair" y="159"/>
+            <path d="M0 43V224" fill="none" stroke="#223445" stroke-dasharray="6 3"/>
+          </g>
+        </defs>
+        <g fill="#18354a" font-size="14" text-anchor="middle">
+          <text x="117" y="22">Current mount</text><text x="350" y="22">Raised mount study</text>
+          <text x="117" y="40">46 mm to face</text><text x="350" y="40">110 mm to face</text>
+          <text x="233" y="242">C4 gauge line · bearings in green · Z rails in orange</text>
+        </g>
+        <g fill="#8798a2">
+          <path d="M13 50H179V172H13Z M246 50H412V108H246Z"/>
+          <path fill="#cc6129" d="M179 50H195V172H179Z M412 50H428V108H412Z"/>
+          <path fill="#344856" d="M35 172H179V182H35Z M268 108H412V118H268Z"/>
+        </g>
+        <use href="#roundPack" x="117"/><use href="#roundPack" x="350"/>
+        <path d="M12 218H454" stroke="#355466" stroke-dasharray="4 3"/>
+      </svg>
+      <p>Minimum projected separation over the 6° helical stroke at A −93.45°. Dimensions in mm. The projection ignores X separation and includes the full platter rim.</p>
+      <table><thead><tr><th>Platter / work centre</th><th>Rail</th><th>Closest head feature</th></tr></thead><tbody>
+        <tr><td>Ø340 / 100 · prior</td><td>Overlap</td><td>Rail</td></tr>
+        <tr><td><strong>Ø340 / 116 · fitted</strong></td><td>8.58</td><td>Rail · 8.58</td></tr>
+        <tr><td>Ø250 / 100 · study</td><td>16.03</td><td>Flange · 11.32</td></tr>
+        <tr><td>Ø340 / 100 · raised 64</td><td>34.92</td><td>Round housing · 13.11</td></tr>
+      </tbody></table>
+      <p>The last case keeps the four Ø85 bearings at Z166–218, inside a round Ø115 envelope, and raises the square ram and mounting face to Z230. At 1 kN with 120 mm tool reach the joint moment rises from 166 to 230 N·m. The raised rails would reach Z1376 at full retraction, 26 mm beyond the current roof. This concept needs a new saddle, enclosure and flange check.</p>
+      <p>These bounds cover the platter against the head only. Check clamps, tools, workholding and guards separately. The table must index with the head clear.</p>
+    </details>
     <p><a href="assembly.html#ram">Compare ram steel</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Current ram at 2 mm pitch</a> · <a href="voxel.html?part=bed-bay&amp;pitch=2">Seat detail</a></p>
     <p><a href="?show=supports&amp;apart=48">Lift the seat plates</a> · <a href="voxel.html?part=bed-bay&amp;pitch=2.5&amp;axis=Y">Solve the seat</a> · <a href="assembly.html">Whole machine</a> · <a href="interfaces.html">Spindle and Y mounts</a> · <a href="bed_modes.html">R15 bed dynamics</a> · <a href="voxel.html?part=coupon">Compare fills</a> · <a href="?show=base">All base plates</a> · <a href="cad/base.step">Bed STEP</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/BED.md">Study</a></p>
     <p>Each orange 20 mm rib and its 12 mm return support the A seat. Trial the weld access at the 7 mm edge before release. Three blue 12 mm ribs carry each side wall. The 30 mm seat strips and 20 mm bottom stay continuous around the chip channel.</p>

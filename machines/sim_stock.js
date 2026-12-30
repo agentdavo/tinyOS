@@ -5,7 +5,7 @@
 // lose, for the chips, the cutting force and the heat in sim_physics.js.
 "use strict";
 
-const SimStock = ((Gear, Heat, Shape) => {
+const SimStock = ((Gear, Heat, Shape, Hob) => {
   const TAU = Math.PI * 2;
   const CELLS = 4;                               // per mm
   const SIZE = { block: { x: 80, y: 80, z: 50 }, round: { r: 48, z: 50 } };   // bolted to the table from below
@@ -454,7 +454,9 @@ const SimStock = ((Gear, Heat, Shape) => {
       shape.absarc(0, 0, b, 0, TAU);
       hole.absarc(0, 0, a, 0, TAU, true);
       shape.holes.push(hole);
-      this.under = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: foot, bevelEnabled: false, curveSegments: 64 }), new THREE.MeshStandardMaterial({ color: new THREE.Color(0x39444a).convertSRGBToLinear(), roughness: 0.55, metalness: 0.3 }));
+      const geometry = this.hobbing ? Hob.mandrelGeometry() :
+        new THREE.ExtrudeGeometry(shape, { depth: foot, bevelEnabled: false, curveSegments: 64 });
+      this.under = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: new THREE.Color(0x39444a).convertSRGBToLinear(), roughness: 0.55, metalness: 0.3 }));
       this.under.castShadow = this.under.receiveShadow = true;
       this.under.userData.os = false;
       this.group.add(this.under);
@@ -581,7 +583,7 @@ const SimStock = ((Gear, Heat, Shape) => {
     constructor(parent,helical) {
       super(parent,false);
       this.hobbing=true;
-      this.top=102; // G54 is 50 above the table, virtual riser adds 50
+      this.top=Hob.fixture.height+4; // 4 mm blank on the stepped mandrel
       this.fit({teeth:20,module:2,helix:(helical?6:0)*TAU/360,pressure:20*TAU/360},4);
     }
     half(radius,left) {
@@ -600,7 +602,7 @@ const SimStock = ((Gear, Heat, Shape) => {
         if (left>=this.left[l]-1e-5) continue;
         const weight=(l===0||l===this.layers-1)?.5:1;
         this.removed+=weight*(this.space(left)-this.space(this.left[l]))*w.z*this.width/(this.layers-1);
-        this.phase[l]=(z-100)*w.twist;
+        this.phase[l]=(z-(this.top-this.width/2))*w.twist;
         this.left[l]=left;
         this.known[l]=1;
         this.shape(l);
@@ -740,5 +742,5 @@ const SimStock = ((Gear, Heat, Shape) => {
 
   return { Block, GearBlank, HobBlank, ShapeBlank, BothBlank, Gauge, BallGauge, SIZE, CELLS, FIELD };
 })(typeof SimGear !== "undefined" ? SimGear : require("./sim_gear.js"), typeof SimHeat !== "undefined" ? SimHeat : require("./sim_heat.js"),
-   typeof SimShape !== "undefined" ? SimShape : require("./sim_shape.js"));
+   typeof SimShape !== "undefined" ? SimShape : require("./sim_shape.js"), typeof SimHob !== "undefined" ? SimHob : require("./sim_hob.js"));
 if (typeof module !== "undefined") module.exports = SimStock;

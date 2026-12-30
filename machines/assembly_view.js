@@ -3,7 +3,7 @@
 (()=>{
   const revision=new URL(document.currentScript.src).search;
   const $=id=>document.getElementById(id),num=id=>Number($(id).value);
-  const labels={mounted:"Nine bays · 16 mm · indexed",free:"Nine bays · 16 mm · A released",full:"12 mm · bonded reference",released:"12 mm · bonded · A released",empty:"R20T · empty",upper:"R20T · upper only",
+  const labels={mounted:"Nine bays · 20 mm sides · indexed",free:"Nine bays · 20 mm sides · A released",full:"12 mm · bonded reference",released:"12 mm · bonded · A released",empty:"R20T · empty",upper:"R20T · upper only",
     lower:"R20T · lower only",fine:"R20T · finer mesh",r15:"R15 · both levels",raised:"R20T · Z +185",trial:"Ram · upper ports",solid:"Ram · solid 15 mm",even:"16 mm · bonded reference"};
   const {rows,reference}=MillStudy,shaft=reference.psc40;
   const td=values=>values.map(v=>"<td>"+v+"</td>").join("");
@@ -86,7 +86,7 @@
         ref.points.filter(p=>p.f<=models[0].limit).map(p=>fmt(x(p.f))+","+fmt(Math.max(15,y(p.value)))).join(" ")+'"/>');
       $("compare").replaceChildren(compare);
       const caption=document.createElement("p");
-      caption.textContent="Teal · "+labels[row.case]+"   /   Grey · 16 mm with joints. Relative compliance in µm/kN vs Hz. "+$("response").textContent;
+      caption.textContent="Teal · "+labels[row.case]+"   /   Grey · reinforced ram with joints. Relative compliance in µm/kN vs Hz. "+$("response").textContent;
       $("compare").append(caption);
     }
     requestField();

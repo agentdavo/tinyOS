@@ -1,15 +1,17 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Loaded machine and steel placement
 
-[Whole-machine explorer](assembly.html) · [2 mm local ram](voxel.html?part=ram-even&pitch=2) · [Laser patterns](frame.html?show=supports&apart=48) · [R15 pocket trials](BED.md)
+[Whole-machine explorer](assembly.html) · [2 mm local ram](voxel.html?part=ram-mounted&pitch=2) · [Laser patterns](frame.html?show=supports&apart=48) · [R15 pocket trials](BED.md)
 
-## Current machine · joint revision
+## Current machine · reinforced ram
 
-The default [indexed model](assembly.html?case=mounted) and [released model](assembly.html?case=free) include the full 30 mm ram end, 16 mm front and sides, 12 mm head, readhead channel, lantern relief and 26 mm stepped Y ears. The two sidewalls, front and rail plates now start at Z196. The [mounting review](interfaces.html) shows the end and both machining steps. All earlier modal rows retain the previous ideal joints and are historical controls.
+The [indexed model](assembly.html?case=mounted) and [released model](assembly.html?case=free) use the nine-bay bridge with ten Ø60 holes. The box ram has a 16 mm front, 20 mm sides, a 24 mm rail plate, a 12 mm head and a full 30 mm spindle end. The lower structure stays closed. Two Ø100 front ports and four Ø68 side ports sit above the diaphragms at Z755 and Z900. Flush coolant covers still need detail design. The four SPS20LR blocks retain 370 mm travel and 5.75 mm of rail at each limit.
 
-The indexed quadratic calculation at 120 mm gives 15.825 / 15.735 N/µm before the shaft and **13.37 / 13.31 N/µm** including it. That is 74.77 / 75.13 µm/kN including 0.82 / 0.99 µm/kN of local flange pad deformation. The 20 N/µm objective remains open. The separate 36-mode linear calculation predicts a 74.48 Hz first mode. X peaks near 143.1 Hz and Y near 101.7 Hz over 0–600 Hz. Neither is a measured operating limit.
+At 120 mm reach the indexed linear model gives **19.39 / 20.42 N/µm** frame stiffness in X / Y, up from 19.15 / 20.36 with the previous ram. The estimated stiffness including the PSC 40 shaft spring is **15.84 / 16.52 N/µm**. Both remain short of the 20 N/µm tool-point target. With A released the model gives 16.81 / 12.20 N/µm before shaft compliance and 14.07 / 10.69 N/µm including it. The calculated indexed first mode drops slightly from 69.70 to 69.42 Hz. Small changes need mesh and physical confirmation. The quadratic results on earlier rows do not apply to this revision.
 
-The new 70.16 kg welded ram alone gave 192.8 / 198.0 N/µm at 2 mm pitch in a 1,116,304-cell WebGPU check. The two residual ratios were 0.000747 and 0.0000756. Guide lands are fixed in that check and the flange and shaft are excluded. Direct comparison with a 12 mm bonded assembly cannot separate a section change from the new interface model.
+The 74.16 kg welded plates weigh 4.00 kg more than before. The isolated WebGPU solve at 2 mm pitch used 1,180,935 occupied cells with four fixed guide footprints. X / Y displacement under 1 kN fell from 5.187 / 5.051 to 4.797 / 4.804 µm with residual ratios 0.000522 and 0.000083. This comparison excludes the nut holder, flange joint and spindle.
+
+The [hobbing fixture](HOBBING.md) is removable. The assembly study uses the common 120 mm reaction point for all comparisons. Tilted hobbing loads and the stepped fixture are separate cases.
 
 The structural model substitutes twelve 2 mm deep compliant pads of radius 9 for the last 2 mm of the flange at the screw centres. Nominal individual pad stiffness is 380 N/µm normal and 145 N/µm in shear. These are engineering sensitivity inputs on the scale of E A/L and G A/L for 36 mm² and 20 mm effective length. They are not measured contact stiffness. The common body is relieved to Ø104 in the FE mesh to avoid tying the coincident pilot faces together. The nominal CAD remains Ø106. No radial support from the rear pilot is credited. The FE mesh omits the individual tapped holes. Slip, preload loss, local thread stresses, seat pressure, distortion, bearing temperature and thermal gradients require separate checks.
 
@@ -92,11 +94,13 @@ python scripts/mill_clamp_report.py --combined --publish
 python scripts/mill_clamp_study.py solid
 python scripts/mill_clamp_study.py even
 python scripts/mill_assembly_report.py
+node scripts/sim_gantry_report.js
+python scripts/mill_clearance.py
 node scripts/sim_assembly_test.js
 node scripts/sim_voxel_test.js
 node scripts/sim_ram_study.js 5
 ```
 
-Run node scripts/sim_y_access_test.js after regenerating both pages. Copy the generated spindle_mount.step and y_mount.step from build and the bridge and ram solids from build/mounted-cad to machines/cad. The trial patterns under build/review_ram_* describe historical comparisons only. Use frame.html for the current laser profiles.
+Run node scripts/sim_y_access_test.js after regenerating both pages. Copy the generated spindle_mount.step and y_mount.step from build and the bridge, ram and mandrel solids from build/mounted-cad to machines/cad. The trial patterns under build/review_ram_* describe historical comparisons only. Use frame.html for the current laser profiles.
 
 The three large display scripts load on demand. Serve the repository locally through HTTP for Web Workers. WebGPU requires a secure browser context such as localhost or HTTPS. A direct file opening can still display the assembly in browsers that allow local scripts. Local voxel solves require worker support. The earlier cutting simulation retains its own dynamic calibration.

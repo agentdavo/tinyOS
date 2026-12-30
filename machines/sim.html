@@ -142,8 +142,33 @@
       <option value="demo_probe.ngc" data-stock="block" data-crooked="1">Probe a crooked block, mill it, check it</option>
       <option value="demo_probe_cal.ngc" data-stock="gauge">Calibrate the probe in a ring gauge</option>
       <option value="demo_ball.ngc" data-stock="ball" data-errors="1">Find the errors of all five axes with a ball (18 minutes, try 10×)</option></select></label></div>
-    <p class="note" id="hobDemo" hidden>T18 · extended C4 · 120 mm gauge · Ø50 × 40 mm · 22 mm bore · 14 gashes. Virtual raised fixture. Ideal involute envelope. Select 10× to follow both passes.</p>
+    <div id="hobDemo" hidden>
+      <p class="note">T18 · extended C4 · 120 mm gauge · Ø50 × 40 mm · 22 mm bore · 14 gashes. Work centre 116 mm above the platter. Select 10× to follow both passes.</p>
+      <details open>
+        <summary>Live clearance · YZ projection</summary>
+        <svg viewBox="-225 -275 450 320" style="width:100%;background:#edf2f3;border-radius:6px" role="img" aria-label="Side elevation of Z rail, spindle, tilted platter and stepped fixture">
+          <g transform="scale(1,-1)">
+            <g id="gapTable">
+              <rect x="-170" y="-30" width="340" height="30" fill="#557586"/>
+              <path id="gapFixture" fill="#9b805d"/>
+              <rect id="gapBlank" x="-22" width="44" height="4" fill="#067461"/>
+            </g>
+            <g id="gapHead">
+              <rect x="-104" y="166" width="166" height="820" fill="#87949e"/>
+              <rect x="62" y="166" width="16" height="820" fill="#d86626"/>
+              <path d="M-82 166V156H-57.5V144H-23V120H23V144H57.5V156H62V166Z" fill="#3a4852"/>
+              <path d="M-20 120V80H-18V40H18V80H20V120Z" fill="#62727d"/>
+              <rect x="-25" y="0" width="50" height="40" fill="#203644"/>
+            </g>
+            <circle r="4" cy="25" fill="none" stroke="#203644" stroke-width="2"/>
+          </g>
+        </svg>
+        <p class="note" id="gapReadout"></p>
+        <small>Orange rail · blue platter · side projection only. X separation, tool contact, clamps and guards are excluded. <a href="frame.html?show=ram#rail-study">Compare nose designs</a></small>
+      </details>
+    </div>
     <button id="hobOpen" style="width:100%;margin-top:8px;background:#195362;color:#fff">Hobbing · T18 · Ø50 / 22 mm · module ≤ 2</button>
+    <p class="note">Both T18 demos use the <a href="frame.html?show=mandrel">Ø40 / Ø22 stepped mandrel</a>. <a href="frame.html?show=ram&amp;apart=45">Inspect the reinforced Z ram</a>.</p>
     <p class="note">Touchscreen setup · OFFSETS → SKIVE or HOBBING</p>
     <div id="shapeStudy" hidden>
       <strong id="shapeTitle"></strong>
@@ -211,7 +236,7 @@
   </div>
   <div>
     <h2>Chassis response</h2>
-    <p class="note">The cutting demo uses the indexed nine-bay response and its own spindle spring. <a href="assembly.html">Study the mounted 16 mm ram and R20T structure</a>. <a href="interfaces.html">Inspect the spindle flange and ribbed Y nut carriers</a>. See <a href="frame.html#tilt">twin-drive static results</a> for the reinforced cradle and saddle.</p>
+    <p class="note">The cutting demo uses the indexed nine-bay response and its own spindle spring. <a href="assembly.html">Study the reinforced 20 mm sides, 24 mm rail plate and R20T structure</a>. <a href="interfaces.html">Inspect the spindle flange and ribbed Y nut carriers</a>. See <a href="frame.html#tilt">twin-drive static results</a> for the reinforced cradle and saddle.</p>
     <p class="note">Z uses four SPS20LR blocks on two 820 mm rails. <a href="frame.html">Frame and parts</a></p>
     <p class="note"><a href="carousel.html">28-pocket C4 magazine</a> · <a href="carousel.html#io">Changer I/O</a> · <a href="frame.html?show=service#feet">Y nut housings</a></p>
     <p class="note"><a href="frame.html#feet">Gantry bolt access</a> · Each centred Y foot has a 20 mm spine between two rows of M8 screws. Fit the four M10 carrier screws per side after torquing the feet.</p>
@@ -259,7 +284,7 @@
     <p class="note">A twist above assumes both ends share torque equally when indexed. Preview only. No hardware commands.</p>
     <h3>Static stiffness · PSC 40</h3>
     <p class="note">Reinforced cradle and one-piece saddle · 4 SPS20LR blocks · 370 mm Z travel. A at zero, force and reaction at 120 mm, no cutter flex.</p>
-    <script id="aRates" type="application/json">{"clamped":[15.67548,16.475668],"released":[13.941798,10.672204]}</script>
+    <script id="aRates" type="application/json">{"clamped":[15.837286,16.516293],"released":[14.069645,10.689235]}</script>
     <p id="aStiffness"></p>
     <p class="note" id="aMotion"></p>
     <p class="note"><a href="frame.html?show=cstage&amp;apart=62">C cartridge</a> · <a href="voxel.html?part=backer&amp;pitch=2.5">Saddle stress</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Ram</a> · <a href="voxel.html?part=floor">C seat</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md">Fit review</a></p>
@@ -327,7 +352,7 @@
   <p id="hobReadout" style="font-family:var(--mono);margin:8px 0"></p>
   <p id="hobTime"></p>
   <p id="hobFit" style="margin:8px 0;color:#8a3c18"></p>
-  <p class="note">Simulation only · coupling released · Ø50 × 40 mm virtual hob with 22 mm bore. Drag the time slider to inspect the two traverses. Preview excludes returns. Run miniOS starts a separate controller with a virtual 100 mm fixture. S and C respond to simulated cutting loads. The model assumes servo gains and a transverse cutting force. No hardware release or individual chip-impact prediction.</p>
+  <p class="note">Simulation only · coupling released · Ø50 × 40 mm virtual hob with 22 mm bore. Drag the time slider to inspect the two traverses. Preview excludes returns. Run miniOS starts a separate controller with a virtual work centre 116 mm above the platter. S and C respond to simulated cutting loads. The model assumes servo gains and a transverse cutting force. No hardware release or individual chip-impact prediction.</p>
 </dialog>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/OrbitControls.js"></script>
@@ -335,10 +360,10 @@
 <script src="sim_tools.js"></script>
 <script src="sim_gear.js"></script>
 <script src="sim_shape.js"></script>
+<script src="sim_frame.js"></script>
 <script src="sim_hob.js"></script>
 <script src="sim_heat.js"></script>
 <script src="sim_stock.js"></script>
-<script src="sim_frame.js"></script>
 <script src="sim_surface.js"></script>
 <script src="sim_tilt.js"></script>
 <script src="carousel_data.js"></script>

@@ -73,9 +73,31 @@ The physical coupling stays up. M81 uses the existing spindle orientation,
 table phasing and feedback monitor. M82 checks the programmed range, waits
 for synchronisation, feeds from high to low twice, and retracts radially
 before returning to the high end. The tool centre is 100 mm below the
-spindle gauge. Work centre is 50 mm above the simulator's default G54,
-100 mm above the platter. Start a fresh instance for each job. Block
+spindle gauge. Work centre is 66 mm above the simulator's default G54,
+116 mm above the platter. Start a fresh instance for each job. Block
 search across the hob cycle is refused. M86–M88 are for skiving only.
+
+## Stepped fixture and clearance
+
+The simulator seats the 4 mm blank at Z114 on a hollow steel mandrel. Its Ø40 foot
+extends to Z64 and the Ø22 nose carries the blank. The through bore is Ø9.6.
+The fixture is an envelope for simulation. The pilot, retention, torque transfer,
+clamping hardware and balance need separate design and proof. The physical
+controller still uses the programmed work datum.
+
+The previous 100 mm work centre interfered with a Z rail at the bottom of the
+6° helical pass. At 116 mm the projected separation between the Ø340 platter
+and the rail exceeds 8.58 mm throughout the helical feed and 25.56 mm on
+the spur feed. The hob clears the mandrel nose by at least 6.50 mm and the
+shoulder by at least 6.84 mm in both demos. The 5 mm screen is a nominal
+design allowance. It does not establish a safe machine envelope.
+
+Run `node scripts/sim_hob_test.js` for the continuous feed bounds and
+`node scripts/wasm_hob_demo_test.js --full` for both replays including
+returns at 40 ms intervals. The YZ test projects the head boxes and the full
+30 mm rim onto their separating axes. It conservatively ignores X separation.
+The platter is axisymmetric, so C rotation alone leaves this test unchanged.
+The test excludes the work, clamps, tool, covers, runout and deflection.
 
 ## Calculations and limits
 
@@ -119,7 +141,7 @@ search across the hob cycle is refused. M86–M88 are for skiving only.
 * The worst axial projection of the hob cylinder is 25 cos δ + 20 |sin δ|,
   where δ = λ − β. Add 19 mm travel each way for minimum centre heights
   of 44.86 and 45.16 mm in the two examples. This leaves 5.14 and 4.84 mm
-  at 50 mm height for the body alone. The simulation uses 100 mm.
+  at 50 mm height for the body alone. The simulation uses 116 mm.
   Check the whole spindle, arbor, support, clamps, tilt sweep and trunnion
   against a measured assembly before considering any hardware implementation.
 

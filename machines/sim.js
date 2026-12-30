@@ -556,7 +556,21 @@
   const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
   TiltStudy.panel(document);
   let lastA, stillSince = 0;
+  const fixture = SimHob.fixture, shoulder = fixture.shoulder;
+  const r = fixture.base / 2, neck = fixture.nose / 2;
+  $("gapFixture").setAttribute("d", "M"+(-r)+" 0V"+shoulder+"H"+(-neck)+"V"+fixture.height+
+    "H"+neck+"V"+shoulder+"H"+r+"V0Z");
+  $("gapBlank").setAttribute("y",fixture.height);
   function showTilt(s, now) {
+    if (mill.block.hobbing) {
+      const a=s.pos_a/1e4, y=s.pos_y/1e4, z=s.pos_z/1e4;
+      $("gapHead").setAttribute("transform","translate("+y+" "+z+")");
+      $("gapTable").setAttribute("transform","rotate("+(-a)+" 0 25)");
+      const g=SimHob.platterGaps(a,y,z);
+      const bound=v=>v>0?"≥ "+(Math.floor(v*10)/10).toFixed(1)+" mm":"check overlap";
+      text($("gapReadout"),"A "+a.toFixed(2)+"° · platter to rail "+bound(g.rail)+
+        " · ram "+bound(g.ram)+" · nose / flange "+bound(Math.min(g.flange,g.nose,g.shaft)));
+    }
     const preview = $("aClamp");
     if (s.pos_a !== lastA || Math.abs(s.cmd_a - s.pos_a) > 1 || !s.mains) {
       lastA = s.pos_a;

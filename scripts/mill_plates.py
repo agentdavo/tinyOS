@@ -628,6 +628,19 @@ def carriage(shop, d):
                 q.solid -= k
 
 
+# Table-local Z, millimetres. Shared by the parts viewer and rotating hob demos.
+HOB_MANDREL = dict(base=40, shoulder=64, nose=22, height=114, bore=9.6)
+
+
+def hob_mandrel():
+    d = HOB_MANDREL
+    h, z, w = d["height"], d["shoulder"], d["base"]
+    body = rod("z", (0, 0), w/2, 0, z) + rod("z", (0, 0), d["nose"]/2, z, h)
+    body -= rod("z", (0, 0), d["bore"]/2, -1, h+1)
+    return Piece("mandrel", "Stepped hobbing mandrel", "turned", 0, body, [(0, 0), (w, h)],
+                 stock="Steel round bar", note="Foot Ø40 × 64, nose Ø22 × 50, through bore Ø9.6. Seat the 4 mm blank at Z114. Fixture envelope only. Verify centring, retention and drive before cutting.")
+
+
 def ram(shop, d):
     P, t, W = "ram", d["ram"], d["ramw"]
     back, front = d["back"], -d.get("front_extent", 66.)
@@ -658,6 +671,12 @@ def ram(shop, d):
     for z in (236, 400):
         shop.rect(P, "Motor seat", d.get("motor_seat",25), "z", z, a, front + skin, b, 62 - back, [(0, 0, 36)], "bored to 106 after welding")
     for q in shop.pieces[at_back:]:                    # one bore through nose and seats, and into the back
+        if ports and q.name in ("Side", "Front"):
+            q.note += " Fit flush removable service covers before coolant use."
+            # Keep these openings in the simplified simulator mesh too.
+            if not shop.cut:
+                for u, v, r in q.holes:
+                    q.solid -= rod("x" if q.name == "Side" else "y", (u, v), r, q.at0-1, q.at0+q.t+1)
         if q.name in ("Nose", "Motor seat"):
             q.bores.append((0, 0, CARTRIDGE))
         if q.name not in ("Head", "Front") and shop.cut:

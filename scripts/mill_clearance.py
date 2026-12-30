@@ -63,11 +63,12 @@ def guides():
             holes.append(['Z',s,i+1,m,62,lo+20+30*i,'+Y','M6'])
         assert holes[-1][5]==hi-20
         h=546+s*d['rails']
-        rails.append(box(-380,186.8,h-17.5,380,205,h+17.5))
+        seat=275 if d.get("nine") and s>0 else 205
+        rails.append(box(-380,seat-18.2,h-17.5,380,seat,h+17.5))
         for m in (-d['apart'],d['apart']):
-            blocks.append(box(m-90.05,174,h-36,m+90.05,200.5,h+36))
+            blocks.append(box(m-90.05,seat-31,h-36,m+90.05,seat-4.5,h+36))
         for i in range(19):
-            holes.append(['X',s,i+1,-360+40*i,205,h,'-Y','M8'])
+            holes.append(['X',s,i+1,-360+40*i,seat,h,'-Y','M8'])
         m=s*p.Y_RAIL
         rails.append(box(m-17.5,-150,334,m+17.5,690,352.2))
         for y in p.Y_BLOCKS:
@@ -116,9 +117,44 @@ def fabrication():
                     cad.dxf(q,profile/f"{part}_{i+1:02}_{q.name.replace(' ','_').replace('/','-')}_{q.t:g}mm.dxf")
 
 
+def check_nine(refs):
+    """Use the same stepped seats, screw offsets and jointed parts as frame.html."""
+    from mill_nine import X_SEATS
+    parts=p.pieces(d,joints=True)
+    bridge,carriage,ram,walls=([q for q in parts if q.part==name]
+                               for name in ('bridge','carriage','ram','walls'))
+    for h,seat in X_SEATS:
+        plate=next(q for q in bridge if q.name==('Upper' if h>546 else 'Lower')+' rail plate')
+        land=box(-380,seat,h-17.5,380,seat+1,h+17.5)
+        assert abs((plate.solid*land).mass-760*35)<.01
+    assert len([q for q in bridge if q.name in ('Rib','End') and q.holes==[(366,552,30)]])==10
+    print('PASS stepped rail lands and ten Ø60 apertures')
+    holder=next(q.solid for q in ram if q.name=='Holder of the Z nut')
+    check('Z carrier seated on back',[holder],ram+carriage+refs,('Holder of the Z nut',))
+    xs=(204,546)
+    check('X nut at saddle',nut('x',xs,p.x_nut(d),g=5),carriage+refs,('X nut boss',))
+    check('X nut across bridge',nut('x',xs,p.x_nut(d),X,5),bridge)
+    check('X screw',[rod('x',xs,21,-278,158)],carriage+refs+bridge,('X nut boss','Mount of the X motor'))
+    check('Z nut through carriage',nut('z',(0,p.Z_SCREW),p.z_nut(d),Z,5),
+          carriage+refs+ram+nut('x',xs,p.x_nut(d)),('Holder of the Z nut',))
+    check('Z screw',[rod('z',(0,p.Z_SCREW),15,*p.Z_THREAD)],carriage+refs+ram)
+    for s in (-1,1):
+        at=(s*p.Y_SCREW,p.Y_HIGH)
+        # The four M10 heads travel with the nut, installed before the flange.
+        # X340 to the flange flat at X342 is a 2 mm static gap on each side.
+        bolts=[q for q in bridge if q.name=='Housing screw']
+        assert len(bolts)==8
+        check('Y nut to fixed M10 heads (2 mm)',nut('y',at,p.Y_NUT[1],g=2),bolts)
+        check('Y nut at foot (5 mm)',nut('y',at,p.Y_NUT[1],g=5),bridge+refs,('Nut housing','Housing screw'))
+        check('Y nut along pad',nut('y',at,p.Y_NUT[1],Y,5),walls)
+        check('Y screw',[rod('y',at,21,*p.y_thread(d))],bridge+refs+walls,('Nut housing','Mount of the Y motor'))
+
+
 def run():
     OUT.mkdir(parents=True,exist_ok=True)
     refs=guides()
+    if d.get("nine"):
+        return check_nine(refs)
     bridge,carriage,ram=[cad.assembly(d,k) for k in ('bridge','carriage','ram')]
     cad.legs(bridge,True,OUT)
     walls=p.Shop(joints=True)

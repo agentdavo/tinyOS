@@ -85,7 +85,8 @@ PRE_PAD = dict(PRE_SUPPORT, ribbed_ram=True, c_seat=True, c_annulus=True, ram=12
 PRE_BED = dict(PRE_PAD, pad_extension=15.)
 R15 = dict(PRE_BED, bed_three=True, bed_web=15., bed_window=36.)
 R20T = dict(R15, bed_web=20., bed_return=True, mineral_E=42500.)
-DESIGN = dict(R20T, web_radius=30, nine=True, pad_extension=18., ram=16., ram_head=12., joint_mount=True, ear_um=9.45,
+DESIGN = dict(R20T, web_radius=30, nine=True, pad_extension=18., ram=20., back=24., ram_front=16.,
+              ram_ports=True, ram_head=12., joint_mount=True, ear_um=9.45,
               mount_normal=380., mount_shear=145.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
@@ -703,6 +704,7 @@ def write_mesh(d, name):
     if not d.get("nine"):
         text += f"  chain: {json.dumps({'motor': plates.CHAIN_MOTOR, 'lever': plates.LEVER, 'guide': plates.GUIDE, 'posts': [[round(v, 1) for v in q] for q in plates.GUIDE_POSTS], 'inner': [[round(v, 1) for v in q] for q in plates.INNER_POSTS], 'pot': plates.pots.page(), 'house': (plates.MAG_X, plates.MAG_Y, *plates.MAG_Z)}, separators=(',', ':'))},\n"
         text += f"  swing: {json.dumps(plates.swing.page(), separators=(',', ':'))},\n"
+    text += f"  mandrel: {json.dumps(plates.HOB_MANDREL)},\n"
     text += f"  guides: {json.dumps(guides, separators=(',', ':'))},\n"
     text += "};\n\nif (typeof module !== \"undefined\") module.exports = Frame;\n"
     with open(name, "w", encoding="utf-8", newline="\n") as f:
@@ -716,6 +718,9 @@ GROUPS = {"base": "Base", "walls": "Side walls", "bridge": "Bridge", "carriage":
 CODES = dict(zip(GROUPS, ("A", "W", "B", "C", "D", "E", "F", "L", "K", "G", "H", "J", "M", "N", "Q", "U", "V", "PA", "PF", "PL", "PR", "PT", "PB", "PD", "PS", "S", "X", "T", "CT")))
 
 
+CODES["mandrel"] = "HM"
+
+
 def write_page(d, r, name):
     """Every piece with its shape and flat pattern, for machines/frame.html. Pieces that
     are the same share a line of the parts list."""
@@ -723,6 +728,7 @@ def write_page(d, r, name):
     if d.get("nine"):
         import mill_rear
         whole.extend(mill_rear.items())
+        whole.append(plates.hob_mandrel())
     lines, shapes, count, like = {}, [], {}, {}
     import mill_trunnion as tr
     for p in whole + mill_spindle.pieces() + plates.bought(d) + tr.parts():
@@ -758,7 +764,7 @@ def write_page(d, r, name):
             "Finish the seats together. Fit and torque the gantry to the Y blocks before fitting the saddle, shutters and sides."])
     if d.get("nine"):
         out["design"] = dict(d,carriage=30)
-        out["groups"] = dict(GROUPS, shutter="Linked front screen")
+        out["groups"] = dict(GROUPS, shutter="Linked front screen", mandrel="Hobbing mandrel")
         del out["groups"]["shutter lower"]
         out["order"]["bridge"] = [
             "Fixture the two 30 mm rail plates and step. Fit the eight ribs and both end webs before closing the box.",
@@ -809,6 +815,7 @@ def main():
         d[k] = v if isinstance(d[k], str) else type(d[k])(float(v))
     if q.step:
         os.makedirs(q.step, exist_ok=True)
+        plates.hob_mandrel().solid.WriteStep(os.path.join(q.step, "mandrel.step"))
         from netgen.occ import Compound
         list_ = plates.pieces(d)
         if d.get("nine"):

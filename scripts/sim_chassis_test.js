@@ -13,7 +13,14 @@ for (const plate of parts.lines.filter(q => q.kind === "plate")) {
   dims.stock.forEach((x,i) => assert.ok(x % 2 === 0 && x >= dims.finish[i] && x - dims.finish[i] < 2));
   assert.match(stock.dxf(plate, parts.design), /CUT\r\n/);
 }
-assert.equal(parts.design.ram,16);
+assert.equal(parts.design.ram,20);
+assert.equal(parts.design.ram_front,16);
+assert.equal(parts.design.back,24);
+const ports=parts.lines.filter(q=>q.part==="ram"&&["Side","Front"].includes(q.name));
+assert.equal(ports.reduce((n,p)=>n+p.holes.length*p.n,0),6);
+for(const q of ports)assert.deepEqual(q.holes.map(h=>h[2]),q.name==="Side"?[34,34]:[50,50]);
+const mandrel=require("../machines/sim_frame.js").mandrel;
+assert.deepEqual(parts.lines.find(q=>q.part==="mandrel").size,[mandrel.height,mandrel.base]);
 assert.equal(parts.design.ram_head,12);
 assert.equal(parts.design.joint_mount,true);
 const endPlate=parts.lines.find(q=>q.part==="ram"&&q.name==="Nose");

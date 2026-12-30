@@ -2,7 +2,47 @@
 // Rotating-hob preview and isolated WASM simulation. Gear-local Z
 // points along the work axis. The hob axis is (0,cos(delta),sin(delta)).
 "use strict";
-const SimHob=((Gear)=>{
+const SimHob=((Gear,frame)=>{
+  const fixture=frame.mandrel;
+  // Project the complete platter cylinder into YZ. C spin cannot enlarge it.
+  // Separating axes give conservative lower bounds ignoring lateral X separation.
+  // 'spread' bounds the whole linear feed from its midpoint in one test.
+  function platterGaps(a,y,z,spread=0,radius=frame.tilt.table,lift=0){
+    const s=Math.sin(-a*rad), c=Math.cos(-a*rad), pivot=25;
+    const axes=[[1,0],[0,1],[c,s],[-s,c]];
+    function gap(front,rear,low,high){
+      return Math.max(...axes.map(([u,v])=>{
+        const d=u*(y+(front+rear)/2-40*s)+v*(z+(low+high)/2-pivot+40*c);
+        const plate=radius*Math.abs(u*c+v*s)+(15+spread)*Math.abs(v*c-u*s);
+        return Math.abs(d)-plate-(Math.abs(u)*(rear-front)+Math.abs(v)*(high-low))/2;
+      }));
+    }
+    const g=frame.guides.z;
+    // Concept only when lift > 0. Keep the bearing pack at the gauge end.
+    const bottom=g.ends[0]+lift, top=g.ends[1]+lift;
+    return {rail:gap(g.base,g.base+16,bottom,top),ram:gap(g.front,g.base,bottom,top),
+      flange:gap(-82,62,148+lift,bottom),nose:gap(-57.5,57.5,144,bottom),shaft:gap(-23,23,120,144)};
+  }
+  function strokeGaps(j,height=fixture.height+2,radius=frame.tilt.table,lift=0){
+    const offset=height-25;
+    return platterGaps(j.tilt,-offset*Math.cos(j.delta),5+offset*Math.sin(j.delta),j.travel/2,radius,lift);
+  }
+  function mandrelGeometry(){
+    const {bore,base,shoulder,nose,height}=fixture;
+    const profile=[[bore,0],[base,0],[base,shoulder],[nose,shoulder],[nose,height],[bore,height],[bore,0]];
+    return new THREE.LatheGeometry(profile.map(([d,z])=>new THREE.Vector2(d/2,z)),96).rotateX(Math.PI/2);
+  }
+  // Conservative separating planes for the complete cutting stroke, including runout.
+  // Gear-local X is perpendicular to the hob axis for either sign of helix.
+  function clearance(j){
+    const x=j.w.r+j.pitch, z=fixture.height+2;
+    // Nearest possible XY distance of the carrier cylinders from the work axis.
+    const radial=(r,start)=>Math.hypot(Math.max(0,x-r),
+      Math.max(0,start*Math.cos(j.delta)-r*Math.abs(Math.sin(j.delta))));
+    const outer=Math.max(j.w.tip,fixture.base/2);
+    return {nose:x-j.od/2-fixture.nose/2, shoulder:z-j.minimumHeight-fixture.shoulder,
+      seat:j.w.root-fixture.nose/2, arbor:radial(18,20)-outer, extension:radial(20,60)-outer};
+  }
   const tau=2*Math.PI, rad=tau/360;
   const demo=Object.freeze({vc:45,rough:1,finish:.6});
   // Fixed tool family. Thread starts and work teeth determine the signed
@@ -99,8 +139,12 @@ const SimHob=((Gear)=>{
     $("hobInfo").textContent="S "+j.rpm+" rpm · C "+Number(j.base.toFixed(4))+" rpm nominal · A "+j.tilt.toFixed(2)+"° · "+j.starts+" start(s) · 14 gashes";
     $("hobTime").textContent="Two traverses · "+j.minutes.toFixed(1)+" min feed only · "+
       material.name+" · rough traverse mean ≈ "+j.force.toFixed(1)+" N tangential / "+j.torque.toFixed(3)+" N·m";
+    const gap=clearance(j), slides=strokeGaps(j);
     $("hobFit").textContent="T18 · extended C4 · 120 mm gauge. Ø22 bore matches the nominal arbor diameter. Estimated minimum centre height for the hob body alone is "+
-      j.minimumHeight.toFixed(1)+" mm. Verify the key, retention, holder and trunnion clearance separately.";
+      j.minimumHeight.toFixed(1)+" mm. "+(Math.min(...Object.values(gap),...Object.values(slides))>=5?
+      "Cutter clearance to the stepped mandrel is at least "+gap.nose.toFixed(2)+" mm at the nose and "+gap.shoulder.toFixed(2)+" mm above the shoulder. Platter to Z rail ≥ "+slides.rail.toFixed(2)+" mm.":
+      "Clearance to the stepped fixture or blank is unproven for these settings. Check the setup before use.")+
+      " Verify centring, retention, key and trunnion separately.";
     const inputs=$("hobSettings");
     for(const [key,value] of Object.entries(j.cfg))inputs.elements.namedItem(key).value=value;
     const nc=program(j);
@@ -147,7 +191,7 @@ const SimHob=((Gear)=>{
       const g=new THREE.CylinderGeometry(r,r,h,80);
       g.rotateX(Math.PI/2);g.translate(0,0,z);return solid(parent,g,col);
     }
-    rod(work,.72*w.root,26,-15,0x687f91);
+    solid(work,mandrelGeometry(),0x687f91).position.z=-fixture.height-2;
     const root=j.od/2-2.25*w.m;
     // Relative to hob centre. The C4 gauge face is 100 mm above it.
     rod(spindle,j.bore/2,40,0,0x657e91);
@@ -264,9 +308,9 @@ const SimHob=((Gear)=>{
               $("hobReadout").textContent=s.gear_step>=7?"Retract · outside cut":"Synchronising and positioning";
             if(s.gear_step>=4 && s.gear_step<=7 && s.sync_on){
               // Project Y and Z onto the work axis, relative to the modelled
-              // 100 mm centre height and the 25 mm trunnion pivot.
+              // work centre height and the 25 mm trunnion pivot.
               // The 120 mm gauge zero puts T18's centre 20 mm above the tip.
-              const axial=-(s.pos_y/1e4)*Math.cos(j.delta)+(s.pos_z/1e4-5)*Math.sin(j.delta)-75;
+              const axial=-(s.pos_y/1e4)*Math.cos(j.delta)+(s.pos_z/1e4-5)*Math.sin(j.delta)-(fixture.height+2-25);
               const x=s.pos_x/1e4;
               if(s.gear_step===5||s.gear_step===6){
                 const pass=x<j.w.r+j.pitch+j.allowance/2?1:0;
@@ -290,6 +334,7 @@ const SimHob=((Gear)=>{
     dialog.onclose=dispose;
     draw();play.click();
   }
-  return {study,state,open,program,report,demo};
-})(typeof SimGear!=="undefined"?SimGear:require("./sim_gear.js"));
+  return {study,state,open,program,report,demo,mandrelGeometry,fixture,clearance,platterGaps,strokeGaps};
+})(typeof SimGear!=="undefined"?SimGear:require("./sim_gear.js"),
+   typeof Frame!=="undefined"?Frame:require("./sim_frame.js"));
 if(typeof module!=="undefined")module.exports=SimHob;

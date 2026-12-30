@@ -18,7 +18,7 @@ const MiniOS=require("../machines/minios.js"),Hob=require("../machines/sim_hob.j
      feedMs+=40;
      assert(s.tool_held===18 && s.sync_on && !s.lock_ring && Math.abs(s.spindle_rpm)===j.rpm);
      if(prev!==6){passes++;console.log("pass",passes,t,s.pos_x,s.pos_y,s.pos_z);}
-     const axial=-(s.pos_y/1e4)*Math.cos(j.delta)+(s.pos_z/1e4-5)*Math.sin(j.delta)-75;
+     const axial=-(s.pos_y/1e4)*Math.cos(j.delta)+(s.pos_z/1e4-5)*Math.sin(j.delta)-(Hob.fixture.height+2-25);
      if(passes===1 && axial>16)unloaded=Math.abs(s.trq_s);
      if(passes===1 && axial>0 && axial<15)loaded=Math.max(loaded,Math.abs(s.trq_s));
      assert(!s.gear_lost && !s.gear_overload);

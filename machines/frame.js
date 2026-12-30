@@ -51,7 +51,7 @@
 
   // Where each assembly goes when the machine is pulled apart; bought parts go with
   // the axis they belong to.
-  const away = { cstage: [0, -760, 510], trunnion: [0, -930, -140], base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
+  const away = { mandrel: [0, -760, 760], cstage: [0, -760, 510], trunnion: [0, -930, -140], base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
     conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], "cabin floor": [0, -900, -420], "cabin front": [0, -1350, 0],
     "cabin left": [-420, 0, 0], "cabin right": [420, 0, 0], "cabin top": [0, 0, 950], "cabin back": [0, 1250, 200], "cabin door": [0, -1600, 0], "cabin seals": [0, -1475, 0], spindle: [620, -1000, 700] };
   const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
@@ -157,6 +157,7 @@
       if (p.q.part === "spindle") move.set(0, 0, move.z * 1.6);
       if (p.q.part === "cstage") move.set(0,0,(cLift[p.q.name]||0)*wide*(one?1:.5));
       p.mesh.position.copy(p.out).multiplyScalar(far).add(move);
+      if(!shown && p.q.part==="mandrel") p.mesh.visible = p.i === chosen;
       if(shown==="shutter"){
         const x=p.mid.x, n=p.q.name;
         // The drive carriage follows the right leading edge. Its wiper mate follows the left.
@@ -322,6 +323,10 @@
   {
     const body = document.createElement("tbody"), s = result.stiffness || {}, y = result.dynamic || {}, fact = (a, b) => { const r = rowOf([[a], [b]]); body.append(r); };
     const xyz = (o, g) => ["x", "y", "z"].map((k) => `${k.toUpperCase()} ${g(o[k])}`).join(", ");
+    if (design.ram_ports) {
+      fact("Ram plates", "Front "+design.ram_front+" · sides "+design.ram+" · back "+design.back+" · head "+design.ram_head+" mm");
+      fact("Bridge rib holes", "Ø"+(2*design.web_radius)+" mm");
+    }
     if (design.clear5) {
       fact("Z guides", design.stiff ? "4 × THK SPS20LR · 2 × 820 mm rails · 128 mm across · 288 mm between blocks" :
         "4 × THK SPS20LR · 2 × 760 mm rails · 128 mm across · 228 mm between blocks");
@@ -406,4 +411,8 @@
   if (["X","Y"].includes(want.get("flex"))) $("flex").value = want.get("flex");
   showBudget();
   draw(); choose(-1); fit();
+  if (location.hash === "#rail-study") {
+    $("rail-study").open = true;
+    $("rail-study").scrollIntoView({block:"start"});
+  }
 })();
