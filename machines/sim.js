@@ -72,7 +72,7 @@
     x: () => [[380, -520, 900], [110, 190, 560]],
     y: () => [[960, -330, 900], [310, 260, 380]],
     z: () => [[mill.carriage.position.x + 340, mill.bridge.position.y + 20, 1190], [mill.carriage.position.x, mill.bridge.position.y + 101, 1110]],      // from the side, through the window at the brake
-    a: () => [[-420, -860, 300], [-40, 0, 0]],
+    a: () => [[1150, -1370, 465], [110, 45, -95]],
     tools: () => [[820, 2050, 860], [0, 800, 340]],
     change: () => [[-165, -280, 390], [0, 480, 335]],          // from the front, past the spindle at the arm and the pot behind it
     pot: () => [[-125, 562, 723], [5, 745, 490]],            // how the pot is swung: its cylinder, valve and switches
@@ -545,13 +545,29 @@
     slot.className="slot";
     tr.prepend(slot);
     td[0].dataset.axis=a;
-    td[0].textContent = {x:"X",y:"Y1 left",y2:"Y2 right",z:"Z",a:"A tilt",c:"C table",s:"S spindle",chain:"Tool chain",arm:"Tool arm"}[a];
+    td[0].textContent = {x:"X",y:"Y1 left",y2:"Y2 right",z:"Z",a:"A output",c:"C table",s:"S spindle",chain:"Tool chain",arm:"Tool arm"}[a];
     if (a==="y" || a==="y2") tr.dataset.group="gantry";
     if (a==="chain" || a==="arm") tr.dataset.group="changer";
     document.querySelector("#drives tbody").appendChild(tr);
     return { a, tr, slot, td };
   });
   const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+  TiltStudy.panel(document);
+  let lastA, stillSince = 0;
+  function showTilt(s, now) {
+    const preview = $("aClamp");
+    if (s.pos_a !== lastA || Math.abs(s.cmd_a - s.pos_a) > 1 || !s.mains) {
+      lastA = s.pos_a;
+      stillSince = now;
+      preview.checked = false;
+    }
+    preview.disabled = now - stillSince < 500 || !s.mains;
+    const locked = preview.checked && !preview.disabled;
+    mill.indexClamp(locked);
+    text($("aState"), (locked ? "Indexed preview" : "Clamp released") +
+      (s.brake_a_closed ? " · holding brake on" : " · holding brake off") +
+      " · one simulated A output");
+  }
   function driveTable(s) {
     const ok = s.mains && s.bus_state===8 && !s.bus_fault;
     const show = (id,label,bad) => {
@@ -693,7 +709,8 @@
         lcdTexture.needsUpdate = true;
       }
       if (last) {
-        mill.brakeState(!!last.brake_fitted, !!last.brake_closed, !!last.brake_a_closed);
+        mill.brakeState(!!last.brake_fitted, !!last.brake_closed);
+        showTilt(last, now);
         // Drops and chips fly at the pace of the clock on the wall, however fast the machine runs.
         if (flying.group.visible) { flying.step(Math.min(dt / 1000, 0.04), last, cutting); flying.draw(); }
         cutting.heat.flush();

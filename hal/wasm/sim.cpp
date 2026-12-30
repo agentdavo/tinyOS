@@ -114,7 +114,7 @@ bool g_bus_on = false;
 bool g_mains_on = true;
 
 constexpr double TABLE_NM = 64.0;                           // 80 kg, 81 mm off the A axis (scripts/mill_structure.py)
-constexpr double TABLE_INERTIA = 1.13;                      // kg m2 about it, cradle and table
+constexpr double TABLE_INERTIA = 1.40;                      // kg m2 incl. both 6:1 drives reflected at A
 constexpr double CUT_ARM = 0.045;                           // m, from the A axis to a cut on the work
 
 // The head hangs on the Z screw, and a 5 mm pitch ballscrew turns under a load. The
@@ -198,7 +198,7 @@ struct MotorLoad { double inertia, friction, peak; };        // kg m2, Nm, Nm, a
 constexpr MotorLoad LOADS[NUM_DRIVES] = {
     // X and Y turn screws of 32 mm, 6.7e-4 kg m2 for each metre: half of what they have to speed up.
     {6.8e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {1.8e-4, 0.10, 4.38},
-    {TABLE_INERTIA, 3.00, 118.8},                           // A: two motors on one drive, 59.4 Nm each
+    {TABLE_INERTIA, 3.00, 240.0},                           // virtual A output, twin belts, assumed short-duration cap
     {0.34, 1.50, 58.0}, {2.6e-3, 0.40, 22.0},
     // 41 kg of chain, carriers, pots and tools on a radius of 80.9 mm, 24 motor turns for one of
     // the wheel: 0.27 kg m2 there. Friction is a tenth of the weight.

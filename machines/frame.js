@@ -38,7 +38,7 @@
 
   // Where each assembly goes when the machine is pulled apart; bought parts go with
   // the axis they belong to.
-  const away = { base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
+  const away = { trunnion: [0, -930, -140], base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
     conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "shutter lower": [0, 260, -60], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], "cabin floor": [0, -900, -420], "cabin front": [0, -1350, 0],
     "cabin left": [-420, 0, 0], "cabin right": [420, 0, 0], "cabin top": [0, 0, 950], "cabin back": [0, 1250, 200], "cabin door": [0, -1600, 0], "cabin seals": [0, -1475, 0], spindle: [620, -1000, 700] };
   const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
@@ -217,6 +217,18 @@
       fact("Z guides", design.stiff ? "4 × THK SPS20LR · 2 × 820 mm rails · 128 mm across · 288 mm between blocks" :
         "4 × THK SPS20LR · 2 × 760 mm rails · 128 mm across · 228 mm between blocks");
       fact("Bridge attachment", "Three plates per side · two SPS25LR blocks per Y rail");
+    }
+    if (result.clamped && result.released) {
+      const k = result.psc40;
+      for (const height of [0,70,120]) {
+        for (const state of ["released","clamped"]) {
+          const values = result[state][height];
+          const combined = values.map((a,i) => (1 / (1/a + 1/(i === 2 ? k.along : k.side))).toFixed(2));
+          fact("PSC 40 · " + height + " mm · " + state, "X " + combined[0] + " · Y " + combined[1] + " · Z " + combined[2] + " N/µm");
+        }
+      }
+      fact("Frame alone at 120 mm · released / clamped", ["X","Y","Z"].map((a,i) =>
+        a + " " + result.released[120][i].toFixed(2) + " / " + result.clamped[120][i].toFixed(2)).join(" · ") + " N/µm");
     }
     if (s.x) {
       const chain = (v, k) => 1 / (1 / v + 1 / k);

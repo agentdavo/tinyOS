@@ -71,13 +71,20 @@
     <h1>Frame, spindle and parts list</h1>
     <p class="note">The mill of the <a href="sim.html">simulator</a>, welded from laser-cut plate. Drawn and calculated by
       <code>scripts/mill_structure.py</code>. Four SPS20LR blocks run on two 820 mm Z rails.
-      <a href="spindle.html">Spindle cutaway</a> · <a href="#feet">Gantry feet</a> · <a href="#damper">Damper study</a></p>
+      <a href="spindle.html">Spindle cutaway</a> · <a href="#tilt">Trunnion</a> · <a href="#feet">Gantry feet</a> · <a href="#damper">Damper study</a></p>
     <p class="note">Design review only. The 20 N/µm lateral target remains open.
-      Whole-machine estimates predate the cheek trim and nut plate relief.
+      Static results include the twin A drive. The damper study predates the change.
       Check the spindle flange fixings and overtravel before cutting steel.</p>
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
-  <section><h2>What the calculation says</h2><div class="wide"><table id="facts"></table></div></section>
+  <section id="tilt">
+    <h2>A axis · twin belt drive</h2>
+    <p><a href="?show=trunnion">Isolate drive assembly</a> · <a href="cad/trunnion.step">STEP model</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/TRUNNION.md">Sizing and assumptions</a> · <a href="sim.html#view=a">Try the load study</a></p>
+    <p>18 to 108 teeth on each side. A supported pinion keeps belt load off the servo. Allow 1,846 mm across the motors plus service space.</p>
+    <p>Right 7016 DB pair and dry hydraulic clamp, left NU 1016 and output encoder. Nominal released gaps are 0.20 mm per pad and 1 mm at the hub.</p>
+    <p class="note">Concept only. The clamp needs pressure and separate holding brakes. Confirm belt rating, fits, hot clearance, synchronised drives and guarding before manufacture.</p>
+  </section>
+  <section><h2>What the calculation says</h2><p class="note">A at zero. Height transfers the table reaction above its face. The spindle face stays at 120 mm. Estimated springs, no tool bending or slip. Assume 0.24 MN·m/rad released and 5.12 indexed across A.</p><div class="wide"><table id="facts"></table></div></section>
   <section id="feet">
     <h2>Gantry to Y blocks</h2>
     <p>Mill the front of each 20 mm nut plate 8 mm deep over the 26 × 38 mm tongue. Mirror left and right. Keep the rear face at Y231.</p>

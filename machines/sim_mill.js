@@ -215,7 +215,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
       g.setAttribute("position", new THREE.BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.BufferAttribute(n, 3));
       return g;
     };
-    const mesh = add(parent, geometry(Frame[name]), material);
+    const mesh = add(parent, geometry(typeof name === 'string' ? Frame[name] : name), material);
     // The panel has a 1024 vertex budget per link. Omit the 32 recesses
     // there, keeping the rail lands, feet and continuous webs.
     if (name === "bridge" && Frame.bridgePanel) mesh.userData.os = geometry(Frame.bridgePanel);
@@ -563,10 +563,12 @@ void main() {
       if (py >= 93 && x > T.centre - 1 && x < WALL && fall(py) < LEDGE) return LEDGE + 2 + (x - T.centre + 1) * 0.88;                // the slide over the side plate
       if (x < (py < 92 ? SIDE : WALL) && py > belt.lip && py < 610) return Math.max(fall(py), x > NARROW && py < SLIDE_Y ? LIP_Z + (x - NARROW) * RISE + (py - belt.lip) * BACK : -1e9);
       if (x < SIDE && py > -314 && py <= belt.lip) return x < NARROW - 1 ? belt.top : LIP_Z - 5 + (x - NARROW + 1) * RISE;     // the belt, or the chute beside it
-      const front = py >= ROOM.apron[2] && x < EDGE ? ROOM.apron[1] + (ROOM.apron[0] - py) * APRON + Math.max(0, x - SIDE) * SLIDE_IN : -1e9;      // the apron before the base
+      const front = py >= ROOM.apron[2] && x < EDGE ? ROOM.apron[1] + (ROOM.apron[0] - py) * APRON + Math.max(0, x - SIDE) * ROOM.apron_slope : -1e9;      // the apron before the base
       if (py <= (x < SIDE ? -311 : -329) && front > -1e9) return front;
       if (x < EDGE && py > -330 && py < 92) {                 // beside the table, under the walls
-        if (Math.abs(py) < 60) return x < T.right[0] ? PIVOT + Math.sqrt(T.flange[0] * T.flange[0] - py * py) : x < T.right[1] - 2 ? PIVOT + Math.sqrt(T.r * T.r - py * py) : py > -34 && py < 34 ? 109 : 66 + (64 - Math.abs(py)) * 1.4;   // a motor of A, or its hood
+        if (x >= T.right[0] && x <= T.right[1] && Math.abs(py) <= 80) return 105;
+        const radius = x < 249 ? T.flange[0] : px > 0 ? 89 : 72;
+        if (Math.abs(py) < radius) return PIVOT + Math.sqrt(radius ** 2 - py ** 2);
         return Math.max(front, LEDGE + (Math.min(-62, py) + 62) * Math.tan(SLOPE) + 3 + (x - SIDE) * SLIDE_IN);
       }
       if (x >= HALF && x < (px < 0 ? -ROOM.left : ROOM.right) && py > ROOM.shoulder && py < 700) return ROOM.gutter[0] + (py + 150) * ROOM.gutter[1] + (x - HALF) * 14 / ((px < 0 ? -ROOM.left : ROOM.right) - HALF);
@@ -1114,44 +1116,24 @@ void main() {
       return { S, light, lamps, long: 2 * (WALL - S.proud) };
     })();
 
-    // ----- A: a torque motor on each side of the cradle, outside of the bed and under the
-    // side walls, both on one drive. The brake is at the end of the left one, the ring
-    // encoder at the end of the right one. T: scripts/mill_plates.py.
-    const along = (parent, x0) => { const g = group(parent, x0, 0, PIVOT); point(g, VX); return g; };
-    const aDrive = along(base, 0), AL = T.left[0], AR = T.right[1];
-    for (const [x0, x1, face] of [[...T.left, T.left[1]], [...T.right, T.right[0]]]) {
-      rod(aDrive, M.casting, T.r, x0, x1, T.r, 96);
-      many(aDrive, new THREE.TorusGeometry(T.r, 2.2, 8, 72), M.castingDark, [0, 1, 2, 3, 4].map((k) => [0, 0, x0 + 22 + k * 14]));
-      many(aDrive, screwHead(4), M.steel, Array.from({ length: 8 }, (_, k) => [77 * Math.cos(k / 8 * TAU), 77 * Math.sin(k / 8 * TAU), face]));
-      // Its nose reaches into the flange of the cradle and carries the bearing there.
-      const in_ = Math.sign(face) * (T.seat[1] + 1);
-      rod(aDrive, M.ground, 40, Math.min(face, in_), Math.max(face, in_), 40, 64).userData.os = false;
-    }
-    rod(aDrive, M.ground, 50, AL - 28, AL - 18, 50, 64).userData.os = false;      // the brake disc turns with A
-    const calipers = group(base, AL - 29.5, 0, PIVOT); point(calipers, VX);
-    const aPads = [0, 14].map((zz) => {
-      const s = new THREE.Shape(); s.absarc(0, 0, 60, 0.5, Math.PI - 0.5); s.absarc(0, 0, 30, Math.PI - 0.5, 0.5, true);
-      const m = add(calipers, new THREE.ExtrudeGeometry(s, { depth: 0.1 + 1.4, bevelEnabled: false, curveSegments: 32 }), M.brakeShut, 0, 0, zz);
-      m.userData.os = false;
-      return m;
-    });
-    for (const q of [-1, 1]) box(base, M.castingDark, AL - 34, q * 54 - 6, PIVOT - 36, AL, q * 54 + 6, PIVOT + 36).userData.os = false;
-    const aRing = along(base, 0);
-    rod(aRing, M.steel, 57.5, AR + 6, AR + 16, 57.5, 128).userData.os = false;
-    many(aRing, new THREE.BoxGeometry(0.5, 0.5, 8), M.black, Array.from({ length: 90 }, (_, k) => [57.6 * Math.cos(k / 90 * TAU), 57.6 * Math.sin(k / 90 * TAU), AR + 11]));
-    box(base, M.black, AR + 3, -18, PIVOT + 59, AR + 20, 18, PIVOT + 73).userData.os = false;
-    box(base, M.castingDark, AR, -14, PIVOT + 55, AR + 3, 14, PIVOT + 73).userData.os = false;
-    // The lids at the ends of both hoods are clear, so brake and encoder can be seen.
-    {
-      const lid = new THREE.Shape([[-65, LEDGE], [-65, 66.5], [-34.5, 109], [34.5, 109], [65, 66.5], [65, LEDGE]].map((q) => new THREE.Vector2(...q)));
-      for (const x of [-HALF - 20, HALF + 18]) { const m = add(base, new THREE.ExtrudeGeometry(lid, { depth: 2, bevelEnabled: false }), M.clear, x, 0, 0); point(m, VX); m.rotateZ(Math.PI / 2); m.userData.os = false; m.castShadow = false; }
-    }
-    const cradle = group(root, 0, 0, PIVOT);
-    const boss = group(cradle); point(boss, VX);
-    for (const s of [-1, 1]) {                                  // the bearing with its seal, and the screws of the flange
-      const a = s * T.seat[1], b = s * (T.flange[1] - 1);
-      const ring = new THREE.Shape(); ring.absarc(0, 0, T.seat[0], 0, TAU); ring.holes.push(new THREE.Path().absarc(0, 0, 41, 0, TAU, true));
-      add(boss, new THREE.ExtrudeGeometry(ring, { depth: Math.abs(b - a), bevelEnabled: false, curveSegments: 48 }), M.black, 0, 0, Math.min(a, b)).userData.os = false;
+    // Both A motors follow one virtual output. Mesh coordinates are absolute at A zero.
+    const cradle = group(root, 0, 0, PIVOT), pinions = group(base, 0, ...T.pinion), clamp = [];
+    const appearance = { bearing: M.rail, shaft: M.steel, bolt: M.black, wheel: M.ground, encoder: M.brass,
+      pinion: M.steel, belt: M.hose, servo: M.castingDark, seal: M.black, guard: M.clear, piston: M.copper,
+      padIn: M.brakeOpen, padOut: M.brakeOpen, yoke: M.ground };
+    for (const part of T.parts) {
+      const role = part.role, rotates = ["shaft", "bolt", "wheel", "encoder"].includes(role);
+      const mesh = cast(rotates ? cradle : role === "pinion" ? pinions : base, part, rotates ? -PIVOT : 0, appearance[role]);
+      mesh.userData.tiltRole = role;
+      if (role === "pinion") mesh.geometry.translate(0, -T.pinion[0], -T.pinion[1]);
+      if (role === "guard") mesh.castShadow = false;
+      if (["padIn", "padOut", "piston", "yoke"].includes(role)) clamp.push({mesh, role});
+      mesh.userData.os = false;
+      if (role === "servo" || (role === "fixed" && Math.abs(part.p[0]) <= 38500)) {
+        mesh.geometry.computeBoundingBox();
+        const bounds = mesh.geometry.boundingBox;
+        mesh.userData.os = new THREE.BoxGeometry(...bounds.getSize(new THREE.Vector3()).toArray()).translate(...bounds.getCenter(new THREE.Vector3()).toArray());
+      }
     }
     cast(cradle, "cradle", -PIVOT);
     rod(cradle, M.castingDark, T.motor, T.floor, -PIVOT - 32, T.motor, 96);
@@ -1433,6 +1415,7 @@ void main() {
         carriage.position.x = X - bend(2, Y) - bend(4, Z) - (m[0] * u + m[3] * v) * high;
         carriage.position.y = -truth[8] * X - bend(0, X) - bend(5, Z) - m[5] * Y - m[4] * v * X + (m[1] * u + m[2] * v) * high;
         ram.position.z = Z - truth[9] * X - truth[10] * Y - bend(1, X) - bend(3, Y) - m[6] * high + m[3] * v * X;
+        pinions.rotation.x = -6 * tilt;
         about(cradle, homeA, lineOf.set(0, truth[0], PIVOT + truth[1]), [1, truth[3], -truth[2]], -turns("a") - (m[7] * Math.sin(tilt) + m[8] * (Math.cos(tilt) - 1)) / TAU);
         cradle.position.y += m[9] * Math.sin(2 * tilt); cradle.position.z += m[9] * (Math.cos(2 * tilt) - 1);
         about(table, homeC, lineOf.set(truth[4], truth[5], -PIVOT), [truth[7], -truth[6], 1], -turns("c"));
@@ -1483,8 +1466,13 @@ void main() {
         beam.light.set(broken ? this.tipWorld.x + beam.long / 2 - Math.sqrt(Math.max(0, r * r - dy * dy)) : beam.long, broken, performance.now() / 1000);
         beam.lamps.forEach((l) => l.material.color.setHex(!s.mains ? 0x333333 : broken ? 0xff3322 : 0x33dd66).convertSRGBToLinear());
       },
-      brakeState(fitted, closed, tilt) {
-        aPads.forEach((p, i) => { p.material = tilt ? M.brakeShut : M.brakeOpen; p.position.z = (i ? 14 : 0) + (tilt ? 0 : i ? 1.5 : -1.5); });
+      indexClamp(closed) {
+        for (const {mesh, role} of clamp) {
+          mesh.position.x = closed ? (role === "padIn" || role === "yoke" ? 0.2 : -0.2) : 0;
+          if (role.startsWith("pad")) mesh.material = closed ? M.brakeShut : M.brakeOpen;
+        }
+      },
+      brakeState(fitted, closed) {
         brake.visible = fitted;
         pads += ((closed ? 0 : 5) - pads) * 0.35;
         lower.position.z = B0 + 7 + pads * 0.36;            // much more than the 0.15 mm it really lifts

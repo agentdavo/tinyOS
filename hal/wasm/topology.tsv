@@ -3,14 +3,13 @@
 #
 # units_per_rev: miniOS motion units one motor turn makes. A linear axis has 10000
 # units per mm and a 5 mm pitch screw on the motor shaft: 50000. A rotary axis
-# has 10000 units per degree. A and C have torque motors without a gear: 3600000 units a
-# turn. A has two, one at each end of the cradle, aligned and wired to one drive. Such motors
-# need EtherCAT drives made for them; a ClearPath cannot run one. The spindle is commanded
+# has 10000 units per degree, 3600000 per output turn. A represents the combined
+# output of two 6:1 belt drives. C is direct. The spindle is commanded
 # in units per second = rpm, so one turn is 60.
 # per_turns: only where one turn makes no whole number of units. units_per_rev is then for
 # that many turns: units_per_rev=300000 per_turns=7.
 #
-# Nothing but the motor holds A, so a spring closes a brake on it when the power goes, as
+# On loss of power the virtual A holding brake closes independently of the indexing clamp, as
 # on Z. The drive of each works its brake (0x2170 keeps the torque on until it has closed).
 #
 # C can also turn like the chuck of a lathe, at up to turn_rpm: M3 P2. Its bearing, a

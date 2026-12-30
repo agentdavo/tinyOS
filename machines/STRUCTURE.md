@@ -39,7 +39,7 @@ The base is cut in the plane on which the motors of the tilting table stand. Wha
 left and right, are two weldments of their own that are bolted on.
 
 - **Each part is small enough to machine after stress relief.** The base (about 0.7 t) is milled on top in
-  one clamping: one seat on each side for the wall and the A motor, and the bore of the A axis. A wall
+  one clamping: one seat on each side for the wall and the A cartridge. A wall
   (0.13 t of steel) is milled on its joint face first; standing on that and on its two pins, it gets the
   seat of the Y rail with its shoulder and the seats of the Y screw.
 - **Twenty M12 x 50, 10.9, for each wall**, four in each of five pockets that open to the outside.
@@ -65,16 +65,8 @@ left and right, are two weldments of their own that are bolted on.
   368 to 488 mm. A part 350 mm across and 400 mm high swings free between A-110 and A30, and Y
   reaches its edge all round as C turns (X stops 10 mm short of it). How high it can be in practice
   depends on the tool: Z has 370 mm for both.
-- **A torque motor at each end of the cradle**, aligned and wired to one drive. Each has the size of
-  Hiwin's TMRW15: stator 160 mm across and 90 mm high, 59 Nm for a second and 31 Nm for good with
-  water. Together 119 Nm; the table on its side needs 63 Nm, so for longer the brake holds it. The
-  middle of a part more than 25 mm over the table lies above the A axis and takes load off them.
-  The figures are from a distributor's table; bore and bolt circle have to come from Hiwin's drawing.
-- **The motors are 100 mm long** (they were 118), because the bearing moved out of them: a crossed
-  roller bearing of 80 x 120 x 16 sits in a round flange of the cradle, on a nose of the motor's
-  housing. The arm runs into that flange with a chamfer, and gets narrower right below it. Between
-  arm and motor there are now 40 mm instead of 22, and nothing flat faces the bed where chips could
-  wedge. A TMRW13 would save another 20 mm, but the pair gives 71 Nm: too little over the 63.
+- **Twin 6:1 belts** replace the two direct A motors. See [the current cartridge, clamp and drive study](TRUNNION.md)
+  for the revised envelope and stiffness. Other results on this page describe the earlier frame.
 - **Ring encoders**: RESA30 of 115 mm on A and 255 mm on C. Renishaw's data sheet gives +/-6.8 and +/-3.6
   arc seconds as typical once installed, and speeds far above ours. At the edge of the table that is
   5.6 and 3 um. A ring of 150 mm on A would give +/-5.5, if its hood grew with it.

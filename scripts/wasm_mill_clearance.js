@@ -77,6 +77,11 @@ const check = (a, b, at) => {
         p.copy(q).applyMatrix4(s.matrixWorld);
         // The shaft of the arm stands in its bearing, its wheel and its cylinder, and a still rod in the shaft.
         if (a === "arm" && b === "base" && Math.hypot(p.x, p.y - CHANGER.pivot) < 17) continue;
+        // The Ø80 journal and bearing ID are coincident cylindrical surfaces.
+        // A rotating faceted bore is polygonal. Only exempt this fitted land.
+        if (a === "A" && b === "base" && m.userData.tiltRole === "shaft" && n.userData.tiltRole === "bearing" &&
+            Math.abs(p.x) >= 293.99 && Math.abs(p.x) <= (p.x > 0 ? 338.01 : 316.01) &&
+            Math.abs(Math.hypot(p.y, p.z - 25) - 40) < 0.25) continue;
         // The lever hangs on its pin.
         if ((a === "magazine" || a === "lever") && b === "base" && Math.abs(p.x) < 60 && Math.hypot(p.y - CHANGER.hinge[0], p.z - CHANGER.hinge[1]) < 9.2) continue;
         if (box.containsPoint(p) && inside(t, p)) { hits.add(`${a} and ${b} at ${at}: ${p.toArray().map((v) => v.toFixed(0)).join(", ")}`); return; }

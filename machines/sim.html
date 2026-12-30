@@ -208,6 +208,7 @@
   </div>
   <div>
     <h2>Chassis response</h2>
+    <p class="note">The vibration and cutting models use the earlier frame. See <a href="frame.html#tilt">twin-drive static results</a> for the revised A axis.</p>
     <p class="note">Z uses four SPS20LR blocks on two 820 mm rails. <a href="frame.html">Frame and parts</a></p>
     <p class="note"><a href="frame.html#feet">Gantry bolt access</a> · Both Y nut plates have an 8 mm step. The whole-frame model predates this local change and the cheek trim.</p>
     <dl class="cut">
@@ -241,6 +242,19 @@
     <p class="note" style="margin-top:6px">See what its sensors say on miniOS's panel: SERVICE, then SPINDLE.</p>
   </div>
   <div>
+    <h2>A · twin 6:1 drive</h2>
+    <p class="note">Sizing study only · 20 kg load, worst gravity, 95 mm cutting arm. Compare the same load moving and indexed.</p>
+    <label>Table speed <input type="range" id="aSpeed" min="0" max="100" value="50"></label>
+    <label>Cut force <input type="range" id="aLoad" min="0" max="2000" step="25" value="300"></label>
+    <label>Clamp friction <select id="aMu"><option value="0.16">Dry · 0.16</option><option value="0.08">Low · 0.08</option></select></label>
+    <p id="aValues"></p>
+    <p class="note" id="aFree"></p>
+    <p class="note" id="aLock"></p>
+    <label><input type="checkbox" id="aClamp"> Preview clamp at rest</label>
+    <p class="note" id="aState"></p>
+    <p class="note">Incremental A twist only. No hardware commands. <a href="frame.html?show=trunnion#tilt">Assembly and frame stiffness</a></p>
+  </div>
+  <div>
     <h2>Z brake</h2>
     <label><input type="checkbox" id="brake" checked> Brake fitted to the Z screw</label>
     <div class="row" style="margin-top:8px">
@@ -255,7 +269,7 @@
   <div id="views">
     <button data-view="machine">Machine</button><button data-view="screen">Touchscreen</button>
     <button data-view="work">Workpiece</button>
-    <button data-view="x">X screw</button><button data-view="y">Y screws</button><button data-view="z">Z screw and brake</button><button data-view="a">Tilting table</button>
+    <button data-view="x">X screw</button><button data-view="y">Y screws</button><button data-view="z">Z screw and brake</button><button data-view="a">A · twin belts</button>
     <button data-view="tools">Tool changer</button>
     <button data-view="change">Tool change</button><button data-view="pot">Pot and sensors</button><button data-view="setter">Laser tool setter</button><button data-view="cabinet">Drive cabinet</button>
   </div>
@@ -314,6 +328,7 @@
 <script src="sim_stock.js"></script>
 <script src="sim_frame.js"></script>
 <script src="sim_surface.js"></script>
+<script src="sim_tilt.js"></script>
 <script src="sim_mill.js"></script>
 <script src="sim_response.js"></script>
 <script src="sim_harmonics.js"></script>

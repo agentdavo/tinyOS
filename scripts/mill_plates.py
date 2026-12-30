@@ -77,20 +77,17 @@ CARTRIDGE = 53.0                                       # radius of the spindle
 # LIP: where the floor ends and lets the chips fall on it, behind the front plate.
 TUNNEL, CEILING, LIP = 134.0, -424.0, -190.0
 # The tilting table. BED: half the channel it swings in, in front of the side walls. ARM_OUT:
-# half the cradle, the widest that turns between them. The motors of A stand outside of that,
+# half the cradle, the widest that turns between them. The bearing blocks stand outside of that,
 # under the overhang of the walls, one on each side.
 BED, ARM_OUT, TABLE = 244.0, 228.0, 170.0
-# Each is as short as its stator: 160 mm across and 90 high, the size of Hiwin's TMRW15, in a housing
-# of 172 x 100. The bearing does not lengthen it. It sits in a round flange of the cradle, on a nose
-# of the housing, and the arm runs into that flange with a chamfer, A_NECK: radius and x where it
-# begins and ends. A_FLANGE: the flange. A_SEAT: the seat of the bearing, 80 x 120 x 16. A_STUB:
-# middle of its rollers.
-A_R, A_LEFT, A_RIGHT, A_STUB = 86.0, (-368.0, -268.0), (268.0, 368.0), 50.0
-A_NECK, A_FLANGE, A_SEAT = (80.0, 228.0, 240.0), (68.0, 262.0), (60.0, 246.0)
+# Replaceable trunnion cartridges. All axial dimensions measured from X=0.
+A_LEFT, A_RIGHT = (-385., -290.), (290., 385.)
+A_NECK, A_FLANGE = (80., 228., 240.), (68., 248.)
+A_FEET = [(x,y) for x in (309,366) for y in (-49,49)]
 C_R = 105.0                                            # housing of the motor of C
 # Slides of the bed: half the width they leave, how far back they begin, how steeply they
 # rise to the side; and how steeply those over the ledges fall to the middle.
-SLIDE, SLIDE_IN = (117.0, 60.0, 0.9), 0.55
+SLIDE, SLIDE_IN = (117.0, 60.0, 0.9), 0.10
 KNEE = -86.0                                           # below the A axis, under the flange: from here the arms get narrower, clear of the bed
 
 
@@ -296,7 +293,7 @@ def base(shop, d):
         shop.rect(P, "Ledge back", s, "y", 92 - s, a, -580, b, low)
         shop.rect(P, "Ledge rib", q, "y", -130, a, -580, b, ledge(-130) - drop, [((a + b) / 2, -400, 35)])
         shop.plate(P, "Seat plate", t, "z", low, [(side * x, y) for x, y in ((C + s, lip), (HALF, lip), (HALF, 700), (C + s, 700))],
-                   [(side * x, y, 5.1) for x in BOLT_X for y in BOLT_Y] + [(side * PIN_X, y, 5.9) for y in PIN_Y] if shop.gap else [],
+                   [(side * x, y, 5.1) for x,y in A_FEET] + [(side * x, y, 5.1) for x in BOLT_X for y in BOLT_Y] + [(side * PIN_X, y, 5.9) for y in PIN_Y] if shop.gap else [],
                    "for the side wall and the A housing, both milled in one plane after stress relief; tapped M12, pin holes reamed in the same clamping")
     front = ledge(-330)
     shop.rect(P, "Front", s, "y", -330, -O, -580, O, front, [(x, -505, 50) for x in (-68, 68)], "hand holes at the chain tensioner of the conveyor")
@@ -313,16 +310,6 @@ def base(shop, d):
         side, low, over = (TUNNEL + q + wide) / 2, (-580 + under(y)) / 2, (CEILING + under(y)) / 2
         shop.plate(P, "Floor rib, cross", q, "y", y, [(-wide, -580)] + way + [(wide, -580), (wide, under(y)), (-wide, under(y))],
                    [(x, low, 36) for x in (-side, side)] + [(x, over, 50) for x in (-60, 60)] if wide == C else [], "over the conveyor; halved with the long ribs")
-    for name, x0, x1, w, R in (("drive", *A_LEFT, 62, A_R), ("second drive", *A_RIGHT, 62, A_R)):
-        lap = math.asin(w / R)                         # the round housing lies in three plates
-        n = 12 if shop.cut else 4
-        bow = [(R * math.sin(lap * (1 - k / n)), PIVOT - R * math.cos(lap * (1 - k / n))) for k in range(2 * n + 1)]
-        for x in (x0, (x0 + x1 - s) / 2, x1 - s):
-            shop.plate(P, f"Saddle of the A {name}", s, "x", x, [(-w, -90), (w, -90)] + bow, note="bored in one setting after welding")
-        for y in (-w, w - s):
-            top = PIVOT - math.sqrt(R * R - (w - s) ** 2)
-            for x in (x0 + s, (x0 + x1 + s) / 2):
-                shop.rect(P, f"Side of the A {name} saddle", s, "y", y, x, -90, x + (x1 - x0 - 3 * s) / 2, top)
 
 
 def y_thread(d):
@@ -615,6 +602,12 @@ def ram(shop, d):
         shop.pieces[-1].solid -= rod("z",(0,Z_SCREW),18.2,face-33,face+1)
 
 
+def flange_holes():
+    for i in range(8):
+        angle = (i+.5)*math.pi/4
+        yield 56*math.cos(angle), PIVOT+56*math.sin(angle)
+
+
 def cradle(shop, d):
     """The yoke is a closed box: two U-shaped sides with skins between them. Its floor is
     deeper than its arms are thick, as it spans the whole width between the motors."""
@@ -632,9 +625,9 @@ def cradle(shop, d):
     a, b, Q = -w + s, w - s, PIVOT
     gx, gz = shop.gap * t * dz / l, shop.gap * t * dx / l
     for x in (-X, X - t):
-        shop.rect(P, "Arm, outside", t, "x", x, a, KNEE + gz + Q, b, top + Q)
+        shop.rect(P, "Arm, outside", t, "x", x, a, KNEE + gz + Q, b, top + Q, [(0,Q,20)])
     for x in (-X + k - t, X - k):
-        shop.rect(P, "Arm, inside", t, "x", x, a, knee + Q, b, top + Q)
+        shop.rect(P, "Arm, inside", t, "x", x, a, knee + Q, b, top + Q, [(0,Q,20)])
     for x0, x1 in ((-X + t, -X + k - t), (X - k + t, X - t)):
         shop.rect(P, "Arm, end", t, "z", top - t + Q, x0, a, x1, b)
     shop.rect(P, "Floor, outside", t, "z", low + Q, -m + gx, a, m - gx, b)
@@ -646,10 +639,16 @@ def cradle(shop, d):
     for side, x0, x1 in (("left", -X + t, -X + k - t), ("right", X - k + t, X - t)):
         shop.turned(P, f"Boss of the A drive, {side}", "x", (0, PIVOT), top - 1, x0, x1, 20, "carries the flange through to the inside of the arm; water and cables pass through")
         q, end = -1 if side == "left" else 1, A_FLANGE[1]
-        shop.turned(P, f"Flange of the A drive, {side}", "x", (0, PIVOT), A_FLANGE[0], *sorted((q * X, q * end)), 20, f"bearing seat of {2 * A_SEAT[0]:g} and the face for the motor's shaft turned after welding, both ends in one clamping")
+        shop.turned(P, f"Flange of the A drive, {side}", "x", (0, PIVOT), A_FLANGE[0], *sorted((q * X, q * end)), 20, "finish both faces together. Pilot Ø80 × 4, eight M10 on Ø112. Tap before mounting the cartridges")
         r, x0, x1 = A_NECK
         solid = shop.pieces[-1].solid + (neck(q, top + Q) - rod("x", (0, Q), A_FLANGE[0] - 1, *sorted((q * (x0 - 1), q * (x1 + 1)))))
-        shop.pieces[-1].solid = solid - rod("x", (0, Q), A_SEAT[0], *sorted((q * A_SEAT[1], q * (end + 1))))
+        def cut(at, radius, a, b):
+            return rod("x", at, radius, *sorted((q*a, q*b)))
+        solid -= cut((0,Q), 40, end-4, end+1)
+        if shop.cut:
+            for y,z in flange_holes():
+                solid -= cut((y,z), 4.25, end-19, end+1)
+        shop.pieces[-1].solid = solid
         shop.pieces[-1].stock = f"round {2 * r:g}, bore 40"
     for x in (-130, -60, 60 - t, 130 - t):
         shop.rect(P, "Floor rib", t, "x", x, a, low + t + Q, b, low + f - t + Q)
@@ -749,12 +748,12 @@ def covers(shop, d):
         o = HALF - 3
         shop.facet("covers", "Slide over the front ledge", 3, [(s * side_, -329, ledge(-329) + up(side_)), (s * o, -329, ledge(-329) + up(o)), (s * o, -64, ledge(-64) + up(o)), (s * side_, -64, ledge(-64) + up(side_))],
                    "stainless; falls to the front and to the middle")
-        shop.facet("covers", "Slide behind the A motor", 3, [(s * side_, 63, JOINT + up(side_)), (s * o, 63, JOINT + up(o)), (s * o, 91, JOINT + up(o)), (s * side_, 91, JOINT + up(side_))], "stainless; nothing stays between the motor and the wall")
+        shop.facet("covers", "Slide behind the A block", 3, [(s * side_, 63, JOINT + up(side_)), (s * o, 63, JOINT + up(o)), (s * o, 91, JOINT + up(o)), (s * side_, 91, JOINT + up(side_))], "stainless; nothing stays between the motor and the wall")
         high = up(o) + 45
         shop.plate("covers", "Drip rim, side", 3, "x", s * (HALF + 1.5) - 1.5, [(-333, ledge(-333) - 25), (-66, ledge(-66) - 25), (-66, ledge(-66) + high), (-333, ledge(-333) + high)], note="stainless, sealed and screwed to the outside")
         shop.rect("covers", "Drip rim, rear", 3, "x", s * (HALF + 1.5) - 1.5, 66, JOINT - 25, 92, JOINT + high, note="stainless, sealed and screwed to the outside")
-        x0, x1 = (A_RIGHT[1] - 2, HALF + 18) if s > 0 else (-HALF - 18, A_LEFT[0] + 2)
-        shop.fold("covers", "Hood of the " + ("ring encoder" if s > 0 else "brake") + " of A", 2, "x", [(-64, JOINT), (-64, 66), (-34, 108), (34, 108), (64, 66), (64, JOINT)], x0, x1, note="stainless, stands in a bead of sealant; keeps coolant out. Its end is a clear lid")
+        x0, x1 = (385,405) if s > 0 else (-405,-385)
+        shop.fold("covers", "Hood of the " + ("belt shaft" if s > 0 else "ring encoder") + " of A", 2, "x", [(-64, JOINT), (-64, 66), (-34, 108), (34, 108), (64, 66), (64, JOINT)], x0, x1, note="stainless, stands in a bead of sealant; seal to the belt backplate")
         shop.rect("covers", "Drip rim, middle", 3, "x", s * (HALF + 1.5) - 1.5, -66, JOINT - 25, 66, JOINT + 10, note="stainless, sealed and screwed to the outside; closes the rim below the hood")
         shop.plate("covers", "Drip collar of a hood", 3, "x", s * (HALF + 1.5) - 1.5, [(-85, JOINT + 30), (-85, 75), (-43, 130), (43, 130), (85, 75), (85, JOINT + 30)],
                    windows=[[(-65, JOINT + 29), (-65, 66.5), (-34.5, 109), (34.5, 109), (65, 66.5), (65, JOINT + 29)]], note="stainless, soldered on: water on the hood drops off inside the rim")
@@ -816,8 +815,8 @@ def cabinet(shop):
 # `front`, `left`..: outer faces. `door`: its middle, half its width, bottom and top when it is shut,
 # and how far it lifts. `apron`: height of the sheet in front, where it meets the slides over the
 # ledges, so that both run into one valley, and at the panel.
-CABIN = {"front": -470.0, "left": -430.0, "right": 526.0, "back": 766.0, "top": 1310.0, "shoulder": -152.0, "side": 388.0, "sill": -88.0, "open": (330.0, 470.0), "chamfer": (1136.0, -312.0),
-         "door": (-444.0, 354.0, -106.0, 486.0), "lift": 590.0, "pane": 12.0, "apron": (-316.4, -265.1, -466.5, -180.0), "gutter": (170.0, 0.05),
+CABIN = {"front": -470.0, "left": -512.0, "right": 526.0, "back": 766.0, "top": 1310.0, "shoulder": -152.0, "side": 388.0, "sill": -88.0, "open": (330.0, 470.0), "chamfer": (1136.0, -312.0),
+         "door": (-444.0, 354.0, -106.0, 486.0), "lift": 590.0, "pane": 12.0, "apron_slope": 0.55, "apron": (-316.4, -265.1, -466.5, -180.0), "gutter": (170.0, 0.05),
          "window": (-430.0, -196.0, 60.0, 440.0)}
 
 
@@ -837,7 +836,7 @@ def enclosure(shop,d):
     gutter = lambda y: C["gutter"][0] + (y + 150) * C["gutter"][1]
     # The floor in front of the base: it falls to the base and to the middle.
     shop.fold("cabin floor", "Apron", 3, "x", [(b, -128), (b, zb - 1.7), (-311, za - (-311 - a) * (zb - za) / (a - b) - 1.7), (-311, za - 34)], -side_, side_, note="stainless; in front it stands up on the back of the panel to the tray, at the base it hangs into the trough")
-    lift = (o - side_) * SLIDE_IN
+    lift = (o - side_) * C["apron_slope"]
     for s in (-1, 1):
         shop.facet("cabin floor", "Side of the apron", 3, [(s * side_, a, za), (s * o, a, za + lift), (s * o, b, zb + lift), (s * side_, b, zb)], "stainless; welded to the apron, sealed to the side")
         x = C["right"] - t if s > 0 else -C["left"] - t
@@ -881,7 +880,7 @@ def enclosure(shop,d):
     side = [(y0 + t, -340), (-336, -340), (-336, ledge(-330) + 8), (-66.5, ledge(-62) + 6), *hood, (66.5, ledge(-62) + 6), (90, ledge(-62) + 6), (90, lean(90) - 1), (sh, lean(-150) - 1), (sh, top - t), (yc, top - t), (y0 + t, zc)]
     hole = [(sh + 5, 158), (-112, 158), (-112, 190), (sh + 5, 190)]
     for s, P, out in ((-1, "cabin left", C["left"]), (1, "cabin right", C["right"])):
-        shop.plate(P, "Side, front", t, "x", S - t if s > 0 else -S, side, note="stainless; sealed to the wall and round the hood of the A motor", windows=[[(w0, z0), (w1, z0), (w1, z1), (w0, z1)], hole])
+        shop.plate(P, "Side, front", t, "x", S - t if s > 0 else -S, side, note="stainless; sealed to the wall and round the A cartridge hood", windows=[[(w0, z0), (w1, z0), (w1, z1), (w0, z1)], hole])
         shop.plate(P, "Side, rear", t, "x", out - t if s > 0 else out, [(sh, 150), (y1 - t, 150), (y1 - t, top - t), (sh, top - t)], [(y, z, 5) for y in (sh + 30, 300, y1 - 40) for z in (240, top - 40)], "six knobs: comes off to reach rail, screw and motor of Y")
         x0, x1 = sorted((s * S, out))
         shop.rect("cabin front", "Shoulder", t, "y", sh - t, x0, 150, x1, top - t)
@@ -1023,11 +1022,6 @@ def bought(d):
     add("Servo motor, Z", box(-h, Z_SCREW - h, m, h, Z_SCREW + h, m + SERVO_Z["long"]) + box(-h, Z_SCREW, m + SERVO_Z["long"] - 51, h, Z_SCREW + SERVO_Z["plug"], m + SERVO_Z["long"]), "Teknic CPM-ECHP-2346F-ELNB, NEMA 23", "4.38 Nm at its peak, 0.99 Nm for good; the head asks 0.6 to stand still")
     add("Brake of Z", rod("z", (0, Z_SCREW), BRAKE["r"], k, k + BRAKE["long"]) - rod("z", (0, Z_SCREW), 11, k - 1, k + BRAKE["long"] + 1), "mayr ROBA-stop-M 2/891.011.0, 24 V, bore 14",
         "2 Nm by springs, open with current; three M4 on 66; switch it on the DC side, or it closes ten times slower")
-    add("Torque motor, A", rod("x", (0, PIVOT), A_R, *A_LEFT), "direct drive, stator 160 x 90 (size of a Hiwin TMRW15: 59 Nm for a second, 31 Nm for good with water)", "brake disc on its end")
-    add("Second torque motor, A", rod("x", (0, PIVOT), A_R, *A_RIGHT), "direct drive, stator 160 x 90", "aligned with the first and wired in parallel to the same drive; RESA30 ring of 115 mm on its end")
-    for s in (-1, 1):
-        q = sorted((s * A_SEAT[1], s * A_FLANGE[1]))
-        add("Crossed roller bearing, A", rod("x", (0, PIVOT), A_SEAT[0], *q) - rod("x", (0, PIVOT), 40, q[0] - 1, q[1] + 1), "80 x 120 x 16", "in the flange of the cradle, on the nose of the motor; sealed to the outside")
     add("Torque motor, C", rod("z", (0, 0), C_R, -d["depth"] + d["floor"] + PIVOT, -32), "direct drive, 210 diameter, wound for 3000 rpm")
     add("Table with ring encoder, C", rod("z", (0, 0), TABLE, -30, 0), "340 diameter, on a ZKLDF120 bearing, 3000 rpm; RESA30 ring of 255 mm")
     belt = beside(WAY, 88), beside(WAY, 18)
@@ -1137,6 +1131,7 @@ def seats(d):
             out.append(((s * xs - 82, 140, z - 38), (s * xs + 82, 195, z + 38)))
         for z in centers:
             out.append(((s * zr - bw, 66, z - half), (s * zr + bw, 126, z + half)))
+    out.extend([((x-15,y-15,JOINT-35),(x+15,y+15,JOINT+5)) for x,y in A_FEET])
     for x in BOLT_X + (PIN_X,):
         for y in BOLT_Y if x != PIN_X else PIN_Y:
             out += [((s * x - 14, y - 14, JOINT - 40), (s * x + 14, y + 14, JOINT + 40)) for s in (-1, 1)]
