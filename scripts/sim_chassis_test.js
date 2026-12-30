@@ -26,7 +26,8 @@ assert.equal(g.x.nut,-4);
 assert.equal(g.z.nut,602);
 assert.equal(2*g.z.blocks.length,4);
 assert.equal(chassis.frequency.length,24);
-assert.deepEqual(chassis.frame,parts.result.stiffness);
+assert.deepEqual(chassis.frame,require("./mill_modal_reference.json").stiffness);
+assert.deepEqual(parts.result,require("../machines/trunnion_results.json"));
 const base = require("./mill_baseline.json");
 for (const [i,a] of ["x","y","z"].entries()) {
   assert.ok(Math.abs(harmonic.compliance(chassis,0,i)*chassis.frame[a]-1)<1e-7);

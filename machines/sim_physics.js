@@ -26,7 +26,8 @@ const SimPhysics = ((Stock, Heat) => {
     steel: { name: "Steel C45", kc: 1700, mc: 0.25, kr: 0.45, ka: 0.15, cap: 3.7e-3, alpha: 12, grow: 11.5e-6, rho: 7.85e-3 },
   };
   const TEETH = { mill: 4, ball: 2, drill: 2, shell: 6 }, HELIX = Math.tan(35 / 360 * TAU), POINT = Math.sin(59 / 360 * TAU);
-  // Frame and force-response minima from the same solve as the parts page.
+  // Keep the static and dynamic terms of the original modal fit together.
+  // The twin-belt frame study has static solves only.
   // Retain the simulator's own spindle. The panel separately reports PSC 40.
   const model = typeof ChassisData !== "undefined" ? ChassisData : require("./sim_response.js");
   const FRAME = model.frame, SWING = Math.min(model.peaks[0][1],model.peaks[1][1]), NOSE_K = { side: 85, along: 255 };

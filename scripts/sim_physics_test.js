@@ -27,10 +27,12 @@ const near = (what, is, want, part) => check(what, Math.abs(is - want) <= Math.a
   near("bar: first frequency", b.hz, 3.516 / (2 * Math.PI) * Math.sqrt(6e5 * I / mu) / L ** 2, 0.12);
 }
 {
-  const text = fs.readFileSync(`${machines}/sim_parts.js`, "utf8"), num = (k) => Number(new RegExp(`"${k}": *([0-9.]+)`).exec(text)[1]), s = JSON.parse(/"stiffness": *(\{[^}]*\})/.exec(text)[1]);
-  check("the frame is as stiff as mill_structure.py worked out", ["x", "y", "z"].every((k) => Math.abs(s[k] - P.FRAME[k]) < 0.1) && Math.abs(num("k_face") - P.NOSE_K.side) < 1 && Math.abs(num("k_axial") - P.NOSE_K.along) < 1, JSON.stringify(P.FRAME));
-  const d = /"dynamic": *\{"x": *\[([0-9.]+), *[0-9.]+\], *"y": *\[([0-9.]+)/.exec(text);
-  check("and as easy to swing", Math.abs(Math.min(+d[1], +d[2]) - P.SWING) < 0.05, `${P.SWING} N/um`);
+  // The modal fit and the static twin-belt study have distinct boundary conditions.
+  const {stiffness: s, dynamic} = require("./mill_modal_reference.json");
+  const text = fs.readFileSync(`${machines}/sim_parts.js`, "utf8");
+  const {spindle} = JSON.parse(text.split("const Parts = ")[1].trim().slice(0,-1));
+  check("cutting model matches the modal study and spindle", ["x", "y", "z"].every((k) => Math.abs(s[k] - P.FRAME[k]) < 0.1) && Math.abs(spindle.k_face - P.NOSE_K.side) < 1 && Math.abs(spindle.k_axial - P.NOSE_K.along) < 1, JSON.stringify(P.FRAME));
+  check("and as easy to swing", Math.abs(Math.min(dynamic.x[0], dynamic.y[0]) - P.SWING) < 0.05, P.SWING + " N/um");
 }
 // ----- heat
 const M = P.MATERIAL.aluminium, group = () => new THREE.Group();

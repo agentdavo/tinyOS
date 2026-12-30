@@ -61,6 +61,7 @@ jobs:
           node scripts/sim_door_test.js
           node scripts/sim_link_test.js
           node scripts/sim_tilt_test.js
+          node scripts/sim_chassis_test.js
           node scripts/wasm_mill_clearance.js
 
       - name: Check hob measurement, paired encoders and skiving overload
