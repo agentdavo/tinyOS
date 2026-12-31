@@ -25,6 +25,21 @@ const SimPhysics = ((Stock, Heat) => {
     aluminium: { name: "Aluminium 6082", kc: 700, mc: 0.25, kr: 0.3, ka: 0.1, cap: 2.43e-3, alpha: 69, grow: 23.4e-6, rho: 2.7e-3 },
     steel: { name: "Steel C45", kc: 1700, mc: 0.25, kr: 0.45, ka: 0.15, cap: 3.7e-3, alpha: 12, grow: 11.5e-6, rho: 7.85e-3 },
   };
+  // Tecnotion QTR-A-160-25Z. Cold nominal catalogue, simulated peak
+  // scaling and a deliberately lower planning limit. See C_MOTOR.md.
+  const C_DRIVE = Object.freeze({ peak:14.2, continuous:9.6, plan:7, rpm:3000,
+    inertia:.18, drag:2, ramp:250, flow:3, kt:.62, poles:36 });
+  function cDuty(torque, rpm, drag=C_DRIVE.drag, flow=C_DRIVE.flow) {
+    const m=C_DRIVE, speed=Math.abs(rpm), t=Math.abs(torque), w=speed*TAU/60;
+    const current=t<=m.continuous ? t/m.kt : null;
+    const loss=current===null ? null : 323*(t/m.continuous)**2;
+    const bearing=drag*w;
+    const rise=loss!==null && flow>0 ? (bearing+loss)*60/(4180*flow) : null;
+    return { current, loss, bearing, rise, watts:t*w, hz:speed*m.poles/120,
+      energy:.5*m.inertia*w*w, backEMF:38*speed/1000,
+      status:flow<=0 ? "No flow" : speed>m.rpm ? "Overspeed" : t>=m.peak ? "At / above peak" :
+        t>m.continuous ? "Transient only" : t>m.plan ? "Check duty" : "Within plan" };
+  }
   const TEETH = { mill: 4, ball: 2, drill: 2, shell: 6 }, HELIX = Math.tan(35 / 360 * TAU), POINT = Math.sin(59 / 360 * TAU);
   // Keep the static and dynamic terms of the indexed fork-bed modal fit together.
   // Retain the simulator's own spindle. The panel separately reports PSC 40.
@@ -407,6 +422,6 @@ const SimPhysics = ((Stock, Heat) => {
       this.mistGeo.attributes.position.needsUpdate = true;
     }
   }
-  return { Cutting, Flying, MATERIAL, NOZZLES, NOSE, FRAME, SWING, NOSE_K, beam, teeth, toothCount };
+  return { C_DRIVE, cDuty, Cutting, Flying, MATERIAL, NOZZLES, NOSE, FRAME, SWING, NOSE_K, beam, teeth, toothCount };
 })(typeof SimStock !== "undefined" ? SimStock : require("./sim_stock.js"), typeof SimHeat !== "undefined" ? SimHeat : require("./sim_heat.js"));
 if (typeof module !== "undefined") module.exports = SimPhysics;

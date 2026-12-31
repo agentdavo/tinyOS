@@ -8,6 +8,7 @@ import numpy as np
 from netgen.occ import Compound
 import mill_structure as ms
 import mill_plates as p
+import mill_c_table
 import mill_trunnion
 import mill_rear
 from mill_levelling import reactions
@@ -19,7 +20,7 @@ DEST=Path('machines')
 # kg per item. Replace purchasing allowances with scale data at acceptance.
 RESERVE={'Servo and fan':25.,'Servo motor, Y':3.5,'Servo motor, X':3.5,
          'Servo motor, Z':2.3,'Brake of Z':1.,'Gear motor of the conveyor':6.,
-         'Block, Z':1.,'Block, X':1.5,'Block, Y':1.5,'Torque motor reserve, C':7.,
+         'Block, Z':1.,'Block, X':1.5,'Block, Y':1.5,**mill_c_table.MOTOR_KG,
          'Drive pack':5.,'Chain drive':5.}
 # Unmodelled content only. No external coolant tank, pallet or stock.
 EXTRA=[('Electrical gear and cooler',55,0,815,-165),

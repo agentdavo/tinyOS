@@ -45,7 +45,7 @@
   const cMaterials = {stationary:new THREE.MeshStandardMaterial({color:0x637b8e}),
     turning:new THREE.MeshStandardMaterial({color:0xc1b491}), fastener:new THREE.MeshStandardMaterial({color:0x33424c})};
   const own = (q) => q.part === "cstage" ? (/screw|tie/.test(q.name) ? cMaterials.fastener :
-    /inner|Platen|hub|Scale/.test(q.name) ? cMaterials.turning : cMaterials.stationary) : mats[(q.part === "base" ? "base " : "") + q.kind];
+    /inner|Platen|hub|Scale|rotor/.test(q.name) ? cMaterials.turning : cMaterials.stationary) : mats[(q.part === "base" ? "base " : "") + q.kind];
   const picked = new THREE.MeshStandardMaterial({ color: 0xd9601a, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x2c363b });
 
@@ -115,7 +115,7 @@
     "Readhead, C":120, "Reader screw, C":35, "Reader pedestal, C":70, "Reader base screw, C":95,
     "Drive hub, C":143, "Inner ring screw, C":-95, "ZKLDF120 inner, C":50,
     "Outer ring screw, C":80, "ZKLDF120 outer, C":0, "Locating body, C":-195,
-    "Torque motor reserve, C":-112, "Seat tie, C":-280};
+    "QTR rotor, C":-45, "QTR stator, C":-112, "Jacket sleeve, C":-150, "Water tail, C":-195, "Seat tie, C":-280};
   const servicePart = q => ["Nut housing","Housing screw","Foot","Carrier pad","Inner cheek","Heel","Foot spine","Block, Y","Rail, Y","Nut, Y","Ballscrew, Y","Nut screw, Y"].includes(q.name);
   const accent = color => new THREE.MeshStandardMaterial({color, side: THREE.DoubleSide});
   const frontInsert = accent(0x198a8d), rearInsert = accent(0x3569a4), track = accent(0xdb8031);

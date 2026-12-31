@@ -923,7 +923,7 @@ void main() {
     for (const part of T.cparts) {
       const rotates = part.role === "rotating", platen = part.name === "Platen, C";
       const color = platen ? M.ground : part.name === "Scale, C" ? M.copper : part.name === "Readhead, C" ? M.optic : /screw|tie/.test(part.name) ? M.black :
-        /ZKLDF/.test(part.name) ? M.rail : rotates ? M.steel : M.castingDark;
+        /QTR stator|Water tail/.test(part.name) ? M.copper : /ZKLDF|rotor/.test(part.name) ? M.rail : rotates ? M.steel : M.castingDark;
       const mesh = cast(rotates ? table : cradle, part, rotates ? 0 : -PIVOT, color);
       // Budget the whole rotating stack, stationary cartridge and reader pedestal.
       mesh.userData.os = false;
@@ -938,6 +938,16 @@ void main() {
     const keep = box(reader, M.black, 128, -36, -109, 153, 36, -33);
     keep.visible = false; keep.userData.osOnly = true;
     hose(reader, M.hose, 2.5, [[137,-18,-41],[137,-34,-41],[137,-49,-54],[145,-50,-71],[169,-36,-52],[180,-15,-14]]).userData.os = false;
+    // Fixed runs on A. Budget the service envelopes to the start of the flex loops.
+    for (const y of [-12,12]) {
+      hose(reader, M.hose, 5, [[-133,y,-82],[-146,y,-82],[-160,y,-82]]).userData.os = false;
+      const pipe = box(reader, M.black, -160,y-6,-88,-102,y+6,-76);
+      pipe.visible = false; pipe.userData.osOnly = true;
+    }
+    for (const x of [-6,6])
+      hose(reader, M.hose, x<0?3.35:2.25, [[x,-76,-102],[x,-106,-102],[x,-138,-102]]).userData.os = false;
+    const leads = box(reader,M.black,-14,-138,-107,14,-67,-98);
+    leads.visible = false; leads.userData.osOnly = true;
     // Flush radial witness mark. Workholding bores are part of the CAD mesh.
     box(table, M.mark, 116, -1, 0, 129, 1, 0.05).userData.os = false;
     const work = group(table);

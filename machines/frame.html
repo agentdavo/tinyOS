@@ -134,7 +134,38 @@
     </svg>
     <p>Eight M8 positions on Ø128 and twelve on Ø192. Two Ø8 H7 holes on Ø168 take a round and a diamond fixture pin. The central Ø24 register locates the hobbing mandrel. The Ø4 drive pin sits at X16.</p>
     <p>The RESA30 A scale sits on a stepped pilot under the rim. Twelve M3 fixings alternate with extraction holes. The readhead stays with the cradle on a slotted support. Set the gap to 0.8 ±0.15 mm and verify over a turn. Cover and cable routing require physical checks.</p>
-    <p><strong>Design hold</strong> · Gold parts turn with C. Blue parts stay with the cradle. Dark screws follow their respective rings. The C drive has only 19 mm of axial reserve. Motor fit, clamp restraint and hot running clearances remain open.</p>
+    <h3 id="motor">C direct drive · Tecnotion QTR-A-160-25Z</h3>
+    <p><a href="?show=cstage&amp;apart=62#motor">Exploded stack</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/C_MOTOR.md">Motor selection and duty checks</a> · <a href="sim.html#demo=millturn">Turning demo</a></p>
+    <svg viewBox="0 0 436 362" role="img" aria-label="Radial half section through the C motor. The inner rotor turns with the hub and the cooled sleeve stays on the cradle." style="width:100%;background:#eef2f3">
+      <g transform="translate(12 -70) scale(3.8)" stroke="#243e4d" stroke-width=".25">
+        <path fill="#728b9c" d="M0 94H62.5V97.5H80.03V92H90.5V71H93V56H105V109H0Z"/>
+        <path fill="#c1b491" d="M0 30H60V69H58.5V75.95H55.49V92.55H0Z"/>
+        <path fill="#c1b491" d="M60 30H79.5V70H60Z"/>
+        <path fill="#728b9c" d="M80 30H90.5V36H105V56H90.5V70H80Z"/>
+        <path fill="#b97329" d="M55.5 75.95H62V92.55H55.5Z"/>
+        <path fill="#285472" d="M62.5 71.5H80V97H62.5Z"/>
+        <path fill="#90aabd" d="M80 71.5H90.5V75H83V89H90.5V92H80Z"/>
+        <path fill="#49cada" d="M83 75H90.5V89H83Z"/>
+        <path fill="none" stroke-dasharray="2 1" d="M0 26V112"/>
+      </g>
+      <g font-size="12" fill="#1b3543">
+        <text x="12" y="18">C axis · radial section in mm</text>
+        <text x="12" y="34">Internal motor split schematic</text>
+        <text x="26" y="92">Rotating hub</text>
+        <text x="26" y="110">Ø111 h7 journal</text>
+        <text x="257" y="119">ZKLDF120</text>
+        <text x="135" y="190">Rotor</text>
+        <path d="M170 186H216L235 232" stroke="#1b3543" fill="none"/>
+        <text x="283" y="253" text-anchor="middle" fill="white">Stator</text>
+        <text x="363" y="245" fill="white">Water</text>
+        <path d="M360 241H341" stroke="white"/>
+        <text x="26" y="329" fill="white">Stationary body · seat Z −109</text>
+      </g>
+    </svg>
+    <p>Gold rotates with the hub. A sealed steel sleeve carries water around the stationary winding. Cold model gaps are 1.50 mm below the bearing and 1.45 mm under the rotor.</p>
+    <p><strong>Duty estimate</strong> · 7 N·m planned sustained, 9.6 N·m catalogue at a 20 °C mount, 14.2 N·m peak. At 3,000 rpm the drive must supply 900 Hz. Target 3 L/min through the jacket.</p>
+    <p>Simulated C peaks · 8.85 N·m turning 6082 aluminium, 2.59 N·m hobbing a C45 spur gear and 3.35 N·m hobbing a helix. External skiving exceeds the continuous rating.</p>
+    <p><strong>Design hold</strong> · Validate bond, hot running gaps, drag, drive voltage, workholding, hoses, cooling and independent restraint before powered tests.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/Z_ACCESS.md">Z assembly sequence</a> · Torque all 24 Z screws on the bench. X spacers cover four heads. Six X ties require a supported block transfer.</p>
     <p>Four integral haunches stiffen the cradle. Four compression bars support the C seat. The <a href="?show=ram&amp;apart=45">reinforced ram</a> has 20 mm sides, a 16 mm front, a 24 mm rail plate, a 12 mm head and a full 30 mm spindle end plate with twelve M8 positions. The ribbed Y nut carriers unbolt from each side. The M10 heads sit 2 mm from the nut flat and must go on first. The one-piece 30 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=ram">Inspect ram</a> · <a href="cad/spindle_mount.step">Spindle joint STEP</a> · <a href="cad/y_mount.step">Y nut assemblies STEP</a> · <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
     <p>S355J2+N structural plate. <a href="STABILISATION.md">Furnace stress relief and dimensional checks</a> before finishing. C45+N cartridges and 42CrMo4+QT journals are separate bolted parts. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/TRUNNION.md#materials-and-vibration">Steel selection and vibration checks</a></p>
@@ -159,8 +190,8 @@
     <p>Each 180 mm wide throat has 78.25 mm minimum clear height. Two bearing lands per tine sit inside the lower 130 mm of the bed. The underside stays at Z &minus;600. Six M36 &times; 2 feet set the nominal floor at Z &minus;700.</p>
     <div class="wide"><table><caption>Estimated dry mass and centre of gravity in mm</caption>
       <thead><tr><th>Configuration</th><th>kg</th><th>X</th><th>Y</th><th>Z</th></tr></thead>
-      <tbody><tr><td>Installed, Y 0</td><td>2,537</td><td>+1.9</td><td>286</td><td>+9</td></tr>
-      <tr><td>Transport, Y &minus;190</td><td>2,372</td><td>+1.6</td><td>225</td><td>+21</td></tr></tbody></table></div>
+      <tbody><tr><td>Installed, Y 0</td><td>2,533</td><td>+1.9</td><td>286</td><td>+9</td></tr>
+      <tr><td>Transport, Y &minus;190</td><td>2,367</td><td>+1.6</td><td>226</td><td>+21</td></tr></tbody></table></div>
     <p>Transport excludes loose feet, conveyor and magazine tools. The assumed fork face at Y &minus;570 puts the load centre 795 mm forward of the face. At partial contact the local rear land estimate rises from 14 to 38 MPa.</p>
     <p class="note"><strong>Engineering study only. No lift rating.</strong> Verify the as-built weight and balance, fork profile, truck capacity, restraints, welds, slab and lifting plan before use. The <a href="assembly.html#fork-study">static and harmonic study</a> includes the integrated bed. Older comparisons use earlier bases.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/LEVELLING.md">Feet, welds and checks</a> &middot; <a href="mass_budget.csv">Mass ledger</a> &middot; <a href="foot_loads.csv">Foot reactions</a> &middot; <a href="fork_stress.csv">Bed stresses</a> &middot; <a href="fork_land.csv">2 mm land study</a></p>

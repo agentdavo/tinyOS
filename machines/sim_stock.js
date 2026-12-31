@@ -260,7 +260,7 @@ const SimStock = ((Gear, Heat, Shape, Hob) => {
         if (z >= top || a[2] + hi < top) continue;
         // The last hundredth is cut too, or a floor would stay high for the probe; but
         // it is no collision.
-        if (z >= top - 0.011) { if (cuts) this.lower(this.hit[q], Math.max(0, z)); continue; }
+        if (z >= top - 0.011) { if (cuts) { this.lower(this.hit[q], Math.max(0, z)); this.stale = true; } continue; }
         touched = true;
         if (cuts) { this.lower(this.hit[q], Math.max(0, z)); this.stale = true; }
       }
@@ -326,7 +326,12 @@ const SimStock = ((Gear, Heat, Shape, Hob) => {
         if (first === 0) one(0);
         for (let v = 1 + (Math.max(1, first) - 1) * this.na; v < 1 + last * this.na; ++v) one(v);
       }
-      if (touched) this.stale = true;
+      // On a round blank the insert applies a common ceiling to every
+      // vertex of each touched ring. Its maximum falls to min(old, ceiling)
+      // even if an earlier milling operation left some vertices lower.
+      if (touched && this.round) {
+        for (let k = first; k <= last; ++k) high[k] = Math.min(high[k], Math.max(0, low[k]));
+      } else if (touched) this.stale = true;
       return touched;
     }
   }

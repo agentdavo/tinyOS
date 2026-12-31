@@ -15,6 +15,15 @@ def pitch(radius, count, phase=0):
         yield radius*math.cos(a), radius*math.sin(a)
 
 
+# QTR-A-160-25Z. Internal magnetic split is illustrative. Tecnotion
+# specifies the two installation registers, not a user-machined air gap.
+MOTOR_KG = {"QTR stator, C": .875, "QTR rotor, C": .269}
+ROTOR_R = 62
+MOTOR_BOTTOM = -97
+MOTOR_TOP = MOTOR_BOTTOM + 25.5
+CENTRE = (MOTOR_TOP + MOTOR_BOTTOM)/2
+ROTOR_BOTTOM, ROTOR_TOP = CENTRE-8.3, CENTRE+8.3
+
 FIXTURE = [(64,8,13),(96,12,17)]
 DATUM = [(-84,0),(84,0)]
 PEDESTAL = [(144,-28),(144,28)]
@@ -50,16 +59,32 @@ def parts(radius=p.TABLE):
         return s-p.rod("z",(0,0),ri,z-1,end+1) if ri else s
 
     # The bolted frame and STEP use thread major-diameter envelopes.
-    base=ann(105,0,-109,-92)+ann(105,91,-92,-71)+ann(105,93,-71,-56)+ann(108,105,-62,-50)
+    base=ann(105,0,-109,-92)+ann(105,90.5,-92,-71)+ann(105,93,-71,-56)+ann(108,105,-62,-50)
     base -= ann(105.05,0,-56,-49)  # clear static OD, indicate concentric before tightening
+    # A stepped, top-open pocket preserves the eight seat pads and the
+    # underside datum. Finish both pilots after joining the jacket sleeve.
+    base -= ann(62.5,0,-94,-91) + ann(80.03,62.5,-97.5,-91)
+    sleeve = ann(90.5,80.03,-92,-71.5)
+    # Mill on the OD before fitting the sleeve. A solid land separates ports.
+    channel = ann(91,83,-89,-75) - p.box(-93,-3,-90,-80,3,-74)
+    sleeve -= channel
+    for y in (-12,12):
+        base -= p.rod("x",(y,-82),3,-106,-89)
+        base -= p.rod("x",(y,-82),5,-106,-102)
+        add("Water tail, C",p.rod("x",(y,-82),4.5,-133,-102)-
+            p.rod("x",(y,-82),3,-134,-101), "6 mm ID stub envelope",
+            "Spotface and join before final grinding. Flush and leak test.")
+    # Two axial lead exits turn out below the motor. Open underside
+    # cable way closes on the cradle floor, clear of the seat fasteners.
+    base -= p.box(-16,-106,-110,16,-65,-96)
     for xy in SEATS:
-        base-=p.rod("z",xy,5,-110,-94)
+        base-=p.rod("z",xy,5,-110,-96)
         add("Seat tie, C",p.rod("z",xy,5,-163,-98)+p.rod("z",xy,8,-173,-163),
             "M10 × 65 socket head","Insert from below through Ø19 access. Head bears on the bar. Check 11 mm engagement.")
     # Envelope split at R80. Separate by 0.5 mm for kinematics only.
     inner=ann(79.5,60,-70,-30)
     outer=ann(90.5,80,-70,-30)+ann(105,90.5,-56,-36.2)
-    hub=ann(24,0,-91,-69)+ann(59.995,0,-69,-30)+ann(79,0,-30,-16)+ann(50,0,-16,-12)
+    hub=ann(55.49,0,ROTOR_BOTTOM,ROTOR_TOP)+ann(58.5,0,ROTOR_TOP,-69)+ann(59.995,0,-69,-30)+ann(79,0,-30,-16)+ann(50,0,-16,-12)
     # Plate underside relieved for access and running clearance above stationary bolt heads.
     plate=ann(radius,0,-16,0)+ann(radius,80,-24,-16)+ann(radius,111,-30,-24)
     plate-=ann(50,0,-17,-11.5)
@@ -95,7 +120,7 @@ def parts(radius=p.TABLE):
     plate -= ann(12,0,-2.5,1)+ann(4.5,0,-13,1)
     plate -= p.rod("z",(p.HOB_MANDREL["pin"],0),2,-6,1)
     hub -= ann(4,0,-30,-11)
-    add("Drive hub, C",hub,"42CrMo4 QT","Match Ø120 h5 to measured bore. Central M8 for fixture. Rotor interface pending.",True)
+    add("Drive hub, C",hub,"42CrMo4 QT","Match Ø120 h5 to measured bore. Central M8 for fixture. Match rotor on 111 h7. Bond after installing inner screws.",True)
     # RESA30 A, section represented by its cylindrical keepout. Match the pilot
     # to the measured ring. Use a common nominal boundary for the press fit.
     plate += ann(min(127.4,radius),111,-36,-30)+ann(117.5,111,-44,-36)
@@ -129,5 +154,10 @@ def parts(radius=p.TABLE):
             "M3 × 14","Set rideheight before locking. Allow 3 mm head counterbore in reader and 5 mm engagement.")
     add("Reader pedestal, C",foot+stand,"One-piece milled steel angle","Two radial slots. Mount on inside floor, cable exits toward −Y.")
     add("Readhead, C",eye,"RESOLUTE BiSS C for Ø255","Set gap 0.8 ±0.15 mm at actual ring OD. Fix cable to cradle before A service loop.")
-    add("Torque motor reserve, C",ann(89,25,-91,-72),"Ø178 × 19 annular reserve","No motor selection or speed approval. Rotor interface and cooling unresolved.")
+    add("Jacket sleeve, C",sleeve,"Steel, machined OD channel",
+        "Seal both lands to housing, including divider. Finish bore to 160 H9.")
+    add("QTR stator, C",ann(80,ROTOR_R+.5,MOTOR_BOTTOM,MOTOR_TOP),
+        "Tecnotion QTR-A-160-25Z", "Thermally bond full stack. Leads down toward -Y.")
+    add("QTR rotor, C",ann(ROTOR_R,55.5,ROTOR_BOTTOM,ROTOR_TOP),
+        "Tecnotion QTR-A-160-25Z", "Bond to ground pilot, align stack centres.",True)
     return items

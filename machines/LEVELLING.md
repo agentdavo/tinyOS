@@ -8,15 +8,15 @@
 
 | Dry state | Gantry Y | kg | X | Y | Z |
 |---|---:|---:|---:|---:|---:|
-| Installed, 60 kg magazine load | 0 | 2,537.32 | 1.90 | 285.58 | 9.26 |
-| Same, parked forward | −190 | 2,537.32 | 1.90 | 256.71 | 9.26 |
-| Transport, no feet, conveyor or tools | −190 | 2,371.80 | 1.58 | 225.42 | 20.54 |
-| Transport, neutral | 0 | 2,371.80 | 1.58 | 256.31 | 20.54 |
-| Transport, rear | 240 | 2,371.80 | 1.58 | 295.33 | 20.54 |
+| Installed, 60 kg magazine load | 0 | 2,532.87 | 1.91 | 286.09 | 9.42 |
+| Same, parked forward | −190 | 2,532.87 | 1.91 | 257.16 | 9.42 |
+| Transport, no feet, conveyor or tools | −190 | 2,367.34 | 1.58 | 225.85 | 20.73 |
+| Transport, neutral | 0 | 2,367.34 | 1.58 | 256.80 | 20.73 |
+| Transport, rear | 240 | 2,367.34 | 1.58 | 295.89 | 20.73 |
 
 These are calculation results, not weighing tolerances. X and Z are at model zero and A is flat. The [mass ledger](mass_budget.csv) includes the 700 kg bed, nominal 98 litres of mineral fill across the upper and lower side boxes at 2,350 kg/m³, spindle, rotary assembly, covers, tool changer, electrics and auxiliaries. It uses solid volumes, estimated purchased masses and 166 kg of allowances. Replace allowances with individual checked items as the BOM matures. Excludes workholding, stock, liquid inventory, external tank, restraints and shipping pallet. STEP models use nominal thread envelopes. Do not infer gross weight from part volumes alone.
 
-Moving Y from zero to −190 moves the transport CG forward 30.9 mm. With the assumed vertical fork face at Y −570, the horizontal load centre is **795.4 mm**. At 500 mm spacing, a rigid static estimate gives left/right shares of 49.68/50.32%. Extra stand-off between truck and machine increases that distance. Measure it at the actual fork face, including any stand-off. The Z coordinate is 510 mm above the loaded contact plane.
+Moving Y from zero to −190 moves the transport CG forward 30.9 mm. With the assumed vertical fork face at Y −570, the horizontal load centre is **795.9 mm**. At 500 mm spacing, a rigid static estimate gives left/right shares of 49.68/50.32%. Extra stand-off between truck and machine increases that distance. Measure it at the actual fork face, including any stand-off. The Z coordinate is 510 mm above the loaded contact plane.
 
 ## Front entry and load path
 

@@ -698,6 +698,12 @@
       limit: c.limit ? `${c.limit.toFixed(1)} mm${c.ap > c.limit ? ", now over it" : ""}` : "–", scale: $("heat").value === "2" ? `white is ${deg(20 + (cutting.full || 0))}` : "",
       torque: `${c.torque.toFixed(2)} Nm`, bend: `${c.bend.toFixed(1)} µm`, tool: deg(c.tool), hot: deg(c.hot), grow: `${c.grow.toFixed(1)} µm`,
       chips: `${(cutting.chipVolume / 1000).toFixed(1)} cm³`, coolant: ["off", "flood", "mist", "flood and mist"][s.coolant & 3] };
+    const drive=SimPhysics.C_DRIVE;
+    const nm=s.trq_c*drive.peak/1000;
+    const duty=SimPhysics.cDuty(nm,turning ? s.table_rpm : 0);
+    say.motor=nm.toFixed(2)+" N\u00b7m / "+drive.peak+" · "+duty.status;
+    say.winding=duty.loss===null ? "Above continuous rating" :
+      Math.round(duty.loss)+" W at "+duty.current.toFixed(1)+" A RMS";
     if(s.gear_step) say.torque="S "+(s.gear_now_s/1000).toFixed(2)+" / C "+(s.gear_now_c/1000).toFixed(2)+" N·m";
     if (mill.block.shaping) {
       // The rotary cutting model cannot infer loads from a stationary insert.

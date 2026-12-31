@@ -513,6 +513,8 @@ bought,"Nut, Z",0.3916,-0.0,101.0,593.111185,1,steel envelope estimate
 bought,"Servo motor, X",3.5,327.183776,207.525865,546.0,1,unit mass assumption
 bought,"Servo motor, Z",2.3,0.0,106.431105,1218.351077,1,unit mass assumption
 bought,Brake of Z,1.0,0.0,101.0,1079.5,1,unit mass assumption
+cstage,"Water tail, C",0.008601,-117.5,-12.0,-82.0,0,steel envelope estimate
+cstage,"Water tail, C",0.008601,-117.5,12.0,-82.0,0,steel envelope estimate
 cstage,"Seat tie, C",0.055858,-85.0,-36.0,-141.096026,0,steel envelope estimate
 cstage,"Seat tie, C",0.055858,-85.0,36.0,-141.096026,0,steel envelope estimate
 cstage,"Seat tie, C",0.055858,85.0,-36.0,-141.096026,0,steel envelope estimate
@@ -572,10 +574,10 @@ cstage,"Platen screw, C",0.016227,-35.107422,-14.54197,-11.308511,0,steel envelo
 cstage,"Platen screw, C",0.016227,-14.54197,-35.107422,-11.308511,0,steel envelope estimate
 cstage,"Platen screw, C",0.016227,14.54197,-35.107422,-11.308511,0,steel envelope estimate
 cstage,"Platen screw, C",0.016227,35.107422,-14.54197,-11.308511,0,steel envelope estimate
-cstage,"Locating body, C",6.975185,0.0,-0.0,-91.09033,0,steel envelope estimate
+cstage,"Locating body, C",6.368371,0.127826,1.659625,-90.55811,0,steel envelope estimate
 cstage,"ZKLDF120 outer, C",3.001159,-0.0,0.0,-48.394926,0,steel envelope estimate
 cstage,"ZKLDF120 inner, C",2.357018,-0.0,0.0,-49.56586,0,steel envelope estimate
-cstage,"Drive hub, C",6.04524,-0.0,-0.0,-40.767086,0,steel envelope estimate
+cstage,"Drive hub, C",7.579835,-0.0,-0.0,-48.834551,0,steel envelope estimate
 cstage,"Scale screw, C",0.001281,118.325914,31.705333,-39.994585,0,steel envelope estimate
 cstage,"Scale screw, C",0.001281,86.620581,86.620581,-39.994585,0,steel envelope estimate
 cstage,"Scale screw, C",0.001281,31.705333,118.325914,-39.994585,0,steel envelope estimate
@@ -596,7 +598,9 @@ cstage,"Reader screw, C",0.001336,131.1,-12.0,-52.158824,0,steel envelope estima
 cstage,"Reader screw, C",0.001336,131.1,14.0,-52.158824,0,steel envelope estimate
 cstage,"Reader pedestal, C",0.205021,145.980682,-0.007296,-82.205225,0,steel envelope estimate
 cstage,"Readhead, C",0.082101,137.233819,-0.022303,-41.35,0,steel envelope estimate
-cstage,"Torque motor reserve, C",7.0,-0.0,-0.0,-81.5,0,unit mass assumption
+cstage,"Jacket sleeve, C",0.458329,-0.936058,0.0,-81.507639,0,steel envelope estimate
+cstage,"QTR stator, C",0.875,-0.0,-0.0,-84.25,0,unit mass assumption
+cstage,"QTR rotor, C",0.269,0.0,-0.0,-84.25,0,unit mass assumption
 conveyor,"Hinged belt, upper run",10.089024,0.0,688.236302,-345.935178,0,steel envelope estimate
 conveyor,"Hinged belt, lower run",10.089024,0.0,694.910509,-430.494753,0,steel envelope estimate
 conveyor,Sprocket shaft of the conveyor,6.271913,0.0,-262.0,-503.3,0,steel envelope estimate

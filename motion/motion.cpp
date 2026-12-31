@@ -626,12 +626,31 @@ void Axis::step_csv_trajectory(uint32_t dt_us, bool hold) noexcept {
             : static_cast<int64_t>(commanded_position) - sw_limit_neg_counts;
         if (room >= 0 && v * v >= 2LL * accel_cps2 * room) goal = 0;
     }
-    const int64_t dv = max_speed_step(*this, dt_us);
-    if (goal > v + dv) goal = v + dv;
-    if (goal < v - dv) goal = v - dv;
-    target_velocity = static_cast<int32_t>(goal);
-
-    pos_frac_num += (int64_t)target_velocity * (int64_t)dt_us;
+    // A minimum step of 1 rpm implies 4000 rpm/s at 250 us. Integrate
+    // fractional rpm for the table and for a speed-limited sync master.
+    // Keep target_velocity on the approach side until the goal is reached
+    // so neither an at-speed barrier nor end_velocity_mode fires early.
+    if (counts_turns() && accel_cps2 > 0 &&
+        (static_cast<int64_t>(accel_cps2)*dt_us < 1'000'000 || turn.micro_rpm)) {
+        constexpr int64_t unit = 1'000'000;
+        const int64_t speed = v*unit + turn.micro_rpm;
+        const int64_t dv = static_cast<int64_t>(accel_cps2)*dt_us;
+        const int64_t want = goal*unit;
+        const int64_t next = want > speed+dv ? speed+dv : want < speed-dv ? speed-dv : want;
+        int64_t whole = next/unit;
+        if (whole == goal && next != want) whole += next < want ? -1 : 1;
+        target_velocity = static_cast<int32_t>(whole);
+        turn.micro_rpm = static_cast<int32_t>(next-whole*unit);
+        const int64_t phase = next*dt_us + turn.phase_remainder;
+        pos_frac_num += phase/unit;
+        turn.phase_remainder = static_cast<int32_t>(phase%unit);
+    } else {
+        const int64_t dv = max_speed_step(*this, dt_us);
+        if (goal > v + dv) goal = v + dv;
+        if (goal < v - dv) goal = v - dv;
+        target_velocity = static_cast<int32_t>(goal);
+        pos_frac_num += static_cast<int64_t>(target_velocity) * dt_us;
+    }
     const int32_t dp = (int32_t)(pos_frac_num / 1'000'000LL);
     pos_frac_num -= (int64_t)dp * 1'000'000LL;
 
@@ -751,6 +770,7 @@ bool Axis::step_stop(uint32_t dt_us) noexcept {
 }
 
 void Axis::settle_locked() noexcept {
+    turn.micro_rpm = turn.phase_remainder = 0;
     if (mode == Mode::CSV || mode == Mode::Homing) mode = Mode::CSP;
     target               = commanded_position;
     velocity_goal        = 0;
@@ -1259,6 +1279,10 @@ bool Kernel::command_velocity(size_t i, int32_t velocity_cps, uint32_t epoch,
         a.active_block_id = 0;   // an interrupted block did not complete
     }
     a.velocity_goal = velocity_cps;
+    if (!ramp || a.mode != Mode::CSV) {
+        a.turn.micro_rpm = 0;
+        a.turn.phase_remainder = 0;
+    }
     if (!ramp) a.target_velocity = velocity_cps;
     a.mode = Mode::CSV;
     if (!a.drive) a.enabled = true;

@@ -92,7 +92,8 @@ def check(radius=p.TABLE):
 
     # Rotational union of moving C components. Fill the fastener holes and include
     # bolt heads. All moving features lie inside these bodies of revolution.
-    zones = [(0,24,-91,-69),(0,59.995,-69,-30),(60,79.5,-70,-30),
+    zones = [(0,ct.ROTOR_R,ct.ROTOR_BOTTOM,ct.ROTOR_TOP),
+             (0,58.5,ct.ROTOR_TOP,-69),(0,59.995,-69,-30),(60,79.5,-70,-30),
              (0,79,-30,-16),(0,radius,-16,0),(80,radius,-24,-16),
              (111,radius,-30,-24),(111,127.4,-46,-30)]
     for ri,ro,z0,z1 in zones:
@@ -100,11 +101,22 @@ def check(radius=p.TABLE):
         if ri:
             sweep -= p.rod("z",(0,0),ri,z0-1,z1+1)
         clear("C full turn",sweep,[q for q in c if q.role=="stationary"]+shop.pieces)
-    print("C full turn, all 8 zones clear")
-    # Uniform steel density for an envelope estimate, including the motor reserve.
+    print("C full turn, zones clear",len(zones))
+    # Space for straight lead and hose runs up to the service loop.
+    clear("C cable", p.box(-14,-138,-107,14,-67,-98), c+shop.pieces)
+    for y in (-12,12):
+        clear("C hose",p.rod("x",(y,-82),6,-160,-133),c+shop.pieces)
+    assert ct.ROTOR_BOTTOM - (-94) > 1.4 and -70 - ct.MOTOR_TOP >= 1.5
+    assert max(hypot(*xy) for xy in ct.SEATS if abs(xy[0])==27)+5 < 62.5
+    def kg(q):
+        return ct.MOTOR_KG.get(q.name,q.solid.mass*7.85e-6)
+    inertia = .00092 + sum((q.solid.inertia[2,2]+q.solid.mass*hypot(
+        q.solid.center[0],q.solid.center[1])**2)*7.85e-12
+        for q in c if q.role=="rotating" and q.name not in ct.MOTOR_KG)
+    print("C polar estimate excluding fixture, kg m^2",inertia)
     items = shop.pieces + c
-    mass = sum(q.solid.mass*7.85e-6 for q in items)
-    g = [sum(q.solid.mass*7.85e-6*.00981*(q.solid.center[i]-origin)
+    mass = sum(kg(q) for q in items)
+    g = [sum(kg(q)*.00981*(q.solid.center[i]-origin)
              for q in items) for i,origin in ((1,0),(2,p.PIVOT))]
     print("A load excluding symmetric shafts, kg and N m",mass,hypot(*g))
     assert hypot(*g) < 71
@@ -112,7 +124,7 @@ def check(radius=p.TABLE):
     for joint, length, stack, depth in [
         ("A flange",25,259-248,19),("A cap through",90,375-290,6),
         ("Scale",13,7,9),("Reader base",16,8,10),("Mandrel",150,134,18),
-        ("C seat",65,163-109,15),("C platen",20,12-8.5,19),
+        ("C seat",65,163-109,13),("C platen",20,12-8.5,19),
         ("C inner",45,63.8-30,13),("C outer",30,56-36.2,13)]:
         engaged = length-stack
         print(joint, "overlap / reserve", round(engaged,2),round(depth-engaged,2))

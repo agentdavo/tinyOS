@@ -132,16 +132,36 @@ async function run(name) {
   if (!os.loadProgram(fs.readFileSync(at(`${name}.ngc`), "utf8"))) throw new Error("not loaded");
   os.start();
   let s, ms = 0;
+  // Use the panel's aluminium chip model at the same 4 ms cadence.
+  // Thermal diffusion has no feedback to the torque calculation.
+  const physics = require(at("sim_physics.js"));
+  const turning = name === "demo_millturn" && new physics.Cutting({
+    cell: 2, high: 2, asleep: true, stats: {mean: 0, top: 0}, reset(){}, add(){}, source(){}
+  });
+  let peak = 0, squares = 0, samples = 0;
   const wrong = new Set();
   for (; ms < 1500000; ms += 4) {
     os.step(4); s = os.state();
     const w = mill.run(s);
     mill.feel(os, s);
+    if (turning && s.table_turning) {
+      const c = turning.step(.004, s, mill.block, mill.held, mill.tip);
+      os.cutLoad(0, c.onTable ? c.torque : 0, c.f);
+      const nm = Math.abs(s.trq_c) * physics.C_DRIVE.peak / 1000;
+      peak = Math.max(peak, nm);
+      squares += nm*nm;
+      ++samples;
+    }
     if (w && !wrong.has(w)) { wrong.add(w); fail(`${w} T${s.tool_held}, line ${s.program_line}, ${(ms / 1000).toFixed(1)} s, X${s.pos_x / 1e4} Y${s.pos_y / 1e4} Z${s.pos_z / 1e4}`); }
     if (s.changer_crash) { fail(`tool changer, code ${s.changer_crash}`); break; }
     if (s.program_state === 6 || s.program_state === 7) break;
   }
   if (s.program_state !== 6) fail(`state ${s.program_state} in line ${s.program_line}: ${os.faultText()}`);
+  if (turning) {
+    const rms = Math.sqrt(squares / samples);
+    say.push("C turning motor, Nm peak / RMS: " + peak.toFixed(3) + " / " + rms.toFixed(3));
+    if (!(peak > 0 && peak < physics.C_DRIVE.peak && rms < physics.C_DRIVE.plan)) fail("C motor duty");
+  }
   for (const g of WANT[name].gears || (WANT[name].teeth ? [WANT[name]] : [])) gear(mill.block.part(g.teeth), g, fail);
   const h = mill.block.gear || !mill.block.pos ? null : mill.block.pos.array;
   for (const [x, y, z, tol = 0.06] of WANT[name].points || []) {

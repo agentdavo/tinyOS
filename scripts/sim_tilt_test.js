@@ -16,9 +16,11 @@ for (const name of ["Foot stud","Foot washer","Foot nut"]) assert.equal(assembly
 assert.equal(assembly.find(q=>q.name==="Retainer tie").n,16);
 assert.equal(frame.tilt.table,130);
 assert.equal(frame.tilt.cparts.filter(q=>q.name==="Scale screw, C").length,12);
-for (const name of ["Readhead, C","Reader pedestal, C"]) {
+for (const name of ["Readhead, C","Reader pedestal, C","QTR stator, C","Jacket sleeve, C"]) {
   assert.ok(frame.tilt.cparts.some(q=>q.name===name && q.role==="stationary"));
 }
+assert.equal(frame.tilt.cparts.filter(q=>q.name==="Water tail, C").length,2);
+assert.ok(frame.tilt.cparts.some(q=>q.name==="QTR rotor, C" && q.role==="rotating"));
 const cartridge=parts.lines.filter(q=>q.part==="cstage");
 assert.equal(cartridge.reduce((n,q)=>n+q.n,0),frame.tilt.cparts.length);
 for(const [name,n] of [["Inner ring screw",22],["Outer ring screw",21],["Seat tie",8],["Platen screw",8]]) {

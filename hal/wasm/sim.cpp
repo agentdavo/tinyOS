@@ -199,7 +199,8 @@ constexpr MotorLoad LOADS[NUM_DRIVES] = {
     // X and Y turn screws of 32 mm, 6.7e-4 kg m2 for each metre: half of what they have to speed up.
     {6.8e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {6.6e-4, 0.15, 4.27}, {1.8e-4, 0.10, 4.38},
     {TABLE_INERTIA, 3.00, 240.0},                           // virtual A output, twin belts, assumed short-duration cap
-    {0.34, 1.50, 58.0}, {2.6e-3, 0.40, 22.0},
+    // QTR-A-160-25Z, nominal cold peak. CAD J=0.140 plus fixture allowance.
+    {0.18, 2.00, 14.2}, {2.6e-3, 0.40, 22.0},
     // 41 kg of chain, carriers, pots and tools on a radius of 80.9 mm, 24 motor turns for one of
     // the wheel: 0.27 kg m2 there. Friction is a tenth of the weight.
     // The arm has a CPM-ECHP-2346F like Z; ARM_TOOL comes on top for each tool in its jaws.

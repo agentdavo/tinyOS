@@ -9,6 +9,28 @@ let bad = 0;
 const check = (what, ok, say) => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}  ${say}`); if (!ok) ++bad; };
 const near = (what, is, want, part) => check(what, Math.abs(is - want) <= Math.abs(want) * part, `${is.toPrecision(4)}, by hand ${want.toPrecision(4)}`);
 
+// C motor. Check both profiles against the same motor used in the panel.
+{
+  const d=P.C_DRIVE, spec=P.cDuty(d.continuous,3000);
+  for(const profile of ["hal/wasm/topology.tsv","devices/embedded_topology.tsv"]){
+    const line=fs.readFileSync(path.join(__dirname,"..",profile),"utf8").split("\n").find(l=>l.includes("role=servo") && l.includes("axis_name=C\t"));
+    check(profile,line.includes("turn_rpm="+d.rpm+"\tturn_accel="+d.ramp+"\t"),"C speed / ramp");
+  }
+  near("C nominal winding loss",spec.loss,323,1e-6);
+  near("C electrical frequency",spec.hz,900,1e-6);
+  near("C line back EMF RMS",spec.backEMF,114,1e-6);
+  near("C regeneration energy J",spec.energy,8883,.001);
+  near("C nominal water rise K including drag",spec.rise,4.55,.003);
+  const ramp=d.drag+d.inertia*d.ramp*Math.PI/30;
+  check("C unloaded ramp",ramp<d.plan,ramp+" Nm");
+  for (const [key,depth,feed,expected] of [["aluminium",1,.06,6.07],["steel",.4,.06,5.96],["aluminium",4,.4,69.6]]) {
+    const m=P.MATERIAL[key], torque=d.drag+.048*m.kc*depth*feed**(1-m.mc);
+    near("C turning "+key+" at R48",torque,expected,.005);
+    check("C overload indication",(P.cDuty(torque,600).loss===null)===(depth===4),P.cDuty(torque,600).status);
+  }
+  check("C flow loss",P.cDuty(7,600,2,0).rise===null,"no cooling estimate");
+}
+
 // ----- force. A full slot: the middle of one turn, from the integrals of cos a and h^-mc.
 {
   const m = { kc: 1000, mc: 0, kr: 0.3, ka: 0.1 }, R = 5, z = 4, ap = 3, fz = 0.1, t = P.teeth(m, R, z, ap, fz, -R, R, 1), one = z * m.kc * ap * fz / (2 * Math.PI);

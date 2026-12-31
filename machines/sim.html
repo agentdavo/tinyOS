@@ -144,7 +144,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
     <h2><label for="program">Program</label></h2>
     <div class="row" style="margin-bottom:8px"><label>Demo <select id="demo">
       <option value="demo_5axis.ngc" data-stock="block">5-axis milling</option>
-      <option value="demo_millturn.ngc" data-stock="round">Turning, drilling and milling</option>
+      <option value="demo_millturn.ngc" data-stock="round">Turning, drilling and milling (6082)</option>
       <option value="demo_hob.ngc" data-stock="hob" data-material="steel" data-look="hob">Rotating hob · T18 C4 · 20T spur, module 2</option>
       <option value="demo_hob_helix.ngc" data-stock="hob_helix" data-material="steel" data-look="hob">Rotating hob · T18 C4 · 20T helical, 6°</option>
       <option value="demo_gear_both.ngc" data-stock="both" data-material="steel">Power skiving · steel gear, outside + inside</option>
@@ -248,6 +248,8 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
       <dt>Chip, thickness and heat</dt><dd id="c_chip"></dd>
       <dt>Cutting force</dt><dd id="c_force"></dd>
       <dt>Torque at the spindle or table</dt><dd id="c_torque"></dd>
+      <dt>C motor · simulated</dt><dd id="c_motor"></dd>
+      <dt>C winding loss if sustained</dt><dd id="c_winding"></dd>
       <dt>Tool pushed aside by</dt><dd id="c_bend"></dd>
       <dt>Estimated chatter limit</dt><dd id="c_limit"></dd>
       <dt>Cutting edge</dt><dd id="c_edge"></dd>
@@ -257,6 +259,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
       <dt>Chips so far</dt><dd id="c_chips"></dd>
       <dt>Coolant (M8, M7, M9)</dt><dd id="c_coolant"></dd>
     </dl>
+    <p class="note"><a href="frame.html?show=cstage&amp;apart=62#motor">QTR-A-160-25Z</a> · C drive only. Plan 7 N·m sustained, 14.2 N·m cold peak. Torque display clips at peak. Cooling and speed require bench tests.</p>
     <p class="note">Textbook formulas with the stiffness this frame and spindle were designed for, to show cause and effect. Not for choosing cutting data. The program does not feel the bending or the heat.</p>
   </div>
   <div>

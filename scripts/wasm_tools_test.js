@@ -616,6 +616,18 @@ const parts = {
       if (s.program_state !== 6 || s.lock_mdeg !== k * 22500 || off > 0.05) bad.push(`${k * 22.5}: ${deg.toFixed(3)}`);
     }
     check("M19 locks at each of the 16 positions", bad.length === 0, bad.join(" ") || undefined);
+    // A one-rpm minimum every 250 us would turn this into a 0.75 s ramp.
+    let start, full, enc, measured = 0, peak = 0;
+    s = run(os, "M19\nG97 M3 P2 S3000\nG4 P1000\nM5 P2", (q, ms) => {
+      if (!q.table_turning || q.table_rpm < 1) return;
+      start ??= ms;
+      if (q.table_rpm === 3000 && full === undefined) { full = ms; enc = q.enc_c; }
+      if (ms === full + 200) measured = ((q.enc_c - enc) | 0) * 300 / q.cpr_c;
+      peak = Math.max(peak, Math.abs(q.trq_c) * .0142);
+    });
+    check("C reaches 3000 rpm at 250 rpm/s", s.program_state === 6 && Math.abs(full-start-12000) < 20 &&
+      Math.abs(measured-3000) < 1, (full-start)+" ms, "+measured+" rpm at encoder");
+    check("C acceleration fits QTR planning torque", peak > 6.5 && peak < 7, peak.toFixed(2)+" Nm");
     // 120 m/min at the edge, 0.2 mm per turn, no faster than 500 rpm.
     let worst = 0, feed = 0, n = 0, top = 0, last = null;
     s = run(os, "M19\nG43 H21\nG50 S500\nG96 S120 M3 P2\nG0 X60 Y0\nG0 Z20\nG95 G1 X10 F0.2\nG97 S200\nM5", (q) => {

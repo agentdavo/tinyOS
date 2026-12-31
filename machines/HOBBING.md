@@ -196,7 +196,7 @@ The rough traverse mean above includes air. Peaks below are independent
 absolute maxima during feed, including drag for motor torque.
 
 S and C use a second-order disturbance response with damping ratio 0.8,
-assumed natural frequencies 160 and 80 Hz and torque caps 22 and 58 N·m.
+assumed natural frequencies 160 and 80 Hz and torque caps 22 and 14.2 N·m. [C motor sizing](C_MOTOR.md) uses a 0.18 kg·m² inertia budget and 2 N·m running drag.
 The unloaded motion is ideal. Modelled lag moves the simulated encoders
 before the controller reads them. Peak speed loss is the largest modelled
 underspeed relative to unloaded motion, independent of the 200 ms display
@@ -208,18 +208,20 @@ and [skiving forces](https://eprints.whiterose.ac.uk/id/eprint/174381/1/machines
 
 | C45 program | Cycle s | Motor S / C N·m | Cut S / C N·m | S drop rpm | Phase / limit µm |
 |---|---:|---:|---:|---:|---:|
-| demo_hob | 439.20 | 8.406 / 2.216 | 7.878 / 1.059 | 1.863 | 0.461 / 10.001 |
-| demo_hob_helix | 440.25 | 8.396 / 2.979 | 7.868 / 1.798 | 1.869 | 0.446 / 9.999 |
-| demo_gear | 377.15 | 0.695 / 9.683 | 1.140 / 9.197 | 0.310 | 1.284 / 2.853 |
-| demo_ring | 108.50 | 1.244 / 3.523 | 0.931 / 2.343 | 0.146 | 0.399 / 2.619 |
+| demo_hob | 439.35 | 8.406 / 2.591 | 7.878 / 1.059 | 1.863 | 0.440 / 10.001 |
+| demo_hob_helix | 440.40 | 8.396 / 3.353 | 7.868 / 1.798 | 1.869 | 0.413 / 9.999 |
+| demo_gear | 380.50 | 0.695 / 10.183 | 1.140 / 9.197 | 0.310 | 1.636 / 2.853 |
+| demo_ring | 114.50 | 1.244 / 4.023 | 0.932 / 2.343 | 0.145 | 0.281 / 2.619 |
+
+Both hob peaks fit the 7 N·m sustained planning budget in this model. The external skive exceeds the 9.6 N·m continuous rating. Passing the phase monitor does not qualify skiving duty. Check RMS current, thermal soak and overload duration or reduce chip load before any hardware trial.
 
 Cycle time includes setup and release, sampled at 50 ms. Q10 is rounded
 to whole phase counts. Combined demo_gear_both completed 18 passes in
-664.9 s. Peaks reset on each new cutting operation. The old external
+673.45 s. Its external operation reached 10.313 N·m on C. Peaks reset on each new cutting operation. The old external
 and internal F0.4 examples tripped at 4.034 and 2.728 µm respectively.
 The standalone replacements use F0.06 P10 and F0.10 P5. The external
-unloaded reference gave 0.027 µm with zero droop. With 5× cutting load
-and S at 30 Hz the revised external program tripped at 3.851 µm.
+unloaded reference gave 0.022 µm with zero droop. With 5× cutting load
+and S at 30 Hz the revised external program tripped at 3.945 µm.
 These are sensitivity checks on the model.
 
 Run `node scripts/wasm_gear_load_test.js` for complete loaded programs,

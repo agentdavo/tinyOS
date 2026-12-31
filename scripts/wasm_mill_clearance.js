@@ -41,11 +41,54 @@ const collect = () => { for (const [name, [group]] of [...Object.entries(mill.li
 } };
 collect();
 const ray = new THREE.Raycaster(), p = new THREE.Vector3(), up = new THREE.Vector3(0.0123, 0.0217, 1).normalize();
-const world = new THREE.Box3(), other = new THREE.Box3();
+// The detailed C bearing, seat and tapped platter have many thousands of
+// triangles. Cache local triangle bounds across poses. Keep both rays and
+// the same double-sided triangle test as Mesh.raycast.
+const trees = new WeakMap(), inverse = new THREE.Matrix4(), local = new THREE.Ray(), hit = new THREE.Vector3();
+function tree(g) {
+  const pos = g.attributes.position, idx = g.index;
+  const vertex = i => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(i) : i);
+  const faces = [];
+  for (let i = 0; i < (idx ? idx.count : pos.count); i += 3) {
+    const a = vertex(i), b = vertex(i+1), c = vertex(i+2);
+    faces.push({a, b, c, mid: a.clone().add(b).add(c)});
+  }
+  function split(list) {
+    const box = new THREE.Box3();
+    for (const f of list) box.expandByPoint(f.a).expandByPoint(f.b).expandByPoint(f.c);
+    if (list.length <= 32) return {box, list};
+    const size = box.getSize(new THREE.Vector3());
+    const axis = size.x > size.y ? (size.x > size.z ? "x" : "z") : (size.y > size.z ? "y" : "z");
+    list.sort((a,b) => a.mid[axis] - b.mid[axis]);
+    const n = list.length >> 1;
+    return {box, left:split(list.slice(0,n)), right:split(list.slice(n))};
+  }
+  return split(faces);
+}
+function parity(node) {
+  if (!local.intersectsBox(node.box)) return 0;
+  if (!node.list) return parity(node.left) ^ parity(node.right);
+  let odd = 0;
+  for (const {a,b,c} of node.list) if (local.intersectTriangle(a,b,c,false,hit)) odd ^= 1;
+  return odd;
+}
 // Inside when a ray leaves through an odd number of faces.
 // A ray can slip through the seam of two triangles, so a second one has to agree.
 const aside = new THREE.Vector3(0.6131, -0.4177, -0.6703).normalize();
-const inside = (m, v) => [up, aside].every((d) => { ray.set(v, d); return ray.intersectObject(m, false).length % 2 === 1; });
+const inside = (m, v) => {
+  const g = m.geometry;
+  const full = g.drawRange.start === 0 && g.drawRange.count === Infinity && !m.isSkinnedMesh && !m.morphTargetInfluences;
+  if (!full || (g.index || g.attributes.position).count < 1500)
+    return [up, aside].every(d => { ray.set(v,d); return ray.intersectObject(m,false).length % 2 === 1; });
+  if (!trees.has(g)) trees.set(g,tree(g));
+  inverse.copy(m.matrixWorld).invert();
+  for (const d of [up, aside]) {
+    local.set(v,d).applyMatrix4(inverse);
+    const odd = parity(trees.get(g));
+    if (!odd) return false;
+  }
+  return true;
+};
 mill.root.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); });
 const hits = new Set();
 // Corners, and points along the long edges of large faces.
@@ -68,11 +111,12 @@ const pointsOf = (g) => {
   return some;
 };
 const check = (a, b, at) => {
+  const bounds = new Map();
+  for (const mesh of [...parts[a], ...parts[b]]) bounds.set(mesh, new THREE.Box3().setFromObject(mesh));
   for (const m of parts[a]) for (const n of parts[b]) {
-    world.setFromObject(m); other.setFromObject(n);
-    if (!world.intersectsBox(other)) continue;
+    if (!bounds.get(m).intersectsBox(bounds.get(n))) continue;
     for (const [s, t] of [[m, n], [n, m]]) {
-      const box = new THREE.Box3().setFromObject(t).expandByScalar(-0.5);
+      const box = bounds.get(t).clone().expandByScalar(-0.5);
       for (const q of pointsOf(s.geometry)) {
         p.copy(q).applyMatrix4(s.matrixWorld);
         // The shaft of the arm stands in its bearing, its wheel and its cylinder, and a still rod in the shaft.

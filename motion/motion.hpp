@@ -453,6 +453,9 @@ struct Axis {
         uint32_t unit      = 0;        // units_per_rev while it is positioned
         std::atomic<bool> wanted{false};
         std::atomic<bool> on{false};   // turning; false: positioned in degrees
+        // Signed fractions for rotary CSV ramps below one rpm per tick.
+        int32_t  micro_rpm = 0;
+        int32_t  phase_remainder = 0;
         int32_t  old_vmax  = 0;
         int32_t  old_accel = 0;
         // Turning to an angle, in millionths of a unit.
