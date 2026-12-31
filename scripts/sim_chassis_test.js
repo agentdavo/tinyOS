@@ -76,3 +76,23 @@ assert.equal(harmonic.orders(-2400,4).get("Tooth pass"),160);
 assert.equal(harmonic.orders(2400,4).get("2× tooth"),320);
 assert.equal(harmonic.orders(2400,0).size,3);
 console.log("Chassis, guide layout, parts list, static flexibility and harmonic response agree.");
+
+// Every simulator plate has one paint tint. The panel retains the welded envelope.
+global.THREE = require("../machines/vendor/three.min.js");
+const frameMesh = require("../machines/sim_frame.js");
+const bedMesh = require("../machines/sim_mill.js").build(new THREE.Scene(), null).root.getObjectByName("Base plates");
+const paint = bedMesh.geometry.attributes.color;
+const shades = new Set();
+let start = 0;
+assert.equal(bedMesh.userData.os.attributes.position.count, frameMesh.base.t.length);
+assert.equal(paint.count, bedMesh.geometry.attributes.position.count);
+for (const [name, end] of frameMesh.basePlates.spans) {
+  assert.ok(end > start && end % 3 === 0, name);
+  const colour = new THREE.Color().fromBufferAttribute(paint, start);
+  assert.ok(colour.r > new THREE.Color(0x868d8b).convertSRGBToLinear().r);
+  shades.add(colour.getHex());
+  for (; start < end; ++start) assert.ok(new THREE.Color().fromBufferAttribute(paint, start).equals(colour), name);
+}
+assert.equal(start, paint.count);
+assert.ok(shades.size >= 5);
+console.log(frameMesh.basePlates.spans.length, "base plates in", shades.size, "grey finishes.");

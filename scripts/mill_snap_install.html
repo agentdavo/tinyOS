@@ -1,0 +1,84 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Rear conveyor installation</title><style>
+*{box-sizing:border-box}body{margin:0;color:#1d3440;font:15px/1.5 system-ui;background:#e8eeef;display:grid;grid-template-columns:minmax(0,1fr) 345px}main{position:relative;height:100dvh;overflow:hidden}header,footer{position:absolute;left:4%;pointer-events:none}header,footer{background:rgba(246,250,250,.94);padding:9px 15px;border-radius:7px}header{top:3%}footer{bottom:3%}
+aside{background:#fff;height:100dvh;overflow:auto;padding:25px}h1{font-size:25px;letter-spacing:-.7px;margin:5px 0}h2{font-size:18px;margin:4px 0}small{font-size:12px;color:#496674;font-weight:bold;letter-spacing:1.2px}section{border-top:1px solid #ccdbdd;margin:17px 0;padding-top:16px}
+button{padding:7px 10px;margin:3px 0;border:1px solid #bed0d6;border-radius:5px;background:white;color:inherit;font:inherit;cursor:pointer}button:hover,button.active{background:#15596a;color:white}input{accent-color:#0a6c7c}input[type=range]{width:100%}label{display:block;margin:6px 0}a{color:#14657a}b{color:#a64a0d}p{margin:8px 0}canvas{display:block}
+@media(max-width:800px){body{display:block}main{height:58dvh}aside{height:auto}footer{font-size:11px}h1{font-size:18px}}
+</style><main><header><small>LOWER BED &nbsp; / &nbsp; SERVICE ACCESS</small><h1>Conveyor · roller rails</h1><div id=legend></div></header><footer>Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Dimensions in mm</footer></main>
+<aside><small>INSERT ALONG −Y</small><h2 id=travel></h2><input type=range min=0 max=1032 value=0 id=slide aria-label="Insertion distance">
+<div><button id=start>Outside</button> <button id=play>Insert</button> <button id=end>Seated</button></div>
+<section><small>INSPECT</small><p><button data-v="0">Rear</button> <button data-v="1">Mouth</button> <button data-v="2">Plan</button> <button data-v="3">Stops</button> <button data-v="4">Full length</button> <button data-v="5">Rollers</button> <button data-v="6">Keepers</button></p>
+<label><input type=checkbox id=walls> Show skins and deck</label>
+<label><input type=checkbox id=frames> Show cross members</label>
+<label><input type=checkbox id=liner> Show front apron and lips</label>
+<label><input type=checkbox id=cab> Show rear cabinet</label>
+<label><input type=checkbox id=machine checked> Show conveyor</label><label><input type=checkbox id=skin checked> Show trough around wheels</label><label><input type=checkbox id=keeper> Fit keepers when seated</label></section>
+<section><small>WHEELS ON CONVEYOR</small><p><b>12 load wheels</b> travel with the trough on two fixed plates. Eight side wheels have 1.5 mm nominal clearance per side. Rubber buffers limit motion at the front and rear.</p>
+<p>The entry flares narrow from 288 to 261 mm. Keep the 258 mm wheel envelope level on a handling cart with the wheel running surface at Z −584.3. Allow 1,842 mm behind the bed plus handling space.</p></section>
+<section><small>RETENTION</small><p>Secure the conveyor independently. Remove both keepers before withdrawal. Refit after seating against the front pads. Adjust support at the discharge legs.</p>
+<p>8 mm overhead to the webs and 17 mm to the cabinet. Confirm roller loads, tread deflection, debris clearance and coolant compatibility on a supported prototype.</p>
+<a href="Installation.step">Assembly STEP</a> · <a href="Rolling-conveyor.step">Conveyor</a> · <a href="Guide-plates.step">Guides</a> · <a href="runner-drill.csv">Drilling</a> · <a href="Base.html">Base</a> · <a href="../edge-tab/Edge.html">Preferred edge tab</a></section></aside>
+<script>/*three.min.js*/</script><script>/*OrbitControls.js*/</script>
+<script>
+const $=id=>document.getElementById(id),root=document.querySelector('main'),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(34,1,1,16000);
+const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
+root.append(renderer.domElement);renderer.setPixelRatio(Math.min(devicePixelRatio,2));cam.up.set(0,0,1);
+const orbit=new THREE.OrbitControls(cam,renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0xb5c9d4,1));
+for(const [a,b,c,k] of [[-3,1,5,.7],[4,-5,2,.32]]){const l=new THREE.DirectionalLight(0xffffff,k);l.position.set(a,b,c);scene.add(l)}
+const parts=(/*DATA*/).map(([group,n,tri],index)=>{
+ const channel=group==='conveyor'?'machine':group==='plates'?(n==='Sole'?'sole':n==='Cross member'?'frames':'walls'):/^Keeper/.test(n)?'keeper':/^(Guide |Front rubber)/.test(n)&&!n.includes('cabinet')?'guide':/Apron|Raised|splash/.test(n)?'liner':'cab';
+ const wheel=group==='conveyor' && /^(Load |Side (mount|rubber|bearing|axle))/.test(n);
+ const color=/rubber/.test(n)?0x202d3b:channel==='keeper'?0xdf7937:wheel?(/bearing|axle$/.test(n)?0xabbcc6:0xee9630):channel==='guide'?(/head/.test(n)?0xabbcc6:0x168b81):channel==='machine'?(/Side|Cover|Front end/.test(n)?0x427faf:0x295273):group==='plates'?[0xadb2b6,0xe2e6e8,0xbac0c4,0xcdd2d5,0xa7afb4][index%5]:channel==='liner'?0xb1bec2:0x455d70;
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(tri[0].flat().map(x=>x/100),3));g.setIndex(tri[1].flat());
+ const obj=new THREE.Mesh(g,new THREE.MeshPhongMaterial({flatShading:true,color,side:THREE.DoubleSide}));
+ obj.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,29),new THREE.LineBasicMaterial({color:0x142e3c,transparent:true,opacity:.48})));
+ let roller=null;
+ if(n==='Load rubber tyre'){
+   g.computeBoundingBox();roller=g.boundingBox.getCenter(new THREE.Vector3());
+   g.translate(-roller.x,-roller.y,-roller.z);obj.children[0].position.copy(roller).multiplyScalar(-1);
+   obj.position.copy(roller)
+ }
+ scene.add(obj);return {obj,channel,roller,wheel}
+});
+function draw(){renderer.render(scene,cam)}
+function update(){
+ const gap=1032-+$('slide').value;
+ $('keeper').disabled=gap>0;
+ for(const {obj,channel,roller,wheel} of parts){
+   obj.visible=(!$(channel)||$(channel).checked)&&(channel!=='keeper'||gap===0);
+   if(channel==='machine'){
+     obj.visible=obj.visible&&(wheel||$('skin').checked);
+     obj.position.y=gap+(roller?roller.y:0)
+   }
+   if(roller)obj.rotation.x=(1032-gap)/12
+ }
+ $('travel').textContent=gap?gap+' mm to the stops':'Seated at Y −312';
+ $('legend').textContent='Teal guides   /   Orange mounts   /   Black tyres';draw()
+}
+function view(k){
+ const [x,y,z,a,b,c,r]=[[0,235,-490,1.15,1.65,1.55,2150],[0,613,-529,.75,.65,1.55,1160],[0,185,-550,0,.001,1,2130],[0,-259,-532,-.7,-1.1,1.3,690],[0,1090,-290,2,.4,1.1,4710],[95,639,-565,-1,.63,1.15,263],[155,700,-510,1.6,-1.2,.8,386]][k];
+ orbit.target.set(x,y,z);cam.position.set(a,b,c).setLength(r/Math.min(1,cam.aspect)).add(orbit.target);
+ for(const b of document.querySelectorAll('[data-v]'))b.classList.toggle('active',+b.dataset.v===k);
+ orbit.update();update()
+}
+function resize(){cam.aspect=root.clientWidth/root.clientHeight;cam.updateProjectionMatrix();renderer.setSize(root.clientWidth,root.clientHeight);draw()}
+let anim=0;function stop(){cancelAnimationFrame(anim);anim=0;$('play').textContent='Insert'}
+function set(n){stop();$('slide').value=n;update()}
+$('start').onclick=()=>{$('machine').checked=true;set(0)};
+$('end').onclick=()=>{$('machine').checked=true;set(1032)};
+$('play').onclick=()=>{
+ if(anim)return stop();
+ $('machine').checked=true;
+ const begin=performance.now(),base=+$('slide').value===1032?0:+$('slide').value;
+ function tick(t){$('slide').value=base+(t-begin)*.16;update();if(+$('slide').value>=1032)return stop();anim=requestAnimationFrame(tick)}
+ $('play').textContent='Pause';anim=requestAnimationFrame(tick)
+};
+$('slide').oninput=()=>set($('slide').value);
+for(const b of document.querySelectorAll('[data-v]'))b.onclick=()=>{const k=+b.dataset.v;if(k===1)set(4);if(k===3)set(986);if(k===0)$('frames').checked=true;
+ if(k===5||k===6){set(1032);$('machine').checked=true;$('skin').checked=k===6;$('keeper').checked=k===6;$('walls').checked=$('frames').checked=$('cab').checked=false}
+ else {$('machine').checked=true;$('skin').checked=true}
+ view(k)};
+for(const b of document.querySelectorAll('input[type=checkbox]'))b.onchange=update;
+orbit.addEventListener('change',draw);window.addEventListener('resize',resize);resize();view(1)
+</script></html>

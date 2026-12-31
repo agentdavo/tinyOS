@@ -1,0 +1,43 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>Integral rib spring</title><style>
+*{box-sizing:border-box}body{margin:0;color:#1d3440;font:15px/1.5 system-ui;background:#eaf0f0}main{max-width:1210px;margin:3vh auto;padding:20px}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}h1,h2,p{margin:0 0 12px}h1{letter-spacing:-1px}small{font-weight:700;color:#446476;letter-spacing:1.2px}
+section{display:grid;grid-template-columns:42% 1fr;gap:20px}article{background:white;padding:24px;border-radius:8px}canvas,svg{width:100%;display:block}canvas{max-height:56vh;object-fit:contain}
+button{padding:7px 12px;margin:4px 0;border:1px solid #bed0d6;border-radius:5px;background:white;color:inherit;font:inherit;cursor:pointer}button:hover,button.active{background:#15596a;color:white}input{width:100%;accent-color:#0a6c7c}
+a{color:#14657a}.bar{height:10px;background:linear-gradient(90deg,#303438,#ff870e,#ffe52b,#ee1a11);margin:10px 0}.spread{display:flex;justify-content:space-between}b{color:#995100}
+@media(max-width:770px){section{grid-template-columns:1fr}}
+</style><main><header><div><small>TRANSVERSE WEB &nbsp; / &nbsp; DRY ASSEMBLY</small><h1>One rib, one click</h1></div><a href="Base.html">Plate index</a></header>
+<section><article><small>SPRING STRESS &nbsp; / &nbsp; 1 mm TRAVEL</small>
+<canvas id=c width=760 height=1080></canvas><div class=bar></div><div class=spread><span>0</span><span>20</span><span>40</span><span>60 MPa</span></div>
+<p>Peak through thickness at each location. The inside of the elbow reaches <b>51.7 MPa</b> in the finest model. Grey is the surrounding rib.</p><a href="spring.csv">Mesh comparison</a> · <a href="fit.csv">Fit sensitivity</a></article>
+<article><small>DETAIL &nbsp; / &nbsp; PUSH THE SKIN IN FROM THE SIDE</small><svg viewBox="-26 -23 91 46">
+<g transform="scale(1 -1)" fill="#4d6676" stroke="#263f55" stroke-width=".15">
+<path d="M-26 -23H0V-14H-26ZM-26 23H0V14H-26Z"/>
+<g id=wall fill="#78acb9"><path d="M0 -23H12.7V-5H0ZM0 23H12.7V10H0Z"/></g>
+<path id=tip fill="#e38a36" d="M-26 -4H14V-6H17L26 -3V3L25 4H-26Z"/>
+</g>
+<g font-family="system-ui" fill="#203c49" font-size="2.7"><text x="32" y="-13">← Wall travel</text><text x="30" y="16">1 mm catch</text><path d="M29 15L15 7" stroke="#865813" stroke-width=".22"/></g></svg>
+<input type=range id=s min=0 max=32 step=".05" value=32 aria-label="Insertion"><div><button data-k="0">Start</button> <button data-k="21">Flex</button> <button data-k="32">Engage</button></div>
+<h2 id=o></h2><p>The two rigid pilots enter first. Push the wall towards the shoulders. The ramp lifts the finger, then the hook returns behind the outside face. The latch has 1.3 mm nominal axial play and no seating preload.</p>
+<p>The 12.7 mm rib carries an 8 mm wide arm. The curved elbow has a 26 mm inside radius. The wall slot is 14.5 × 15 mm. For removal, support the skin and lift both noses clear together.</p>
+<p>Test the two coupons cold. Check actual slot position, edge quality and permanent set. Keep the springs away from tacks. Support and clamp the panels independently. No lifting or retention rating.</p>
+<p><a href="791.dxf">791 · rib coupon</a> &nbsp; <a href="792.dxf">792 · wall coupon</a></p>
+<small>MODEL LIMITS</small><p>Local 3D elastic bricks, fixed header, symmetry at mid-thickness. The coloured field stays at the design load. Motion is schematic, with no friction or edge contact solve.</p></article></section></main>
+<script>
+const $=id=>document.getElementById(id),ctx=$('c').getContext('2d'),map=/*MAP*/,path=/*PATH*/;
+ctx.translate(592,870);ctx.scale(4.4,-4.4);ctx.beginPath();for(const [x,z] of path)ctx.lineTo(x,z);ctx.closePath();ctx.fillStyle='#d4e1e5';ctx.fill();
+const colors=[[48,52,56],[255,135,14],[255,229,43],[238,26,17]];
+for(const [x,z,v] of map){
+ const s=Math.min(3,v/20),a=Math.min(2,Math.floor(s));
+ ctx.fillStyle='rgb('+colors[a].map((u,j)=>Math.round(u+(colors[a+1][j]-u)*(s-a))).join(',')+')';ctx.fillRect(x-.4,z-.4,.85,.85)
+}
+function show(){
+ const k=+$('s').value,x=32-k;
+ const d=x>17.66?Math.max(0,(20-x)/2.34):Math.min(1,Math.max(0,(x-1.3)/.658));
+ $('wall').setAttribute('transform','translate('+x+' 0)');
+ $('tip').setAttribute('transform','translate('+.658*d+' '+d+')');
+ $('o').textContent=x<=1.3?'Hook engaged':d>0?d.toFixed(2)+' mm lift · ≈ '+Math.round(57*d)+' N per finger':'Ramp clear';
+ for(const b of document.querySelectorAll('button'))b.classList.toggle('active',+b.dataset.k===k)
+}
+$('s').oninput=show;for(const b of document.querySelectorAll('button'))b.onclick=()=>{$('s').value=b.dataset.k;show()};show()
+</script></html>

@@ -17,6 +17,7 @@
   function read(hash, demos, views) {
     const q = new URLSearchParams(String(hash || "").replace(/^#/, "")), out = {};
     const demo = demos.find((d) => d === `demo_${q.get("demo")}.ngc`), eye = point(q.get("eye")), at = point(q.get("at"));
+    if (["0","1"].includes(q.get("split"))) out.split = q.get("split") === "1";
     if (demo) out.demo = demo;
     if (views.includes(q.get("view"))) out.view = q.get("view");
     if (eye && at && Math.hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]) >= 1) { out.eye = eye; out.at = at; }
@@ -36,6 +37,7 @@
     if (s.speed && s.speed !== "1") parts.push("speed=" + s.speed);
     if (s.enclosure) parts.push("enclosure=1");
     if (s.clear) parts.push("castings=clear");
+    if (typeof s.split === "boolean") parts.push("split=" + Number(s.split));
     return "#" + parts.join("&");
   }
   root.SimLink = { read, write };

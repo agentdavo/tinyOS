@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>811 · Split edge tab</title>
+<style>
+*{box-sizing:border-box}body{background:#edf1f4;color:#19354a;font:16px/1.45 "Segoe UI",sans-serif;margin:0 auto;padding:32px;max-width:1260px}
+header,.controls,.row{display:flex;align-items:center;justify-content:space-between;gap:18px}
+small,b,label{font-weight:650}small{font-size:13px;letter-spacing:1.8px;color:#376581}
+h1{font-size:33px;margin:4px 0 15px;letter-spacing:-1px}
+button{background:white;color:#23415b;border:1px solid #b6c5d0;border-radius:6px;padding:11px 15px;font:600 15px "Segoe UI";cursor:pointer}
+button[aria-pressed=true]{background:#193955;color:white;border-color:#193955}
+article{background:white;border:1px solid #d9e1e6;border-radius:12px;padding:19px 22px}
+.row{align-items:stretch}article:first-child{width:36%}article:last-child{flex:1}
+h2{font-size:18px;margin:0}p{margin:6px 0 0;color:#496173}svg{width:100%;display:block;height:416px}text{font:600 15px "Segoe UI";fill:#243b4d}
+.controls{background:#dae4eb;border-radius:10px;margin:16px 0;padding:14px 20px}
+input{flex:1;accent-color:#1b6686}output{font-weight:600;min-width:165px}
+footer{padding:4px 0;font-size:15px} @media(max-width:900px){header,.row{display:block}article:first-child{width:auto}article{margin-top:15px}.controls{flex-wrap:wrap}input{min-width:140px}body{padding:14px}}
+</style>
+<header><div><small>BASE ASSEMBLY &nbsp; / &nbsp; 12.7 mm STEEL</small><h1>Single-slit edge tab</h1></div>
+<div>Slot height &nbsp; <button onclick="choose(0)" id="s0">22.9 mm</button> <button onclick="choose(1)" id="s1">22.7 mm</button> <button onclick="choose(2)" id="s2">22.0 mm</button></div></header>
+<div class="row"><article><h2>811 &nbsp; Rib coupon</h2>
+<svg viewBox="0 0 350 410"><path id="plate" fill="#53738b" stroke="#163c54" stroke-width=".35" transform="translate(255 204) scale(4.6 -4.6)"/>
+<path d="M255 80V320" stroke="white" stroke-dasharray="4 4"/>
+<text x="58" y="103" style="fill:white">Solid rib</text>
+<path d="M177 254H202L230 204" stroke="white" fill="none" stroke-width="1.6"/><circle cx="230" cy="204" r="3" fill="#183348"/>
+<text x="77" y="260" style="fill:white">R3 slit end</text>
+<path d="M255 135v-24m73.6 24v-24M255 117h73.6" stroke="#183348" fill="none"/>
+<text x="292" y="104" text-anchor="middle">16 mm</text>
+<path d="M34 382H255m-221 -6v12m221 -12v12" stroke="#183348"/><text x="144" y="403" text-anchor="middle">48 mm</text></svg>
+<p>The 6 mm split extends just 8 mm into the rib. Flat shoulders seat against the wall.</p></article>
+<article><h2 id="title"></h2>
+<svg viewBox="0 0 655 414">
+<defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="10" height="10"><rect width="10" height="10" fill="#d6e1e7"/><path d="M0 10L10 0" stroke="#afbec9"/></pattern><clipPath id="inter"><path id="clip"/></clipPath></defs>
+<path id="jaw" fill="#f9b849" stroke="#744826" stroke-width="1.4"/>
+<g id="wall"><path id="wallpath" fill="url(#hatch)" stroke="#526979"/><text x="76" text-anchor="middle" y="20">12.7 mm wall</text></g>
+<use href="#jaw" fill="#c3421c" clip-path="url(#inter)" style="filter:brightness(.5)"/>
+<path d="M140 207H220m-10 -7l10 7 -10 7" fill="none" stroke="#265b72" stroke-width="3"/><text x="235" y="212">Push in</text>
+<g id="mark"><path d="M500 118H357L329 90L307 69" stroke="#8c3715" stroke-width="1.5" fill="none"/><circle cx="307" cy="69" r="3" fill="#a83f17"/><text x="465" y="107">1 mm tooth</text>
+<path d="M372.4 352v24M412 352v24M372.4 367H412" stroke="#183348"/><text x="423" y="373">3.3 mm proud</text></g>
+<text x="44" y="100">Rib</text><path d="M120 171V243m-6 -72h12m-12 72h12" stroke="#183348" fill="none"/><text x="47" y="212">6 mm</text></svg>
+<p id="detail"></p></article></div>
+<div class="controls"><button onclick="range.value=0;draw()">Start</button><label for="range">Insertion</label><input type="range" min="0" max="180" value="180" id="range" oninput="draw()"><button onclick="range.value=180;draw()">Seat</button><output id="travel"></output></div>
+<footer><b>Fit study only</b> &nbsp; · &nbsp; The section overlays undeformed profiles. Dark overlap shows where the steel must give. <p>Actual fit depends on the cut edges. Measure a coupon before testing. Support and clamp the assembly independently.</p></footer>
+<script>
+const data=__FLAT__,get=id=>document.getElementById(id),range=get('range')
+const path=pts=>'M'+pts.map(p=>p.join(' ')).join('L')+'Z'
+get('plate').setAttribute('d',path(data))
+get('jaw').setAttribute('d',path(data.map(([x,z])=>[220+x*12,207-12*z])))
+let mode=0
+function choose(m){
+ mode=m
+ for(let i=0;i<3;i++)get('s'+i).setAttribute('aria-pressed',i===m)
+ const h=[22.9,22.7,22][m]
+ get('title').textContent=(812+m)+'   Wall section  ·  '+(23-h).toFixed(1)+' mm total interference'
+ get('detail').textContent='23 mm across the teeth. '+((23-h)/2).toFixed(2)+' mm overlap per side. '+['Smallest trial fit.','Expect local deformation.','Comparison only. Excessive for elastic closure.'][m]
+ draw()
+}
+function draw(){
+ const start=18-range.value/10,w=220+12*start,h=[22.9,22.7,22][mode]*6
+ const d='M0 30H152.4V'+(207-h)+'H0Z M0 384H152.4V'+(207+h)+'H0Z'
+ get('wallpath').setAttribute('d',d);get('clip').setAttribute('d',d)
+ for(const id of ['wall','clip'])get(id).setAttribute('transform','translate('+w+' 0)')
+ get('mark').style.display=start===0?'':'none'
+ get('travel').textContent=start===0?'Fully seated':start.toFixed(1)+' mm to seat'
+}
+choose(0)
+</script></html>

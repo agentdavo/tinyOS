@@ -9,7 +9,13 @@
   const FB = { w: 1080, h: 1920 };
 
   // ----- the picture of the touchscreen
-  const lcd = document.createElement("canvas");
+  // The visible panel is the actual texture source. Both targets operate one OS.
+  const lcd = $("lcd");
+  const split = (on) => {
+    document.body.classList.toggle("split", on);
+    $("split").setAttribute("aria-pressed", String(on));
+  };
+  split(new URLSearchParams(location.hash.slice(1)).get("split") !== "0");
   lcd.width = FB.w; lcd.height = FB.h;
   const lcd2d = lcd.getContext("2d");
   const lcdTexture = new THREE.CanvasTexture(lcd);
@@ -67,6 +73,7 @@
 
   const VIEWS = {
     machine: () => [[1050, -2500, 1050], [130, 60, 40]],
+    base: () => [[-1010, -1260, 65], [0, 130, -334]],
     hob: () => [[-68, -260, 136], [19, -75, 38]],
     work: () => [[230, -420, 330], [0, 0, 20]],
     cabinet: () => [[-900, 2150, 420], [-90, 900, -110]],
@@ -121,12 +128,14 @@
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  new ResizeObserver(() => { resize(); draw(0); }).observe(canvas.parentElement);
+  new ResizeObserver(() => { settle(); resize(); draw(0); }).observe(canvas.parentElement);
   // Keep status beside the controls when an overlay would cover the touchscreen.
   function settle() {
     const drives = $("drives");
-    if (phone.matches || place === "screen") document.querySelector("aside > .keys").after(drives);
-    else document.querySelector("main").append(drives);
+    const side = phone.matches || place === "screen" ||
+      (document.body.classList.contains("split") && canvas.parentElement.clientWidth < 780);
+    if (side && !drives.closest("aside")) document.querySelector("aside > .keys").after(drives);
+    if (!side && !drives.closest("main")) document.querySelector("main").append(drives);
   }
   phone.addEventListener("change", settle);
   settle();
@@ -165,7 +174,7 @@
   function address() {
     if (!last) return;                                        // no picture yet: a tab in the background draws none
     ran = starting || running(last) || (ran && !stopped && [6, 8].includes(last.program_state));      // done, or waiting at M0
-    const s = { demo: shown, view: place, run: ran && !!shown, speed: $("speed").value, enclosure: $("cabin").checked, clear: $("clear").checked };
+    const s = { demo: shown, view: place, split: document.body.classList.contains("split"), run: ran && !!shown, speed: $("speed").value, enclosure: $("cabin").checked, clear: $("clear").checked };
     if (!fly && !(home && home[0].distanceTo(camera.position) < 3 && home[1].distanceTo(orbit.target) < 3)) {
       s.eye = camera.position.clone().sub(orbit.target).divideScalar(back()).add(orbit.target).toArray(); s.at = orbit.target.toArray();
     }
@@ -476,6 +485,38 @@
     if (keyDown) { keyDown.position.y = keyDown.userData.rest; keyDown = null; }
     orbit.enabled = true;
   }
+  $("split").addEventListener("click", () => {
+    lift();
+    const old = back();
+    split(!document.body.classList.contains("split"));
+    resize();
+    if (place === "screen" || fly || landed) goTo(place, true);
+    else camera.position.sub(orbit.target).multiplyScalar(back() / old).add(orbit.target);
+    settle();
+    const q = new URLSearchParams(location.hash.slice(1));
+    q.set("split", document.body.classList.contains("split") ? "1" : "0");
+    history.replaceState(history.state, "", "#" + q);
+    said = null;
+  });
+  function panelTouch(e) {
+    const rect = lcd.getBoundingClientRect();
+    const x = Math.floor((e.clientX - rect.left) * FB.w / rect.width);
+    const y = Math.floor((e.clientY - rect.top) * FB.h / rect.height);
+    if (x < 0 || x >= FB.w || y < 0 || y >= FB.h) { lift(); return; }
+    finger = { id: e.pointerId, x, y, panel:true };
+    call((o) => o.touch(x, y, true));
+  }
+  lcd.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || finger || keyDown) return;
+    lcd.setPointerCapture(e.pointerId);
+    panelTouch(e);
+  });
+  lcd.addEventListener("pointermove", (e) => {
+    if (finger?.panel && finger.id === e.pointerId) panelTouch(e);
+  });
+  for (const event of ["pointerup","pointercancel","lostpointercapture"]) {
+    lcd.addEventListener(event, (e) => { if (finger?.panel && finger.id === e.pointerId) lift(); });
+  }
   // Capture phase: this has to run before the orbit controls see the press.
   canvas.addEventListener("pointerdown", (e) => {
     fly = null;
@@ -495,7 +536,7 @@
     }
   }, true);
   canvas.addEventListener("pointermove", (e) => {
-    if (finger && e.pointerId === finger.id) {
+    if (finger && !finger.panel && e.pointerId === finger.id) {
       const h = hit(e);
       // Off the edge of the glass is off the screen, as with a real finger.
       if (!h || h.object !== mill.glass) { lift(); return; }
@@ -506,7 +547,7 @@
     }
   });
   // A jog button must never stay pressed because the page lost the finger.
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(ev, lift);
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(ev, () => { if (!finger?.panel) lift(); });
   window.addEventListener("blur", lift);
   document.addEventListener("visibilitychange", lift);
 

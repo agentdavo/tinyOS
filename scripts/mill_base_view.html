@@ -1,0 +1,69 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Low deck · plate index</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:1fr 342px;background:#e6ecee;color:#1e3445;font:14px/1.5 system-ui;overflow:hidden}
+main{position:relative;height:100dvh;min-width:0}aside{padding:22px;background:#fff;border-left:1px solid #cad5da;overflow:auto;height:100dvh}h1{font-size:24px;margin:3px 0 9px}small{font-weight:700;letter-spacing:1.4px;color:#496270}select,button{font:inherit;border:1px solid #b8c9d3;background:white;color:#1e3445;padding:8px;border-radius:5px}select{width:100%;font-weight:650}
+button{cursor:pointer}button:hover{background:#e2eff7}canvas{display:block}header,footer{position:absolute;left:4%;pointer-events:none}header{top:4%}footer{bottom:3%}input{accent-color:#086e83;vertical-align:middle}svg{display:block;width:100%;height:195px;background:#f1f5f6;margin:16px 0 6px}section{padding:14px 0;border-top:1px solid #dfe6e8;margin-top:15px}b{color:#a84b0d}a{color:#086e83}p{margin:8px 0}
+@media(max-width:780px){body{display:block;overflow:auto}main{height:56dvh}aside{height:auto}footer{font-size:11px}h1{font-size:18px}}
+</style>
+<main><header><small>LOWER WELDMENT &nbsp; / &nbsp; DESIGN STUDY</small><h1>Low deck · 35 steel blanks</h1>Both seat faces at Z −90 mm</header>
+<footer>Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Select a plate to inspect</footer></main>
+<aside><small>PART INDEX &nbsp; / &nbsp; 101–135</small><p><select id="part" aria-label="Plate number"></select></p>
+<div id="size"></div><svg id="profile" aria-label="Laser outline and engraved ID"></svg>
+<small>CUT PROFILE &nbsp; / &nbsp; <b>ENGRAVED ID</b></small>
+<p id="detail"></p><a id="file">Open DXF</a>
+<section><button id="reset">Home</button> <button id="side">Side</button> <button id="top">Top</button>
+<p><label><input type=checkbox id="hide"> Hide outer skins and rear deck</label></p>
+<p><label><input type=checkbox id="isolate"> Isolate selected plate</label></p>
+<label>Explode <input id="explode" type=range min=0 max=100 value=0></label></section>
+<section><small>MACHINING ACCESS</small><p>Centre sides 127–128 finish 12 mm below the seats. Deck 135 sits 14 mm below. Fit coolant hardware after machining.</p>
+<p>Nominal metric geometry. Quoted inch stock requires separate fit review. Seat holes in the assembly are machining references.</p></section></aside>
+<script>/*three.min.js*/</script><script>/*OrbitControls.js*/</script>
+<script>
+const blanks=/*BLANKS*/,main=document.querySelector('main'),$=id=>document.getElementById(id),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(31,1,5,14000),renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
+main.append(renderer.domElement);renderer.setPixelRatio(Math.min(2,devicePixelRatio));cam.up.set(0,0,1);
+const orbit=new THREE.OrbitControls(cam,renderer.domElement),origin=new THREE.Vector3(0,185,-345),pick=new THREE.Raycaster();
+scene.add(new THREE.HemisphereLight(0xffffff,0xaaaeb9,.92));
+for(const [x,y,z,k] of [[-2,-4,7,.85],[4,2,3,.39]]){const l=new THREE.DirectionalLight(0xffffff,k);l.position.set(x,y,z);scene.add(l)}
+const parts=blanks.map(q=>{
+ $('part').add(new Option(q.id+'   '+q.name,q.id));
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(q.mesh[0].flat().map(v=>v/100),3));g.setIndex(q.mesh[1].flat());g.computeBoundingBox();
+ const o=new THREE.Mesh(g,new THREE.MeshPhongMaterial({flatShading:true,side:THREE.DoubleSide,shininess:18}));
+ o.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,29),new THREE.LineBasicMaterial({color:0x243847,opacity:.6,transparent:true})));
+ o.userData={q,offset:g.boundingBox.getCenter(new THREE.Vector3()).sub(origin)};scene.add(o);return o
+});
+const draw=()=>renderer.render(scene,cam);orbit.addEventListener('change',draw);
+function reset(x=1.15,y=-1.55,z=1.25){
+ orbit.target.copy(origin);cam.position.set(x,y,z).setLength(2600/Math.min(1,cam.aspect)).add(origin);orbit.update();draw()
+}
+function resize(){cam.aspect=main.clientWidth/main.clientHeight;cam.updateProjectionMatrix();renderer.setSize(main.clientWidth,main.clientHeight);draw()}
+window.addEventListener('resize',resize);
+function show(){
+ const id=+$('part').value,q=blanks.find(b=>b.id===id);
+ parts.forEach(o=>{
+   const n=o.userData.q.id,selected=n===id;
+   o.visible=selected||(!$('isolate').checked&&(!$('hide').checked||!['Outer skin','Outer side','Seat','Seat plate','Front','Back','Low rear deck','Back tie'].includes(o.userData.q.name)));
+   o.material.color.setHex(selected?0xeb812c:[0xadb2b6,0xe2e6e8,0xbac0c4,0xcdd2d5,0xa7afb4][n%5]);
+   o.position.copy(o.userData.offset).multiplyScalar(+$('explode').value/165)
+ });
+ const dims=[0,1].map(i=>q.flat.map(a=>a[i])),[x,y]=dims.map(d=>Math.min(...d)),[w,h]=dims.map(d=>Math.max(...d)-Math.min(...d)),margin=.05*Math.max(w,h);
+ $('profile').setAttribute('viewBox',[x-margin,-y-h-margin,w+2*margin,h+2*margin].join(' '));
+ const poly=p=>'M'+p.map(a=>a.join(' ')).join('L')+'Z';
+ $('profile').innerHTML='<g transform="scale(1,-1)"><path fill="#c2d2db" stroke="#344f61" vector-effect="non-scaling-stroke" fill-rule="evenodd" d="'+[q.flat,...q.slots].map(poly).join('')+'"/>'+q.holes.map(([u,v,r])=>'<circle fill="#f1f5f6" stroke="#344f61" vector-effect="non-scaling-stroke" cx="'+u+'" cy="'+v+'" r="'+r+'"/>').join('')+q.strokes.map(a=>'<polyline fill="none" stroke="#bf4308" stroke-width="1.2" points="'+a.map(v=>v.join(',')).join(' ')+'"/>').join('')+'</g>';
+ $('size').textContent=[w,h,q.t].map(v=>+v.toFixed(2)).join(' × ')+' mm';
+ $('detail').textContent=id===101?'Ten internal slots deferred to milling in the OSH Cut quote. The metric DXF retains them.':q.t===30?'Separate supply. Mark the underside and machine the opposite face.':'Three open strokes on ENGRAVE. No through-cut digits.';
+ $('file').href=id+'.dxf';$('file').textContent='Open '+id+'.dxf';draw()
+}
+let start;
+renderer.domElement.onpointerdown=e=>start=[e.clientX,e.clientY];
+renderer.domElement.onpointerup=e=>{
+ if(!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>4)return;
+ const b=main.getBoundingClientRect();pick.setFromCamera(new THREE.Vector2(2*(e.clientX-b.left)/b.width-1,1-2*(e.clientY-b.top)/b.height),cam);
+ const hit=pick.intersectObjects(parts.filter(o=>o.visible),false)[0];
+ if(hit){$('part').value=hit.object.userData.q.id;show()}
+};
+for(const id of ['part','hide','isolate','explode'])$(id).oninput=show;
+$('reset').onclick=()=>{ $('explode').value=0;$('hide').checked=$('isolate').checked=false;show();reset() };
+$('top').onclick=()=>reset(0,-.001,1);$('side').onclick=()=>reset(1,0,0);
+$('part').value='135';resize();show();reset();
+</script></html>

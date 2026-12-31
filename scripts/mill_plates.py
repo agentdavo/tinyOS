@@ -1063,9 +1063,9 @@ def beside(way, by):
     return out
 
 
-def conveyor(shop):
+def conveyor(shop, way=WAY, deep=DEEP):
     """A hinged steel belt in a watertight trough. It is pulled out to the back in one piece."""
-    P, w, low, top = "conveyor", 128.0, WAY, beside(WAY, DEEP)
+    P, w, low, top = "conveyor", 128.0, way, beside(way, deep)
     for x in (-w, w - 3):
         shop.plate(P, "Side of the trough", 3, "x", x, low + top[::-1], note="stainless")
     for i, name in enumerate(("level", "climbing", "head")):
@@ -1183,14 +1183,16 @@ def bought(d):
     else:
         add("Torque motor, C", rod("z",(0,0),C_R,-d["depth"]+d["floor"]+PIVOT,-32),"Ø210 reserve")
         add("Table with ring encoder, C",rod("z",(0,0),TABLE,-30,0),"Ø340")
-    belt = beside(WAY, 88), beside(WAY, 18)
+    conveyor_way = d.get("conveyor_way", WAY)
+    lift = conveyor_way[-1][1]-WAY[-1][1]
+    belt = beside(conveyor_way, 88), beside(conveyor_way, 18)
     trim = lambda q: [(-262.0, q[0][1]), *q[1:3], (1455.0, q[3][1])]
     for q, name in zip(belt, ("Hinged belt, upper run", "Hinged belt, lower run")):
         q = trim(q)
-        add(name, poly(q + trim(beside(WAY, 91 if name.endswith("upper run") else 15))[::-1], "x", -105, 210), "steel, 40 mm pitch, 210 wide", part="conveyor")
-    for y, z in ((-262, WAY[0][1] + 53), (1455, WAY[3][1] + 53)):
+        add(name, poly(q + trim(beside(conveyor_way, 91 if name.endswith("upper run") else 15))[::-1], "x", -105, 210), "steel, 40 mm pitch, 210 wide", part="conveyor")
+    for y, z in ((-262, conveyor_way[0][1] + 53), (1455, conveyor_way[3][1] + 53)):
         add("Sprocket shaft of the conveyor", rod("x", (y, z), 34, -110, 110), "four sprockets on a 30 mm shaft", "the front one slides in slots to tighten the belt", "conveyor")
-    add("Gear motor of the conveyor", box(131, 1400, -20, 231, 1500, 90), "0.12 kW, 2.5 m/min", "with a torque limiter", "conveyor")
+    add("Gear motor of the conveyor", box(131, 1400, -20+lift, 231, 1500, 90+lift), "0.12 kW, 2.5 m/min", "with a torque limiter", "conveyor")
     if d.get("nine"): return shop.pieces
     chain = "rack"
     for x in (-CHAIN_X, CHAIN_X):
@@ -1311,11 +1313,32 @@ def pieces(d, holes=True, joints=False):
     `joints` cuts tabs, slots and notches; the stress model does without, as they are
     welded shut."""
     shop = Shop(holes, joints)
-    base(shop, d)
+    tie_layout = d.get('independent_floor')
+    stock=d.get('stock_bed')
+    if stock:
+        import mill_stock_bed
+        mill_stock_bed.make(shop,stock)
+    if tie_layout:
+        if not d.get('nine') or d["skin"] != 15:
+            raise ValueError("The removable liner study uses the 15 mm stepped floor geometry")
+        d = dict(d, bed_shift=tie_layout == 'boxed')
+    if not stock:base(shop, d)
     walls(shop, d)
     if d.get('nine'):
         import mill_nine
-        mill_nine.floor(shop)
+        if stock:pass
+        elif tie_layout in ('flat','brace'):
+            from mill_bed_ties import flat_bed
+            flat_bed(shop)
+        else:
+            mill_nine.floor(shop)
+        if tie_layout:
+            from mill_bed_ties import ties
+            # The liner has no structural connection in this study. The
+            # independent cross plates land on the existing web edges.
+            shop.pieces[:] = [q for q in shop.pieces if q.part != 'base' or
+                              q.name not in ('Floor, front', 'Rear floor bend', 'Floor, rear', 'Back shelf')]
+            shop.pieces.extend(ties(tie_layout))
         mill_nine.bridge(shop,d)
         carriage(shop,d)
         mill_nine.saddle(shop)
@@ -1359,7 +1382,11 @@ def filling(d, steel):
     room, over = [], POCKET + d["rib"]
     for side in (-1, 1):
         rng = lambda u, v: u if side > 0 else -v
-        room.append(poly([(92, -580), (700 - s, -580), (700 - s, low), (92, low)], "x", rng(C, O), O - C))
+        if d.get('stock_bed'):
+            from mill_stock_bed import core
+            room.append(core(d['stock_bed'],side))
+        else:
+            room.append(poly([(92, -580), (700 - s, -580), (700 - s, low), (92, low)], "x", rng(C, O), O - C))
         room.append(poly([(92 + s, over), (700 - s, over), (700 - s, pad), (-150 + s, pad), (-150 + s, 250), (92 + s, 136)], "x", rng(WALL + s, O), O - WALL - s))
     if d["fill"] == "all":
         tunnel = box(-TUNNEL, -400, -600, TUNNEL, 800, CEILING)

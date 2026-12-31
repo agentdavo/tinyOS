@@ -12,6 +12,10 @@ const check = (name, ok, detail = "") => { if (!ok) ++failed; console.log(`${ok 
 const same = (a, b) => { const k = (o) => JSON.stringify(Object.entries(o).sort()); return k(a) === k(b); };
 
 check("the page has demos and views", demos.length >= 9 && views.length >= 10, `${demos.length}, ${views.length}`);
+for (const split of [true,false]) {
+  const s = {demo:demos[0], view:"work", split, run:true};
+  check("split screen " + split, same(Link.read(Link.write(s), demos, views), s));
+}
 let bad = "";
 for (const demo of demos) for (const view of views) { const s = { demo, view }; if (!same(Link.read(Link.write(s), demos, views), s)) bad = Link.write(s); }
 check("each demo in each view comes back", bad === "", bad);

@@ -24,7 +24,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     new THREE.MeshStandardMaterial({ color: tint(color), roughness: rough, metalness: metal, ...more });
   const M = {
     casting: finish(mat(0xc6cac5, 0.55, 0), "paint"), castingDark: finish(mat(0x3a4e57, 0.5, 0), "paint"),
-    seats: finish(mat(0x868d8b, 0.55, 0), "paint", [Frame.guides.y.base, Frame.joint.plane]),      // the lower base: a little darker than what is bolted on it, with milled seats
+    seats: finish(mat(0xffffff, 0.55, 0, {vertexColors: true}), "paint", [Frame.guides.y.base, Frame.joint.plane]),
     walls: finish(mat(0xc6cac5, 0.55, 0), "paint", [Frame.guides.y.base, Frame.joint.plane]),
     steel: finish(mat(0xc6cacc, 0.34, 0.9), "ground"), ground: finish(mat(0xa2a8aa, 0.46, 0.8), "ground"),
     sheet: finish(mat(0xc2c6c7, 0.36, 0.9), "brushed"),
@@ -198,32 +198,57 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
 
   /** A weldment or folded part of the frame, from CAD (scripts/mill_plates.py). Faces that
    *  meet at less than 40 degrees are shaded as one, the others keep their edge. */
+  function castGeometry({ p, t }, z = 0) {
+    const at = new Float32Array(t.length * 3), n = new Float32Array(t.length * 3), faces = [], round = new Map();
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    t.forEach((q, i) => { for (let k = 0; k < 3; ++k) at[3 * i + k] = p[3 * q + k] / 100 + (k === 2 ? z : 0); });
+    for (let i = 0; i < t.length; i += 3) {
+      a.fromArray(at, 3 * i); b.fromArray(at, 3 * i + 3).sub(a); c.fromArray(at, 3 * i + 6).sub(a);
+      const face = b.clone().cross(c), area = face.length();
+      faces.push(face.divideScalar(area || 1));
+      for (let k = 0; k < 3; ++k) { if (!round.has(t[i + k])) round.set(t[i + k], []); round.get(t[i + k]).push([face, area]); }
+    }
+    t.forEach((q, i) => {
+      const own = faces[Math.floor(i / 3)];
+      a.set(0, 0, 0);
+      for (const [f, area] of round.get(q)) if (f.dot(own) > 0.766) a.addScaledVector(f, area);
+      a.normalize().toArray(n, 3 * i);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.BufferAttribute(n, 3));
+    return g;
+  }
+
   function cast(parent, name, z = 0, material = M.casting) {
-    const geometry = ({ p, t }) => {
-      const at = new Float32Array(t.length * 3), n = new Float32Array(t.length * 3), faces = [], round = new Map();
-      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-      t.forEach((q, i) => { for (let k = 0; k < 3; ++k) at[3 * i + k] = p[3 * q + k] / 100 + (k === 2 ? z : 0); });
-      for (let i = 0; i < t.length; i += 3) {
-        a.fromArray(at, 3 * i); b.fromArray(at, 3 * i + 3).sub(a); c.fromArray(at, 3 * i + 6).sub(a);
-        const face = b.clone().cross(c), area = face.length();
-        faces.push(face.divideScalar(area || 1));
-        for (let k = 0; k < 3; ++k) { if (!round.has(t[i + k])) round.set(t[i + k], []); round.get(t[i + k]).push([face, area]); }
-      }
-      t.forEach((q, i) => {
-        const own = faces[Math.floor(i / 3)];
-        a.set(0, 0, 0);
-        for (const [f, area] of round.get(q)) if (f.dot(own) > 0.766) a.addScaledVector(f, area);
-        a.normalize().toArray(n, 3 * i);
-      });
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.BufferAttribute(n, 3));
-      return g;
-    };
+    const geometry = (data) => castGeometry(data, z);
     const mesh = add(parent, geometry(typeof name === 'string' ? Frame[name] : name), material);
     // The panel has a 1024 vertex budget per link. Omit the 32 recesses
     // there, keeping the rail lands, feet and continuous webs.
     if (name === "bridge" && Frame.bridgePanel) mesh.userData.os = geometry(Frame.bridgePanel);
     return mesh;
+  }
+
+  // One draw call, with a uniform tint on every face of a plate. The
+  // machined lands still get their bare-metal finish in SimSurface.
+  function paintedBed(parent) {
+    const shades = {
+      Bottom: 0xadb2b6, "Outer side": 0xd3d7da, "Centre side": 0xb7bcc0,
+      "Ledge side": 0xc0c5c9, "Wall back": 0xadb2b6, "Ledge back": 0xe1e4e6,
+      "Ledge slope": 0xa9afb4, "Seat plate": 0xe8ebed, Front: 0xa6adb2,
+      "Floor, front": 0xd3d7da, Back: 0xd3d7da, "Floor rib, long": 0xb7bcc0,
+      "Floor rib, cross": 0xe1e4e6, "Rear floor bend": 0xc7ccd0,
+    };
+    const bed = cast(parent, "basePlates", 0, M.seats);
+    bed.name = "Base plates";
+    // Retain the original welded envelope for the low-vertex operator panel.
+    bed.userData.os = castGeometry(Frame.base);
+    const rgb = new Float32Array(bed.geometry.attributes.position.count * 3);
+    let start = 0;
+    for (const [name, end] of Frame.basePlates.spans) {
+      const colour = tint(shades[name] ?? 0xc7ccd0);
+      for (; start < end; ++start) colour.toArray(rgb, start * 3);
+    }
+    bed.geometry.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
   }
 
   // ----- linear guides THK SPS20LR on Z, and SPS25LR on X and Y; sizes from scripts/mill_plates.py. In both, the cross
@@ -537,7 +562,7 @@ void main() {
     const SLOPE = 35 / 360 * TAU, SWING = 235;               // the cradle reaches 216 mm from the A axis
     const T = Frame.tilt;                                    // the tilting table and the bed it swings in
     const base = group(root);
-    cast(base, "base", 0, M.seats);
+    paintedBed(base);
     // The side walls are parts of their own, bolted down from the pockets in their outside.
     // miniOS's own screen has room for 1024 points: it gets them without their windows.
     {

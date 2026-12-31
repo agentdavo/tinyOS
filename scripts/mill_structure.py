@@ -320,8 +320,9 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
         return shear + sum(C[i] * ea[i] * eb[i] for i in range(6)) + lam * (ea[0] + ea[1] + ea[2]) * (eb[0] + eb[1] + eb[2])
 
     feet = ng.CoefficientFunction(0)
+    from mill_stock_bed import foot_rows
     for x in (-315, 315):
-        for y in (-285, 185, 655):
+        for y in foot_rows(d.get("stock_bed","")):
             feet += ng.IfPos(45 ** 2 - (ng.x - x) ** 2 - (ng.y - y) ** 2, 1, 0)
     foot_k = FOOT * 1e3 / (math.pi * 45 ** 2)
     a = ng.BilinearForm(V, symmetric=True)
@@ -651,6 +652,21 @@ def shell_is_hollow(points, tri, shell, start):
 SHOWN = ("base", "walls", "bridge", "carriage", "ram", "cradle", "rack", "arm", "conveyor", "covers", "bridge covers", "shutter", "shutter lower", "magazine cover", "cabinet", "door left", "door right") + plates.ENCLOSURE
 
 
+def base_plates(items):
+    """Keep plate boundaries for paint. The welded mesh still feeds the panel."""
+    points, indices, spans = [], [], []
+    for item in items:
+        if item.part != 'base':
+            continue
+        for solid in item.solid.solids:
+            verts, faces = triangles(solid, outside=True)
+            offset = len(points) // 3
+            points.extend(c for point in verts for c in point)
+            indices.extend(offset + k for face in faces for k in face)
+        spans.append([item.name, len(indices)])
+    return '  "basePlates": ' + json.dumps(dict(p=points, t=indices, spans=spans), separators=(',', ':')) + ',\n'
+
+
 def write_mesh(d, name):
     list_ = plates.pieces(d, holes=False)
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The frame of the machine, welded from the plates of scripts/mill_plates.py; made by\n"
@@ -667,6 +683,8 @@ def write_mesh(d, name):
             t += [[k + len(p) for k in c] for c in own]
             p += q
         text += f"  {json.dumps(n)}: {{ p: {json.dumps([c for q in p for c in q], separators=(',', ':'))}, t: {json.dumps([c for q in t for c in q], separators=(',', ':'))} }},\n"
+        if n == "base":
+            text += base_plates(list_)
         print(f"{n:<14}{len(p):6} points {len(t):6} triangles")
     zs, xs = (546 - d["rails"], 546 + d["rails"]), d["apart"]
     block, zr, centers, ends, _ = plates.z_layout(d)
