@@ -17,6 +17,12 @@ const root = path.resolve(__dirname, "..");
 const pages = new Set(["index.html", "ui/index.html"]);
 const tracked = execFileSync("git", ["ls-files", "-z"], {cwd:root, encoding:"utf8"});
 for (const source of tracked.split("\0").filter(f => /\.html?$/i.test(f))) {
+  // The mill studies inject generated CAD or analysis data into these
+  // offline templates. Publish neither placeholders nor the build folder.
+  // Keep rejecting unrelated HTML and templates that lose their markers.
+  if (/^scripts\/mill_\w+\.html$/.test(source) &&
+      /__(?:PROFILES|FLAT)__|\/\*(?:BLANKS|DATA|MAP|FIELDS|DB|KEY)\*\//.test(
+        fs.readFileSync(path.join(root, source), "utf8"))) continue;
   const target = source.replace(/^tools\/ui_editor\//, "editor/");
   if (!/^(machines|editor)\//.test(target)) throw Error("Add a public Pages mapping for " + source);
   if (pages.has(target)) throw Error("Duplicate page " + target);
