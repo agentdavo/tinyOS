@@ -25,9 +25,9 @@ const SimHob=((Gear,frame)=>{
         return Math.abs(d)-plate-(Math.abs(u)*(rear-front)+Math.abs(v)*(high-low))/2;
       }));
     }
-    // Include the encoder below the platen, even when it overhangs a smaller face.
+    // Include scale and pilot from -30 to -46 and stationary bracket from -33 to -109.
     return Object.fromEntries(Object.entries(headBounds(lift)).map(([name,b])=>
-      [name,Math.min(gap(...b,radius,40,15),gap(...b,127.5,61,6))]));
+      [name,Math.min(gap(...b,radius,40,15),gap(...b,127.4,63,8),gap(...b,36,96,38))]));
   }
   function strokeGaps(j,height=fixture.height+2,radius=frame.tilt.table,lift=0){
     const offset=height-25;
@@ -35,8 +35,15 @@ const SimHob=((Gear,frame)=>{
   }
   function mandrelGeometry(){
     const {bore,base,shoulder,nose,height}=fixture;
-    const profile=[[bore,0],[base,0],[base,shoulder],[nose,shoulder],[nose,height],[bore,height],[bore,0]];
-    return new THREE.LatheGeometry(profile.map(([d,z])=>new THREE.Vector2(d/2,z)),96).rotateX(Math.PI/2);
+    const profile=[[bore,-2],[24,-2],[24,0],[base,0],[base,shoulder],[nose,shoulder],[nose,height],[16,height],[16,height+3],[bore,height+3],[bore,-2]];
+    const shape=new THREE.LatheGeometry(profile.map(([d,z])=>new THREE.Vector2(d/2,z)),96).rotateX(Math.PI/2);
+    const p=shape.attributes.position,limit=fixture.flat/2;
+    for(let i=0;i<p.count;i++){
+      if(p.getZ(i)>=height && Math.hypot(p.getX(i),p.getY(i))<9)
+        p.setX(i,Math.min(limit,Math.max(-limit,p.getX(i))));
+    }
+    shape.computeVertexNormals();
+    return shape;
   }
   // Conservative separating planes for the complete cutting stroke, including runout.
   // Gear-local X is perpendicular to the hob axis for either sign of helix.
@@ -198,6 +205,8 @@ const SimHob=((Gear,frame)=>{
       g.rotateX(Math.PI/2);g.translate(0,0,z);return solid(parent,g,col);
     }
     solid(work,mandrelGeometry(),0x687f91).position.z=-fixture.height-2;
+    rod(work,11,4,4,0x8999a6);
+    rod(work,6.5,8,10,0x3b4c57);
     const root=j.od/2-2.25*w.m;
     // Relative to hob centre. The C4 gauge face is 100 mm above it.
     rod(spindle,j.bore/2,40,0,0x657e91);

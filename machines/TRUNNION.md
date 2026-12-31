@@ -2,7 +2,7 @@
 
 > [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · Current stiffness includes spindle mount pads and Y ear compliance. Earlier numerical tables below use the older bonded housing.
 
-Design study for the 340 mm table. Read the [bearing, fit and assembly review](FITS.md) and [Z screw access sequence](Z_ACCESS.md) first. Open the [section through both bearing carriers](a_section.svg) to identify the disc, yoke, pulley and bearing envelopes. Use [the assembly](frame.html?show=trunnion) to inspect the parts and [the simulator](sim.html#view=a) to vary cut force, speed and friction. [STEP](cad/trunnion.step) is a packaging model. The assembly is **not released for manufacture or powered motion**.
+Historical drive study for the 340 mm table. The [current 260 mm face](FITS.md#fixture-and-scale) retains the A drive. Read the [bearing, fit and assembly review](FITS.md) and [Z screw access sequence](Z_ACCESS.md) first. Open the [section through both bearing carriers](a_section.svg) to identify the disc, yoke, pulley and bearing envelopes. Use [the assembly](frame.html?show=trunnion) to inspect the parts and [the simulator](sim.html#view=a) to vary cut force, speed and friction. [STEP](cad/trunnion.step) is a packaging model. The assembly is **not released for manufacture or powered motion**.
 
 ## Choice of drive
 

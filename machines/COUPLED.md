@@ -3,7 +3,7 @@
 
 [Compare the fits in the assembly viewer](https://agentdavo.github.io/tinyOS/machines/assembly.html#coupled) · [Earlier tile study and component budget](FORK_RESPONSE.md)
 
-The reference pose is X/Y centred, Z zero, A zero, with the integrated 500 mm fork bed on six elastic feet. A unit load on the spindle nose acts against the table with an equivalent pressure couple for a work point 120 mm above the table. Values scale linearly to 1 kN. The height defines the work reaction, not the length of a cutter.
+The 260 mm face is a uniform 30 mm structural disc. The analysis omits the machined steps, fixture, fasteners and optical hardware. The reference pose is X/Y centred, Z zero, A zero, with the integrated 500 mm fork bed on six elastic feet. A unit load on the spindle nose acts against the table with an equivalent pressure couple for a work point 120 mm above the table. Values scale linearly to 1 kN. The height defines the work reaction, not the length of a cutter.
 
 ## How forces cross the mesh boundary
 
@@ -17,31 +17,31 @@ The offline solver uses two spatial levels. The outer level is a 435,228-element
 | Rear cradle cheek | 112 to 160 | 68 to 80 | −144 to −96 |
 | Carriage | −154 to −114 | 124 to 144 | 594 to 654 |
 
-The tied faces use linear interpolation from the actual boundary triangles. The transpose returns the nodal forces, preserving virtual work. Physical free faces are left free. The 2 mm level contains 33,072 cells and 97,944 internal displacement components. Its 426 interface components are already included in the 279,369 outer DOFs. The full problem has 377,313 unknowns.
+The solver checks that every interface node still has its saved position and all three displacement indices in the current parent mesh. Rebuild local jobs after remeshing. The tied faces use linear interpolation from the actual boundary triangles. The transpose returns the nodal forces, preserving virtual work. Physical free faces are left free. The 2 mm level contains 33,072 cells and 97,944 internal displacement components. Its 426 interface components are already included in the 279,135 outer DOFs. The full problem has 377,079 unknowns.
 
 For a patch with interior block A, interior-to-trace coupling B and trace block D, WebGPU solves A H = −B in batches of up to 32 columns. Every column spans the complete patch. The shader uses 27-neighbour rows with full 3 × 3 coupling and residual replacement in double precision on the host. Six rigid traces are reproduced explicitly. The symmetric energy projection of the patch onto [I, H] adds the condensed stiffness to the outer system. No precomputed machine displacement is prescribed at a cut.
 
 At each inverse application the host adds Hᵀ times the interior load to the outer load, solves the assembled system, then reconstructs the interior motion with H times the trace displacement plus the direct response to internal forces. This is block elimination. The CPU handles double-precision sparse factors, the interface energy projection and the global eigensolver. The full uncondensed mass and stiffness operators are retained for the mode iterations and residual checks. Internal inertia is included. The browser displays saved fits and evaluates the response locally. Its existing 3D plot above this comparison uses the earlier whole-machine basis.
 
-## Results
+## Results for the 260 mm platter
 
 | Case | Frame X / Y (N/µm) | With PSC40 X / Y (N/µm) | First mode (Hz) | Largest frame response X / Y (Hz) |
 |---|---:|---:|---:|---:|
-| Indexed, 4 mm | 19.292 / 20.420 | 15.769 / 16.515 | 69.46 | 137.46 / 99.48 |
-| Indexed, 2 mm | 19.292 / 20.420 | 15.769 / 16.515 | 69.46 | 137.46 / 99.48 |
-| Released, 2 mm | 16.627 / 12.198 | 13.943 / 10.688 | 69.19 | 134.33 / 72.53 |
-| Double modulus only in five regions | 19.415 / 20.485 | 15.851 / 16.557 | — | — |
-| Four times C layer stiffness | 21.353 / 22.765 | 17.120 / 18.016 | 69.46 | 137.48 / 543.34 |
-| C layer plus drive trial | 22.130 / 24.451 | 17.616 / 19.056 | 74.97 | 143.22 / 543.46 |
-| Double four support rates | 24.008 / 25.903 | 18.785 / 19.926 | 77.23 | 153.75 / 522.60 |
+| Indexed, 4 mm | 19.336 / 20.475 | 15.799 / 16.551 | 69.47 | 137.65 / 99.48 |
+| Indexed, 2 mm | 19.337 / 20.475 | 15.799 / 16.551 | 69.47 | 137.65 / 99.48 |
+| Released, 2 mm | 16.661 / 12.218 | 13.966 / 10.703 | 69.34 | 135.79 / 75.82 |
+| Double modulus only in five regions | 19.460 / 20.540 | 15.881 / 16.593 | — | — |
+| Four times C layer stiffness | 21.407 / 22.832 | 17.155 / 18.058 | 69.47 | 73.42 / 637.42 |
+| C layer plus drive trial | 22.189 / 24.529 | 17.653 / 19.103 | 75.02 | 143.40 / 638.49 |
+| Double four support rates | 24.077 / 25.991 | 18.828 / 19.978 | 77.30 | 153.95 / 629.04 |
 
 The local modulus test is a feedback check. Changing the steel grade would not deliver this doubling. The combined drive trial uses four times the axial and shear stiffness in the C layer, the project's series stiffness model for 40 mm instead of 32 mm X and Y screws, and half the Y nut housing compliance. Effective drive multipliers are 1.234 in X and 1.558 in Y. The Z axis retains four SPS20LR blocks. The other support trial doubles X and Y travel stiffness, C layer stiffness and Z guide rates while preserving Z screw stiffness. All trials hold geometry, masses and loss factors constant. They do not establish that a replacement component fits or meets the assumed rates.
 
-The 36-mode sweeps retain the static residual and use strain-energy-weighted damping. The upper frequency is 80% of the highest retained frequency, rounded down. The reported peaks exclude the PSC40 spring. The C and drive trial moves the dominant Y peak and reduces minimum dynamic stiffness from 2.51 to 2.35 N/µm. Check excitation near the new peak before selecting a design. The spring is included only in the indicated static columns. Cutter, fixture, control dynamics and nonlinear joint opening are excluded.
+The 36-mode sweeps retain the static residual and use strain-energy-weighted damping. The upper frequency is 80% of the highest retained frequency, rounded down. The reported peaks exclude the PSC40 spring. The C and drive trial moves the dominant Y peak and reduces minimum dynamic stiffness from 2.51 to 2.50 N/µm. Check excitation near the new peak before selecting a design. The spring is included only in the indicated static columns. Cutter, fixture, control dynamics and nonlinear joint opening are excluded.
 
 ### Independent static check and design decision
 
-The quadratic reference gives **13.59 / 14.77 N/µm** with the current shaft. The C and drive trial gives a frame result of 18.19 / 20.87 and **15.03 / 16.81 N/µm** including the shaft. Doubling all four support rates gives **15.93 / 17.56 N/µm** including the shaft. Even this last case needs 12.76 / 6.94 µm/kN less motion to reach the target.
+The quadratic reference gives **13.67 / 14.86 N/µm** with the current shaft. The C and drive trial gives a frame result of 18.32 / 21.03 and **15.11 / 16.91 N/µm** including the shaft. Doubling all four support rates gives **16.03 / 17.68 N/µm** including the shaft. Even this last case needs 12.38 / 6.56 µm/kN less motion to reach the target.
 
 Prioritise the C support and Y housing for measured stiffness, then the X drive and spindle support. The shaft alone contributes 11.58 µm/kN on both axes. The five selected patches together contribute only 0.48 / 0.23 µm/kN in the coupled model. Thickening steel at those coordinates is unlikely to close the gap.
 

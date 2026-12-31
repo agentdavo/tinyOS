@@ -45,7 +45,7 @@
   const cMaterials = {stationary:new THREE.MeshStandardMaterial({color:0x637b8e}),
     turning:new THREE.MeshStandardMaterial({color:0xc1b491}), fastener:new THREE.MeshStandardMaterial({color:0x33424c})};
   const own = (q) => q.part === "cstage" ? (/screw|tie/.test(q.name) ? cMaterials.fastener :
-    /inner|Platen|hub|Encoder/.test(q.name) ? cMaterials.turning : cMaterials.stationary) : mats[(q.part === "base" ? "base " : "") + q.kind];
+    /inner|Platen|hub|Scale/.test(q.name) ? cMaterials.turning : cMaterials.stationary) : mats[(q.part === "base" ? "base " : "") + q.kind];
   const picked = new THREE.MeshStandardMaterial({ color: 0xd9601a, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x2c363b });
 
@@ -111,7 +111,8 @@
   const move = new THREE.Vector3();
   $("cabin").addEventListener("change", () => fit());
   // Pull the C stack apart on its own axis. Keep each bolt circle in register.
-  const cLift = {"Platen screw, C":315, "Platen, C":255, "Encoder envelope, C":218,
+  const cLift = {"Platen screw, C":315, "Platen, C":255, "Scale, C":218, "Scale screw, C":185,
+    "Readhead, C":120, "Reader screw, C":35, "Reader pedestal, C":70, "Reader base screw, C":95,
     "Drive hub, C":143, "Inner ring screw, C":-95, "ZKLDF120 inner, C":50,
     "Outer ring screw, C":80, "ZKLDF120 outer, C":0, "Locating body, C":-195,
     "Torque motor reserve, C":-112, "Seat tie, C":-280};

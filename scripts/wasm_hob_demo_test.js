@@ -19,7 +19,7 @@ async function check(helix){
   const blank=mill.block;
   assert.equal(Tools.pockets[17].ext+Tools.library[Tools.pockets[17].id].length,120);
   blank.under.geometry.computeBoundingBox();
-  assert.equal(blank.under.geometry.boundingBox.max.z,Hob.fixture.height);
+  assert.equal(blank.under.geometry.boundingBox.max.z,Hob.fixture.height+3);
   assert.equal(blank.top-blank.width,Hob.fixture.height);
   let gap=Infinity;
   const minima={};

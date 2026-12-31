@@ -81,7 +81,7 @@
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
   <section id="energy">
-    <script type="application/json" id="flexData">{"PSC 40 shaft": [11.58, 11.58], "Base": [1.845, 1.344], "Bridge": [5.147, 4.249], "Carriage": [4.745, 7.213], "Ram and spindle housing": [11.273, 8.233], "Cradle": [8.635, 6.429], "Walls, rails, feet and residual": [3.723, 0.563], "C table and bearing": [7.371, 7.42], "Spindle flange": [0.816, 0.987], "Y guides and drive": [2.226, 9.739], "X guides and drive": [8.943, 3.427], "Z guides and drive": [5.901, 5.333], "A interfaces": [1.35, 1.177]}</script>
+    <script type="application/json" id="flexData">{"PSC 40 shaft": [11.58, 11.58], "Base": [1.845, 1.344], "Bridge": [5.147, 4.249], "Carriage": [4.745, 7.213], "Ram and spindle housing": [11.273, 8.233], "Cradle": [8.635, 6.429], "Walls, rails, feet and residual": [3.723, 0.563], "C table and bearing": [6.986, 7.035], "Spindle flange": [0.816, 0.987], "Y guides and drive": [2.226, 9.739], "X guides and drive": [8.943, 3.427], "Z guides and drive": [5.901, 5.333], "A interfaces": [1.351, 1.177]}</script>
     <h2>Where the machine flexes</h2>
     <div class="row">
       <label>Colour by <select id="flex"><option value="">Material</option><option value="X">X compliance</option><option value="Y">Y compliance</option></select></label>
@@ -102,6 +102,38 @@
     <p><a href="a_section.svg">Open full-size bearing section</a> · The silver yokes surround the Ø164 journal discs. The outboard wheels drive A.</p>
     <p>A 7016 DB pair locates the right end. The left NU 1016 allows axial float when released. Both ends have a dry clamp and an independent axial locking sleeve. Allow 0.20 mm per pad and 0.05 mm radial release at each sleeve.</p>
     <p><a href="?show=cstage&amp;apart=62">Explode C cartridge</a> · <a href="cad/cstage.step">C assembly STEP</a> · <a href="voxel.html?part=backer&amp;pitch=2.5">Saddle stress</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Ram</a> · <a href="voxel.html?part=floor">C seat</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md">Fit review</a></p>
+    <h3>Ø260 face and C encoder</h3>
+    <p><a href="?show=cstage">Assembled table</a> · <a href="cad/platen260.step">Faceplate STEP</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md#fixture-and-scale">Mounting sequence and limits</a></p>
+    <svg viewBox="0 0 460 224" role="img" aria-label="Workholding pattern viewed from the top and radial section through the positive X reader" style="display:block;width:100%;background:#edf2f3;border-radius:6px">
+      <defs>
+        <g id="cEight"><circle cx="0" cy="-44.3" r="3.1"/><circle cx="0" cy="-26.3" r="4.7" fill="#84959c" transform="rotate(22.5)"/></g>
+        <g id="cThree"><circle cx="0" cy="-66.46" r="3.1"/><circle cx="0" cy="-66.46" r="3.1" transform="rotate(30)"/><circle cx="0" cy="-66.46" r="3.1" transform="rotate(60)"/></g>
+        <g id="cQuadrant"><use href="#cEight"/><use href="#cEight" transform="rotate(45)"/><use href="#cThree"/></g>
+      </defs>
+      <g transform="translate(108 108)" fill="#173647">
+        <circle r="90" fill="white" stroke="#527186" stroke-width="2"/>
+        <use href="#cQuadrant"/><use href="#cQuadrant" transform="rotate(90)"/><use href="#cQuadrant" transform="rotate(180)"/><use href="#cQuadrant" transform="rotate(270)"/>
+        <circle r="8.3" fill="#84959c"/><circle r="3.1"/><circle cx="11.08" r="1.38"/>
+        <g fill="#0a9487"><circle cx="-58.15" r="3"/><circle cx="58.15" r="3"/></g>
+      </g>
+      <g transform="translate(237 23) scale(3.35)" fill="#758e9c">
+        <path d="M0 0H40V30H37.4V36H27.5V44H21V24H0Z"/>
+        <path fill="#edf2f3" d="M2 0h8v17H2z"/>
+        <path fill="#c48f35" d="M27.5 36h9.9v10h-9.9z"/>
+        <path fill="#293f4e" d="M31 30h3v13h1v3h-5v-3h1z"/>
+        <rect fill="#087f80" x="38.1" y="33.1" width="18" height="16.5"/>
+        <path d="M38 49.6H57V41H63V58H57V55.6H38Z" fill="#395a6b"/>
+      </g>
+      <g fill="#193d51" font-size="12" text-anchor="middle">
+        <text x="108" y="215">Top · locating pins in teal</text>
+        <text x="337" y="16">+X section · face at Z0</text>
+        <text x="284" y="155">Scale</text><text x="284" y="171">Ø255</text>
+        <text x="308" y="209">0.8 mm optical gap</text>
+        <text x="395" y="166" fill="white">Head</text>
+      </g>
+    </svg>
+    <p>Eight M8 positions on Ø128 and twelve on Ø192. Two Ø8 H7 holes on Ø168 take a round and a diamond fixture pin. The central Ø24 register locates the hobbing mandrel. The Ø4 drive pin sits at X16.</p>
+    <p>The RESA30 A scale sits on a stepped pilot under the rim. Twelve M3 fixings alternate with extraction holes. The readhead stays with the cradle on a slotted support. Set the gap to 0.8 ±0.15 mm and verify over a turn. Cover and cable routing require physical checks.</p>
     <p><strong>Design hold</strong> · Gold parts turn with C. Blue parts stay with the cradle. Dark screws follow their respective rings. The C drive has only 19 mm of axial reserve. Motor fit, clamp restraint and hot running clearances remain open.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/Z_ACCESS.md">Z assembly sequence</a> · Torque all 24 Z screws on the bench. X spacers cover four heads. Six X ties require a supported block transfer.</p>
     <p>Four integral haunches stiffen the cradle. Four compression bars support the C seat. The <a href="?show=ram&amp;apart=45">reinforced ram</a> has 20 mm sides, a 16 mm front, a 24 mm rail plate, a 12 mm head and a full 30 mm spindle end plate with twelve M8 positions. The ribbed Y nut carriers unbolt from each side. The M10 heads sit 2 mm from the nut flat and must go on first. The one-piece 30 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=ram">Inspect ram</a> · <a href="cad/spindle_mount.step">Spindle joint STEP</a> · <a href="cad/y_mount.step">Y nut assemblies STEP</a> · <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
@@ -127,8 +159,8 @@
     <p>Each 180 mm wide throat has 78.25 mm minimum clear height. Two bearing lands per tine sit inside the lower 130 mm of the bed. The underside stays at Z &minus;600. Six M36 &times; 2 feet set the nominal floor at Z &minus;700.</p>
     <div class="wide"><table><caption>Estimated dry mass and centre of gravity in mm</caption>
       <thead><tr><th>Configuration</th><th>kg</th><th>X</th><th>Y</th><th>Z</th></tr></thead>
-      <tbody><tr><td>Installed, Y 0</td><td>2,545</td><td>+1.9</td><td>285</td><td>+9</td></tr>
-      <tr><td>Transport, Y &minus;190</td><td>2,380</td><td>+1.6</td><td>225</td><td>+20</td></tr></tbody></table></div>
+      <tbody><tr><td>Installed, Y 0</td><td>2,537</td><td>+1.9</td><td>286</td><td>+9</td></tr>
+      <tr><td>Transport, Y &minus;190</td><td>2,372</td><td>+1.6</td><td>225</td><td>+21</td></tr></tbody></table></div>
     <p>Transport excludes loose feet, conveyor and magazine tools. The assumed fork face at Y &minus;570 puts the load centre 795 mm forward of the face. At partial contact the local rear land estimate rises from 14 to 38 MPa.</p>
     <p class="note"><strong>Engineering study only. No lift rating.</strong> Verify the as-built weight and balance, fork profile, truck capacity, restraints, welds, slab and lifting plan before use. The <a href="assembly.html#fork-study">static and harmonic study</a> includes the integrated bed. Older comparisons use earlier bases.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/LEVELLING.md">Feet, welds and checks</a> &middot; <a href="mass_budget.csv">Mass ledger</a> &middot; <a href="foot_loads.csv">Foot reactions</a> &middot; <a href="fork_stress.csv">Bed stresses</a> &middot; <a href="fork_land.csv">2 mm land study</a></p>
@@ -138,7 +170,7 @@
     <h2>Tool changer and head clearance</h2>
     <p><a href="carousel.html">Upright C4 magazine · 28 pockets, duplex chain and stepped box gantry</a> · <a href="carousel.html#io">Simulated changer I/O</a> · <a href="carousel_study.html">Earlier storage study</a></p>
     <p>Two Ø100 front ports and four Ø68 side ports sit above the ram diaphragms. Allow for flush service covers. The gantry retains its Ø60 rib holes.</p>
-    <p><a href="?show=mandrel">Stepped hobbing mandrel</a> · <a href="cad/mandrel.step">Fixture STEP</a> · <a href="sim.html#demo=hob&amp;view=hob&amp;run=1&amp;speed=10">Run spur demo</a>. The Ø40 × 64 mm foot carries an Ø22 × 50 mm nose beneath a 4 mm blank. Centring and retention remain open.</p>
+    <p><a href="?show=mandrel">Stepped hobbing mandrel</a> · <a href="cad/mandrel.step">Fixture STEP</a> · <a href="sim.html#demo=hob&amp;view=hob&amp;run=1&amp;speed=10">Run spur demo</a>. The Ø40 × 64 mm foot carries an Ø22 × 50 mm nose beneath a 4 mm blank. The blank locates on a 16 mm pilot with 13.5 mm across its two flats. A 4 mm dowel drives the foot. Clamp with a 22 mm washer and M8 draw screw. Verify clamp load and torque capacity before use.</p>
     <details id="rail-study"><summary>Platter clearance and projecting bearing housing</summary>
       <svg viewBox="0 0 466 253" role="img" aria-label="Side sections at the same gauge line. On the right the square ram ends 76 mm higher and the four front bearings project below it." style="display:block;width:100%;background:#edf2f3;margin-top:8px">
         <defs>
@@ -167,47 +199,38 @@
         <use href="#roundPack" x="117"/><use href="#roundPack" x="350"/>
         <path d="M12 218H454" stroke="#355466" stroke-dasharray="4 3"/>
       </svg>
-      <p>Same C4 gauge line and 340 mm platter. The trial carries four 60 × 85 × 13 mm bearings in a 104 mm barrel, with 2 mm spacers. The pack ends 15.6 mm below the square ram. The flange moves up 76 mm. The guide rows move from 288 to 212 mm apart.</p>
+      <p>Historical comparison on a 340 mm platter at the same C4 gauge line. The trial carries four 60 × 85 × 13 mm bearings in a 104 mm barrel, with 2 mm spacers. The pack ends 15.6 mm below the square ram. The flange moves up 76 mm. The guide rows move from 288 to 212 mm apart.</p>
       <h3>Head clearance over the full 38 mm feed</h3>
       <p>Conservative YZ bounds in mm, work centre 116 mm above the platter. Each pair shows the rail / closest head feature.</p>
-      <table><thead><tr><th>T18 setup</th><th>Current</th><th>Projecting</th></tr></thead><tbody>
+      <table><thead><tr><th>T18 setup</th><th>Original ram</th><th>Projecting</th></tr></thead><tbody>
         <tr><td>Spur · A −87.45°</td><td>25.56 / 25.56</td><td>56.47 / 44.12</td></tr>
         <tr><td>Square · A −90°</td><td>19 / 19</td><td>52 / 35</td></tr>
         <tr><td>Helical · A −93.45°</td><td>8.58 / 8.58</td><td>46.89 / 29.08</td></tr>
       </tbody></table>
       <p>At A −90° and Z −44, the raised rail has only 3 mm guaranteed vertically. Index with the head retracted. These bounds exclude tools, clamps, hoses and guards. <a href="sim.html#demo=hob_helix&amp;view=hob&amp;run=1&amp;speed=10">Compare sections during the helical demo</a></p>
-      <h3>Smaller platter on the current ram</h3>
-      <p>Both trials retain the 30 mm stock, ZKLDF120, C4 spindle and 116 mm work centre. The last two columns give minimum projected head clearance in mm. Click a trial size for its STEP envelope.</p>
+      <h3>Current 260 mm table and earlier trials</h3>
+      <p>The selected face keeps the ZKLDF120, C4 spindle and 116 mm work centre. The 250 and 340 mm rows are earlier envelope studies. The last two columns give minimum projected head clearance in mm. Click a trial size for its STEP envelope.</p>
       <table><thead><tr><th>Face</th><th>Plate kg</th><th>kg·m²</th><th>−90°</th><th>Helical</th></tr></thead><tbody>
         <tr><td>340</td><td>17.92</td><td>0.293</td><td>19</td><td>8.58</td></tr>
-        <tr><td><a href="cad/platen260.step">260</a></td><td>9.04</td><td>0.090</td><td>19</td><td>11.03</td></tr>
+        <tr><td><a href="cad/platen260.step">260</a></td><td>9.77</td><td>0.101</td><td>19</td><td>11.03</td></tr>
         <tr><td><a href="cad/platen250.step">250</a></td><td>8.10</td><td>0.074</td><td>21</td><td>16.03</td></tr>
       </tbody></table>
-      <svg viewBox="0 0 440 132" role="img" aria-label="Outer edge sections at equal scale. A 250 mm face leaves one millimetre outside the M3 thread. A 260 mm face leaves six." style="display:block;width:100%;background:#edf2f3;margin-top:8px">
-        <g fill="#18354a" font-size="13" text-anchor="middle">
-          <text x="110" y="18">250 mm · 1 mm web</text><text x="330" y="18">260 mm · 6 mm web</text>
-          <text x="220" y="124">Gold · RESA30 ring envelope / dark · M3 thread</text>
-        </g>
-        <g fill="#8798a2"><path d="M28 29H148V80H64V56H28Z M248 29H398V80H284V56H248Z"/></g>
-        <path fill="#b08e44" d="M103 80h60v22h-60z M323 80h60v22h-60z"/>
-        <path fill="#254255" d="M124 35h18v45h-18z M344 35h18v45h-18z"/>
-      </svg>
-      <p>For the existing encoder, prefer 260 mm. The 250 mm face leaves the ring projecting by up to 2.4 mm radially. Plate inertia excludes hub, fixture and load. Verify chuck support, face slots, balance, encoder protection and readhead clearance before adoption.</p>
+      <p>Plate inertia excludes the hub, workholding and load. The selected face covers the largest ring OD by 2.6 mm radially. The tapped skirt leaves 3.4 mm from M3 major diameter to its outside edge.</p>
       <h3>Stiffness at 120 mm</h3>
       <!-- nose-results -->
       <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
       <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
-        <tbody><tr><td>Current</td><td>13.59 / 14.77</td><td>13.80 / 15.01</td></tr>
+        <tbody><tr><td>260 mm current</td><td>13.67 / 14.86</td><td>13.87 / 15.10</td></tr>
 <tr><td>250 mm</td><td>13.67 / 14.87</td><td>13.88 / 15.11</td></tr>
-<tr><td>260 mm</td><td>13.67 / 14.86</td><td>13.87 / 15.10</td></tr>
-<tr><td>Projecting</td><td>10.80 / 10.77</td><td>10.92 / 10.90</td></tr>
-<tr><td>Current + XL</td><td>14.64 / 16.03</td><td>14.88 / 16.31</td></tr>
+<tr><td>340 mm reference</td><td>13.59 / 14.77</td><td>13.80 / 15.01</td></tr>
+<tr><td>340 projecting</td><td>10.80 / 10.77</td><td>10.92 / 10.90</td></tr>
+<tr><td>340 mm + XL</td><td>14.64 / 16.03</td><td>14.88 / 16.31</td></tr>
 <tr><td>250 mm + XL</td><td>14.73 / 16.13</td><td>14.97 / 16.42</td></tr>
-<tr><td>Projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
+<tr><td>340 projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
       </table>
-      <p>Size trials use the original ram. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
-      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 15.77 / 16.52 current, 12.74 / 12.53 projecting and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <p>Size trials use the original ram. Both models use a solid 30 mm disc and distributed reaction. Fixture and screw compliance are excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 15.80 / 16.55 current, 12.74 / 12.53 projecting (340 mm) and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       <!-- /nose-results -->
       <p>Trial only. <a href="cad/projecting_envelope.step">Download the ram and housing envelope (STEP)</a>. Four SPS20LR blocks, 760 mm rails, 370 mm travel, 5.75 mm minimum end reserve and 18 mm nominal roof reserve. Bench assembly requires two inboard spacer lugs and four reliefs in the tie. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/NOSE.md">Review the fits, access and solver checks</a>.</p>
     </details>

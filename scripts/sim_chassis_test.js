@@ -20,7 +20,7 @@ const ports=parts.lines.filter(q=>q.part==="ram"&&["Side","Front"].includes(q.na
 assert.equal(ports.reduce((n,p)=>n+p.holes.length*p.n,0),6);
 for(const q of ports)assert.deepEqual(q.holes.map(h=>h[2]),q.name==="Side"?[34,34]:[50,50]);
 const mandrel=require("../machines/sim_frame.js").mandrel;
-assert.deepEqual(parts.lines.find(q=>q.part==="mandrel").size,[mandrel.height,mandrel.base]);
+assert.deepEqual(parts.lines.find(q=>q.part==="mandrel").size,[mandrel.height+5,mandrel.base]);
 assert.equal(parts.design.ram_head,12);
 assert.equal(parts.design.joint_mount,true);
 const endPlate=parts.lines.find(q=>q.part==="ram"&&q.name==="Nose");

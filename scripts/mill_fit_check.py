@@ -12,13 +12,6 @@ def check(radius=p.TABLE):
     a, c = tr.parts(), ct.parts(radius)
     plate, = (part.solid for part in c if part.name=="Platen, C")
     print("Platen diameter, kg, polar kg m^2",2*radius,plate.mass*7.85e-6,plate.inertia[2,2]*7.85e-12)
-    if radius!=p.TABLE:
-        for xy in ct.pitch(122.5,12,.5):
-            assert (plate*p.rod("z",xy,1.5,-31,-21)).mass<1e-4
-        print("Encoder thread ligament / outside ring reserve",radius-124,radius-127.5)
-        from pathlib import Path
-        Path("build").mkdir(exist_ok=True)
-        plate.WriteStep(f"build/platen{2*radius:g}.step")
     shop = p.Shop(True, True)
     p.cradle(shop, ms.DESIGN)
     ct.floor_bores(shop.pieces)
@@ -64,6 +57,32 @@ def check(radius=p.TABLE):
     assert list(counts.values()) == [16,16,8,22,21,8,8]
     print("Tool paths (mm)",counts)
 
+    for xy in ct.pitch(122.5,12,.5):
+        clear("Scale bench driver",p.rod("z",xy,2.9,-90,-43),pick("Platen, C","Scale, C"))
+    for xy in ct.PEDESTAL:
+        clear("Reader base",p.rod("z",xy,4.5,-101,20),pick("Reader pedestal, C")+shop.pieces)
+    for y in (-12,14):
+        clear("Reader bit",p.rod("z",(131.1,y),3,-110,-55.6),pick("Reader pedestal, C"))
+    assert sum(counts.values())==115
+    for r,n,depth in ct.FIXTURE:
+        for xy in ct.pitch(r,n):
+            clear("Fixture threads",p.rod("z",xy,4,-depth,20),c)
+    for xy in ct.DATUM:
+        clear("Fixture pin",p.rod("z",xy,4,-10,20),c)
+    # Example fixture stack for the 4 mm gear. Full Ø22 cap within nose envelope.
+    axis=(0,0)
+    blank=p.rod("z",axis,22,114,118)-p.rod("z",axis,8,113,119)
+    half=p.HOB_MANDREL["flat"]/2
+    for x in (-half-5,half):
+        blank += p.rod("z",axis,8,114,118)*p.box(x,-10,113,x+5,10,119)
+    mandrel,pin,cap,draw=p.hob_stack()
+    clear("Torque pin",pin.solid,c+[mandrel])
+    washer,screw=cap.solid,draw.solid
+    clear("Mandrel",mandrel.solid,c)
+    clear("Blank",blank,[mandrel])
+    clear("Clamp",screw,[mandrel]+c)
+    assert (screw*washer).mass<1e-4 and (screw*blank).mass<1e-4
+    print("Platen outer edge / radial ring cover / nominal ride",radius-124,radius-127.4,128.1-127.3)
     # Smallest pass-throughs on the bench, with no bearing or nut in place.
     for s in (-1,1):
         shoulder = 47.1 if s<0 else 45
@@ -75,7 +94,7 @@ def check(radius=p.TABLE):
     # bolt heads. All moving features lie inside these bodies of revolution.
     zones = [(0,24,-91,-69),(0,59.995,-69,-30),(60,79.5,-70,-30),
              (0,79,-30,-16),(0,radius,-16,0),(80,radius,-24,-16),
-             (111,radius,-30,-24),(117.5,127.5,-42,-30)]
+             (111,radius,-30,-24),(111,127.4,-46,-30)]
     for ri,ro,z0,z1 in zones:
         sweep = p.rod("z",(0,0),ro,z0,z1)
         if ri:
@@ -92,6 +111,7 @@ def check(radius=p.TABLE):
     # Cold nominal, unsigned grip in tapped material and bottom allowance in mm.
     for joint, length, stack, depth in [
         ("A flange",25,259-248,19),("A cap through",90,375-290,6),
+        ("Scale",13,7,9),("Reader base",16,8,10),("Mandrel",150,134,18),
         ("C seat",65,163-109,15),("C platen",20,12-8.5,19),
         ("C inner",45,63.8-30,13),("C outer",30,56-36.2,13)]:
         engaged = length-stack
@@ -101,5 +121,5 @@ def check(radius=p.TABLE):
 
 
 if __name__ == "__main__":
-    for radius in (p.TABLE,125,130):
+    for radius in (p.TABLE,):
         check(radius)

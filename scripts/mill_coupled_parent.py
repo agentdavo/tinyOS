@@ -71,6 +71,7 @@ def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
     faces=np.array([[n.nr for n in e.vertices] for e in mesh.Elements(ng.BND)])
     load=balanced_load(mesh,V,form,v,xyz)
     root.mkdir(exist_ok=True,parents=True)
+    (root/'export.pending').touch()
     (root/'ports.json').write_text(json.dumps(PORTS))
     np.savez(root/'mesh.npz',xyz=xyz,faces=faces,F=load.T)
     print(state,"parent",V.ndof,mesh.ne,flush=True)
@@ -98,6 +99,7 @@ def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
         mask=mesh.MaterialCF({n:float(group(n)==tag) for n in tags})
         term(name,mask*sum(C[i]*eu[i]*ev[i] for i in terms))
 
+    (root/'export.pending').unlink()
     print("Saved",root,flush=True)
 
 
@@ -108,5 +110,5 @@ if __name__=="__main__":
     with ng.TaskManager():
         for state in parser.parse_args().states:
             ms.solve(dict(ms.DESIGN,indexed=state!="free",projecting=state=="nose",
-                          platter_radius=125 if state=="compact" else ms.plates.TABLE),size=48,quiet=True,
+                          platter_radius=125 if state=="compact" else 170 if state=="nose" else ms.plates.TABLE),size=48,quiet=True,
                      study_support=cut,assembly=export)

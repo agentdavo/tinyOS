@@ -3,7 +3,7 @@
 
 [Assembly](assembly.html?case=mounted#fork-study) · [Released A](assembly.html?case=free) · [Simulator](sim.html) · [Voxel coordinates](fork_hotspots.csv)
 
-**Keep the 500 mm fork bed.** Its steel accounts for 1.84 / 1.34 µm per kN in X / Y. The machine needs to lose 23.56 / 17.69 µm per kN to reach 20 N/µm. The largest opportunities involve the spindle and its supports, the feed drives and the rotary assembly.
+**Keep the 500 mm fork bed.** Its steel accounts for 1.84 / 1.34 µm per kN in X / Y. The machine needs to lose 23.17 / 17.31 µm per kN to reach 20 N/µm. The largest opportunities involve the spindle and its supports, the feed drives and the rotary assembly.
 
 ## Static check
 
@@ -11,8 +11,8 @@ Centred X and Y, Z at zero, A indexed at zero, six elastic supports. The load is
 
 | Quadratic solution | Frame X / Y (N/µm) | With shaft X / Y (N/µm) | Total motion X / Y (µm/kN) |
 |---|---:|---:|---:|
-| Current | 16.14 / 17.82 | 13.595 / 14.773 | 73.56 / 67.69 |
-| Four doubled support stiffnesses | 19.54 / 22.04 | 15.93 / 17.56 | 62.76 / 56.94 |
+| 260 mm platter | 16.24 / 17.94 | 13.67 / 14.86 | 73.17 / 67.31 |
+| Four doubled support stiffnesses | 19.69 / 22.23 | 16.03 / 17.68 | 62.38 / 56.56 |
 | Target with current shaft | 26.03 / 26.03 | 20 / 20 | 50 / 50 |
 
 An additional geometric trial increased both U-shaped cradle profiles from 15 to 20 mm within the same envelope. Modelled cradle mass including housings rose from 68.50 to 70.35 kg. Quadratic frame stiffness rose to 16.45 / 18.01 N/µm and the result with the shaft reached 13.82 / 14.90 N/µm. This small improvement needs a mesh refinement check. The current CAD retains the 15 mm profiles.
@@ -29,7 +29,7 @@ Equivalent µm/kN from strain energy under the actual load. The entries are coup
 | Ram and spindle housing | 11.27 | 8.23 |
 | X guides and drive | 8.94 | 3.43 |
 | Cradle | 8.64 | 6.43 |
-| C bearing and table | 7.37 | 7.42 |
+| C bearing and table | 6.99 | 7.04 |
 | Z guides and drive | 5.90 | 5.33 |
 | Bridge | 5.15 | 4.25 |
 | Carriage | 4.74 | 7.21 |
@@ -39,7 +39,7 @@ Equivalent µm/kN from strain energy under the actual load. The entries are coup
 | A interfaces | 1.35 | 1.18 |
 | Spindle flange joint | 0.82 | 0.99 |
 
-### Trials at unchanged geometry
+### Earlier trials at 340 mm
 
 These are separate linear re-solves. Savings are reductions in µm/kN relative to the same linear mesh. The Y housing trial overlaps the Y drive trial. Only the combined trial received an additional quadratic solve.
 

@@ -15,10 +15,18 @@ def pitch(radius, count, phase=0):
         yield radius*math.cos(a), radius*math.sin(a)
 
 
+FIXTURE = [(64,8,13),(96,12,17)]
+DATUM = [(-84,0),(84,0)]
+PEDESTAL = [(144,-28),(144,28)]
+
+
 def floor_bores(pieces):
     for item in pieces:
         if item.name not in ("Floor, outside", "Floor, inside", "C seat compression bar"):
             continue
+        if item.name == "Floor, inside":
+            for xy in PEDESTAL:
+                item.solid -= p.rod("z",xy,2.5,-119,-108)
         for x,y in SEATS:
             a,b=item.solid.bounding_box
             if a[0]<x<b[0]:
@@ -26,7 +34,7 @@ def floor_bores(pieces):
 
 
 def parts(radius=p.TABLE):
-    if radius not in (125,130,p.TABLE):
+    if radius not in (125,130,170):
         raise ValueError("Expected a 250, 260 or 340 mm platen")
     items = []
     def add(name, solid, stock, note, rotating=False):
@@ -78,12 +86,48 @@ def parts(radius=p.TABLE):
     add("Locating body, C",base,"Normalised C45, Ø216 lip","Machine both register and shoulder in one setup. Check wall at the taps.")
     add("ZKLDF120 outer, C",outer,"Schaeffler, Ø210","Stationary. Simplified internal contour. Confirm ring clocking.")
     add("ZKLDF120 inner, C",inner,"Schaeffler, Ø120","Rotates with hub. Factory retainers omitted.",True)
-    add("Drive hub, C",hub,"42CrMo4 QT","Match Ø120 h5 to the smaller measured bore. Confirm undercuts. Integral rotor attachment pending.",True)
-    if radius!=p.TABLE:
-        # Major-diameter keep-outs only. M3 screw depth and clocking provisional.
-        for xy in pitch(122.5,12,.5):
-            plate -= p.rod("z",xy,1.5,-31,-21)
-    add("Platen, C",plate,f"Normalised C45, Ø{2*radius:g}","Balance with hub, workholding and encoder. Face slots and plugs omitted.",True)
-    add("Encoder envelope, C",ann(127.5,119,-42,-30),"RESA30 Ø255 envelope","Provide stationary readhead and check runout.",True)
+    # Workholding holes are major-diameter keepouts including flat bottom reserve.
+    for r,n,depth in FIXTURE:
+        for xy in pitch(r,n):
+            plate -= p.rod("z",xy,4,-depth,1)
+    for xy in DATUM:
+        plate -= p.rod("z",xy,4,-10,1)
+    plate -= ann(12,0,-2.5,1)+ann(4.5,0,-13,1)
+    plate -= p.rod("z",(p.HOB_MANDREL["pin"],0),2,-6,1)
+    hub -= ann(4,0,-30,-11)
+    add("Drive hub, C",hub,"42CrMo4 QT","Match Ø120 h5 to measured bore. Central M8 for fixture. Rotor interface pending.",True)
+    # RESA30 A, section represented by its cylindrical keepout. Match the pilot
+    # to the measured ring. Use a common nominal boundary for the press fit.
+    plate += ann(min(127.4,radius),111,-36,-30)+ann(117.5,111,-44,-36)
+    ring=ann(127.3,117.5,-46,-36)
+    for xy in pitch(122.5,12,.5):
+        plate -= p.rod("z",xy,1.5,-37,-27)
+        ring -= p.rod("z",xy,1.75,-47,-35)+p.rod("z",xy,3,-47,-43)
+        add("Scale screw, C",p.rod("z",xy,1.5,-43,-30)+p.rod("z",xy,2.75,-46,-43),
+            "M3 × 13","Install from below before fitting platen. 6 mm engagement.",True)
+    for xy in pitch(122.5,12):
+        ring -= p.rod("z",xy,1.5,-47,-35)+p.rod("z",xy,1.75,-40,-35)
+    add("Platen, C",plate,f"Normalised C45, Ø{2*radius:g}","M8 on Ø128 and Ø192. Round and diamond fixture pins on Ø168. Central Ø24 register. Balance assembled.",True)
+    add("Scale, C",ring,"Renishaw RESA30 A Ø255","Ø245 PCD, 12 fixings alternating with 12 extraction holes. Match Ø235 pilot. Verify TIR and scale zero.",True)
+    # Readhead optical centre Z-41. Shelf is slotted radially for gap setting.
+    # Open underneath the shelf so both screws can be fitted on the bench.
+    foot=p.box(136,-36,-109,153,36,-101)
+    stand=p.box(147,-20,-101,153,20,-49.6)+p.box(128,-20,-55.6,147,20,-49.6)
+    eye=p.box(128.1,-18,-49.6,146.1,18,-33.1)
+    for xy in PEDESTAL:
+        foot -= p.rod("z",xy,2.75,-110,-100)
+        add("Reader base screw, C",p.rod("z",xy,2.5,-117,-101)+p.rod("z",xy,4.25,-101,-96),
+            "M5 × 16","Fit from above into cradle before platter.")
+    for y in (-12,14):
+        xy=(131.1,y)
+        slot=p.box(130.1,y-1.7,-56,132.1,y+1.7,-49)
+        for x in (130.1,132.1):
+            slot += p.rod("z",(x,y),1.7,-56,-49)
+        stand -= slot
+        eye -= p.rod("z",xy,1.5,-50,-33)
+        add("Reader screw, C",p.rod("z",xy,1.5,-55.6,-41.6)+p.rod("z",xy,2.75,-58.6,-55.6),
+            "M3 × 14","Set rideheight before locking. Allow 3 mm head counterbore in reader and 5 mm engagement.")
+    add("Reader pedestal, C",foot+stand,"One-piece milled steel angle","Two radial slots. Mount on inside floor, cable exits toward −Y.")
+    add("Readhead, C",eye,"RESOLUTE BiSS C for Ø255","Set gap 0.8 ±0.15 mm at actual ring OD. Fix cable to cradle before A service loop.")
     add("Torque motor reserve, C",ann(89,25,-91,-72),"Ø178 × 19 annular reserve","No motor selection or speed approval. Rotor interface and cooling unresolved.")
     return items

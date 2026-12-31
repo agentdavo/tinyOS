@@ -81,7 +81,7 @@ TUNNEL, CEILING, LIP = 134.0, -424.0, -190.0
 # The tilting table. BED: half the channel it swings in, in front of the side walls. ARM_OUT:
 # half the cradle, the widest that turns between them. The bearing blocks stand outside of that,
 # under the overhang of the walls, one on each side.
-BED, ARM_OUT, TABLE = 244.0, 228.0, 170.0
+BED, ARM_OUT, TABLE = 244.0, 228.0, 130.0
 # Replaceable trunnion cartridges. All axial dimensions measured from X=0.
 A_LEFT, A_RIGHT = (-385., -290.), (290., 385.)
 A_NECK, A_FLANGE = (80., 228., 240.), (68., 248.)
@@ -632,16 +632,36 @@ def carriage(shop, d):
 
 
 # Table-local Z, millimetres. Shared by the parts viewer and rotating hob demos.
-HOB_MANDREL = dict(base=40, shoulder=64, nose=22, height=114, bore=9.6)
+HOB_MANDREL = dict(base=40, shoulder=64, nose=22, height=114, bore=9.6, flat=13.5, pin=16)
 
 
 def hob_mandrel():
     d = HOB_MANDREL
     h, z, w = d["height"], d["shoulder"], d["base"]
     body = rod("z", (0, 0), w/2, 0, z) + rod("z", (0, 0), d["nose"]/2, z, h)
-    body -= rod("z", (0, 0), d["bore"]/2, -1, h+1)
-    return Piece("mandrel", "Stepped hobbing mandrel", "turned", 0, body, [(0, 0), (w, h)],
-                 stock="Steel round bar", note="Foot Ø40 × 64, nose Ø22 × 50, through bore Ø9.6. Seat the 4 mm blank at Z114. Fixture envelope only. Verify centring, retention and drive before cutting.")
+    body += rod("z",(0,0),12,-2,0)+rod("z",(0,0),8,h,h+3)
+    body -= rod("z", (0, 0), d["bore"]/2, -3, h+4)
+    a=d["flat"]/2
+    for x in (-a-5,a):
+        body -= box(x,-10,h,x+5,10,h+4)
+    body -= rod("z",(d["pin"],0),2,-1,8)
+    return Piece("mandrel", "Stepped hobbing mandrel", "turned", 0, body, [(0, 0), (w, h+5)],
+                 stock="Steel round bar", note="Foot Ø40 × 64, nose Ø22 × 50, through bore Ø9.6. Seat the 4 mm blank at Z114. 24 mm register and 4 mm drive pin. Blank bore 16 mm with opposed flats 13.5 apart. Check preload and drive fit.")
+
+
+def hob_stack():
+    """Nominal stack for a 4 mm blank. Workpiece is separate."""
+    axis=(0,0)
+    washer=rod("z",axis,11,118,122)-rod("z",axis,4.5,117,123)
+    bolt=rod("z",axis,4,-28,122)+rod("z",axis,6.5,122,130)
+    pin=rod("z",(HOB_MANDREL["pin"],0),2,-5,7)
+    return [hob_mandrel(),
+            Piece("mandrel","Drive dowel","bought",12,pin,[(0,0),(4,12)],
+                  stock="4 x 12 ground pin",note="Retain 7 in foot. Match plate hole after indicating pilot."),
+            Piece("mandrel","Blank washer","turned",0,washer,[(0,0),(22,4)],
+                  stock="Ground steel",note="22 OD, 9 bore. Clamp the blank on the annular shoulder."),
+            Piece("mandrel","Mandrel draw screw","bought",158,bolt,[(0,0),(13,158)],
+                  stock="M8 x 150 socket head",note="16 mm nominal thread engagement in hub. Check residual preload.")]
 
 
 def ram(shop, d):
@@ -1195,7 +1215,7 @@ def bought(d):
         shop.pieces.extend(cartridge())
     else:
         add("Torque motor, C", rod("z",(0,0),C_R,-d["depth"]+d["floor"]+PIVOT,-32),"Ø210 reserve")
-        add("Table with ring encoder, C",rod("z",(0,0),TABLE,-30,0),"Ø340")
+        add("Table with ring encoder, C",rod("z",(0,0),TABLE,-30,0),"Ø260")
     if d.get("stock_bed")=="pad500":
         from mill_conveyor_rails import WAY as conveyor_way
     else:

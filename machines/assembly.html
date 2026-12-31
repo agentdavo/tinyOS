@@ -123,10 +123,10 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </section>
 <section class="wide" id="fork-study">
 <h2>Where to stiffen the machine at 120 mm</h2>
-<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.84 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 23.56 / 17.69 µm per kN from the complete load path.</p>
+<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.84 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 23.17 / 17.31 µm per kN from the complete load path.</p>
 <div class="scroll"><table><thead><tr><th>Quadratic static model</th><th>Frame X / Y, N/µm</th><th>With PSC 40, N/µm</th><th>Above 50 µm/kN, X / Y</th></tr></thead>
-<tbody><tr><td>Current fork bed</td><td>16.14 / 17.82</td><td>13.595 / 14.773</td><td>23.56 / 17.69</td></tr>
-<tr><td>Double X and Y drive, C bearing and Z guide stiffness</td><td>19.54 / 22.04</td><td>15.93 / 17.56</td><td>12.76 / 6.94</td></tr></tbody></table></div>
+<tbody><tr><td>500 mm fork bed, 260 mm face</td><td>16.24 / 17.94</td><td>13.67 / 14.86</td><td>23.17 / 17.31</td></tr>
+<tr><td>Double X and Y drive, C bearing and Z guide stiffness</td><td>19.69 / 22.23</td><td>16.03 / 17.68</td><td>12.38 / 6.56</td></tr></tbody></table></div>
 <p class="muted">The second row is a sensitivity test. It leaves steel geometry, shaft compliance and the released case unchanged. The plot above always uses the selected assembly.</p>
 <p>The earlier tiled 2 mm study points to the cradle under X load and the carriage under Y load. Both also load the spindle nose. Compare the <a href="fork_hotspots.csv" download>stress and rotation coordinates</a> with the <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FORK_RESPONSE.md">component budget and support trials</a>. The local fields inherit displacement at tile boundaries.</p>
 </section>

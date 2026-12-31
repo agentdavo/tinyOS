@@ -428,7 +428,7 @@ const SimStock = ((Gear, Heat, Shape, Hob) => {
       this.left = new Float64Array(layers); this.phase = new Float64Array(layers); this.known = new Uint8Array(layers);
       this.full = w.m * 2.25;
       const around = z * per;
-      this.other = this.shaping ? 0 : w.internal ? w.root + 9 : Math.max(8, w.root * 0.42);                // outside of the ring, or the bore
+      this.other = this.shaping ? 0 : this.hobbing ? 8 : w.internal ? w.root + 9 : Math.max(8, w.root * 0.42);                // outside of the ring, or the bore
       if (this.body) { this.group.remove(this.body); this.body.geometry.dispose(); }
       this.pos = new THREE.BufferAttribute(new Float32Array((layers + 2) * around * 3), 3);
       this.col = new THREE.BufferAttribute(new Float32Array((layers + 2) * around * 3), 3);
@@ -459,6 +459,15 @@ const SimStock = ((Gear, Heat, Shape, Hob) => {
       this.under = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: new THREE.Color(0x39444a).convertSRGBToLinear(), roughness: 0.55, metalness: 0.3 }));
       this.under.castShadow = this.under.receiveShadow = true;
       this.under.userData.os = false;
+      if (this.hobbing) {
+        const profile=[[0,-28],[4,-28],[4,118],[11,118],[11,122],[6.5,122],[6.5,130],[0,130]];
+        const bolt=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r,z])=>new THREE.Vector2(r,z)),64).rotateX(Math.PI/2),this.under.material);
+        bolt.userData.os=false;
+        const pin=new THREE.Mesh(new THREE.CylinderGeometry(2,2,12,24).rotateX(Math.PI/2),this.under.material);
+        pin.position.set(Hob.fixture.pin,0,1);
+        pin.userData.os=false;
+        this.under.add(bolt,pin);
+      }
       this.group.add(this.under);
     }
     /** Moves the plain cylinder; the teeth stay as they are. */
@@ -498,7 +507,7 @@ const SimStock = ((Gear, Heat, Shape, Hob) => {
       for (let k = 0, o = l * n * 3; k < w.z; ++k) {
         const mid = phase + k * pitch;
         const put = (R, a, bright) => {
-          if (side) R = this.other;
+          if (side) R = this.hobbing ? Math.min(this.other,Hob.fixture.flat/2/Math.abs(Math.cos(a))) : this.other;
           p[o] = R * Math.cos(a); p[o + 1] = R * Math.sin(a); p[o + 2] = z;
           const q = bright && !side ? CUT : RAW;
           c[o++] = q[0]; c[o++] = q[1]; c[o++] = q[2];

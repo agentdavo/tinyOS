@@ -24,7 +24,7 @@ for(const helix of [false,true]){
     const x=j.w.r+j.pitch-64, y=77-c*offset, dz=167+5+s*offset-25;
     const axial=25-c*y+s*dz;
     assert(axial<0 && axial>-30 && Math.hypot(x,s*y+c*dz)<170);
-    assert(Hob.strokeGaps(j,100).rail<0 && Hob.strokeGaps(j,100,125).rail>15);
+    assert(Hob.strokeGaps(j,100,170).rail<0 && Hob.strokeGaps(j,100,125).rail>15);
     const drop=Hob.strokeGaps(j,100,170,64);
     assert(drop.rail>34 && drop.nose>13 && drop.flange>17);
   }
@@ -51,6 +51,25 @@ for(const helix of [false,true]){
     assert(Hob.program(a).includes("T18 M6"));
   }
   console.log({helix,tilt:j.tilt,time:j.minutes,force:j.force,torque:j.torque,height:j.minimumHeight});
+}
+
+// A single annular friction face, conditional on the residual clamp load.
+// Cutting model only. This does not bound dynamic loads or set bolt torque.
+for (const helix of [false,true]) {
+  const j=Hob.study(helix,MATERIAL.steel,Hob.demo);
+  let peak=0;
+  for (const p of j.passes.keys()) for (let i=0;i<=3800;i++)
+    peak=Math.max(peak,j.cuttingTorque(p,-19+i/100)*j.w.tip/(j.od/2));
+  const effective=(2/3)*(11**3-8**3)/(11**2-8**2);
+  const capacity=mu=>16000*mu*effective/1000;
+  console.log("Blank torque estimate, wet and dry sensitivity (N m)",peak,capacity(.03),capacity(.08));
+  assert(peak<5.85 && peak>capacity(.03) && 2*peak<capacity(.08));
+  const {flat,pin}=Hob.fixture;
+  const force=peak*1000/pin;
+  const arm2=8**2-(flat/2)**2;
+  // Nominal projections only, with the whole torque borne by the drive features.
+  assert(force/(Math.PI*2**2)<30 && force/(4*5)<19);
+  assert(peak*1000/(3*arm2)<106);
 }
 
 // Complete 38 mm feed at the square setup, then the actual demo angles.
@@ -81,6 +100,6 @@ for (const [radius,square,helical,short] of [[125,21,1603,1132],[130,19,1103,110
   assert.equal(Math.floor(100*gap(116)),helical);
   assert.equal(Math.floor(100*gap(100)),short);
   // The encoder projects further behind the face than a solid 30 mm disc.
-  // At A -90 the shaft starts at Y122. The ring ends at Y67, the disc at Y55.
-  assert(Math.abs(Hob.platterGaps(-90,145,0,0,radius).shaft-55)<1e-6);
+  // At A -90 the shaft starts at Y122. The ring ends at Y71, the disc at Y55.
+  assert(Math.abs(Hob.platterGaps(-90,145,0,0,radius).shaft-51)<1e-6);
 }

@@ -39,7 +39,27 @@ def check(h):
     np.testing.assert_allclose(R.T@(V@u-f[:len(U)]),rigid(xyz,np.zeros(3))[i].T@g,atol=1e-9)
 
 
+def test_stale_ports():
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from mill_coupled import check_trace
+    with TemporaryDirectory() as tmp:
+        root=Path(tmp)
+        xyz=np.eye(3)
+        np.savez(root/"mesh.npz",xyz=xyz)
+        np.savez(root/"index.npz",edge=xyz[:1],d=[0,3,6])
+        check_trace(root,["."])
+        for d in ([0,4,6],[1,4,7],[0,4,8]):
+            np.savez(root/"index.npz",edge=xyz[:1],d=d)
+            with np.testing.assert_raises(ValueError):
+                check_trace(root,["."])
+        (root/"export.pending").touch()
+        with np.testing.assert_raises(RuntimeError):
+            check_trace(root,["."])
+
+
 if __name__=="__main__":
+    test_stale_ports()
     for pitch in (4,2):
         check(pitch)
     print("H8 mass, affine patch, six rigid modes, force/moment and coupled solution passed")

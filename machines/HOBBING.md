@@ -81,13 +81,12 @@ search across the hob cycle is refused. M86–M88 are for skiving only.
 
 The simulator seats the 4 mm blank at Z114 on a hollow steel mandrel. Its Ø40 foot
 extends to Z64 and the Ø22 nose carries the blank. The through bore is Ø9.6.
-The fixture is an envelope for simulation. The pilot, retention, torque transfer,
-clamping hardware and balance need separate design and proof. The physical
+The [fixture](FITS.md#fixture-and-scale) requires a preformed 16 mm bore with two flats 13.5 mm apart, a drive dowel in the foot and a central draw screw. Wet slip resistance, retention and dynamic balance require proof. The physical
 controller still uses the programmed work datum.
 
 The previous 100 mm work centre interfered with a Z rail at the bottom of the
-6° helical pass. At 116 mm the projected separation between the Ø340 platter
-and the rail exceeds 8.58 mm throughout the helical feed and 25.56 mm on
+6° helical pass. At 116 mm the projected separation between the Ø260 platter
+and the rail exceeds 11.03 mm throughout the helical feed and 25.56 mm on
 the spur feed. The hob clears the mandrel nose by at least 6.50 mm and the
 shoulder by at least 6.84 mm in both demos. The 5 mm screen is a nominal
 design allowance. It does not establish a safe machine envelope.
@@ -95,7 +94,7 @@ design allowance. It does not establish a safe machine envelope.
 Run `node scripts/sim_hob_test.js` for the continuous feed bounds and
 `node scripts/wasm_hob_demo_test.js --full` for both replays including
 returns at 40 ms intervals. The YZ test projects the head boxes and the full
-30 mm rim onto their separating axes. It conservatively ignores X separation.
+30 mm rim, dropped scale and reader support onto their separating axes. It conservatively ignores X separation.
 The platter is axisymmetric, so C rotation alone leaves this test unchanged.
 The test excludes the work, clamps, tool, covers, runout and deflection.
 

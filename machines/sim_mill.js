@@ -922,29 +922,24 @@ void main() {
     const table = group(cradle, 0, 0, -PIVOT);
     for (const part of T.cparts) {
       const rotates = part.role === "rotating", platen = part.name === "Platen, C";
-      const color = platen ? M.ground : /screw|tie/.test(part.name) ? M.black :
+      const color = platen ? M.ground : part.name === "Scale, C" ? M.copper : part.name === "Readhead, C" ? M.optic : /screw|tie/.test(part.name) ? M.black :
         /ZKLDF/.test(part.name) ? M.rail : rotates ? M.steel : M.castingDark;
       const mesh = cast(rotates ? table : cradle, part, rotates ? 0 : -PIVOT, color);
-      // Budget two conservative solids in the controller. The viewer retains the drilled parts.
+      // Budget the whole rotating stack, stationary cartridge and reader pedestal.
       mesh.userData.os = false;
       if (platen || part.name === "Locating body, C") {
-        const r = platen ? T.table : 108, h = platen ? 30 : 79;
+        const r = platen ? T.table : 108, h = platen ? 46 : 79;
         mesh.userData.os = new THREE.CylinderGeometry(r, r, h, 48).rotateX(Math.PI/2)
           .translate(0, 0, (platen ? 0 : -PIVOT-30)-h/2);
       }
     }
-    // Encoder markings and provisional readhead. Route services once a motor fits.
-    many(table, new THREE.BoxGeometry(0.5, 0.4, 8), M.black, Array.from({ length: 240 }, (_, k) => [127.6 * Math.cos(k / 240 * TAU), 127.6 * Math.sin(k / 240 * TAU), -37]));
-    const eye = group(cradle, 0, 0, -PIVOT);
-    box(eye, M.black, -18, 129, -47, 18, 143, -31.5).userData.os = false; box(eye, M.optic, 18, 133, -42, 19, 139, -37).userData.os = false;
-    box(eye, M.castingDark, -14, 108, -62, 14, 143, -47).userData.os = false;
-    hose(eye, M.hose, 2.5, [[-18, 136, -40], [-44, 130, -48], [-112, 70, -62], [-150, 24, -66], [-T.arm + 46, 10, -66]]);
-    for (let k = 0; k < 8; ++k) {                             // T-slots
-      const s = add(table, new THREE.BoxGeometry(108, 10, 1), M.black, 0, 0, 0.1);
-      const a = k / 8 * TAU; s.position.set(113 * Math.cos(a), 113 * Math.sin(a), 0.1); s.rotation.z = a;
-    }
-    for (const r of [60, 90, 120, 150]) add(table, new THREE.TorusGeometry(r, 0.35, 4, 128), M.castingDark, 0, 0, 0).userData.os = false;   // to centre work by eye
-    box(table, M.mark, T.table - 12, -3, -31, T.table + 1.5, 3, -4);            // where C zero is
+    // The reader stays with A. Include the shelf and M5 foot in its envelope.
+    const reader = group(cradle, 0, 0, -PIVOT);
+    const keep = box(reader, M.black, 128, -36, -109, 153, 36, -33);
+    keep.visible = false; keep.userData.osOnly = true;
+    hose(reader, M.hose, 2.5, [[137,-18,-41],[137,-34,-41],[137,-49,-54],[145,-50,-71],[169,-36,-52],[180,-15,-14]]).userData.os = false;
+    // Flush radial witness mark. Workholding bores are part of the CAD mesh.
+    box(table, M.mark, 116, -1, 0, 129, 1, 0.05).userData.os = false;
     const work = group(table);
     const blocks = { block: new Stock.Block(work, false), round: new Stock.Block(work, true), gear: new Stock.GearBlank(work, false), ring: new Stock.GearBlank(work, true), both: new Stock.BothBlank(work), gauge: new Stock.Gauge(work), ball: new Stock.BallGauge(work) };
     const osBlock = new THREE.BoxGeometry(STOCK.block.x, STOCK.block.y, STOCK.block.z); osBlock.translate(0, 0, STOCK.block.z / 2);

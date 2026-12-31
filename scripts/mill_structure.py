@@ -768,7 +768,7 @@ def write_page(d, r, name):
     if d.get("nine"):
         import mill_rear
         whole.extend(mill_rear.items())
-        whole.append(plates.hob_mandrel())
+        whole.extend(plates.hob_stack())
     lines, shapes, count, like = {}, [], {}, {}
     import mill_trunnion as tr
     for p in whole + mill_spindle.pieces() + plates.bought(d) + tr.parts():
@@ -858,7 +858,7 @@ def main():
         d[k] = v if isinstance(d[k], str) else type(d[k])(float(v))
     if q.step:
         os.makedirs(q.step, exist_ok=True)
-        plates.hob_mandrel().solid.WriteStep(os.path.join(q.step, "mandrel.step"))
+        Compound([q.solid for q in plates.hob_stack()]).WriteStep(os.path.join(q.step, "mandrel.step"))
         from netgen.occ import Compound
         list_ = plates.pieces(d)
         if d.get("stock_bed")=="pad500":
@@ -875,7 +875,10 @@ def main():
             ct.floor_bores(list_)
             import mill_saddle
             mill_saddle.bores(list_)
-            Compound([i.solid for i in ct.parts()]).WriteStep(os.path.join(q.step, "cstage.step"))
+            stage=ct.parts()
+            Compound([i.solid for i in stage]).WriteStep(os.path.join(q.step, "cstage.step"))
+            next(i.solid for i in stage if i.name=="Platen, C").WriteStep(
+                os.path.join(q.step, f"platen{2*plates.TABLE:g}.step"))
         Compound([i.solid for i in list_ if i.part == "magazine cover"]).WriteStep(
             os.path.join(q.step, "magazine.step"))
         for name in SHOWN[:8]:

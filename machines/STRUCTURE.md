@@ -66,16 +66,12 @@ left and right, are two weldments of their own that are bolted on.
 
 ## The tilting table and the bed it swings in
 
-- **The table is 340 mm across** (it was 200). The machine did not get wider: the motors of the A
-  axis moved out under the overhang of the side walls, and the bed in front of the walls opened from
-  368 to 488 mm. A part 350 mm across and 400 mm high swings free between A-110 and A30, and Y
-  reaches its edge all round as C turns (X stops 10 mm short of it). How high it can be in practice
-  depends on the tool: Z has 370 mm for both.
+- **The table is 260 mm across.** See the [workholding and encoder layout](FITS.md#fixture-and-scale). Verify each workpiece and fixture through tilt with the head retracted.
 - **Twin 6:1 belts** replace the two direct A motors. See [the current cartridge, clamp and drive study](TRUNNION.md)
   for the revised envelope and stiffness. Other results on this page describe the earlier frame.
 - **Ring encoders**: RESA30 of 115 mm on A and 255 mm on C. Renishaw's data sheet gives +/-6.8 and +/-3.6
   arc seconds as typical once installed, and speeds far above ours. At the edge of the table that is
-  5.6 and 3 um. A ring of 150 mm on A would give +/-5.5, if its hood grew with it.
+  4.3 and 2.3 um. A ring of 150 mm on A would give +/-5.5, if its hood grew with it.
 - **Beside a bought table**: Detron's DTFS-170P, also with torque motors, has a face of 170 mm, turns at
   250 rpm, indexes within 20 and 30 arc seconds, takes 30 kg and clamps with air: 230 Nm on the
   table and 400 Nm on the tilt, if its list is read in that order. The new design has two indexing clamps on A. C still has no clamp.

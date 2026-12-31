@@ -8,15 +8,15 @@
 
 | Dry state | Gantry Y | kg | X | Y | Z |
 |---|---:|---:|---:|---:|---:|
-| Installed, 60 kg magazine load | 0 | 2,545.22 | 1.88 | 284.70 | 9.20 |
-| Same, parked forward | −190 | 2,545.22 | 1.88 | 255.91 | 9.20 |
-| Transport, no feet, conveyor or tools | −190 | 2,379.70 | 1.56 | 224.67 | 20.44 |
-| Transport, neutral | 0 | 2,379.70 | 1.56 | 255.46 | 20.44 |
-| Transport, rear | 240 | 2,379.70 | 1.56 | 294.35 | 20.44 |
+| Installed, 60 kg magazine load | 0 | 2,537.32 | 1.90 | 285.58 | 9.26 |
+| Same, parked forward | −190 | 2,537.32 | 1.90 | 256.71 | 9.26 |
+| Transport, no feet, conveyor or tools | −190 | 2,371.80 | 1.58 | 225.42 | 20.54 |
+| Transport, neutral | 0 | 2,371.80 | 1.58 | 256.31 | 20.54 |
+| Transport, rear | 240 | 2,371.80 | 1.58 | 295.33 | 20.54 |
 
 These are calculation results, not weighing tolerances. X and Z are at model zero and A is flat. The [mass ledger](mass_budget.csv) includes the 700 kg bed, nominal 98 litres of mineral fill across the upper and lower side boxes at 2,350 kg/m³, spindle, rotary assembly, covers, tool changer, electrics and auxiliaries. It uses solid volumes, estimated purchased masses and 166 kg of allowances. Replace allowances with individual checked items as the BOM matures. Excludes workholding, stock, liquid inventory, external tank, restraints and shipping pallet. STEP models use nominal thread envelopes. Do not infer gross weight from part volumes alone.
 
-Moving Y from zero to −190 moves the transport CG forward 30.8 mm. With the assumed vertical fork face at Y −570, the horizontal load centre is **794.7 mm**. At 500 mm spacing, a rigid static estimate gives left/right shares of 49.69/50.31%. Extra stand-off between truck and machine increases that distance. Measure it at the actual fork face, including any stand-off. The Z coordinate is 510 mm above the loaded contact plane.
+Moving Y from zero to −190 moves the transport CG forward 30.9 mm. With the assumed vertical fork face at Y −570, the horizontal load centre is **795.4 mm**. At 500 mm spacing, a rigid static estimate gives left/right shares of 49.68/50.32%. Extra stand-off between truck and machine increases that distance. Measure it at the actual fork face, including any stand-off. The Z coordinate is 510 mm above the loaded contact plane.
 
 ## Front entry and load path
 
@@ -39,7 +39,7 @@ The rear conveyor rolls between the pockets on twelve load tyres with eight side
 
 These are loose compression supports. The pilot locates the shoe. It provides no positive attachment against uplift. The flat discs require level bearing surfaces. Provide independent restraint or anchoring designed for the site. Handle loose feet separately in the transport configuration under an engineered support and restraint plan. No person should work beneath an unsupported machine.
 
-The [18 equilibrium checks](foot_loads.csv) include Y −200, 0 and +240, full or empty magazine, six equal-height springs, corners only and both middle feet 10 µm low. The assumed rate is 917 N/µm per annulus. Peak reaction is 6.09 kN level and **8.19 kN** with the middle pair unloaded. At that extreme the gross floor pressure is 0.72 MPa, mean shoe bearing stress 1.40 MPa and direct compression on an assumed Ø32 thread core 10.2 MPa. These averages exclude uneven slab contact, bending, thread stripping, cutting dynamics and seismic loads. Verify all six contact loads and machine twist after locking and again after settlement. Establish torques from the selected thread finish, friction and tests.
+The [18 equilibrium checks](foot_loads.csv) include Y −200, 0 and +240, full or empty magazine, six equal-height springs, corners only and both middle feet 10 µm low. The assumed rate is 917 N/µm per annulus. Peak reaction is 6.09 kN level and **8.17 kN** with the middle pair unloaded. At that extreme the gross floor pressure is 0.72 MPa, mean shoe bearing stress 1.40 MPa and direct compression on an assumed Ø32 thread core 10.2 MPa. These averages exclude uneven slab contact, bending, thread stripping, cutting dynamics and seismic loads. Verify all six contact loads and machine twist after locking and again after settlement. Establish torques from the selected thread finish, friction and tests.
 
 ## Weld map and sequence for fabrication review
 

@@ -26,6 +26,8 @@ def quadratic(case):
     cfg = dict(ms.DESIGN, projecting=case.startswith("nose"), indexed=True)
     if case in ("compact","compactxl","d260"):
         cfg["platter_radius"]=130 if case=="d260" else 125
+    else:
+        cfg["platter_radius"]=170  # historical nose/XL comparison
     ng.SetNumThreads(4)
     with ng.TaskManager():
         r = ms.solve(cfg, size=42, quiet=True, study_support=support, static_study=study)
@@ -71,10 +73,10 @@ def publish():
     ref = json.loads((web/"trunnion_results.json").read_text())
     shaft = spindle_cases()
     rows = []
-    for case,title in [("stock","Current"),("compact","250 mm"),("d260","260 mm"),
-                       ("nose","Projecting"),("stockxl","Current + XL"),("compactxl","250 mm + XL"),
-                       ("nosexl","Projecting + XL")]:
-        frame = ref["clamped"]["120"] if case=="stock" else quadratic(case)
+    for case,title in [("stock","260 mm current"),("compact","250 mm"),("legacy","340 mm reference"),
+                       ("nose","340 projecting"),("stockxl","340 mm + XL"),("compactxl","250 mm + XL"),
+                       ("nosexl","340 projecting + XL")]:
+        frame = ref["clamped"]["120"] if case=="stock" else [16.135,17.821,37.941] if case=="legacy" else quadratic(case)
         def combined(name):
             s = shaft[name]
             return 1/(1/np.array(frame)+1/np.array([s["side"],s["side"],s["along"]]))
@@ -97,8 +99,8 @@ def publish():
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
         <tbody>""" + "\n".join(rows) + """</tbody>
       </table>
-      <p>Size trials use the original ram. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
-      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates """+gpu[0]+" current, "+gpu[1]+" projecting and "+gpu[2]+" projecting with XL and "+gpu[3]+""" with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <p>Size trials use the original ram. Both models use a solid 30 mm disc and distributed reaction. Fixture and screw compliance are excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates """+gpu[0]+" current, "+gpu[1]+" projecting (340 mm) and "+gpu[2]+" projecting with XL and "+gpu[3]+""" with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       """
     for name in ("frame.html","sim.html"):
         page=web/name

@@ -82,7 +82,13 @@ def triplets(i):
     return (i[:,None]*3+np.arange(3)).ravel()
 
 
+def require_export(root):
+    if (root/'export.pending').exists():
+        raise RuntimeError(f"Finish or rerun parent export for {root} before preparing or solving")
+
+
 def prepare(root,h):
+    require_export(root)
     mesh=np.load(root/'mesh.npz')
     xyz,faces=mesh['xyz'],mesh['faces']
     jobs=[]
@@ -185,8 +191,24 @@ def response(w,p,z,static):
                 limit=float(f[-1]),peak=f[j].tolist(),dynamic=(.001/abs(flex[j,np.arange(3)])).tolist())
 
 
+def check_trace(root,jobs):
+    # A stale trace can have a tiny residual while tying the voxel patches to
+    # unrelated nodes after a remesh. Check all three global DOF components.
+    require_export(root)
+    xyz=np.load(root/'mesh.npz')['xyz']
+    for job in jobs:
+        with np.load(root/job/'index.npz') as ids:
+            d=ids['d'].reshape(-1,3)
+            idx=d[:,0]
+            if (np.any(idx<0) or np.any(idx>=len(xyz))
+                    or not np.array_equal(d,idx[:,None]+len(xyz)*np.arange(3))
+                    or not np.array_equal(xyz[idx],ids['edge'])):
+                raise ValueError(f"Mesh changed for {root/job}. Repeat prepare and WebGPU extension.")
+
+
 def solve(root,h,trial,check):
     jobs=json.loads((root/f'jobs{h}.json').read_text())
+    check_trace(root,jobs)
     parts=[Patch(root/s,2. if trial=='local' else 1.) for s in jobs]
     print("WebGPU worst Kii H + Kib",max(p.residual for p in parts),flush=True)
     parent=np.load(root/'mesh.npz')['F']
@@ -196,6 +218,8 @@ def solve(root,h,trial,check):
     F[:nc]=parent
     read=lambda key:sp.load_npz(root/(key+'.npz'))
     K0,M0,L0=map(read,['K','M','loss'])
+    if any(op.shape!=(nc,nc) for op in (K0,M0,L0)):
+        raise ValueError(f"Inconsistent parent matrices for {root}. Repeat parent export.")
     keys=['x','y','z','c']
     changes={k:read(k) for k in keys}
     if trial=='yrtc':

@@ -26,7 +26,16 @@ def check():
         if min(min(hi[i],h[i])-max(lo[i],l[i]) for i in range(3))<1e-4:
             return
         tests += 1
-        volume = (x.solid*y.solid).mass
+        common = x.solid*y.solid
+        if (x.name,y.name)==("Foot stud","Seat"):
+            # The cut list shows the tapping drill. Only the M12 thread
+            # annulus within the specified 18 mm engagement may overlap.
+            for sign in (-1,1):
+                for u,v in p.A_FEET:
+                    if abs(x.solid.center[0]-sign*u)<.01 and abs(x.solid.center[1]-v)<.01:
+                        thread=p.rod("z",(sign*u,v),6,-108,-90)-p.rod("z",(sign*u,v),5.1,-109,-89)
+                        common -= thread
+        volume = common.mass
         if volume>1e-3:
             print(x.name,y.name,round(volume,2),flush=True)
             errors.append((x.name,y.name))

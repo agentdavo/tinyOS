@@ -165,17 +165,18 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
           <option value="projecting">Trial · projecting pack</option>
         </select></label>
         <label>Platter <select id="gapSize">
-          <option value="340">340 mm (current)</option>
-          <option value="260">260 mm trial</option>
+          <option value="260">260 mm (current)</option>
+          <option value="340">340 mm reference</option>
           <option value="250">250 mm trial</option>
         </select></label>
-        <p class="note">These choices change the live section and bounds only. The 3D model and program stay on the current hardware. Gold shows the encoder envelope.</p>
+        <p class="note">These choices change the live section and bounds only. The 3D model and program stay on the current hardware. Gold shows the RESA30 scale and fixed reader support. The 260 mm face has 20 M8 fixture holes and two locating bores. T18 requires a 16 mm bore with 13.5 mm across the flats.</p>
         <svg viewBox="-225 -275 450 320" style="width:100%;background:#edf2f3;border-radius:6px" role="img" aria-label="Side elevation of Z rail, spindle, tilted platter and stepped fixture">
           <g transform="scale(1,-1)">
             <g id="gapTable">
-              <rect id="gapPlatter" x="-170" y="-30" width="340" height="30" fill="#557586"/>
-              <path fill="#b08e44" d="M-127.5 -30h10v-12h-10zM117.5 -30h10v-12h-10z"/>
+              <rect id="gapPlatter" x="-130" y="-30" width="260" height="30" fill="#557586"/>
+              <path fill="#b08e44" d="M-127.4 -30h16.4v-16h-16.4zM111 -30h16.4v-16h-16.4zM-36 -33h72v-76h-72z"/>
               <path id="gapFixture" fill="#9b805d"/>
+              <path fill="#475968" d="M-11 118h22v4h-4.5v8h-13v-8H-11z"/>
               <rect id="gapBlank" x="-22" width="44" height="4" fill="#067461"/>
             </g>
             <g id="gapHead">
@@ -314,7 +315,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
     <p class="note">A twist above assumes both ends share torque equally when indexed. Preview only. No hardware commands.</p>
     <h3>Static stiffness · PSC 40</h3>
     <p class="note">Reinforced cradle and one-piece saddle · 4 SPS20LR blocks · 370 mm Z travel. A at zero, force and reaction at 120 mm, no cutter flex.</p>
-    <script id="aRates" type="application/json">{"released": [11.921648, 9.156896], "clamped": [13.594948, 14.772524]}</script>
+    <script id="aRates" type="application/json">{"released": [11.976587, 9.189648], "clamped": [13.666581, 14.856942]}</script>
     <p id="aStiffness"></p>
     <details>
       <summary>Spindle and C bearing trials at 120 mm</summary>
@@ -322,16 +323,16 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
       <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
       <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
-        <tbody><tr><td>Current</td><td>13.59 / 14.77</td><td>13.80 / 15.01</td></tr>
+        <tbody><tr><td>260 mm current</td><td>13.67 / 14.86</td><td>13.87 / 15.10</td></tr>
 <tr><td>250 mm</td><td>13.67 / 14.87</td><td>13.88 / 15.11</td></tr>
-<tr><td>260 mm</td><td>13.67 / 14.86</td><td>13.87 / 15.10</td></tr>
-<tr><td>Projecting</td><td>10.80 / 10.77</td><td>10.92 / 10.90</td></tr>
-<tr><td>Current + XL</td><td>14.64 / 16.03</td><td>14.88 / 16.31</td></tr>
+<tr><td>340 mm reference</td><td>13.59 / 14.77</td><td>13.80 / 15.01</td></tr>
+<tr><td>340 projecting</td><td>10.80 / 10.77</td><td>10.92 / 10.90</td></tr>
+<tr><td>340 mm + XL</td><td>14.64 / 16.03</td><td>14.88 / 16.31</td></tr>
 <tr><td>250 mm + XL</td><td>14.73 / 16.13</td><td>14.97 / 16.42</td></tr>
-<tr><td>Projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
+<tr><td>340 projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
       </table>
-      <p>Size trials use the original ram. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
-      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 15.77 / 16.52 current, 12.74 / 12.53 projecting and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <p>Size trials use the original ram. Both models use a solid 30 mm disc and distributed reaction. Fixture and screw compliance are excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 15.80 / 16.55 current, 12.74 / 12.53 projecting (340 mm) and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       <!-- /nose-results -->
       <p class="note"><a href="frame.html?show=ram&amp;apart=20#rail-study">Bearing section and fit checks</a></p>
     </details>
