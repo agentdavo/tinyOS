@@ -49,7 +49,7 @@ const AXES = ["x", "y", "z", "a", "c"];
 
 // Runs `lines` with a pause behind line k, and again from line k + 1 on a machine that
 // does something else. What differs, or "" if nothing does.
-async function compare(lines, k, setup, before = "") {
+async function compare(lines, k, setup, before = "", reference = null) {
   const text = [...lines.slice(0, k), "M0", "M0", ...lines.slice(k)].join("\n") + "\nM30\n";
   const look = (os) => {
     const s = os.state(), got = { ...modes(os), tool_held: s.tool_held, lock_ring: s.lock_ring };
@@ -59,12 +59,14 @@ async function compare(lines, k, setup, before = "") {
     return got;
   };
   // Both somewhere else first, but with the same tool.
-  const a = await machine();
-  if (setup) setup(a);
-  run(a, "G90 G54 G0 X-50 Y60\nT2 M6");
-  if (!a.loadProgram(text)) throw new Error("program not loaded");
+  const a = reference || await machine();
+  if (!reference) {
+    if (setup) setup(a);
+    run(a, "G90 G54 G0 X-50 Y60\nT2 M6");
+    if (!a.loadProgram(text)) throw new Error("program not loaded");
+  }
   a.start();
-  let s = follow(a);
+  let s = follow(a, null, reference ? 1300 : 600);
   if (s.program_state !== PAUSED) return `the run itself: state ${s.program_state} ${a.faultText()}`;
   a.step(200);
   const want = look(a);
@@ -266,14 +268,33 @@ const parts = {
     }
   },
   // In the middle of the demos. The tools are measured there, so they are here as well.
-  async demo(name = "demo_millturn.ngc", at = [13, 31, 49, 59], before = [21, 24, 13, 4].map((t) => `T${t} M6\nM37\n`).join("")) {
+  async demo(name = "demo_millturn.ngc", at = ["G0 X50 Y0", "G0 X33\nG1 Z-15.8", "G0 X26", "(--- six holes on the shoulder ---)"], before = [21, 24, 13, 4].map((t) => `T${t} M6\nM37\n`).join("")) {
     const lines = fs.readFileSync(path.join(root, "machines", name), "utf8").split(/\r?\n/);
+    // Locate the original cut stages even if the number of roughing passes changes.
+    // The light-duty cycle takes ~1100 s. Run one reference per group, pausing at
+    // each checkpoint. Each restart still uses a fresh machine and original prefix.
+    let reference = null;
+    if (name === "demo_millturn.ngc") {
+      const marked = [...lines];
+      let last = 0;
+      at = at.map((marker) => {
+        const block = marker.split("\n");
+        const i = lines.findIndex((_, j) => j >= last && block.every((line, offset) => lines[j + offset] === line));
+        if (i < 0) throw new Error("Missing mill-turn checkpoint " + marker);
+        last = i + block.length;
+        marked[last - 1] += "\nM0";
+        return last;
+      });
+      reference = await machine();
+      run(reference, "G90 G54 G0 X-50 Y60\nT2 M6");
+      if (!reference.loadProgram(marked.join("\n"))) throw new Error("program not loaded");
+    }
     for (const k of at) {
-      const off = await compare(lines, k, null, before);
+      const off = await compare(lines, k, null, before, reference);
       check(`${name}, behind line ${k}: ${lines[k - 1]}`, off === "", off);
     }
   },
-  demo2: () => parts.demo(undefined, [71, 87, 101]),
+  demo2: () => parts.demo(undefined, ["G0 C60", "M9", "G0 C210"]),
   demo5: () => parts.demo("demo_5axis.ngc", [6, 14, 25, 40, 55, 70, 85], ""),
   async codes() {
     const setup = (os) => {
