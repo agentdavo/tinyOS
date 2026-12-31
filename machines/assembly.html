@@ -34,7 +34,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <nav><a href="interfaces.html">Spindle and Y joints</a><a href="carousel_study.html">Upright carousel</a><a href="frame.html?show=supports&amp;apart=48">Frame</a><a href="voxel.html?part=bed-bay">Local voxel solver</a><a href="bed_modes.html">Pocket study</a><a href="sim.html">Simulator</a><a href="ASSEMBLY.md">Method</a></nav>
 <h1>Whole-machine dynamics</h1>
 <small id="version" data-version="">Local study</small>
-<p>Current design · twelve compliant flange pads, ribbed Y nut housings and centred foot spines. Older comparisons assume a bonded housing and ideal nut plates. <a href="interfaces.html">Check mounting compliance and access</a> before using the stiffness results.</p>
+<p><a href="#fork-study">500 mm integrated fork bed and 120 mm stiffness study</a> · twelve compliant flange pads, ribbed Y nut housings and centred foot spines. Older comparisons assume a bonded housing and ideal nut plates. <a href="interfaces.html">Check mounting compliance and access</a> before using the stiffness results.</p>
 <p class="muted">Spindle to workpiece · centred X and Y · A at 0° · six elastic supports · 36 structural modes per case</p>
 <main>
 <aside>
@@ -45,7 +45,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <label>Force N<input type="number" id="force" value="100" min="-5000" max="5000"></label>
 <label class="wide">Study<select id="study"><option value="mode">Free mode · normalised</option><option value="frequency">Harmonic load</option><option value="static">Static + gravity + heat</option></select></label>
 <label class="wide" id="modeRow">Mode<select id="mode"></select></label>
-<label class="wide">Frequency Hz<input type="number" min="0" max="2000" id="frequency" step=".1" value="50.4"></label>
+<label class="wide">Frequency Hz<input type="number" min="0" max="2000" id="frequency" step=".1" value="137.5"></label>
 <label>Spindle rpm<input id="rpm" type="number" min="0" max="60000" value="216"></label>
 <label>Edges per rev<input id="edges" type="number" min="1" max="100" value="14"></label>
 <label>Harmonic<input id="order" type="number" min="1" max="20" value="1"></label>
@@ -97,6 +97,15 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </section>
 <section><h2 id="energyTitle">Strain energy</h2><div id="energy"></div><p id="decay" class="muted"></p></section>
 </div>
+<section class="wide" id="fork-study">
+<h2>Where to stiffen the machine at 120 mm</h2>
+<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.84 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 23.56 / 17.69 µm per kN from the complete load path.</p>
+<div class="scroll"><table><thead><tr><th>Quadratic static model</th><th>Frame X / Y, N/µm</th><th>With PSC 40, N/µm</th><th>Above 50 µm/kN, X / Y</th></tr></thead>
+<tbody><tr><td>Current fork bed</td><td>16.14 / 17.82</td><td>13.595 / 14.773</td><td>23.56 / 17.69</td></tr>
+<tr><td>Double X and Y drive, C bearing and Z guide stiffness</td><td>19.54 / 22.04</td><td>15.93 / 17.56</td><td>12.76 / 6.94</td></tr></tbody></table></div>
+<p class="muted">The second row is a sensitivity test. It leaves steel geometry, shaft compliance and the released case unchanged. The plot above always uses the selected assembly.</p>
+<p>The 2 mm voxel study points to the cradle under X load and the carriage under Y load. Both also load the spindle nose. Compare the <a href="fork_hotspots.csv" download>stress and rotation coordinates</a> with the <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FORK_RESPONSE.md">component budget and support trials</a>. The local fields inherit displacement at tile boundaries.</p>
+</section>
 <section class="wide"><h2>Spindle and edge-passing harmonics</h2>
 <p class="muted">Uses spindle rpm and edge count above. Each row assumes a separate 10 N sinusoidal force along the selected axis. Select a frequency to inspect the field with the force input above. Actual harmonic amplitudes require measurement.</p>
 <div class="scroll"><table><thead><tr><th>Source</th><th>Frequency Hz</th><th>Nearest mode Hz</th><th>Gap Hz</th><th>µm/kN</th><th>µm at 10 N</th></tr></thead><tbody id="orders"></tbody></table></div></section>

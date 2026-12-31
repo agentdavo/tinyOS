@@ -131,7 +131,7 @@ def solve(case, count=36):
             return {name: value/norm for name,value in shares.items()}
 
         result = dict(case=case, lift=lift, kg=kg, size=size, dofs=V.ndof, elements=mesh.ne,
-                      static=static.tolist(), heights=heights, modes=[], parts=[distribution(answers[i],static[i,i]/1000) for i in range(3)])
+                      bed=d.get('stock_bed','legacy'), static=static.tolist(), heights=heights, modes=[], parts=[distribution(answers[i],static[i,i]/1000) for i in range(3)])
         participation = (F[:3] @ modes).T
         residual = static[:,:3] - (participation.T*(1000/w))@participation
         assert np.linalg.eigvalsh(residual).min() > -1e-7

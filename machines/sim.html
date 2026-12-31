@@ -250,14 +250,20 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
   </div>
   <div>
     <h2>Chassis response</h2>
-    <p class="note">The cutting demo uses the indexed nine-bay response and its own spindle spring. <a href="assembly.html">Study the reinforced 20 mm sides, 24 mm rail plate and R20T structure</a>. <a href="interfaces.html">Inspect the spindle flange and ribbed Y nut carriers</a>. See <a href="frame.html#tilt">twin-drive static results</a> for the reinforced cradle and saddle.</p>
+    <p class="note">The cutting demo uses the indexed nine-bay response and its own spindle spring. <a href="assembly.html">Explore the 500 mm fork bed and 36 structural modes</a>. <a href="interfaces.html">Inspect the spindle flange and ribbed Y nut carriers</a>. See <a href="frame.html#tilt">twin-drive static results</a> for the reinforced cradle and saddle.</p>
     <p class="note">Z uses four SPS20LR blocks on two 820 mm rails. <a href="frame.html">Frame and parts</a></p>
     <p class="note"><a href="carousel.html">28-pocket C4 magazine</a> · <a href="carousel.html#io">Changer I/O</a> · <a href="frame.html?show=service#feet">Y nut housings</a></p>
     <p class="note"><a href="frame.html#feet">Gantry bolt access</a> · Each centred Y foot has a 20 mm spine between two rows of M8 screws. Fit the four M10 carrier screws per side after torquing the feet.</p>
     <dl class="cut">
-      <dt>PSC 40 face</dt><dd id="responseStatic"></dd>
+      <dt>Static at 120 mm</dt><dd id="responseStatic"></dd>
       <dt>Peak response</dt><dd id="responsePeaks"></dd>
     </dl>
+    <label>A axis in plot
+      <select id="responseClamp">
+        <option value="mounted">Indexed</option>
+        <option value="free">Released</option>
+      </select>
+    </label>
     <label>Damping study
       <select id="responseDamping">
         <option value="1">Model estimate</option>
@@ -268,7 +274,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
     <canvas id="responsePlot" width="600" height="324" style="width:100%;height:auto;display:block;margin:9px 0" role="img" aria-label="Frame displacement per newton in X and Y against excitation frequency, with rotation and tooth pass orders"></canvas>
     <p id="responseOrder"></p>
     <p class="note" id="responseText"></p>
-    <p class="note">The static target is 20 N/µm in X and Y at the spindle face. The plot predicts frame motion at centre travel and Z zero with no added mass. The damping selector changes only the plot.</p>
+    <p class="note"><a href="assembly.html#fork-study">The 20 N/µm goal</a> applies to X and Y at 120 mm. Static values include the PSC 40 spring and use the quadratic solve. The plot uses the linear frame model alone. These controls do not change the cutting demo.</p>
     <p class="note"><a href="frame.html#damper">Compare a 4 kg tuned damper with 10 kg of fixed steel</a></p>
   </div>
   <div>

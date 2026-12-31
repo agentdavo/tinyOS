@@ -3,6 +3,8 @@
 const assert=require("node:assert/strict");
 const A=require("../machines/assembly"),G=require("../machines/assembly_grid");
 const study=require("../machines/assembly_data"),shaft=study.reference.psc40;
+const H=require("../machines/sim_harmonics"),chassis=require("../machines/sim_response");
+const staticResults=require("../machines/trunnion_results.json");
 const approx=(v,expected,tol=1e-5)=>assert.ok(Math.abs(v-expected)<=tol, v+" expected "+expected);
 assert.deepEqual(study.rows.map(r=>r.case),["mounted","free","full","released","upper","lower","empty","r15","fine","raised","trial","solid","even"]);
 for(const r of study.rows){
@@ -16,6 +18,23 @@ for(const r of study.rows){
   }
   for(const axis of [0,1,2]){
     const model=A.model(r,axis,shaft);
+    if(r.case==="mounted"||r.case==="free"){
+      const indexed=r.case==="mounted", fit=indexed?chassis:chassis.released;
+      assert.equal(r.bed,"pad500");
+      assert.equal(fit.bed,r.bed);
+      assert.equal(fit.state,r.case);
+      assert.equal(fit.height,120);
+      assert.equal(fit.frequency.length,36);
+      assert.deepEqual(fit.quadratic,staticResults[indexed?"clamped":"released"]["120"]);
+      const frame=A.model(r,axis,{along:Infinity,side:Infinity});
+      const [hz,k]=fit.peaks[axis];
+      for(const f of [0,fit.frequency[0],hz,fit.limitHz]){
+        approx(1000*H.compliance(fit,f,axis),frame.at(f).value,1e-6);
+      }
+      approx(k,1000/frame.sweep().peak.value);
+      approx(H.compliance(fit,0,axis,2),1/fit.frame["xyz"[axis]],1e-9);
+      assert.equal(H.compliance(fit,fit.limitHz+1,axis),null);
+    }
     const staticValue=r.static[axis][axis]+1/(axis===2?shaft.along:shaft.side);
     approx(model.at(0).value,1000*staticValue);
     const {peak}=model.sweep();

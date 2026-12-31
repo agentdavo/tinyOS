@@ -3,7 +3,7 @@
 (()=>{
   const revision=new URL(document.currentScript.src).search;
   const $=id=>document.getElementById(id),num=id=>Number($(id).value);
-  const labels={mounted:"Nine bays · 20 mm sides · indexed",free:"Nine bays · 20 mm sides · A released",full:"12 mm · bonded reference",released:"12 mm · bonded · A released",empty:"R20T · empty",upper:"R20T · upper only",
+  const labels={mounted:"500 mm fork bed · indexed",free:"500 mm fork bed · A released",full:"12 mm · bonded reference",released:"12 mm · bonded · A released",empty:"R20T · empty",upper:"R20T · upper only",
     lower:"R20T · lower only",fine:"R20T · finer mesh",r15:"R15 · both levels",raised:"R20T · Z +185",trial:"Ram · upper ports",solid:"Ram · solid 15 mm",even:"16 mm · bonded reference"};
   const {rows,reference}=MillStudy,shaft=reference.psc40;
   const td=values=>values.map(v=>"<td>"+v+"</td>").join("");
@@ -44,7 +44,8 @@
     const offset=row.static.map(r=>thermal.reduce((s,x,i)=>s+x*r[3+i],0));
     $("drift").textContent=study==="static"?"Gravity and thermal drift XYZ "+offset.map(x=>fmt(x)).join(" / ")+
       " µm. With force "+offset.map((x,i)=>fmt(x+model.at(0).re[i]*num("force"))).join(" / ")+" µm.":"";
-    $("budget").textContent="20 N/µm static goal = 50 µm/kN. Current linear estimate "+fmt(model.at(0).value,1)+" µm/kN. A quadratic check is still needed for the nine-bay box.";
+    $("budget").textContent="20 N/µm static goal = 50 µm/kN. Current linear estimate "+fmt(model.at(0).value,1)+" µm/kN."+
+      (q?" Quadratic including PSC 40 = "+fmt(1000/q+1000/(axis===2?shaft.along:shaft.side),1)+" µm/kN.":" No separate quadratic result for this case.");
     const energy=study==="static"?row.parts[axis]:mode.energy;
     const ranked=Object.entries(energy).sort((a,b)=>b[1]-a[1]);
     $("energyTitle").textContent=study==="static"?"Static strain energy · force only":"Mode "+(mode.index+1)+" · strain energy";

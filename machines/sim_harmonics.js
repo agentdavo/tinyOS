@@ -25,24 +25,51 @@ const Harmonics = (() => {
     return new Map([...result].map(([n, label]) => [label, n * Math.abs(rpm) / 60]));
   }
 
-  function panel(model, root) {
+  // Locate the largest frame response in the retained band. Refine the
+  // strongest 0.05 Hz sample, including narrow lightly damped modes.
+  function peaks(model, scale = 1) {
+    return [0,1,2].map(i => {
+      let best=0, high=0;
+      const probe=f=>{
+        const c=compliance(model,f,i,scale);
+        if(c>high) { high=c; best=f; }
+        return c;
+      };
+      for(let k=0;k<=model.limitHz*20;k++) probe(k/20);
+      for(const f of model.frequency) if(f<=model.limitHz) probe(f);
+      let lo=Math.max(0,best-.05), hi=Math.min(model.limitHz,best+.05);
+      for(let k=0;k<24;k++) {
+        const d=(hi-lo)/3;
+        if(probe(lo+d)<probe(hi-d)) lo+=d; else hi-=d;
+      }
+      return [best,1/high];
+    });
+  }
+  function panel(indexed, root) {
     const get = id => root.querySelector('#' + id);
     const draw = get('responsePlot'), read = get('responseText');
     const colors = ['#006a78', '#ae4818'];
-    const k = axis => (1 / (1 / model.frame[axis] + 1 / model.psc40.side)).toFixed(2);
-    get('responseStatic').textContent = 'X ' + k('x') + '   Y ' + k('y') + ' N/µm';
-    get('responsePeaks').textContent = model.peaks.slice(0, 2).map(([f], i) => 'XY'[i] + ' ' + f.toFixed(1)).join('   ') + ' Hz';
     const context = draw.getContext('2d');
-    const width = 300, height = 162, x = f => 34 + 255 * f / model.limitHz;
-    const logMax = Math.ceil(Math.log10(Math.max(...model.peaks.slice(0,2).map(p => 2.1 / p[1])))*2)/2;
-    const y = v => 130 - 108 * Math.max(0, Math.min(1, (Math.log10(v) + 2) / (logMax + 2)));
+    const width = 300, height = 162;
+    let previous = '', settings = '', logMax;
     const line = (a,b,c,d,color) => {
       context.strokeStyle = color; context.beginPath(); context.moveTo(a,b); context.lineTo(c,d); context.stroke();
     };
-    let previous = '';
     return (rpm, teeth, turning) => {
       const scale = Number(get('responseDamping').value);
-      const key = [rpm, teeth, turning, scale].join('/');
+      const model = get('responseClamp').value === 'free' ? indexed.released : indexed;
+      const config = model.state + '/' + scale;
+      const key = [rpm, teeth, turning, config].join('/');
+      if (config !== settings) {
+        settings = config;
+        const peak = scale === 1 ? model.peaks : peaks(model, scale);
+        const k = i => (1 / (1 / model.quadratic[i] + 1 / model.psc40.side)).toFixed(2);
+        get('responseStatic').textContent = 'X ' + k(0) + '   Y ' + k(1) + ' N/\u00b5m';
+        get('responsePeaks').textContent = peak.slice(0,2).map(([f],i) => 'XY'[i]+' '+f.toFixed(1)).join('   ')+' Hz';
+        logMax = Math.ceil(Math.log10(Math.max(...peak.slice(0,2).map(p => 1.1/p[1])))*2)/2;
+      }
+      const x = f => 34 + 255 * f / model.limitHz;
+      const y = v => 130 - 108 * Math.max(0, Math.min(1, (Math.log10(v) + 2) / (logMax + 2)));
       if (key === previous) return;
       previous = key;
       const rates = orders(rpm, turning ? 0 : teeth);
@@ -89,6 +116,6 @@ const Harmonics = (() => {
         'All orders are above the modelled range.';
     };
   }
-  return { orders, compliance, panel };
+  return { orders, compliance, peaks, panel };
 })();
 if (typeof module !== "undefined") module.exports = Harmonics;
