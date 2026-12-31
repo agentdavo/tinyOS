@@ -8,8 +8,17 @@ import mill_trunnion as tr
 import mill_c_table as ct
 
 
-def check():
-    a, c = tr.parts(), ct.parts()
+def check(radius=p.TABLE):
+    a, c = tr.parts(), ct.parts(radius)
+    plate, = (part.solid for part in c if part.name=="Platen, C")
+    print("Platen diameter, kg, polar kg m^2",2*radius,plate.mass*7.85e-6,plate.inertia[2,2]*7.85e-12)
+    if radius!=p.TABLE:
+        for xy in ct.pitch(122.5,12,.5):
+            assert (plate*p.rod("z",xy,1.5,-31,-21)).mass<1e-4
+        print("Encoder thread ligament / outside ring reserve",radius-124,radius-127.5)
+        from pathlib import Path
+        Path("build").mkdir(exist_ok=True)
+        plate.WriteStep(f"build/platen{2*radius:g}.step")
     shop = p.Shop(True, True)
     p.cradle(shop, ms.DESIGN)
     ct.floor_bores(shop.pieces)
@@ -65,8 +74,8 @@ def check():
     # Rotational union of moving C components. Fill the fastener holes and include
     # bolt heads. All moving features lie inside these bodies of revolution.
     zones = [(0,24,-91,-69),(0,59.995,-69,-30),(60,79.5,-70,-30),
-             (0,79,-30,-16),(0,170,-16,0),(80,170,-24,-16),
-             (111,170,-30,-24),(119,127.5,-42,-30)]
+             (0,79,-30,-16),(0,radius,-16,0),(80,radius,-24,-16),
+             (111,radius,-30,-24),(117.5,127.5,-42,-30)]
     for ri,ro,z0,z1 in zones:
         sweep = p.rod("z",(0,0),ro,z0,z1)
         if ri:
@@ -92,4 +101,5 @@ def check():
 
 
 if __name__ == "__main__":
-    check()
+    for radius in (p.TABLE,125,130):
+        check(radius)

@@ -5,7 +5,7 @@
 const fs=require("node:fs"), path=require("node:path"), http=require("node:http");
 const cp=require("node:child_process"), os=require("node:os");
 const [pose,step]=process.argv.slice(2);
-if(!["mounted","free","nose"].includes(pose)||!["2","4"].includes(step))throw Error("Use mounted|free|nose 2|4");
+if(!["mounted","free","nose","compact"].includes(pose)||!["2","4"].includes(step))throw Error("Use mounted|free|nose|compact 2|4");
 const root=path.resolve("build/coupled",pose);
 const jobs=JSON.parse(fs.readFileSync(path.join(root,"jobs"+step+".json")));
 if(!jobs.every((s,i)=>s===step+"mm-"+i))throw Error("Bad job name");

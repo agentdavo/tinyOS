@@ -73,3 +73,14 @@ assert(Math.abs(174*Math.sin(theta))<170);
 assert(174*Math.cos(theta)<-25 && 174*Math.cos(theta)>-55);
 assert(Hob.platterGaps(-108,-70,-44,0,170,lift).rail<0);
 assert.equal(Hob.platterGaps(-90,-30,-44,0,170,lift).rail,3);
+
+for (const [radius,square,helical,short] of [[125,21,1603,1132],[130,19,1103,1102]]) {
+  const j=Hob.study(true,MATERIAL.steel,Hob.demo);
+  const gap=h=>Math.min(...Object.values(Hob.strokeGaps(j,h,radius)));
+  assert(Math.abs(Hob.platterGaps(-90,-91,5,19,radius).rail-square)<1e-6);
+  assert.equal(Math.floor(100*gap(116)),helical);
+  assert.equal(Math.floor(100*gap(100)),short);
+  // The encoder projects further behind the face than a solid 30 mm disc.
+  // At A -90 the shaft starts at Y122. The ring ends at Y67, the disc at Y55.
+  assert(Math.abs(Hob.platterGaps(-90,145,0,0,radius).shaft-55)<1e-6);
+}

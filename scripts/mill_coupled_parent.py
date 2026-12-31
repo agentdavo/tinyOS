@@ -40,6 +40,28 @@ def matrix(form):
     return a+sp.tril(a,-1).T if abs(a-a.T).max()>1e-9*abs(a).max() else a
 
 
+def balanced_load(mesh,V,form,v,xyz):
+    # Fit both resultants and the full moment vector on asymmetric faceted
+    # circles. Separate x/y normalisations leak torque when integral(x*y)!=0.
+    load=np.zeros((3,V.ndof))
+    for surface,sign in [("nose",1),("face",-1)]:
+        ds=ng.ds(surface)
+        basis=[ng.CF(1),ng.x,ng.y]
+        gram=np.array([[ng.Integrate(i*j*ds,mesh) for j in basis] for i in basis])
+        uniform,tx,ty=[sum(float(a)*b for a,b in zip(col,basis))
+                       for col in np.linalg.inv(gram).T]
+        for i in range(3):
+            pressure=sign*uniform*v[i]
+            if surface=="face" and i<2:
+                pressure+=120*(tx,ty)[i]*v[2]
+            applied=form(pressure*ds)
+            load[i]+=applied.FV().NumPy()
+    force=load.reshape(3,3,-1).transpose(0,2,1)
+    np.testing.assert_allclose(force.sum(1),0,atol=1e-9)
+    assert abs(np.cross(xyz,force).sum(1)).max()<1e-8
+    return load
+
+
 def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v,foot_term):
     root=OUT/state
     xyz=np.array([tuple(n.point) for n in mesh.vertices])
@@ -47,15 +69,7 @@ def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
     for k in (0,1,2):
         assert V.GetDofNrs(ng.NodeId(ng.VERTEX,k))==tuple(k+j*len(xyz) for j in range(3))
     faces=np.array([[n.nr for n in e.vertices] for e in mesh.Elements(ng.BND)])
-    load=np.stack([f.FV().NumPy() for f in ask])
-    ds=ng.ds("face")
-    for i,coord in enumerate((ng.x,ng.y)):
-        arm=coord-ng.Integrate(coord*ds,mesh)/ng.Integrate(ng.CF(1)*ds,mesh)
-        moment=form(120*arm*v[2]/ng.Integrate(arm*arm*ds,mesh)*ds)
-        load[i]+=moment.FV().NumPy()
-    force=load.reshape(3,3,-1).transpose(0,2,1)
-    np.testing.assert_allclose(force.sum(1),0,atol=1e-9)
-    assert abs(np.cross(xyz,force).sum(1)).max()<.05
+    load=balanced_load(mesh,V,form,v,xyz)
     root.mkdir(exist_ok=True,parents=True)
     (root/'ports.json').write_text(json.dumps(PORTS))
     np.savez(root/'mesh.npz',xyz=xyz,faces=faces,F=load.T)
@@ -89,9 +103,10 @@ def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("states",nargs="+",choices=["mounted","free","nose"])
+    parser.add_argument("states",nargs="+",choices=["mounted","free","nose","compact"])
     ng.SetNumThreads(4)
     with ng.TaskManager():
         for state in parser.parse_args().states:
-            ms.solve(dict(ms.DESIGN,indexed=state!="free",projecting=state=="nose"),size=48,quiet=True,
+            ms.solve(dict(ms.DESIGN,indexed=state!="free",projecting=state=="nose",
+                          platter_radius=125 if state=="compact" else ms.plates.TABLE),size=48,quiet=True,
                      study_support=cut,assembly=export)

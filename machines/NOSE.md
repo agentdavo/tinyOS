@@ -56,6 +56,7 @@ The trial uses nominal stock sections, an equivalent spindle body, distributed j
 Use the existing numerical environment and WebGPU runner. The reference 120 mm matrix is in trunnion_results.json. The report refreshes the marked tables in both viewers.
 
 ```sh
+python scripts/mill_coupled_load_test.py
 python scripts/mill_coupled_parent.py mounted nose
 python scripts/mill_coupled.py prepare mounted 2
 node scripts/mill_coupled_gpu.js mounted 2
@@ -67,10 +68,42 @@ python scripts/mill_coupled.py solve nose 2 --trial yrtc
 python scripts/mill_nose.py stockxl
 python scripts/mill_nose.py nose
 python scripts/mill_nose.py nosexl
-python scripts/mill_nose.py report
 python scripts/mill_mount_review.py
 python scripts/mill_z_access.py
 python scripts/mill_fit_check.py
 node scripts/sim_hob_test.js
 node scripts/wasm_hob_demo_test.js --full
+```
+
+## Smaller platter, original head
+
+The two smaller CAD trials keep the ZKLDF120 and the current Ø76 eight-screw platen joint. They change the face radius and reserve twelve provisional M3 × 9 tapped lengths for the encoder. [Ø250 plate](cad/platen250.step) and [Ø260 plate](cad/platen260.step) are envelope studies. They omit face slots, actual screw counterforms, ring register, readhead, sealing and workholding details. Keep the current production geometry until those checks close.
+
+| Platter | Steel plate kg | Plate polar inertia kg·m² | Rail bound at −90° | Helical minimum, 116 mm centre | Helical minimum, 100 mm centre |
+|---|---:|---:|---:|---:|---:|
+| Ø340 | 17.92 | 0.2932 | 19 mm | 8.58 mm | Overlap |
+| Ø260 | 9.04 | 0.0898 | 19 mm | 11.03 mm | 11.02 mm |
+| Ø250 | 8.10 | 0.0745 | 21 mm | 16.03 mm | 11.32 mm |
+
+The quadratic model with the 25° shaft gives X / Y of 13.67 / 14.86 N/µm at Ø260 and 13.67 / 14.87 at Ø250. The coupled Ø250 model gives 15.79 / 16.50 with shaft versus 15.77 / 16.52 at Ø340. Its first two frame modes are 69.37 / 73.35 Hz versus 69.46 / 73.43 Hz. Treat those shifts as unresolved. The smaller platter does not get the machine to 20 N/µm.
+
+The smaller face only helps when the outer edge is the limiting feature. At −90° the 116 mm setup already clears the platter horizontally. The −93.45° helix puts the rim closer. The 100 mm centre is a geometric comparison only. The existing fixture remains 116 mm to the work centre. The original ram at minimum Z puts its rail ends at Z122. Even Ø250 reaches Z150 at −90°, so arbitrary moves can still collide.
+
+The [Renishaw RESOLUTE installation guide, RESA30 A section p. 11](https://www.renishaw.com/resourcecentre/download/installation-guide-resolute-resa-and-rexa-absolute-angle-encoders--129987?userLanguage=en#page=11) gives 254.40–254.80 OD, 235.00–235.06 ID and twelve holes on a 245 pitch circle. With M3 threads, the remaining radial wall is only (250 − 245 − 3)/2 = 1 mm. The ring projects up to 2.4 mm. Ø260 leaves 6 mm of wall and 2.6 mm of nominal radial cover at maximum ring OD. Ø229 has a 209 mm bore and would intersect the current stationary envelope. A change of ring also requires checking readhead compatibility.
+
+Prefer Ø260 for further packaging if a 40 mm reduction in usable radius is acceptable. Relative to the Ø340 blank, it removes 8.88 kg and 69% of the plate inertia. Reflect the actual workpiece, fixture, hub and motor inertia into the C drive before retuning. The complete-turn test includes a conservative Ø255 × 12 ring volume. A stationary readhead needs space outside it. The live viewer compares the projections without resizing the 3D machine or changing any travel limits.
+
+The compact coupled export fits a linear pressure field on each faceted end to impose zero resultant force and moment, including the cross term between X and Y. A moment check rejected the earlier independently normalised fields on this mesh. The previous reference runs used a 0.05 N mm equilibrium tolerance per newton, tightened to 1e-8 on re-export. Compare the stiffness rows at the same 120 mm reaction height. Both methods represent the platter as a 30 mm solid disc, spread reactions over its face and omit the individual screws, reliefs and slots. Changing the disc changes that load distribution as well. Small differences between results do not resolve real changes in chuck stiffness. Plate mass and inertia above come from the stepped CAD solid instead. For a same-fixture comparison, test the actual clamp pattern and work diameter under reversing loads.
+
+Run these additional cases before generating the viewer tables.
+
+```sh
+python scripts/mill_coupled_parent.py compact
+python scripts/mill_coupled.py prepare compact 2
+node scripts/mill_coupled_gpu.js compact 2
+python scripts/mill_coupled.py solve compact 2 --check
+python scripts/mill_nose.py compact
+python scripts/mill_nose.py compactxl
+python scripts/mill_nose.py d260
+python scripts/mill_nose.py report
 ```

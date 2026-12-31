@@ -189,7 +189,7 @@ def build(d, bare=False):
         made["cradle"] += (hub(65,248,270) + hub(45,270,STUB-4)) - hub(20,247,STUB)
     parts = {n: ([q], WELDED) for n, q in made.items()}
     parts.update({"spindle": ([spindle], (STEEL[0], STEEL[1], heavy) + tuple(STEEL[3:])), "zmotor": ([zmotor], (70e3, 0.3, 2.3 / 1000 / (59 * 59 * 148), 20e-6, 0.01)),
-                  "table": ([rod("z", (0, 0), plates.TABLE, -30, 0)], STEEL)})
+                  "table": ([rod("z", (0, 0), d.get("platter_radius",plates.TABLE), -30, 0)], STEEL)})
     if fill:
         parts["filling"] = (fill, (d.get('mineral_E', MINERAL[0]), *MINERAL[1:]))
     for s, name in ((-1, "railL"), (1, "railR")):

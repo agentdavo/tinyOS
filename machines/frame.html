@@ -176,18 +176,38 @@
         <tr><td>Helical · A −93.45°</td><td>8.58 / 8.58</td><td>46.89 / 29.08</td></tr>
       </tbody></table>
       <p>At A −90° and Z −44, the raised rail has only 3 mm guaranteed vertically. Index with the head retracted. These bounds exclude tools, clamps, hoses and guards. <a href="sim.html#demo=hob_helix&amp;view=hob&amp;run=1&amp;speed=10">Compare sections during the helical demo</a></p>
+      <h3>Smaller platter on the current ram</h3>
+      <p>Both trials retain the 30 mm stock, ZKLDF120, C4 spindle and 116 mm work centre. The last two columns give minimum projected head clearance in mm. Click a trial size for its STEP envelope.</p>
+      <table><thead><tr><th>Face</th><th>Plate kg</th><th>kg·m²</th><th>−90°</th><th>Helical</th></tr></thead><tbody>
+        <tr><td>340</td><td>17.92</td><td>0.293</td><td>19</td><td>8.58</td></tr>
+        <tr><td><a href="cad/platen260.step">260</a></td><td>9.04</td><td>0.090</td><td>19</td><td>11.03</td></tr>
+        <tr><td><a href="cad/platen250.step">250</a></td><td>8.10</td><td>0.074</td><td>21</td><td>16.03</td></tr>
+      </tbody></table>
+      <svg viewBox="0 0 440 132" role="img" aria-label="Outer edge sections at equal scale. A 250 mm face leaves one millimetre outside the M3 thread. A 260 mm face leaves six." style="display:block;width:100%;background:#edf2f3;margin-top:8px">
+        <g fill="#18354a" font-size="13" text-anchor="middle">
+          <text x="110" y="18">250 mm · 1 mm web</text><text x="330" y="18">260 mm · 6 mm web</text>
+          <text x="220" y="124">Gold · RESA30 ring envelope / dark · M3 thread</text>
+        </g>
+        <g fill="#8798a2"><path d="M28 29H148V80H64V56H28Z M248 29H398V80H284V56H248Z"/></g>
+        <path fill="#b08e44" d="M103 80h60v22h-60z M323 80h60v22h-60z"/>
+        <path fill="#254255" d="M124 35h18v45h-18z M344 35h18v45h-18z"/>
+      </svg>
+      <p>For the existing encoder, prefer 260 mm. The 250 mm face leaves the ring projecting by up to 2.4 mm radially. Plate inertia excludes hub, fixture and load. Verify chuck support, face slots, balance, encoder protection and readhead clearance before adoption.</p>
       <h3>Stiffness at 120 mm</h3>
       <!-- nose-results -->
       <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
       <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
-        <thead><tr><th>Ram + C</th><th>25° ACE</th><th>15° CE</th></tr></thead>
+        <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
         <tbody><tr><td>Current</td><td>13.59 / 14.77</td><td>13.80 / 15.01</td></tr>
+<tr><td>250 mm</td><td>13.67 / 14.87</td><td>13.88 / 15.11</td></tr>
+<tr><td>260 mm</td><td>13.67 / 14.86</td><td>13.87 / 15.10</td></tr>
 <tr><td>Projecting</td><td>10.80 / 10.77</td><td>10.92 / 10.90</td></tr>
 <tr><td>Current + XL</td><td>14.64 / 16.03</td><td>14.88 / 16.31</td></tr>
+<tr><td>250 mm + XL</td><td>14.73 / 16.13</td><td>14.97 / 16.42</td></tr>
 <tr><td>Projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
       </table>
-      <p>Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
-      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 15.77 / 16.52 current, 12.74 / 12.53 projecting and 13.64 / 13.40 projecting with XL, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <p>Size trials use the original ram. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 15.77 / 16.52 current, 12.74 / 12.53 projecting and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       <!-- /nose-results -->
       <p>Trial only. <a href="cad/projecting_envelope.step">Download the ram and housing envelope (STEP)</a>. Four SPS20LR blocks, 760 mm rails, 370 mm travel, 5.75 mm minimum end reserve and 18 mm nominal roof reserve. Bench assembly requires two inboard spacer lugs and four reliefs in the tie. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/NOSE.md">Review the fits, access and solver checks</a>.</p>
     </details>

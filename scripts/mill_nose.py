@@ -24,6 +24,8 @@ def quadratic(case):
             layers["c"] = body, axis, travel, tuple(r*k for r,k in zip(rates,factors())), drive
 
     cfg = dict(ms.DESIGN, projecting=case.startswith("nose"), indexed=True)
+    if case in ("compact","compactxl","d260"):
+        cfg["platter_radius"]=130 if case=="d260" else 125
     ng.SetNumThreads(4)
     with ng.TaskManager():
         r = ms.solve(cfg, size=42, quiet=True, study_support=support, static_study=study)
@@ -69,7 +71,9 @@ def publish():
     ref = json.loads((web/"trunnion_results.json").read_text())
     shaft = spindle_cases()
     rows = []
-    for case,title in [("stock","Current"),("nose","Projecting"),("stockxl","Current + XL"),("nosexl","Projecting + XL")]:
+    for case,title in [("stock","Current"),("compact","250 mm"),("d260","260 mm"),
+                       ("nose","Projecting"),("stockxl","Current + XL"),("compactxl","250 mm + XL"),
+                       ("nosexl","Projecting + XL")]:
         frame = ref["clamped"]["120"] if case=="stock" else quadratic(case)
         def combined(name):
             s = shaft[name]
@@ -79,7 +83,7 @@ def publish():
             return " / ".join(f"{v:.2f}" for v in values[:2])
         rows.append(f"<tr><td>{title}</td><td>{pair(combined('ACE2'))}</td><td>{pair(combined('CE2'))}</td></tr>")
     gpu = []
-    for file in ["mounted/current2","nose/current2","nose/yrtc2"]:
+    for file in ["mounted/current2","nose/current2","nose/yrtc2","compact/current2"]:
         r = json.loads(Path(f"build/coupled/{file}.json").read_text())
         assert r["pitch"]==2 and r["cells"]==33072 and r["residual"]<1e-5
         assert r["extensionResidual"]<1e-7 and r["returnResidual"]<1e-5
@@ -90,11 +94,11 @@ def publish():
     body = """
       <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
       <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
-        <thead><tr><th>Ram + C</th><th>25° ACE</th><th>15° CE</th></tr></thead>
+        <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
         <tbody>""" + "\n".join(rows) + """</tbody>
       </table>
-      <p>Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
-      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates """+gpu[0]+" current, "+gpu[1]+" projecting and "+gpu[2]+""" projecting with XL, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <p>Size trials use the original ram. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates """+gpu[0]+" current, "+gpu[1]+" projecting and "+gpu[2]+" projecting with XL and "+gpu[3]+""" with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       """
     for name in ("frame.html","sim.html"):
         page=web/name
@@ -106,7 +110,7 @@ def publish():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case",choices=["nose","nosexl","stockxl","shaft","report"])
+    parser.add_argument("case",choices=["nose","nosexl","stockxl","compact","compactxl","d260","shaft","report"])
     case = parser.parse_args().case
     if case == "report":
         publish()

@@ -34,6 +34,12 @@ async function check(helix){
       minima[key]=Math.min(minima[key]??Infinity,value);
       assert(value>=5,JSON.stringify({kind,key,value,ms}));
     }
+    for(const diameter of [250,260]){
+      const bounds=Hob.platterGaps(s.pos_a/1e4,s.pos_y/1e4,s.pos_z/1e4,0,diameter/2);
+      const value=Math.min(...Object.values(bounds));
+      minima[diameter]=Math.min(minima[diameter]??Infinity,value);
+      assert(value>=5,JSON.stringify({kind,diameter,value,ms}));
+    }
     gap=Math.min(gap,...Object.values(clear));
     assert(gap>=5,JSON.stringify({kind,ms,clear,a:s.pos_a,y:s.pos_y,z:s.pos_z}));
     const bad=mill.run(s);

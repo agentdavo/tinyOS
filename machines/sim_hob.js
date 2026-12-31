@@ -18,14 +18,16 @@ const SimHob=((Gear,frame)=>{
   function platterGaps(a,y,z,spread=0,radius=frame.tilt.table,lift=0){
     const s=Math.sin(-a*rad), c=Math.cos(-a*rad), pivot=25;
     const axes=[[1,0],[0,1],[c,s],[-s,c]];
-    function gap(front,rear,low,high){
+    function gap(front,rear,low,high,r,offset,half){
       return Math.max(...axes.map(([u,v])=>{
-        const d=u*(y+(front+rear)/2-40*s)+v*(z+(low+high)/2-pivot+40*c);
-        const plate=radius*Math.abs(u*c+v*s)+(15+spread)*Math.abs(v*c-u*s);
+        const d=u*(y+(front+rear)/2-offset*s)+v*(z+(low+high)/2-pivot+offset*c);
+        const plate=r*Math.abs(u*c+v*s)+(half+spread)*Math.abs(v*c-u*s);
         return Math.abs(d)-plate-(Math.abs(u)*(rear-front)+Math.abs(v)*(high-low))/2;
       }));
     }
-    return Object.fromEntries(Object.entries(headBounds(lift)).map(([name,b])=>[name,gap(...b)]));
+    // Include the encoder below the platen, even when it overhangs a smaller face.
+    return Object.fromEntries(Object.entries(headBounds(lift)).map(([name,b])=>
+      [name,Math.min(gap(...b,radius,40,15),gap(...b,127.5,61,6))]));
   }
   function strokeGaps(j,height=fixture.height+2,radius=frame.tilt.table,lift=0){
     const offset=height-25;

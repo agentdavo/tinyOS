@@ -25,7 +25,9 @@ def floor_bores(pieces):
                 item.solid -= p.rod("z",(x,y),9.5 if item.name=="Floor, outside" else 5.5,-176,-108)
 
 
-def parts():
+def parts(radius=p.TABLE):
+    if radius not in (125,130,p.TABLE):
+        raise ValueError("Expected a 250, 260 or 340 mm platen")
     items = []
     def add(name, solid, stock, note, rotating=False):
         lo,hi=solid.bounding_box
@@ -51,7 +53,7 @@ def parts():
     outer=ann(90.5,80,-70,-30)+ann(105,90.5,-56,-36.2)
     hub=ann(24,0,-91,-69)+ann(59.995,0,-69,-30)+ann(79,0,-30,-16)+ann(50,0,-16,-12)
     # Plate underside relieved for access and running clearance above stationary bolt heads.
-    plate=ann(170,0,-16,0)+ann(170,80,-24,-16)+ann(170,111,-30,-24)
+    plate=ann(radius,0,-16,0)+ann(radius,80,-24,-16)+ann(radius,111,-30,-24)
     plate-=ann(50,0,-17,-11.5)
     for i,xy in enumerate(pitch(67.5,24)):
         if i%12==0:   # retain both factory screws
@@ -77,7 +79,11 @@ def parts():
     add("ZKLDF120 outer, C",outer,"Schaeffler, Ø210","Stationary. Simplified internal contour. Confirm ring clocking.")
     add("ZKLDF120 inner, C",inner,"Schaeffler, Ø120","Rotates with hub. Factory retainers omitted.",True)
     add("Drive hub, C",hub,"42CrMo4 QT","Match Ø120 h5 to the smaller measured bore. Confirm undercuts. Integral rotor attachment pending.",True)
-    add("Platen, C",plate,"Normalised C45, Ø340","Balance with hub, workholding and encoder. Face slots and plugs omitted.",True)
+    if radius!=p.TABLE:
+        # Major-diameter keep-outs only. M3 screw depth and clocking provisional.
+        for xy in pitch(122.5,12,.5):
+            plate -= p.rod("z",xy,1.5,-31,-21)
+    add("Platen, C",plate,f"Normalised C45, Ø{2*radius:g}","Balance with hub, workholding and encoder. Face slots and plugs omitted.",True)
     add("Encoder envelope, C",ann(127.5,119,-42,-30),"RESA30 Ø255 envelope","Provide stationary readhead and check runout.",True)
     add("Torque motor reserve, C",ann(89,25,-91,-72),"Ø178 × 19 annular reserve","No motor selection or speed approval. Rotor interface and cooling unresolved.")
     return items

@@ -605,7 +605,9 @@
   $("gapBlank").setAttribute("y",fixture.height);
   function drawGapHead() {
     const lift=$("gapDesign").value==="projecting"?SimHob.projection.lift:0;
-    const b=SimHob.headBounds(lift);
+    const b=SimHob.headBounds(lift),diameter=Number($("gapSize").value);
+    $("gapPlatter").setAttribute("x",-diameter/2);
+    $("gapPlatter").setAttribute("width",diameter);
     const rect=([l,r,b,t],color)=>`<rect x="${l}" y="${b}" width="${r-l}" height="${t-b}" fill="${color}"/>`;
     const rows=[0,1,2,3].map(i=>[-1,1].map(s=>rect([36.25*s-6.25,36.25*s+6.25,
       168.4+15*i,181.4+15*i],"#8ce1bd")).join("")).join("");
@@ -613,6 +615,7 @@
       rect(b.flange,"#51606d")+rect(b.nose,"#3a4852")+rect(b.shaft,"#3a4852")+
       rect([-52,52,154,230],"#3a4852")+rows;
   }
+  $("gapSize").addEventListener("change",drawGapHead);
   $("gapDesign").addEventListener("change",drawGapHead);
   drawGapHead();
 
@@ -622,11 +625,11 @@
       $("gapHead").setAttribute("transform","translate("+y+" "+z+")");
       $("gapTable").setAttribute("transform","rotate("+(-a)+" 0 25)");
       const stock=SimHob.platterGaps(a,y,z);
-      const trial=SimHob.platterGaps(a,y,z,0,170,SimHob.projection.lift);
-      const g=$("gapDesign").value==="projecting"?trial:stock;
+      const lift=$("gapDesign").value==="projecting"?SimHob.projection.lift:0;
+      const g=SimHob.platterGaps(a,y,z,0,Number($("gapSize").value)/2,lift);
       const bound=v=>v>0?"≥ "+(Math.floor(v*10)/10).toFixed(1)+" mm":"check overlap";
       text($("gapCompare"),"Closest feature now, current "+bound(Math.min(...Object.values(stock)))+
-        " / trial "+bound(Math.min(...Object.values(trial))));
+        " / selection "+bound(Math.min(...Object.values(g))));
       const close=Math.min(...Object.values(g))<5;
       $("gapReadout").style.color=close?"#b44020":"";
       text($("gapReadout"),(close?"Below 5 mm bound / ":"")+"A "+a.toFixed(2)+"° · platter to rail "+bound(g.rail)+
