@@ -2064,6 +2064,7 @@ const char* drive_power_selftest() noexcept {
         // relying on host scheduling to make two real deadlines expire.
         auto& m = rig.master;
         const auto trips = m.stats().overrun_trips.load();
+        const auto streaks = m.stats().overrun_streaks.load();
         const auto late = m.stats().late_release.load();
         const auto long_work = m.stats().long_cycle.load();
         constexpr auto active = Master::BOOT_GRACE_CYCLES;
@@ -2078,6 +2079,13 @@ const char* drive_power_selftest() noexcept {
             m.stats().overrun_trips.load() - trips != 1 ||
             m.stats().late_release.load() - late != 1 ||
             m.stats().long_cycle.load() - long_work != 2) return "missed deadline pair did not park";
+        m.test_timing(0, 250001, active + 4);
+        m.test_timing(0, 250000, active + 5);
+        m.test_timing(0, 250001, active + 6);
+        m.test_timing(0, 250001, active + 7);
+        if (m.stats().overrun_streaks.load() - streaks != 2 ||
+            m.stats().overrun_trips.load() - trips != 1 || !m.drives_parked())
+            return "latched overrun diagnostics";
         rig.cycles(5);
         if (rig.drive.cia_state() != State::QuickStopActive) return "trip did not quick-stop";
         rig.master.clear_deadline_fault();
@@ -2310,6 +2318,31 @@ int run_synthetic_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
             uart->puts(b);
         }
     };
+
+    // Reuse dirty scratch so stale WKC, reserved read data and padding
+    // cannot hide behind a zero-initialised test buffer.
+    {
+        static uint8_t frame[MAX_FRAME_LEN];
+        std::memset(frame, 0xa5, sizeof(frame));
+        FrameBuilder fb(frame, sizeof(frame), kDst, kSrc);
+        uint8_t* const p = frame + FIRST_DATA_OFFSET;
+        p[0] = 42;
+        bool ok = fb.add_datagram(Cmd::LRW, 1, 0, p, 1) == FIRST_DATA_OFFSET;
+        const size_t dc = fb.add_frmw(2, 0x1001, REG_DC_SYS_TIME, 8);
+        ok = ok && dc == FIRST_DATA_OFFSET + 1 + DGRAM_TRAIL_LEN + DGRAM_HDR_LEN &&
+             fb.finalize() == MIN_ETH_FRAME_LEN && p[0] == 42 &&
+             get_u16_le(p + 1) == 0 && frame[MIN_ETH_FRAME_LEN] == 0xa5;
+        for (size_t i = dc; i < MIN_ETH_FRAME_LEN; ++i) ok &= frame[i] == 0;
+
+        FrameBuilder full(frame, sizeof(frame), kDst, kSrc);
+        ok = ok && full.add_datagram(Cmd::LRW, 3, 0, nullptr, CYCLIC_PDO_LIMIT) &&
+             full.add_frmw(4, 0x1001, REG_DC_SYS_TIME, 8) &&
+             full.finalize() == MAX_FRAME_LEN;
+        for (size_t i = 0; i < CYCLIC_PDO_LIMIT; ++i) ok &= p[i] == 0;
+        FrameBuilder small(frame, MIN_ETH_FRAME_LEN - 1, kDst, kSrc);
+        ok = ok && small.add_datagram(Cmd::BRD, 5, 0, nullptr, 2) && !small.finalize();
+        report("cyclic_frame_reuse", ok);
+    }
 
     // 1. Cycle timing & 0x60C2 coupling (250 us, 500 us / 0.5 ms, 1000 us, 2000 us + invalid).
     {

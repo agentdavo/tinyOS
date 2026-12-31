@@ -2568,7 +2568,7 @@ const char* case_mdi_reset() {
 // trips its own watchdog and must not enter these counters.
 struct BusTiming {
     uint64_t misses, late, long_work;
-    uint32_t trips;
+    uint32_t trips, streaks;
 
     explicit BusTiming(const ethercat::Master& master) {
         const auto& s = master.stats();
@@ -2576,17 +2576,19 @@ struct BusTiming {
         late = s.late_release.load(std::memory_order_relaxed);
         long_work = s.long_cycle.load(std::memory_order_relaxed);
         trips = s.overrun_trips.load(std::memory_order_relaxed);
+        streaks = s.overrun_streaks.load(std::memory_order_relaxed);
     }
 
     void report(kernel::hal::UARTDriverOps* uart, const char* label,
                 const BusTiming* before = nullptr) const {
-        char buf[164];
+        char buf[192];
         kernel::util::k_snprintf(buf, sizeof(buf),
-            "%s misses=%llu late_release=%llu long_cycle=%llu overrun_trips=%u\n",
+            "%s misses=%llu late_release=%llu long_cycle=%llu overrun_trips=%u overrun_streaks=%u\n",
             label, (unsigned long long)(misses - (before ? before->misses : 0)),
             (unsigned long long)(late - (before ? before->late : 0)),
             (unsigned long long)(long_work - (before ? before->long_work : 0)),
-            (unsigned)(trips - (before ? before->trips : 0)));
+            (unsigned)(trips - (before ? before->trips : 0)),
+            (unsigned)(streaks - (before ? before->streaks : 0)));
         uart->puts(buf);
     }
 };

@@ -12,8 +12,6 @@ alignas(64) static uint8_t tx_buffer_mem[NUM_TX_DESC * TX_BUF_SIZE];
 alignas(64) static RxDesc rx_ring_mem[NUM_RX_DESC];
 alignas(64) static TxDesc tx_ring_mem[NUM_TX_DESC];
 
-static bool loopback_mode = false;
-
 E1000Driver::E1000Driver() = default;
 
 E1000Driver::~E1000Driver() = default;
@@ -23,7 +21,7 @@ inline void e1000_prefetch(const void* ptr) {
 }
 
 inline void e1000_dmb() {
-    asm volatile("fence" : : : "memory");
+    kernel::hal::sync::barrier_dsb();
 }
 
 bool E1000Driver::init_pci(uint16_t, uint16_t,
@@ -69,7 +67,6 @@ void E1000Driver::enable_loopback() noexcept {
     uint32_t ctrl = read_reg(E1000_CTRL);
     ctrl |= CTRL_LR | CTRL_SLU;
     write_reg(E1000_CTRL, ctrl);
-    loopback_mode = true;
 }
 
 bool E1000Driver::init_interface(int) {
@@ -100,10 +97,6 @@ bool E1000Driver::send_packet(int, const uint8_t* data, size_t len) {
     tx_head_ = (tx_head_ + 1) % NUM_TX_DESC;
     write_reg(E1000_TDT, tx_head_);
 
-    if (loopback_mode) {
-        rx_head_ = (rx_head_ + 1) % NUM_RX_DESC;
-    }
-
     tx_packets_++;
     return true;
 }
@@ -130,40 +123,36 @@ bool E1000Driver::get_mac(uint8_t out[6]) const {
 }
 
 size_t E1000Driver::poll_rx(kernel::hal::net::PacketReceivedCallback cb,
-                             void* ctx, size_t) {
-    if (!cb) {
-        return 0;
-    }
+                             void* ctx, size_t budget) {
+    if (!initialized_ || !cb || !budget) return 0;
 
-    uint32_t rdt = read_reg(E1000_RDT);
-    size_t received = 0;
-
-    while (rx_head_ != rdt) {
+    // DD transfers ownership. RDT is the software tail, not a producer
+    // index. Charge even malformed descriptors against the cycle budget.
+    size_t consumed = 0;
+    while (consumed < budget) {
         RxDesc& desc = rx_ring_[rx_head_];
-
-        if ((desc.status & RX_STA_DD) == 0) {
-            break;
+        const uint8_t status = desc.status;
+        if (!(status & RX_STA_DD)) break;
+        e1000_dmb();
+        const bool end = (status & RX_STA_EOP) != 0;
+        const size_t len = desc.length;
+        if (end && !discard_fragments_ && !desc.errors && len && len <= RX_BUF_SIZE) {
+            cb(0, rx_buffers_[rx_head_], len, ctx);
+            rx_packets_++;
+        } else if (end) {
+            rx_drops_++;
         }
-
-        if (desc.status & RX_STA_EOP) {
-            size_t len = desc.length;
-            if (len > 0 && len <= RX_BUF_SIZE) {
-                cb(0, rx_buffers_[rx_head_], len, ctx);
-                rx_packets_++;
-                received++;
-            } else {
-                rx_drops_++;
-            }
-        }
-
+        // An EOP fragment in the next batch is not a standalone frame.
+        discard_fragments_ = !end;
         desc.status = 0;
-        desc.buffer_addr = reinterpret_cast<uint64_t>(rx_buffers_[rx_head_]);
-
         rx_head_ = (rx_head_ + 1) % NUM_RX_DESC;
+        ++consumed;
     }
-
-    write_reg(E1000_RDT, rx_head_);
-    return received;
+    if (consumed) {
+        e1000_dmb();
+        write_reg(E1000_RDT, (rx_head_ + NUM_RX_DESC - 1) % NUM_RX_DESC);
+    }
+    return consumed;
 }
 
 void E1000Driver::write_reg(uint32_t offset, uint32_t val) {
@@ -185,13 +174,16 @@ void E1000Driver::init_rx_ring() {
     write_reg(E1000_RDBAH, static_cast<uint32_t>(rx_phys >> 32));
     write_reg(E1000_RDLEN, NUM_RX_DESC * sizeof(RxDesc));
     write_reg(E1000_RDH, 0);
-    write_reg(E1000_RDT, NUM_RX_DESC - 1);
+    rx_head_ = 0;
+    discard_fragments_ = false;
 
     for (uint32_t i = 0; i < NUM_RX_DESC; ++i) {
         rx_ring_[i].buffer_addr = reinterpret_cast<uint64_t>(rx_buffers_[i]);
         rx_ring_[i].status = 0;
     }
 
+    e1000_dmb();
+    write_reg(E1000_RDT, NUM_RX_DESC - 1);
     uint32_t rctl = RCTL_EN | RCTL_BAM;
     write_reg(E1000_RCTL, rctl);
 }

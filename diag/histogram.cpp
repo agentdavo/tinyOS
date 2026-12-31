@@ -8,12 +8,14 @@ namespace diag {
 
 namespace {
 
-// 15 finite edges + 1 overflow bucket → 16 slots.
-constexpr uint64_t kEdges[HIST_BUCKETS - 1] = {
-    10ULL, 50ULL, 100ULL, 200ULL, 500ULL,
+constexpr uint64_t kEdges[] = {
+    10ULL, 25ULL, 50ULL, 100ULL, 150ULL, 175ULL, 200ULL,
+    225ULL, 249ULL, 250ULL, 300ULL, 400ULL, 500ULL,
     1000ULL, 2000ULL, 5000ULL, 10000ULL, 20000ULL,
     50000ULL, 100000ULL, 200000ULL, 500000ULL, 1000000ULL
 };
+
+static_assert(sizeof(kEdges) / sizeof(*kEdges) + 1 == HIST_BUCKETS);
 
 size_t bucket_for(uint64_t us) noexcept {
     for (size_t i = 0; i < HIST_BUCKETS - 1; ++i) {

@@ -8,7 +8,32 @@ import sys
 import time
 
 
-def run(command, probe):
+class TimingProbe:
+    """Separate the transport regression guard from real-time acceptance."""
+
+    def __init__(self):
+        self.status = self.timing = self.cycle = False
+        self.fault = False
+
+    def observe(self, line):
+        if b"[ec0] FAULT TRIPPED" in line:
+            self.fault = True
+        if b"ec0 nic=1 state=OP " in line:
+            self.status = all(field in line.split() for field in (
+                b"period=250us", b"wkc_err=0", b"trips=0", b"dl_fault=ok"))
+        if b"ec0 misses=" in line:
+            self.timing = all(field in line.split() for field in (
+                b"misses=0", b"overrun_trips=0", b"overrun_streaks=0"))
+        sample = re.search(rb"ec0:cycle: n=(\d+) .* max=(\d+)us", line)
+        if sample:
+            self.cycle = int(sample[1]) > 0 and int(sample[2]) < 250
+
+    def clean(self):
+        return self.status and self.timing and self.cycle and not self.fault
+
+
+def run(command, probe, strict=False):
+    rt = TimingProbe()
     cli = bus = sent = stopped = False
     timing = set()
     failed = False
@@ -19,6 +44,8 @@ def run(command, probe):
             for line in guest.stdout:
                 sys.stdout.buffer.write(line)
                 sys.stdout.buffer.flush()
+                if probe:
+                    rt.observe(line)
                 cli |= b"miniOS CLI ready" in line
                 bus |= b"[bus_config m0/eth1] all slaves OK" in line
                 wire |= b"[rv64] test wire" in line
@@ -43,6 +70,12 @@ def run(command, probe):
                         if not operational:
                             print("VirtIO master did not report OP with matching WKC", file=sys.stderr)
                             return 1
+                        if not rt.clean():
+                            print("EtherCAT RT target not met or unverified "
+                                  "(250 us period, max work <250 us, zero misses, WKC errors "
+                                  "and trips)", file=sys.stderr)
+                            if strict:
+                                return 1
                         return 0
                     continue
 
@@ -70,4 +103,5 @@ def run(command, probe):
 
 
 if __name__ == "__main__":
-    sys.exit(run(sys.argv[2:], sys.argv[1] == "--probe"))
+    sys.exit(run(sys.argv[2:], sys.argv[1] in ("--probe", "--probe-rt"),
+                 strict=sys.argv[1] == "--probe-rt"))

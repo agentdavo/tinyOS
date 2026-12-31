@@ -66,6 +66,33 @@ bool VirtioNetDriver::init(uint64_t slot_base) {
     return true;
 }
 
+void VirtioNetDriver::use_cyclic_polling() noexcept {
+    // Virtio 1.2 §2.7.7, split queues without EVENT_IDX. The cyclic
+    // consumer checks both used indices independently of interrupts.
+    constexpr uint16_t no_interrupt = 1;
+    for (auto* queue : {&rx_queue_, &tx_queue_}) {
+        __atomic_store_n(&queue->avail.flags, no_interrupt, __ATOMIC_RELEASE);
+        if (kernel::g_platform && kernel::g_platform->get_mem_ops())
+            kernel::g_platform->get_mem_ops()->flush_cache_range(&queue->avail, sizeof(queue->avail));
+    }
+    kernel::hal::sync::barrier_dsb();
+    acknowledge_irq();
+    cyclic_polling_ = true;
+}
+
+void VirtioNetDriver::notify_if_needed(Queue& queue, uint32_t index) {
+    // Publish the new avail.idx before checking the device's NO_NOTIFY
+    // hint. A stale hint could strand a frame after the device goes idle.
+    kernel::hal::sync::barrier_dsb();
+    if (cyclic_polling_) {
+        constexpr uint16_t no_notify = 1;
+        if (kernel::g_platform && kernel::g_platform->get_mem_ops())
+            kernel::g_platform->get_mem_ops()->invalidate_cache_range(&queue.used, sizeof(queue.used));
+        if (__atomic_load_n(&queue.used.flags, __ATOMIC_ACQUIRE) & no_notify) return;
+    }
+    mmio_write(VMMIO_QUEUE_NOTIFY, index);
+}
+
 bool VirtioNetDriver::init_interface(int if_idx) {
     (void)if_idx;
     return initialized_;
@@ -128,8 +155,7 @@ bool VirtioNetDriver::send_packet(int if_idx, const uint8_t* data, size_t len) {
     if (kernel::g_platform && kernel::g_platform->get_mem_ops()) {
         kernel::g_platform->get_mem_ops()->flush_cache_range(&tx_queue_.avail, sizeof(tx_queue_.avail));
     }
-    kernel::hal::sync::barrier_dsb();
-    mmio_write(VMMIO_QUEUE_NOTIFY, 1);
+    notify_if_needed(tx_queue_, 1);
     stats_.tx_packets++;
     stats_.tx_bytes += len;
     return true;
@@ -141,13 +167,10 @@ size_t VirtioNetDriver::poll_rx(kernel::hal::net::PacketReceivedCallback cb,
     size_t delivered = 0;
     if (kernel::g_platform && kernel::g_platform->get_mem_ops()) {
         kernel::g_platform->get_mem_ops()->invalidate_cache_range(&rx_queue_.used, sizeof(rx_queue_.used));
-        kernel::g_platform->get_mem_ops()->invalidate_cache_range(&tx_queue_.used, sizeof(tx_queue_.used));
     }
-    uint16_t used_idx = __atomic_load_n(&rx_queue_.used.idx, __ATOMIC_ACQUIRE);
-    const uint32_t int_status = mmio_read(VMMIO_INT_STATUS);
-    if (int_status != 0) {
-        mmio_write(VMMIO_INT_ACK, int_status);
-    }
+    const uint16_t used_idx = __atomic_load_n(&rx_queue_.used.idx, __ATOMIC_ACQUIRE);
+    if (!cyclic_polling_) acknowledge_irq();
+    uint16_t avail = rx_queue_.avail.idx;
     while (rx_queue_.last_used != used_idx && delivered < budget) {
         const uint16_t ring_pos = rx_queue_.last_used % VIRTQ_SIZE;
         const VirtqUsedElem& ue = rx_queue_.used.ring[ring_pos];
@@ -170,29 +193,19 @@ size_t VirtioNetDriver::poll_rx(kernel::hal::net::PacketReceivedCallback cb,
             stats_.rx_drops++;
         }
 
-        rx_queue_.desc[desc_idx].len   = NET_BUF_SIZE;
-        rx_queue_.desc[desc_idx].flags = VIRTQ_DESC_F_WRITE;
-        rx_queue_.desc[desc_idx].next  = 0;
-        const uint16_t avail_pos = rx_queue_.avail.idx % VIRTQ_SIZE;
-        rx_queue_.avail.ring[avail_pos] = desc_idx;
-        if (kernel::g_platform && kernel::g_platform->get_mem_ops()) {
-            auto* mem = kernel::g_platform->get_mem_ops();
-            mem->flush_cache_range(&rx_queue_.desc[desc_idx], sizeof(rx_queue_.desc[desc_idx]));
-            mem->flush_cache_range(&rx_queue_.avail.ring[avail_pos], sizeof(rx_queue_.avail.ring[avail_pos]));
-        }
-        __atomic_store_n(&rx_queue_.avail.idx,
-                         static_cast<uint16_t>(rx_queue_.avail.idx + 1),
-                         __ATOMIC_RELEASE);
-        if (kernel::g_platform && kernel::g_platform->get_mem_ops()) {
-            kernel::g_platform->get_mem_ops()->flush_cache_range(&rx_queue_.avail, sizeof(rx_queue_.avail));
-        }
-        kernel::hal::sync::barrier_dsb();
-
+        // The device only writes the payload and used ring. Reuse the
+        // original write-only descriptor and publish the batch once.
+        rx_queue_.avail.ring[avail % VIRTQ_SIZE] = desc_idx;
+        ++avail;
         ++rx_queue_.last_used;
         ++delivered;
     }
     if (delivered) {
-        mmio_write(VMMIO_QUEUE_NOTIFY, 0);
+        auto* mem = kernel::g_platform ? kernel::g_platform->get_mem_ops() : nullptr;
+        if (mem) mem->flush_cache_range(&rx_queue_.avail, sizeof(rx_queue_.avail));
+        __atomic_store_n(&rx_queue_.avail.idx, avail, __ATOMIC_RELEASE);
+        if (mem) mem->flush_cache_range(&rx_queue_.avail, sizeof(rx_queue_.avail));
+        notify_if_needed(rx_queue_, 0);
     }
     return delivered;
 }

@@ -610,6 +610,17 @@ void PlatformQEMUVirtRV64::route_net_irq(int if_idx, uint32_t core_mask) {
     const uint32_t irq = virtio_nic_irq_ids_[if_idx];
     if (irq == 0 || core_mask == 0) return;
     plic_.set_irq_affinity(irq, core_mask);
+    machine::placement::Config roles{};
+    machine::placement::g_service.snapshot(roles);
+#if MINIOS_FAKE_SLAVE
+    const auto peer = roles.fake_slave_nic;
+#else
+    const auto peer = roles.ec_b_nic;
+#endif
+    if (num_e1000_nics_ == 0 && if_idx < num_virtio_nics_ && if_idx != roles.hmi_nic &&
+        (if_idx == roles.ec_a_nic || if_idx == peer)) {
+        virtio_nics_[if_idx].use_cyclic_polling();
+    }
     uart_.puts("[rv64] plic route nic");
     uart_.uart_put_uint64_hex(static_cast<uint64_t>(if_idx));
     uart_.puts(" irq=");

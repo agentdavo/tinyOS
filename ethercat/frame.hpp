@@ -103,6 +103,10 @@ constexpr size_t DGRAM_HDR_LEN      = 10;  // cmd+idx+addr+len_flags+irq
 constexpr size_t DGRAM_TRAIL_LEN    = 2;   // wkc
 constexpr size_t MIN_ETH_FRAME_LEN  = 60;  // excl. FCS
 constexpr size_t MAX_FRAME_LEN      = 1514;
+constexpr size_t FIRST_DATA_OFFSET  = ETH_HDR_LEN + ECAT_HDR_LEN + DGRAM_HDR_LEN;
+// Reserve space for the paired 8-byte DC FRMW even before a reference is selected.
+constexpr size_t CYCLIC_PDO_LIMIT   = MAX_FRAME_LEN - FIRST_DATA_OFFSET - DGRAM_TRAIL_LEN
+                                     - DGRAM_HDR_LEN - 8 - DGRAM_TRAIL_LEN;
 constexpr uint16_t ECAT_TYPE_CMDS   = 0x1; // EtherCAT commands (vs. mailbox etc.)
 
 // Assemble a TX frame datagram-by-datagram.
@@ -113,7 +117,8 @@ public:
                           const uint8_t src_mac[6]) noexcept;
 
     // Append one datagram. `data` is copied into the frame and may be nullptr
-    // (in which case `data_len` bytes of zeros are reserved).
+    // (in which case the payload is zeroed). A caller packing directly at
+    // the payload address must initialise every byte before appending.
     // Returns the offset of the data payload (for later reply inspection) or 0
     // on overflow.
     size_t add_datagram(Cmd cmd, uint8_t idx,

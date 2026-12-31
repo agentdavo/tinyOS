@@ -3,6 +3,7 @@
 
 #include "bus_config.hpp"
 #include "master.hpp"
+#include "frame.hpp"
 #include "rotary_sync.hpp"
 #include "pdo.hpp"
 #include "../devices/device_db.hpp"
@@ -738,11 +739,7 @@ bool configure_bus_at_preop(Master& m) noexcept {
         }
     }
 
-    // Phase C — total LRW process-image budget. With per-slave sizing, the
-    // sum of every enrolled slave's max(rx_size, tx_size) must fit inside the
-    // master's static pdo_buf_ (PDO_BUF_BYTES). Refuse to open the SafeOp
-    // gate if the bus would overrun the buffer; bumping it requires changing
-    // PDO_BUF_BYTES in master.hpp, which is a deliberate decision.
+    // The entire process image and reference clock must fit one frame.
     {
         size_t total_bytes = 0;
         for (size_t i = 0; i < n; ++i) {
@@ -753,17 +750,17 @@ bool configure_bus_at_preop(Master& m) noexcept {
                 ? lay.rx_size_bytes : lay.tx_size_bytes;
             total_bytes += per;
         }
-        if (total_bytes > ethercat::PDO_BUF_BYTES) {
+        if (total_bytes > CYCLIC_PDO_LIMIT) {
             kernel::util::k_snprintf(buf, sizeof(buf),
-                "%sPDO buffer overflow: total=%zu B > PDO_BUF_BYTES=%zu — "
-                "reduce slave count or extend PDO_BUF_BYTES (gate stays closed)\n",
-                prefix, total_bytes, ethercat::PDO_BUF_BYTES);
+                "%sPDO buffer overflow: total=%zu B > frame capacity=%zu — "
+                "reduce mapped PDO bytes (gate stays closed)\n",
+                prefix, total_bytes, CYCLIC_PDO_LIMIT);
             log(buf);
             all_ok = false;
         } else if (total_bytes > 0) {
             kernel::util::k_snprintf(buf, sizeof(buf),
                 "%sPDO buffer usage: %zu / %zu B across %zu slave(s)\n",
-                prefix, total_bytes, ethercat::PDO_BUF_BYTES, n);
+                prefix, total_bytes, CYCLIC_PDO_LIMIT, n);
             log(buf);
         }
     }

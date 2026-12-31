@@ -10,6 +10,8 @@
 #   scripts/qemu_run.sh <platform> [seconds] --stdin
 #   scripts/qemu_run.sh riscv64 600 --self-test
 #   scripts/qemu_run.sh riscv64 90 --probe
+#   scripts/qemu_run.sh riscv64 90 --ec-hub --probe-rt
+#   scripts/qemu_run.sh riscv64 90 --probe-rt  # require <250 us and no misses or trips
 #   scripts/qemu_run.sh <platform> [seconds] --gui [input_string]
 #   scripts/qemu_run.sh <platform> [seconds] --display <backend> [input_string]
 #   scripts/qemu_run.sh <platform> [seconds] --gui --no-hmi-forward
@@ -59,6 +61,7 @@ DISPLAY_BACKEND=""
 DISPLAY_BACKEND_AUTO=0
 HMI_FORWARD=1
 EC_LOOPBACK=1
+EC_HUB=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -86,6 +89,10 @@ while [[ $# -gt 0 ]]; do
             HMI_FORWARD=0
             shift
             ;;
+        --ec-hub)
+            EC_HUB=1
+            shift
+            ;;
         --no-ec-loopback)
             EC_LOOPBACK=0
             shift
@@ -103,6 +110,9 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [[ "$EC_HUB" == 1 && ("$EC_LOOPBACK" == 0 || "$INPUT_MODE" == "--self-test") ]]; then
+    usage
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HMI_GUEST_PORT="${QEMU_HMI_GUEST_PORT:-5000}"
 
@@ -206,6 +216,14 @@ esac
 if [[ "$INPUT_MODE" == "--self-test" ]]; then
     # Functional tests use instruction time and the guest eth1/eth2 wire.
     QEMU_ARGS+=(-icount shift=0,sleep=off)
+elif [[ "$EC_HUB" -eq 1 ]]; then
+    # Same wall clock, two real VirtIO queues, no host TCP loopback.
+    QEMU_ARGS+=(
+        -netdev hubport,id=n1,hubid=1
+        -device virtio-net-device,netdev=n1
+        -netdev hubport,id=n2,hubid=1
+        -device virtio-net-device,netdev=n2
+    )
 elif [[ "$EC_LOOPBACK" -eq 1 ]]; then
     EC_ARGS=(
         -netdev socket,id=n1,listen=:"$EC_PORT"
@@ -235,7 +253,7 @@ if [[ ! -f "$ELF" ]]; then
 fi
 
 # Pick the input source.
-if [[ "$INPUT_MODE" == "--self-test" || "$INPUT_MODE" == "--probe" ]]; then
+if [[ "$INPUT_MODE" == "--self-test" || "$INPUT_MODE" == "--probe" || "$INPUT_MODE" == "--probe-rt" ]]; then
     exec timeout -k 5s "${SECONDS_ARG}s" python3 "$ROOT/scripts/qemu_selftest.py" "$INPUT_MODE" "$QEMU" "${QEMU_ARGS[@]}"
 fi
 

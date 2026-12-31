@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Lock-free latency histogram for production telemetry.
 //
-// Buckets (microseconds, upper-inclusive):
-//   [0,10], (10,50], (50,100], (100,200], (200,500], (500,1k], (1k,2k],
-//   (2k,5k], (5k,10k], (10k,20k], (20k,50k], (50k,100k], (100k,200k],
-//   (200k,500k], (500k,1M], (1M,inf)
-// → 16 buckets total. Each counter + sum/min/max is a std::atomic<uint64_t>
+// Buckets use inclusive microsecond upper edges. Separate sub-250 us
+// observations from the 250 us boundary. Each counter is atomic and
 // updated with relaxed ordering (cross-core loss is acceptable for a
 // diagnostic counter; we never gate control flow on these numbers).
 
@@ -20,7 +17,7 @@
 
 namespace diag {
 
-constexpr size_t HIST_BUCKETS = 16;
+constexpr size_t HIST_BUCKETS = 24;
 
 class LatencyHistogram {
 public:

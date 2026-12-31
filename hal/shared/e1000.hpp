@@ -1,23 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Intel e1000/e1000e NIC driver.
 //
-// Supports QEMU PCI passthrough of e1000 NICs. The driver implements
-// the NetworkDriverOps interface for EtherCAT frame TX/RX.
-//
-// Register layout (e1000 MMIO):
-//   0x0000 - Device Control (CTRL)
-//   0x0008 - Device Status (STATUS)
-//   0x0010 - Interrupt Cause Read (ICR)
-//   0x0018 - Interrupt Mask Set/Read (IMS)
-//   0x0020 - Interrupt Mask Set/Read (IMC)
-//   0x4000 - RX Descriptor Base (RDBAL/RDBAH)
-//   0x5000 - TX Descriptor Base (TDBAL/TDBAH)
-//   0x7000 - RX Control (RCTL)
-//   0x8000 - TX Control (TCTL)
-//
-// PCI config space:
-//   0x00 - Vendor ID (0x8086 for Intel)
-//   0x02 - Device ID (0x100E for e1000, 0x10D3 for e1000e)
+// Reference only. PCI enumeration and board-specific DMA setup are
+// required before use on a physical EtherCAT link.
 
 #ifndef HAL_SHARED_E1000_HPP
 #define HAL_SHARED_E1000_HPP
@@ -32,24 +17,24 @@ namespace hal::shared::e1000 {
 // e1000 register offsets (MMIO).
 constexpr uint32_t E1000_CTRL     = 0x0000;
 constexpr uint32_t E1000_STATUS  = 0x0008;
-constexpr uint32_t E1000_ICR     = 0x0010;
-constexpr uint32_t E1000_IMS     = 0x0018;
-constexpr uint32_t E1000_IMC     = 0x0020;
-constexpr uint32_t E1000_RDBAL   = 0x4000;
-constexpr uint32_t E1000_RDBAH   = 0x4004;
-constexpr uint32_t E1000_RDLEN   = 0x4008;
-constexpr uint32_t E1000_RDH     = 0x4010;
-constexpr uint32_t E1000_RDT     = 0x4018;
-constexpr uint32_t E1000_TDBAL   = 0x5000;
-constexpr uint32_t E1000_TDBAH   = 0x5004;
-constexpr uint32_t E1000_TDLEN   = 0x5008;
-constexpr uint32_t E1000_TDH     = 0x5010;
-constexpr uint32_t E1000_TDT     = 0x5018;
-constexpr uint32_t E1000_RCTL    = 0x7000;
-constexpr uint32_t E1000_TCTL    = 0x8000;
-constexpr uint32_t E1000_RA      = 0x8400;
-constexpr uint32_t E1000_RAL0   = 0x8400;
-constexpr uint32_t E1000_RAH0   = 0x8404;
+constexpr uint32_t E1000_ICR     = 0x00C0;
+constexpr uint32_t E1000_IMS     = 0x00D0;
+constexpr uint32_t E1000_IMC     = 0x00D8;
+constexpr uint32_t E1000_RDBAL   = 0x2800;
+constexpr uint32_t E1000_RDBAH   = 0x2804;
+constexpr uint32_t E1000_RDLEN   = 0x2808;
+constexpr uint32_t E1000_RDH     = 0x2810;
+constexpr uint32_t E1000_RDT     = 0x2818;
+constexpr uint32_t E1000_TDBAL   = 0x3800;
+constexpr uint32_t E1000_TDBAH   = 0x3804;
+constexpr uint32_t E1000_TDLEN   = 0x3808;
+constexpr uint32_t E1000_TDH     = 0x3810;
+constexpr uint32_t E1000_TDT     = 0x3818;
+constexpr uint32_t E1000_RCTL    = 0x0100;
+constexpr uint32_t E1000_TCTL    = 0x0400;
+constexpr uint32_t E1000_RA      = 0x5400;
+constexpr uint32_t E1000_RAL0   = 0x5400;
+constexpr uint32_t E1000_RAH0   = 0x5404;
 constexpr uint32_t E1000_MTA    = 0x5200;
 
 // Legacy e1000 TX descriptor — exactly 16 bytes, fields at the offsets the
@@ -71,12 +56,12 @@ static_assert(sizeof(TxDesc) == 16, "legacy e1000 TX descriptor must be 16 bytes
 struct [[gnu::packed]] RxDesc {
     volatile uint64_t buffer_addr;
     volatile uint16_t length;
-    volatile uint16_t header_buffer_length;
+    volatile uint16_t checksum;
     volatile uint8_t  status;
     volatile uint8_t  errors;
     volatile uint16_t special;
-    volatile uint16_t reserved;
 };
+static_assert(sizeof(RxDesc) == 16, "legacy e1000 RX descriptor must be 16 bytes");
 
 // Descriptor command/eop byte.
 constexpr uint8_t CMD_EOP   = 0x01;
@@ -177,6 +162,7 @@ private:
     uint8_t* tx_buffers_[NUM_TX_DESC] = {};
 
     uint32_t rx_head_ = 0;
+    bool discard_fragments_ = false;
     uint32_t tx_head_ = 0;
     uint32_t tx_tail_ = 0;
 

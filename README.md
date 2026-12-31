@@ -200,7 +200,20 @@ socket link. It checks OP and the working counter. CI also gates cycle p99.
 Read `ec_hist` for misses where the worker started a full cycle late
 (`late_release`) or elapsed work exceeded the cycle budget (`long_cycle`).
 The remainder started late with too little time left. Host preemption can
-affect all three counts. Validate real-time behaviour on target hardware.
+affect all three counts. A latched watchdog can mask further timing failures
+in the trip count. The `overrun_streaks` counter records each new run of
+consecutive deadline misses that reaches the trip threshold, even while parked.
+
+For a stricter wall-clock check, run
+`bash scripts/qemu_run.sh riscv64 90 --probe-rt`. This requires the 250 µs
+period, a sampled maximum below 250 µs, matching working counters, no WKC
+errors, no missed deadlines and no watchdog trips. The regular probe warns
+when this check fails. A dedicated EtherCAT core with a polling VirtIO NIC
+actively waits between releases at 250 µs, consuming one core. Shared cores
+keep yielding. The histogram times master work including preemption.
+Add `--ec-hub` before `--probe-rt` to isolate host TCP overhead while retaining
+both VirtIO devices and wall time. Validate frame round trips and drive
+synchronisation on target hardware.
 
 The project is called miniOS; only the repository is named `tinyOS`.
 

@@ -262,6 +262,9 @@ namespace net {
         // line de-asserts; nothing else here may block. Default no-op for
         // drivers that don't model an MMIO interrupt status register.
         virtual void acknowledge_irq() noexcept {}
+        // Poll-only interfaces can opt into active waiting on a dedicated
+        // core. Other links (including shared-memory peers) sleep as usual.
+        virtual bool cyclic_polling() const noexcept { return false; }
         // Drain up to `budget` frames from the NIC RX queue, invoking `cb` for
         // each. Default no-op for ops that don't implement poll-mode RX.
         virtual size_t poll_rx(PacketReceivedCallback cb, void* context,

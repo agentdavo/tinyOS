@@ -11,8 +11,7 @@ FrameBuilder::FrameBuilder(uint8_t* buf, size_t cap,
                            const uint8_t dst_mac[6],
                            const uint8_t src_mac[6]) noexcept
     : buf_(buf), cap_(cap) {
-    if (cap_ < ETH_HDR_LEN + ECAT_HDR_LEN) { buf_ = nullptr; return; }
-    std::memset(buf_, 0, cap_);
+    if (!buf_ || cap_ < ETH_HDR_LEN + ECAT_HDR_LEN) { buf_ = nullptr; return; }
     std::memcpy(&buf_[0], dst_mac, 6);
     std::memcpy(&buf_[6], src_mac, 6);
     buf_[12] = static_cast<uint8_t>(ETHERTYPE_ECAT_L2 >> 8);
@@ -38,8 +37,12 @@ size_t FrameBuilder::add_datagram(Cmd cmd, uint8_t idx,
     if (more) lf |= 0x8000; // 'more' bit
     put_u16_le(&p[6], lf);
     put_u16_le(&p[8], 0); // IRQ
-    if (data) std::memcpy(&p[10], data, data_len);
-    // WKC trailer already zero (memset).
+    // Only touch bytes going on the wire. The cyclic LRW is already in
+    // place, while read requests must never leak a previous frame.
+    uint8_t* const payload = p + DGRAM_HDR_LEN;
+    if (!data) std::memset(payload, 0, data_len);
+    else if (data != payload) std::memcpy(payload, data, data_len);
+    put_u16_le(payload + data_len, 0);
 
     // If there was a previous datagram, patch its 'more' bit on.
     if (last_dgram_off_ != 0) {
@@ -73,7 +76,8 @@ size_t FrameBuilder::finalize() noexcept {
 
     // Pad to minimum Ethernet size (60 B excl FCS).
     if (size_ < MIN_ETH_FRAME_LEN) {
-        // buffer was memset'd to 0 at construction; just advance.
+        if (cap_ < MIN_ETH_FRAME_LEN) return 0;
+        std::memset(buf_ + size_, 0, MIN_ETH_FRAME_LEN - size_);
         size_ = MIN_ETH_FRAME_LEN;
     }
     return size_;

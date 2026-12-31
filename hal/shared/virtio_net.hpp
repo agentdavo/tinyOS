@@ -84,6 +84,11 @@ public:
     kernel::hal::net::NicStats get_stats() const override { return stats_; }
     bool get_mac(uint8_t out[6]) const override;
 
+    // Select once at boot, before the cyclic worker starts. The platform
+    // IRQ handler remains responsible for any spurious interrupts.
+    void use_cyclic_polling() noexcept;
+    bool cyclic_polling() const noexcept override { return cyclic_polling_; }
+
     // Poll-mode RX. Walks the used ring up to `budget` entries, invoking `cb`
     // with the L2 frame (virtio-net header stripped) and re-posting the
     // descriptor to the avail ring. Returns the number of frames delivered.
@@ -111,6 +116,8 @@ private:
 
     uint64_t base_ = 0;
     bool     initialized_ = false;
+    bool     cyclic_polling_ = false;
+    void notify_if_needed(Queue& queue, uint32_t index);
     uint8_t  mac_[6] = {};
     kernel::hal::net::PacketReceivedCallback rx_cb_ = nullptr;
     void* rx_ctx_ = nullptr;

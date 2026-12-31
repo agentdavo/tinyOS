@@ -122,16 +122,15 @@ uint16_t Master::sm1_mbox_in_for(uint16_t station) const noexcept {
     return 0x1400u;
 }
 
+static uint16_t slot_wkc(const PdoLayout& lay) noexcept {
+    return static_cast<uint16_t>((lay.rx_size_bytes ? 2 : 0) + (lay.tx_size_bytes ? 1 : 0));
+}
+
 uint16_t Master::compute_expected_lrw_wkc() const noexcept {
     const size_t n = (slave_count_ <= MAX_SLAVES) ? slave_count_ : MAX_SLAVES;
     uint16_t wkc = 0;
     for (size_t i = 0; i < n; ++i) {
-        const auto& lay = slaves_[i].pdo_layout;
-        const bool has_rx = lay.rx_size_bytes > 0;
-        const bool has_tx = lay.tx_size_bytes > 0;
-        if (has_rx && has_tx)      wkc = static_cast<uint16_t>(wkc + 3u);
-        else if (has_rx)           wkc = static_cast<uint16_t>(wkc + 2u);
-        else if (has_tx)           wkc = static_cast<uint16_t>(wkc + 1u);
+        wkc += slot_wkc(slaves_[i].pdo_layout);
     }
     return wkc;
 }
@@ -578,9 +577,7 @@ void Master::cycle_lrw() {
     // address 0. Phase C: per-slave slot width comes from the slave's
     // pdo_layout (rx_size_bytes / tx_size_bytes) populated by bus_config
     // from the ESI catalog. The on-wire slot is sized to max(rx, tx) so
-    // both directions fit; bus_config rejects any topology whose total
-    // would overflow PDO_BUF_BYTES, so the running offset can't outrun
-    // pdo_buf_ here.
+    // both directions fit. Check the frame budget again at runtime.
     //
     // RX entries are packed at the layout-derived offsets relative to the
     // slot start; NOT_MAPPED = 0xFF skips the field for this PDO pair.
@@ -591,6 +588,9 @@ void Master::cycle_lrw() {
 
     check_bus_silence();
     const bool parked = drives_parked();
+    FrameBuilder fb(tx_scratch_.data(), tx_scratch_.size(), BROADCAST_MAC, SRC_MAC);
+    uint8_t* const payload = tx_scratch_.data() + FIRST_DATA_OFFSET;
+    uint16_t expected = 0;
     size_t byte_offset = 0;
     for (size_t i = 0; i < slave_count_; ++i) {
         auto& d = slaves_[i].drive;
@@ -603,14 +603,18 @@ void Master::cycle_lrw() {
         const uint8_t per_slave = (lay.rx_size_bytes > lay.tx_size_bytes)
             ? lay.rx_size_bytes : lay.tx_size_bytes;
         if (per_slave == 0) continue;
-        if (byte_offset + per_slave > pdo_buf_.size()) break;
-
-        uint8_t* p = &pdo_buf_[byte_offset];
+        if (byte_offset + per_slave > CYCLIC_PDO_LIMIT) {
+            trip_fault("cyclic PDO image exceeds frame");
+            return;
+        }
+        expected += slot_wkc(lay);
+        uint8_t* p = payload + byte_offset;
         // Seed the slot from the per-slave RX mirror (whatever upper layers
         // staged via rx_process_data — e.g. AnalogInput passthroughs).
         const size_t mirror_seed = (per_slave <= PDO_SLOT_BYTES)
             ? per_slave : PDO_SLOT_BYTES;
         std::memcpy(p, slaves_[i].rx_process_data.data(), mirror_seed);
+        if (per_slave > mirror_seed) std::memset(p + mirror_seed, 0, per_slave - mirror_seed);
         if (lay.rx_controlword_off     != 0xFF) put_u16_le(&p[lay.rx_controlword_off], d.controlword);
         if (lay.rx_mode_op_off         != 0xFF) p[lay.rx_mode_op_off] =
             static_cast<uint8_t>(static_cast<int8_t>(d.mode_op));
@@ -632,15 +636,18 @@ void Master::cycle_lrw() {
 
     if (byte_offset == 0) return; // nothing to ship — every slave is unsized
     ++lrw_unanswered_;
-    stats_.lrw_expected_wkc.store(compute_expected_lrw_wkc(), std::memory_order_relaxed);
+    stats_.lrw_expected_wkc.store(expected, std::memory_order_relaxed);
     const uint16_t len = static_cast<uint16_t>(byte_offset);
-    FrameBuilder fb(tx_scratch_.data(), tx_scratch_.size(), BROADCAST_MAC, SRC_MAC);
-    (void)fb.add_datagram(Cmd::LRW, next_dgram_idx(), 0, pdo_buf_.data(), len);
+    if (!fb.add_datagram(Cmd::LRW, next_dgram_idx(), 0, payload, len)) {
+        trip_fault("cannot pack LRW");
+        return;
+    }
     // Pair cyclic ETG.1000 DC reference-clock distribution (FRMW 0x0910) in
     // the same Ethernet frame when a DC reference clock slave is active.
     const uint16_t ref_st = ref_clock_station_.load(std::memory_order_acquire);
-    if (ref_st != 0) {
-        (void)fb.add_frmw(next_dgram_idx(), ref_st, REG_DC_SYS_TIME, 8);
+    if (ref_st != 0 && !fb.add_frmw(next_dgram_idx(), ref_st, REG_DC_SYS_TIME, 8)) {
+        trip_fault("cannot pack DC FRMW");
+        return;
     }
     send_frame(tx_scratch_.data(), fb.finalize());
 }
@@ -2023,23 +2030,29 @@ void Master::run_loop() {
             }
         }
 
+        // An LRW reply commonly arrives during the wait. Consume one
+        // bounded batch before deciding the bus is silent and computing
+        // this cycle's outputs. Charge both polls to the same RX budget.
+        const uint64_t next_us = next_wakeup_ns / 1000ULL;
+        const uint64_t drain_deadline_us =
+            next_us > POLL_RX_SAFETY_MARGIN_US ? next_us - POLL_RX_SAFETY_MARGIN_US : 0;
+        size_t total = 0;
+        if (net_ && lrw_unanswered_ && state_.load(std::memory_order_acquire) == State::Op &&
+            t->get_system_time_us() < drain_deadline_us) {
+            total = net_->poll_rx(&Master::rx_trampoline, this, POLL_RX_BATCH);
+        }
+
         cycle_bus();
 
-        // Drain whatever the NIC queued, but stop early if we're about to
-        // overshoot the cycle deadline — undrained frames stay in the NIC
-        // RX queue and get picked up next cycle. A flooded link previously
-        // could blow the budget here and trip the deadline-fault latch.
-        if (net_) {
-            const uint64_t next_us = next_wakeup_ns / 1000ULL;
-            const uint64_t drain_deadline_us =
-                next_us > POLL_RX_SAFETY_MARGIN_US ? next_us - POLL_RX_SAFETY_MARGIN_US : 0;
-            size_t total = 0;
-            while (total < POLL_RX_MAX_PER_CYCLE) {
-                if (t->get_system_time_us() >= drain_deadline_us) break;
-                const size_t got = net_->poll_rx(&Master::rx_trampoline, this, POLL_RX_BATCH);
-                if (got == 0) break;
-                total += got;
-            }
+        // Leave excess traffic in the NIC. Even a partial first batch
+        // must not let a flooded link exceed POLL_RX_MAX_PER_CYCLE.
+        while (net_ && total < POLL_RX_MAX_PER_CYCLE &&
+               t->get_system_time_us() < drain_deadline_us) {
+            const size_t left = POLL_RX_MAX_PER_CYCLE - total;
+            const size_t got = net_->poll_rx(&Master::rx_trampoline, this,
+                                             left < POLL_RX_BATCH ? left : POLL_RX_BATCH);
+            if (!got) break;
+            total += got;
         }
 
         const auto cycles = stats_.cycles.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -2053,7 +2066,15 @@ void Master::run_loop() {
         if (wait_t0_ns > next_wakeup_ns) {
             next_wakeup_ns = wait_t0_ns;
         } else {
-            t->wait_until_ns(next_wakeup_ns);
+            // A 250 us bus on its own tickless hart can wait directly on
+            // the clock. Avoid the two CLINT writes and WFI wake latency.
+            // Keep interrupts enabled and never spin on a shared hart.
+            if (period_ns == 250'000 && net_ && net_->cyclic_polling() &&
+                kernel::hal::is_dedicated_rt_core(kernel::g_platform->get_core_id())) {
+                while (t->get_system_time_ns() < next_wakeup_ns) kernel::util::cpu_relax();
+            } else {
+                t->wait_until_ns(next_wakeup_ns);
+            }
             hist_wait_.record((t->get_system_time_ns() - wait_t0_ns) / 1000ULL);
         }
     }
@@ -2079,6 +2100,8 @@ void Master::record_cycle_timing(uint64_t release, uint64_t start, uint64_t fini
         return;
     }
     const auto streak = consecutive_misses_.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (streak == CONSECUTIVE_MISS_THRESHOLD)
+        stats_.overrun_streaks.fetch_add(1, std::memory_order_relaxed);
     if (streak < CONSECUTIVE_MISS_THRESHOLD || is_deadline_faulted()) return;
     stats_.overrun_trips.fetch_add(1, std::memory_order_relaxed);
     char reason[64];

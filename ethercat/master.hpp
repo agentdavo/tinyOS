@@ -18,7 +18,6 @@ namespace ethercat {
 
 constexpr uint16_t ETHERTYPE_ECAT = 0x88A4;
 constexpr size_t   MAX_SLAVES     = 64;
-constexpr size_t   PDO_BUF_BYTES  = MAX_SLAVES * PDO_SLOT_BYTES;
 
 // ClearPath-EC Network Timing rule: cycle >= 250 us and an integer multiple of
 // 250 us (e.g. 250 us, 500 us / 0.5 ms, 750 us, 1000 us). Override at build
@@ -138,6 +137,7 @@ struct Stats {
     std::atomic<uint64_t> late_release{0};  // started beyond the entire cycle
     std::atomic<uint64_t> long_cycle{0};    // elapsed work exceeded a full period
     std::atomic<uint32_t> overrun_trips{0};
+    std::atomic<uint32_t> overrun_streaks{0}; // threshold crossings even while parked
     std::atomic<uint32_t> discovered{0};   // last discovery WKC
     std::atomic<uint32_t> esm_timeouts{0};
     std::atomic<uint32_t> sdo_tx{0};
@@ -599,12 +599,6 @@ private:
 
     std::array<SlaveInfo, MAX_SLAVES> slaves_{};
     size_t slave_count_ = 0;
-
-    // Process-data image exchanged via LRW when we're in OP. Cache-line
-    // aligned so the per-cycle pack/unpack in cycle_lrw doesn't read
-    // across a cache line on the first slave's slot, which would cost a
-    // miss at the top of every cycle.
-    alignas(64) std::array<uint8_t, PDO_BUF_BYTES> pdo_buf_{};
 
     // Pre-allocated TX scratch — one Ethernet MTU. Previously each run_loop
     // phase (ESM write, ESM poll, cycle_lrw) did `uint8_t frame[1514]` on the
