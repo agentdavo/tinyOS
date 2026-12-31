@@ -84,7 +84,7 @@ The selected [260 mm face](cad/platen260.step) carries a dropped RESA30 scale, m
 | Platter | Steel plate kg | Plate polar inertia kg·m² | Rail bound at −90° | Helical minimum, 116 mm centre | Helical minimum, 100 mm centre |
 |---|---:|---:|---:|---:|---:|
 | Ø340 | 17.92 | 0.2932 | 19 mm | 8.58 mm | Overlap |
-| Ø260 | 9.77 | 0.1009 | 19 mm | 11.03 mm | 11.02 mm |
+| Ø260 | 10.00 | 0.1040 | 19 mm | 11.03 mm | 11.02 mm |
 | Ø250 | 8.10 | 0.0745 | 21 mm | 16.03 mm | 11.32 mm |
 
 The quadratic model with the 25° shaft gives X / Y of 13.67 / 14.86 N/µm at Ø260 and 13.67 / 14.87 at Ø250. The coupled Ø250 model gives 15.79 / 16.50 with shaft versus 15.77 / 16.52 at Ø340. Its first two frame modes are 69.37 / 73.35 Hz versus 69.46 / 73.43 Hz. Treat those shifts as unresolved. The smaller platter does not get the machine to 20 N/µm.

@@ -165,6 +165,36 @@
     <p>Gold rotates with the hub. A sealed steel sleeve carries water around the stationary winding. Cold model gaps are 1.50 mm below the bearing and 1.45 mm under the rotor.</p>
     <p><strong>Duty estimate</strong> · 7 N·m planned sustained, 9.6 N·m catalogue at a 20 °C mount, 14.2 N·m peak. At 3,000 rpm the drive must supply 900 Hz. Target 3 L/min through the jacket.</p>
     <p>Simulated C peaks · 8.85 N·m turning 6082 aluminium, 2.59 N·m hobbing a C45 spur gear and 3.35 N·m hobbing a helix. External skiving exceeds the continuous rating.</p>
+    <h3 id="c-lock">C drive and hydraulic index clamp</h3>
+    <p><strong>Beckhoff AX8540-0120-0080</strong> · proposed factory high-frequency option, subject to supplier confirmation. At 3,000 rpm the 18 pole pairs need 900 Hz. The 599 Hz standard unit reaches only 1,996 whole rpm. Use a three-phase 230 V supply and verify the actual current rating.</p>
+    <p>Two teal readheads share the Ø255 ring. The −X head supplies the drive. The +X head stays on EL5042 channel 1 for synchronous cutting. The orange piston presses a stationary lining against the underside of the rotating skirt.</p>
+    <svg viewBox="0 0 416 216" role="img" aria-label="C lock radial section, released. A stationary orange piston lifts towards the gold rotating skirt. The green encoder ring is outside the friction track." style="width:100%;display:block;background:#edf2f4">
+      <g transform="translate(-258 -61) scale(3.7)" stroke="#293e4c" stroke-width=".28">
+        <path fill="#c1b491" d="M111 30H127V36H117.5V44H117V51H111Z"/>
+        <path fill="#c1b491" d="M89 21H130V30H111V24H89Z"/>
+        <path fill="#278584" d="M117.5 36H127.3V46H117.5Z"/>
+        <path fill="#637b8e" d="M95 59H108V70H120V59H128V73H95Z"/>
+        <path fill="#cb7832" d="M108 66V55H127.5V58.5H120V66Z"/>
+        <path fill="#34434b" d="M111.5 51.4H116.5V55H111.5Z"/>
+        <path fill="#7cb7db" d="M108 66H120V70H108Z"/>
+      </g>
+      <g font-family="Segoe UI,sans-serif" font-size="12" fill="#253e51">
+        <text x="12" y="31">Platter</text><text x="12" y="84">0.40 mm gap</text>
+        <text x="12" y="141">Piston</text><text x="12" y="183">Oil chamber</text>
+        <text x="266" y="89">RESA30 ring</text><text x="266" y="132">Dry lining</text>
+        <text x="266" y="178">Fixed housing</text>
+      </g>
+      <path d="M54 28H106 M91 80H124L158 128 M55 138H151 M86 179H124L162 190 M260 85H210 M260 128H217L172 136 M260 174H202" fill="none" stroke="#263e4a"/>
+    </svg>
+    <div id="cLockStudy" style="display:grid;gap:7px;padding:12px;background:#eef2f3;color:#233945;border-left:3px solid #bb7029">
+      <b>Stationary milling · Ø260 rim</b>
+      <label>Pressure <output id="cBarOut"></output><br><input style="width:100%" id="cBar" type="range" min="0" max="12" step=".5" value="12"></label>
+      <label>Tangential force <output id="cForceOut"></output><br><input style="width:100%" id="cForce" type="range" min="50" max="1000" step="25" value="300"></label>
+      <label>Friction <select id="cMu"><option value=".10">Dry · μ 0.10</option><option value=".06">Reduced · μ 0.06</option><option value=".03">Contaminated · μ 0.03</option></select></label>
+      <strong id="cHold" aria-live="polite"></strong>
+      <small>Static estimate only. Assumes 1 kN return and seal resistance. This control has no connection to the drive or hydraulics.</small>
+    </div>
+    <p>Pressure applies the clamp at standstill. Six spring stacks retract it. Verify release before any C move. The clamp cannot stop a spinning table or hold on loss of pressure. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/C_DRIVE.md">Drive, pressure and release checks</a></p>
     <p><strong>Design hold</strong> · Validate bond, hot running gaps, drag, drive voltage, workholding, hoses, cooling and independent restraint before powered tests.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/Z_ACCESS.md">Z assembly sequence</a> · Torque all 24 Z screws on the bench. X spacers cover four heads. Six X ties require a supported block transfer.</p>
     <p>Four integral haunches stiffen the cradle. Four compression bars support the C seat. The <a href="?show=ram&amp;apart=45">reinforced ram</a> has 20 mm sides, a 16 mm front, a 24 mm rail plate, a 12 mm head and a full 30 mm spindle end plate with twelve M8 positions. The ribbed Y nut carriers unbolt from each side. The M10 heads sit 2 mm from the nut flat and must go on first. The one-piece 30 mm saddle carries two slotted backing rails, four SPS20LR blocks and the full 370 mm stroke. <a href="?show=ram">Inspect ram</a> · <a href="cad/spindle_mount.step">Spindle joint STEP</a> · <a href="cad/y_mount.step">Y nut assemblies STEP</a> · <a href="?show=carriage">Inspect saddle</a> · <a href="?show=cradle">Inspect cradle</a> · <a href="clamp_study.html">Compare stiffness</a></p>
@@ -190,9 +220,9 @@
     <p>Each 180 mm wide throat has 78.25 mm minimum clear height. Two bearing lands per tine sit inside the lower 130 mm of the bed. The underside stays at Z &minus;600. Six M36 &times; 2 feet set the nominal floor at Z &minus;700.</p>
     <div class="wide"><table><caption>Estimated dry mass and centre of gravity in mm</caption>
       <thead><tr><th>Configuration</th><th>kg</th><th>X</th><th>Y</th><th>Z</th></tr></thead>
-      <tbody><tr><td>Installed, Y 0</td><td>2,533</td><td>+1.9</td><td>286</td><td>+9</td></tr>
-      <tr><td>Transport, Y &minus;190</td><td>2,367</td><td>+1.6</td><td>226</td><td>+21</td></tr></tbody></table></div>
-    <p>Transport excludes loose feet, conveyor and magazine tools. The assumed fork face at Y &minus;570 puts the load centre 795 mm forward of the face. At partial contact the local rear land estimate rises from 14 to 38 MPa.</p>
+      <tbody><tr><td>Installed, Y 0</td><td>2,535</td><td>+1.9</td><td>286</td><td>+9</td></tr>
+      <tr><td>Transport, Y &minus;190</td><td>2,370</td><td>+1.6</td><td>226</td><td>+21</td></tr></tbody></table></div>
+    <p>Transport excludes loose feet, conveyor and magazine tools. The assumed fork face at Y &minus;570 puts the load centre 796 mm forward of the face. At partial contact the local rear land estimate rises from 14 to 38 MPa.</p>
     <p class="note"><strong>Engineering study only. No lift rating.</strong> Verify the as-built weight and balance, fork profile, truck capacity, restraints, welds, slab and lifting plan before use. The <a href="assembly.html#fork-study">static and harmonic study</a> includes the integrated bed. Older comparisons use earlier bases.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/LEVELLING.md">Feet, welds and checks</a> &middot; <a href="mass_budget.csv">Mass ledger</a> &middot; <a href="foot_loads.csv">Foot reactions</a> &middot; <a href="fork_stress.csv">Bed stresses</a> &middot; <a href="fork_land.csv">2 mm land study</a></p>
     <p>STEP files &middot; <a href="cad/base.step">Bed</a> &middot; <a href="cad/levelling.step">Levelling feet</a> &middot; <a href="cad/conveyor.step">Conveyor and guides</a></p>
@@ -243,7 +273,7 @@
       <p>The selected face keeps the ZKLDF120, C4 spindle and 116 mm work centre. The 250 and 340 mm rows are earlier envelope studies. The last two columns give minimum projected head clearance in mm. Click a trial size for its STEP envelope.</p>
       <table><thead><tr><th>Face</th><th>Plate kg</th><th>kg·m²</th><th>−90°</th><th>Helical</th></tr></thead><tbody>
         <tr><td>340</td><td>17.92</td><td>0.293</td><td>19</td><td>8.58</td></tr>
-        <tr><td><a href="cad/platen260.step">260</a></td><td>9.77</td><td>0.101</td><td>19</td><td>11.03</td></tr>
+        <tr><td><a href="cad/platen260.step">260</a></td><td>10.00</td><td>0.104</td><td>19</td><td>11.03</td></tr>
         <tr><td><a href="cad/platen250.step">250</a></td><td>8.10</td><td>0.074</td><td>21</td><td>16.03</td></tr>
       </tbody></table>
       <p>Plate inertia excludes the hub, workholding and load. The selected face covers the largest ring OD by 2.6 mm radially. The tapped skirt leaves 3.4 mm from M3 major diameter to its outside edge.</p>
@@ -314,6 +344,7 @@
 <script src="vendor/jszip.min.js"></script>
 <script src="sim_parts.js"></script>
 <script src="plate_stock.js"></script>
+<script src="c_axis.js"></script>
 <script src="frame.js"></script>
 <script src="version.js"></script>
 </body>

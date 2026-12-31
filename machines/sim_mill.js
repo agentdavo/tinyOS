@@ -923,20 +923,26 @@ void main() {
     for (const part of T.cparts) {
       const rotates = part.role === "rotating", platen = part.name === "Platen, C";
       const color = platen ? M.ground : part.name === "Scale, C" ? M.copper : part.name === "Readhead, C" ? M.optic : /screw|tie/.test(part.name) ? M.black :
-        /QTR stator|Water tail/.test(part.name) ? M.copper : /ZKLDF|rotor/.test(part.name) ? M.rail : rotates ? M.steel : M.castingDark;
+        /Lock facing|Lock piston|QTR stator|Water tail/.test(part.name) ? M.copper : /ZKLDF|rotor/.test(part.name) ? M.rail : rotates ? M.steel : M.castingDark;
       const mesh = cast(rotates ? table : cradle, part, rotates ? 0 : -PIVOT, color);
       // Budget the whole rotating stack, stationary cartridge and reader pedestal.
       mesh.userData.os = false;
       if (platen || part.name === "Locating body, C") {
-        const r = platen ? T.table : 108, h = platen ? 46 : 79;
+        const r = platen ? T.table : 128, h = platen ? 51 : 79;
         mesh.userData.os = new THREE.CylinderGeometry(r, r, h, 48).rotateX(Math.PI/2)
           .translate(0, 0, (platen ? 0 : -PIVOT-30)-h/2);
       }
     }
     // The reader stays with A. Include the shelf and M5 foot in its envelope.
     const reader = group(cradle, 0, 0, -PIVOT);
-    const keep = box(reader, M.black, 128, -36, -109, 153, 36, -33);
-    keep.visible = false; keep.userData.osOnly = true;
+    for (const lo of [-153,128]) {
+      const keep = box(reader, M.black, lo, -36, -109, lo+25, 36, -33);
+      keep.visible = false; keep.userData.osOnly = true;
+    }
+    hose(reader,M.hose,2.5,[[-137,18,-41],[-137,34,-41],[-137,49,-54],[-145,50,-71],[-169,36,-52],[-180,15,-14]]).userData.os=false;
+    hose(reader,M.hose,4,[[0,128,-68],[0,154,-68]]).userData.os=false;
+    const feed=box(reader,M.black,-4,128,-72,4,154,-64);
+    feed.visible=false; feed.userData.osOnly=true;
     hose(reader, M.hose, 2.5, [[137,-18,-41],[137,-34,-41],[137,-49,-54],[145,-50,-71],[169,-36,-52],[180,-15,-14]]).userData.os = false;
     // Fixed runs on A. Budget the service envelopes to the start of the flex loops.
     for (const y of [-12,12]) {

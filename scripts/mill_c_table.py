@@ -4,6 +4,7 @@ The internal bearing contour and motor are clearance envelopes. Do not machine
 from this model. Match index, shoulder reliefs and fits to the purchased rings.
 """
 import math
+from netgen.occ import Axis, Pnt, Vec
 import mill_plates as p
 
 SEATS = [(s*x,t*y) for x,y in ((85,36),(27,48)) for s in (-1,1) for t in (-1,1)]
@@ -27,6 +28,10 @@ ROTOR_BOTTOM, ROTOR_TOP = CENTRE-8.3, CENTRE+8.3
 FIXTURE = [(64,8,13),(96,12,17)]
 DATUM = [(-84,0),(84,0)]
 PEDESTAL = [(144,-28),(144,28)]
+GUIDES = list(pitch(124,8,.5))
+CLAMP_GAP = .4
+TRACK = (111.5,116.5)
+PISTON = (108,120)
 
 
 def floor_bores(pieces):
@@ -34,7 +39,7 @@ def floor_bores(pieces):
         if item.name not in ("Floor, outside", "Floor, inside", "C seat compression bar"):
             continue
         if item.name == "Floor, inside":
-            for xy in PEDESTAL:
+            for xy in PEDESTAL + [(-x,-y) for x,y in PEDESTAL]:
                 item.solid -= p.rod("z",xy,2.5,-119,-108)
         for x,y in SEATS:
             a,b=item.solid.bounding_box
@@ -108,7 +113,28 @@ def parts(radius=p.TABLE):
         hub-=p.rod("z",xy,4,-31,-11)
         add("Platen screw, C",p.rod("z",xy,4,-28.5,-8.5)+p.rod("z",xy,6.5,-8.5,-.5),
             "M8 × 20","Ø76 PCD. Check usable thread and pilot ligament before release.",True)
-    add("Locating body, C",base,"Normalised C45, Ø216 lip","Machine both register and shoulder in one setup. Check wall at the taps.")
+    # Hydraulic index lock. Single-acting annulus integral to the housing.
+    # Springs, seals and pressure port shown as installation envelopes only.
+    ri,ro = PISTON
+    base += ann(128,105,-73,-59) - ann(ro,ri,-70,-58)
+    base -= p.rod("y",(0,-68),1.5,118,130)
+    base -= p.rod("y",(0,-68),3,123,130)
+    piston = ann(ro-.05,ri+.05,-66,-58.5) + ann(127.5,108.05,-58.5,-55)
+    for i,xy in enumerate(GUIDES):
+        piston -= p.rod("z",xy,2.05 if i%4 else 2.005,-60,-54)
+        base -= p.rod("z",xy,2,-70,-58)
+        add("Lock guide screw, C",p.rod("z",xy,2,-68,-51)+p.rod("z",xy,3.8,-51,-48),
+            "M4 custom ground shoulder stud","8 smooth grip above housing, 9 threaded engagement. Check reversal and thread runout.")
+        if not i%4:
+            add("Lock travel stop, C",p.rod("z",xy,3.5,-54.35,-51)-p.rod("z",xy,2.1,-55,-50),
+                "Matched hardened collar","0.65 mm stroke limit on the fitted pair. Check residual lift after lining wear.")
+            continue
+        add("Lock return, C",p.rod("z",xy,3.5,-55,-51)-p.rod("z",xy,2.15,-56,-50),
+            "Disc spring stack envelope","Specify and proof test stack at 4 to 3.6 mm installed height.")
+    add("Lock piston, C",piston,"Ground steel piston","Two dynamic seals required. Match two opposing drive shoulders, relieve other six bores. Inspect lost motion.")
+    add("Lock facing, C",ann(TRACK[1],TRACK[0],-55,-51-CLAMP_GAP),
+        "Replaceable friction lining","Keep dry. Qualify adhesive, wear, oil exclusion and hot release gap.")
+    add("Locating body, C",base,"Normalised C45, Ø256 lock flange","Machine both register and shoulder in one setup. Check wall at the taps.")
     add("ZKLDF120 outer, C",outer,"Schaeffler, Ø210","Stationary. Simplified internal contour. Confirm ring clocking.")
     add("ZKLDF120 inner, C",inner,"Schaeffler, Ø120","Rotates with hub. Factory retainers omitted.",True)
     # Workholding holes are major-diameter keepouts including flat bottom reserve.
@@ -132,10 +158,13 @@ def parts(radius=p.TABLE):
             "M3 × 13","Install from below before fitting platen. 6 mm engagement.",True)
     for xy in pitch(122.5,12):
         ring -= p.rod("z",xy,1.5,-47,-35)+p.rod("z",xy,1.75,-40,-35)
+    # Integral skirt fits through the scale bore. Finish track after heat treatment.
+    plate += ann(117,111,-51,-44)
     add("Platen, C",plate,f"Normalised C45, Ø{2*radius:g}","M8 on Ø128 and Ø192. Round and diamond fixture pins on Ø168. Central Ø24 register. Balance assembled.",True)
     add("Scale, C",ring,"Renishaw RESA30 A Ø255","Ø245 PCD, 12 fixings alternating with 12 extraction holes. Match Ø235 pilot. Verify TIR and scale zero.",True)
     # Readhead optical centre Z-41. Shelf is slotted radially for gap setting.
     # Open underneath the shelf so both screws can be fitted on the bench.
+    first_reader = len(items)
     foot=p.box(136,-36,-109,153,36,-101)
     stand=p.box(147,-20,-101,153,20,-49.6)+p.box(128,-20,-55.6,147,20,-49.6)
     eye=p.box(128.1,-18,-49.6,146.1,18,-33.1)
@@ -154,6 +183,20 @@ def parts(radius=p.TABLE):
             "M3 × 14","Set rideheight before locking. Allow 3 mm head counterbore in reader and 5 mm engagement.")
     add("Reader pedestal, C",foot+stand,"One-piece milled steel angle","Two radial slots. Mount on inside floor, cable exits toward −Y.")
     add("Readhead, C",eye,"RESOLUTE BiSS C for Ø255","Set gap 0.8 ±0.15 mm at actual ring OD. Fix cable to cradle before A service loop.")
+    # Second independent BiSS master at -X. Machine coolant windows in
+    # this stand before installing the removable hose ends.
+    axis = Axis(Pnt(0,0,0),Vec(0,0,1))
+    for item in items[first_reader:]:
+        solid = item.solid.Rotate(axis,180)
+        note = item.note
+        if item.name == "Reader pedestal, C":
+            solid += p.box(-153,-23,-101,-147,23,-56)
+            for y in (-12,12):
+                solid -= p.rod("x",(y,-82),6.5,-155,-145)
+            note = "Drive head at -X. Thread both bare hoses through the windows before terminating. Verify bend and access."
+        if item.name == "Readhead, C":
+            note = "Dedicated AX8540 feedback at -X. Set rideheight independently and calibrate electrical zero."
+        add(item.name,solid,item.stock+" (drive)" if item.name=="Readhead, C" else item.stock,note)
     add("Jacket sleeve, C",sleeve,"Steel, machined OD channel",
         "Seal both lands to housing, including divider. Finish bore to 160 H9.")
     add("QTR stator, C",ann(80,ROTOR_R+.5,MOTOR_BOTTOM,MOTOR_TOP),

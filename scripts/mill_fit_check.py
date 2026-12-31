@@ -63,7 +63,14 @@ def check(radius=p.TABLE):
         clear("Reader base",p.rod("z",xy,4.5,-101,20),pick("Reader pedestal, C")+shop.pieces)
     for y in (-12,14):
         clear("Reader bit",p.rod("z",(131.1,y),3,-110,-55.6),pick("Reader pedestal, C"))
-    assert sum(counts.values())==115
+    for x,y in ct.PEDESTAL:
+        clear("Drive reader base",p.rod("z",(-x,-y),4.5,-101,20),pick("Reader pedestal, C")+shop.pieces)
+    for y in (12,-14):
+        clear("Drive reader bit",p.rod("z",(-131.1,y),3,-110,-55.6),pick("Reader pedestal, C"))
+    for xy in ct.GUIDES:
+        clear("Lock stud before face",p.rod("z",xy,4,-48,25),pick("Locating body, C","Reader pedestal, C"))
+    assert sum(counts.values())==127
+    print("Driver checks including scale, both heads and lock",sum(counts.values()))
     for r,n,depth in ct.FIXTURE:
         for xy in ct.pitch(r,n):
             clear("Fixture threads",p.rod("z",xy,4,-depth,20),c)
@@ -95,7 +102,7 @@ def check(radius=p.TABLE):
     zones = [(0,ct.ROTOR_R,ct.ROTOR_BOTTOM,ct.ROTOR_TOP),
              (0,58.5,ct.ROTOR_TOP,-69),(0,59.995,-69,-30),(60,79.5,-70,-30),
              (0,79,-30,-16),(0,radius,-16,0),(80,radius,-24,-16),
-             (111,radius,-30,-24),(111,127.4,-46,-30)]
+             (111,radius,-30,-24),(111,127.4,-46,-30),(111,117,-51,-44)]
     for ri,ro,z0,z1 in zones:
         sweep = p.rod("z",(0,0),ro,z0,z1)
         if ri:
@@ -106,6 +113,25 @@ def check(radius=p.TABLE):
     clear("C cable", p.box(-14,-138,-107,14,-67,-98), c+shop.pieces)
     for y in (-12,12):
         clear("C hose",p.rod("x",(y,-82),6,-160,-133),c+shop.pieces)
+    clear("Lock feed",p.rod("y",(0,-68),4,128,154),c+shop.pieces)
+    # Translation of constant-section annuli. Test sliding fits and stop
+    # at both endpoints. Compressible spring stack envelopes are excluded.
+    from netgen.occ import Vec
+    moving=pick("Lock piston, C","Lock facing, C")
+    fixed=[q for q in c if q not in moving and q.name!="Lock return, C"]
+    for lift in (0,ct.CLAMP_GAP,.65):
+        for item in moving:
+            clear("Lock lift",item.solid.Move(Vec(0,0,lift)),
+                  fixed if lift<=ct.CLAMP_GAP else [q for q in fixed if q.role=="stationary"])
+    facing,=pick("Lock facing, C")
+    assert abs(plate.bounding_box[0][2]-facing.solid.bounding_box[1][2]-ct.CLAMP_GAP)<1e-5
+    assert len(pick("Lock return, C"))==6 and len(pick("Lock travel stop, C"))==2
+    # Lower-bound radius. P in bar, area in mm2, return plus seal allowance in N.
+    area=pi*(ct.PISTON[1]**2-ct.PISTON[0]**2)
+    net=12*.1*area-1000
+    dry=net*.10*ct.TRACK[0]/1000
+    assert dry>2*300*.13 and dry*.3<300*.13
+    print("Lock area mm2, thrust N, dry / contaminated Nm",area,net,dry,dry*.3)
     assert ct.ROTOR_BOTTOM - (-94) > 1.4 and -70 - ct.MOTOR_TOP >= 1.5
     assert max(hypot(*xy) for xy in ct.SEATS if abs(xy[0])==27)+5 < 62.5
     def kg(q):
@@ -113,6 +139,7 @@ def check(radius=p.TABLE):
     inertia = .00092 + sum((q.solid.inertia[2,2]+q.solid.mass*hypot(
         q.solid.center[0],q.solid.center[1])**2)*7.85e-12
         for q in c if q.role=="rotating" and q.name not in ct.MOTOR_KG)
+    assert inertia + .036 <= .18
     print("C polar estimate excluding fixture, kg m^2",inertia)
     items = shop.pieces + c
     mass = sum(kg(q) for q in items)

@@ -5,6 +5,7 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
+  CAxis.panel($("cLockStudy"));
   const { lines, shapes, groups, order, result, spindle, design } = Parts;
   const text = (tag, s, cls) => { const e = document.createElement(tag); e.textContent = s; if (cls) e.className = cls; return e; };
   const f1 = (v) => v.toFixed(1), whole = (v) => Math.round(v).toLocaleString("en");
@@ -42,9 +43,10 @@
   for (const [k, c] of Object.entries(tint)) mats[k] = new THREE.MeshStandardMaterial({ color: c, metalness: 0.25, roughness: 0.6, side: THREE.DoubleSide });
   // The lower base is an assembly of its own: a little darker than what is bolted on it.
   for (const k of Object.keys(tint)) { mats["base " + k] = mats[k].clone(); mats["base " + k].color.multiplyScalar(0.62); }
-  const cMaterials = {stationary:new THREE.MeshStandardMaterial({color:0x637b8e}),
+  const cMaterials = {lock:new THREE.MeshStandardMaterial({color:0xc97731}), reader:new THREE.MeshStandardMaterial({color:0x268484}),
+    stationary:new THREE.MeshStandardMaterial({color:0x637b8e}),
     turning:new THREE.MeshStandardMaterial({color:0xc1b491}), fastener:new THREE.MeshStandardMaterial({color:0x33424c})};
-  const own = (q) => q.part === "cstage" ? (/screw|tie/.test(q.name) ? cMaterials.fastener :
+  const own = (q) => q.part === "cstage" ? (/^Lock (piston|facing)/.test(q.name) ? cMaterials.lock : q.name==="Readhead, C" ? cMaterials.reader : /screw|tie/.test(q.name) ? cMaterials.fastener :
     /inner|Platen|hub|Scale|rotor/.test(q.name) ? cMaterials.turning : cMaterials.stationary) : mats[(q.part === "base" ? "base " : "") + q.kind];
   const picked = new THREE.MeshStandardMaterial({ color: 0xd9601a, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x2c363b });
@@ -115,6 +117,7 @@
     "Readhead, C":120, "Reader screw, C":35, "Reader pedestal, C":70, "Reader base screw, C":95,
     "Drive hub, C":143, "Inner ring screw, C":-95, "ZKLDF120 inner, C":50,
     "Outer ring screw, C":80, "ZKLDF120 outer, C":0, "Locating body, C":-195,
+    "Lock piston, C":-74, "Lock facing, C":-35, "Lock return, C":12, "Lock travel stop, C":12, "Lock guide screw, C":60,
     "QTR rotor, C":-45, "QTR stator, C":-112, "Jacket sleeve, C":-150, "Water tail, C":-195, "Seat tie, C":-280};
   const servicePart = q => ["Nut housing","Housing screw","Foot","Carrier pad","Inner cheek","Heel","Foot spine","Block, Y","Rail, Y","Nut, Y","Ballscrew, Y","Nut screw, Y"].includes(q.name);
   const accent = color => new THREE.MeshStandardMaterial({color, side: THREE.DoubleSide});

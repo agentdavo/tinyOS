@@ -165,7 +165,7 @@ cradle,"Arm, inside",1.406534,188.0,-0.0,14.375223,0,steel volume
 cradle,"Arm, end",0.29673,-205.0,0.0,67.0,0,steel volume
 cradle,"Arm, end",0.29673,205.0,0.0,67.0,0,steel volume
 cradle,"Floor, outside",4.080597,-0.0,-1.934742,-169.0,0,steel volume
-cradle,"Floor, inside",3.816137,-0.116324,-2.06882,-115.000808,0,steel volume
+cradle,"Floor, inside",3.813054,0.0,-2.070493,-115.001617,0,steel volume
 cradle,"Corner, outside",1.614683,-199.435897,0.0,-115.754836,0,steel volume
 cradle,"Corner, outside",1.614683,199.435897,-0.0,-115.754836,0,steel volume
 cradle,"Corner, inside",0.935218,-173.628318,-0.0,-78.372681,0,steel volume
@@ -574,7 +574,25 @@ cstage,"Platen screw, C",0.016227,-35.107422,-14.54197,-11.308511,0,steel envelo
 cstage,"Platen screw, C",0.016227,-14.54197,-35.107422,-11.308511,0,steel envelope estimate
 cstage,"Platen screw, C",0.016227,14.54197,-35.107422,-11.308511,0,steel envelope estimate
 cstage,"Platen screw, C",0.016227,35.107422,-14.54197,-11.308511,0,steel envelope estimate
-cstage,"Locating body, C",6.368371,0.127826,1.659625,-90.55811,0,steel envelope estimate
+cstage,"Lock guide screw, C",0.002745,114.561062,47.452746,-55.608516,0,steel envelope estimate
+cstage,"Lock travel stop, C",0.000648,114.561062,47.452746,-52.675,0,steel envelope estimate
+cstage,"Lock guide screw, C",0.002745,47.452746,114.561062,-55.608516,0,steel envelope estimate
+cstage,"Lock return, C",0.000752,47.452746,114.561062,-53.0,0,steel envelope estimate
+cstage,"Lock guide screw, C",0.002745,-47.452746,114.561062,-55.608516,0,steel envelope estimate
+cstage,"Lock return, C",0.000752,-47.452746,114.561062,-53.0,0,steel envelope estimate
+cstage,"Lock guide screw, C",0.002745,-114.561062,47.452746,-55.608516,0,steel envelope estimate
+cstage,"Lock return, C",0.000752,-114.561062,47.452746,-53.0,0,steel envelope estimate
+cstage,"Lock guide screw, C",0.002745,-114.561062,-47.452746,-55.608516,0,steel envelope estimate
+cstage,"Lock travel stop, C",0.000648,-114.561062,-47.452746,-52.675,0,steel envelope estimate
+cstage,"Lock guide screw, C",0.002745,-47.452746,-114.561062,-55.608516,0,steel envelope estimate
+cstage,"Lock return, C",0.000752,-47.452746,-114.561062,-53.0,0,steel envelope estimate
+cstage,"Lock guide screw, C",0.002745,47.452746,-114.561062,-55.608516,0,steel envelope estimate
+cstage,"Lock return, C",0.000752,47.452746,-114.561062,-53.0,0,steel envelope estimate
+cstage,"Lock guide screw, C",0.002745,114.561062,-47.452746,-55.608516,0,steel envelope estimate
+cstage,"Lock return, C",0.000752,114.561062,-47.452746,-53.0,0,steel envelope estimate
+cstage,"Lock piston, C",0.894415,-0.0,-0.0,-59.83593,0,steel envelope estimate
+cstage,"Lock facing, C",0.101211,0.0,0.0,-53.2,0,steel envelope estimate
+cstage,"Locating body, C",7.419181,0.109722,1.403099,-87.266359,0,steel envelope estimate
 cstage,"ZKLDF120 outer, C",3.001159,-0.0,0.0,-48.394926,0,steel envelope estimate
 cstage,"ZKLDF120 inner, C",2.357018,-0.0,0.0,-49.56586,0,steel envelope estimate
 cstage,"Drive hub, C",7.579835,-0.0,-0.0,-48.834551,0,steel envelope estimate
@@ -590,7 +608,7 @@ cstage,"Scale screw, C",0.001281,-31.705333,-118.325914,-39.994585,0,steel envel
 cstage,"Scale screw, C",0.001281,31.705333,-118.325914,-39.994585,0,steel envelope estimate
 cstage,"Scale screw, C",0.001281,86.620581,-86.620581,-39.994585,0,steel envelope estimate
 cstage,"Scale screw, C",0.001281,118.325914,-31.705333,-39.994585,0,steel envelope estimate
-cstage,"Platen, C",9.768157,-0.000969,-0.0,-14.166224,0,steel envelope estimate
+cstage,"Platen, C",10.004316,-0.000947,-0.0,-14.95309,0,steel envelope estimate
 cstage,"Scale, C",0.569684,-0.0,0.0,-40.972679,0,steel envelope estimate
 cstage,"Reader base screw, C",0.004693,144.0,-28.0,-104.017241,0,steel envelope estimate
 cstage,"Reader base screw, C",0.004693,144.0,28.0,-104.017241,0,steel envelope estimate
@@ -598,6 +616,12 @@ cstage,"Reader screw, C",0.001336,131.1,-12.0,-52.158824,0,steel envelope estima
 cstage,"Reader screw, C",0.001336,131.1,14.0,-52.158824,0,steel envelope estimate
 cstage,"Reader pedestal, C",0.205021,145.980682,-0.007296,-82.205225,0,steel envelope estimate
 cstage,"Readhead, C",0.082101,137.233819,-0.022303,-41.35,0,steel envelope estimate
+cstage,"Reader base screw, C",0.004693,-144.0,28.0,-104.017241,0,steel envelope estimate
+cstage,"Reader base screw, C",0.004693,-144.0,-28.0,-104.017241,0,steel envelope estimate
+cstage,"Reader screw, C",0.001336,-131.1,12.0,-52.158824,0,steel envelope estimate
+cstage,"Reader screw, C",0.001336,-131.1,-14.0,-52.158824,0,steel envelope estimate
+cstage,"Reader pedestal, C",0.205235,-145.984866,0.007288,-81.98814,0,steel envelope estimate
+cstage,"Readhead, C",0.082101,-137.233819,0.022303,-41.35,0,steel envelope estimate
 cstage,"Jacket sleeve, C",0.458329,-0.936058,0.0,-81.507639,0,steel envelope estimate
 cstage,"QTR stator, C",0.875,-0.0,-0.0,-84.25,0,unit mass assumption
 cstage,"QTR rotor, C",0.269,0.0,-0.0,-84.25,0,unit mass assumption

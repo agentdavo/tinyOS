@@ -249,6 +249,8 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
       <dt>Cutting force</dt><dd id="c_force"></dd>
       <dt>Torque at the spindle or table</dt><dd id="c_torque"></dd>
       <dt>C motor · simulated</dt><dd id="c_motor"></dd>
+      <dt>C turning command</dt><dd id="c_frequency"></dd>
+      <dt>C index clamp</dt><dd id="c_restraint"></dd>
       <dt>C winding loss if sustained</dt><dd id="c_winding"></dd>
       <dt>Tool pushed aside by</dt><dd id="c_bend"></dd>
       <dt>Estimated chatter limit</dt><dd id="c_limit"></dd>
@@ -260,6 +262,18 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
       <dt>Coolant (M8, M7, M9)</dt><dd id="c_coolant"></dd>
     </dl>
     <p class="note"><a href="frame.html?show=cstage&amp;apart=62#motor">QTR-A-160-25Z</a> · C drive only. Plan 7 N·m sustained, 14.2 N·m cold peak. Torque display clips at peak. Cooling and speed require bench tests.</p>
+    <details><summary>AX8540 drive and milling clamp</summary>
+    <p class="note">Proposed AX8540-0120-0080 · 900 Hz required at 3,000 rpm. Verify factory high-frequency option. Separate BiSS-C heads for commutation and EL5042 synchronisation.</p>
+    <div id="cLockStudy" style="display:grid;gap:7px;padding:12px;background:#eef2f3;color:#233945;border-left:3px solid #bb7029">
+      <b>Stationary milling · Ø260 rim</b>
+      <label>Pressure <output id="cBarOut"></output><br><input style="width:100%" id="cBar" type="range" min="0" max="12" step=".5" value="12"></label>
+      <label>Tangential force <output id="cForceOut"></output><br><input style="width:100%" id="cForce" type="range" min="50" max="1000" step="25" value="300"></label>
+      <label>Friction <select id="cMu"><option value=".10">Dry · μ 0.10</option><option value=".06">Reduced · μ 0.06</option><option value=".03">Contaminated · μ 0.03</option></select></label>
+      <strong id="cHold" aria-live="polite"></strong>
+      <small>Static estimate only. Assumes 1 kN return and seal resistance. This control has no connection to the drive or hydraulics.</small>
+    </div>
+    <a href="frame.html?show=cstage&amp;apart=62#c-lock">Inspect the clamp section</a>
+    </details>
     <p class="note">Textbook formulas with the stiffness this frame and spindle were designed for, to show cause and effect. Not for choosing cutting data. The program does not feel the bending or the heat.</p>
   </div>
   <div>
@@ -432,6 +446,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
 <script src="sim_shop.js"></script>
 <script src="sim_map.js"></script>
 <script src="sim_link.js"></script>
+<script src="c_axis.js"></script>
 <script src="sim.js"></script>
 <script src="version.js"></script>
 </body>

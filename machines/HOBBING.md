@@ -146,7 +146,7 @@ The test excludes the work, clamps, tool, covers, runout and deflection.
 
 ## Feedback and hardware status
 
-The [design](STRUCTURE.md) calls for a Renishaw RESOLUTE readhead on each RESA30 ring.
+The [design](STRUCTURE.md) uses Renishaw RESOLUTE readheads. The C ring has an additional, electrically independent −X head reserved for [drive commutation](C_DRIVE.md). The +X head and the spindle head continue to provide the synchronisation measurements.
 The C table uses Ø255 mm on channel 1 and S uses Ø75 mm on channel 2. Each
 26-bit BiSS-C link terminates at a two-channel [Beckhoff EL5042](https://www.beckhoff.com/en-en/products/i-o/ethercat-terminals/el-ed5xxx-position-measurement/el5042.html).
 The terminal supplies the EtherCAT process data. See the [Renishaw ordering table](https://www.renishaw.com/resourcecentre/download/%286b1c98777ab2431a88f7e02cdc70d9d0%29?userLanguage=en#page=16)

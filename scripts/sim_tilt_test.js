@@ -21,6 +21,27 @@ for (const name of ["Readhead, C","Reader pedestal, C","QTR stator, C","Jacket s
 }
 assert.equal(frame.tilt.cparts.filter(q=>q.name==="Water tail, C").length,2);
 assert.ok(frame.tilt.cparts.some(q=>q.name==="QTR rotor, C" && q.role==="rotating"));
+const CAxis=require("../machines/c_axis.js");
+const atSpeed=CAxis.speed(3000);
+assert.equal(atSpeed.hz,900);
+assert.ok(atSpeed.within && !CAxis.speed(3000,false).within && !CAxis.speed(-3001).within);
+assert.equal(Math.floor(CAxis.speed(0,false).ceiling),1996);
+assert.equal(CAxis.clamp(0,.1,300).hold,0);
+const milling=CAxis.clamp(12,.1,300);
+assert.equal(milling.demand,39);
+assert.ok(Math.abs(milling.hold-103.856)<.001 && milling.margin>2);
+assert.ok(CAxis.clamp(12,.03,300).margin<1);
+for(const [name,n] of [["Readhead",2],["Reader pedestal",2],["Lock return",6],["Lock guide screw",8],
+    ["Lock travel stop",2],["Lock piston",1],["Lock facing",1]]) {
+  const matches=frame.tilt.cparts.filter(q=>q.name===name+", C");
+  assert.equal(matches.length,n);
+  assert.ok(matches.every(q=>q.role==="stationary"));
+}
+for (const name of ["sim","frame"]) {
+  const html=read(name+".html");
+  assert.ok(html.includes(CAxis.spec.drive));
+  assert.ok(html.includes('src="c_axis.js"') && html.includes('id="cLockStudy"'));
+}
 const cartridge=parts.lines.filter(q=>q.part==="cstage");
 assert.equal(cartridge.reduce((n,q)=>n+q.n,0),frame.tilt.cparts.length);
 for(const [name,n] of [["Inner ring screw",22],["Outer ring screw",21],["Seat tie",8],["Platen screw",8]]) {

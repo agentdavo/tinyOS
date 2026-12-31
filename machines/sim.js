@@ -5,6 +5,7 @@
 
 (async () => {
   const $ = (id) => document.getElementById(id);
+  CAxis.panel($("cLockStudy"));
   const canvas = $("view");
   const FB = { w: 1080, h: 1920 };
 
@@ -701,6 +702,9 @@
     const drive=SimPhysics.C_DRIVE;
     const nm=s.trq_c*drive.peak/1000;
     const duty=SimPhysics.cDuty(nm,turning ? s.table_rpm : 0);
+    const electrical=CAxis.speed(s.table_rpm);
+    say.frequency=turning ? Math.abs(s.table_rpm)+" rpm · "+electrical.hz.toFixed(1)+" Hz"+(electrical.within?"":" · over limit") : "Turning off";
+    say.restraint=turning || s.gear_step ? "Release required · unverified" : "No clamp feedback modelled";
     say.motor=nm.toFixed(2)+" N\u00b7m / "+drive.peak+" · "+duty.status;
     say.winding=duty.loss===null ? "Above continuous rating" :
       Math.round(duty.loss)+" W at "+duty.current.toFixed(1)+" A RMS";
