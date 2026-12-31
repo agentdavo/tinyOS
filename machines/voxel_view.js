@@ -7,6 +7,8 @@
   const bay=seat+"Cut faces fixed at Y −150, +120 and Z −300. Compare bays at equal pitch.";
   const bed=seat+"Six fixed Ø90 footprints. Optional bonded fill. No foot springs. Use a seat bay for 2 or 2.5 mm.";
   const notes={
+    "bed-fork":seat+"500 mm fork bed. Six compliant supports at X +/-340 and Y -260, 185, 630 mm. The nominal spring is 1,000 N/µm per full disk per axis. The optional fill follows the actual cavities above the fork lanes.",
+    "bed-fork-bay":bay+" 500 mm integrated fork bed.",
     "bed-bay":bay,"bed-r15-bay":bay,"bed-r15":bed,"bed-old-bay":bay,bed,"bed-old":bed,
     coupon:"One quarter of a 120 × 120 × 200 mm box, 15 mm walls. Axial load and mass shown for the quarter. Symmetry at X0 and Y0. Z0 fixed axially.",
     ram:"Nose end loaded within R72. Two 30 mm rail lands fixed over the four 131.5 mm block footprints. Housing, rails and fastener compliance excluded.",
@@ -16,7 +18,7 @@
   };
   for(const model of ["ram-mounted","ram-stock","ram-thick","ram-solid","ram-even","ram-trial"])notes[model]=notes.ram+" Merged solid. Compare the welded shapes at identical pitch.";
   const labels={E:"E · MPa",nu:"Poisson ratio",rho:"Density · kg/m³",alpha:"CTE · µm/m·K",zeta:"Damping ratio",delta:"ΔT · °C"};
-  const hasCore=()=>["coupon","bed","bed-old","bed-r15"].includes($("kind").value);
+  const hasCore=()=>["coupon","bed-fork","bed","bed-old","bed-r15"].includes($("kind").value);
   const coupled=()=>$("study").value!=="load";
   function inputs(group,values){
     const root=$(group+"Inputs");
@@ -40,10 +42,10 @@
     $("forceRow").hidden=$("study").value==="thermal";
     $("steeldelta").parentNode.hidden=$("filldelta").parentNode.hidden=!coupled();
     const whole=$("kind").value!=="coupon";
-    $("region").hidden=!fill||!whole;
+    $("region").hidden=!fill||!whole||$("kind").value==="bed-fork";
     const length=whole?{all:.593,front:.249,rear:.199,both:.46}[$("pocket").value]:.2;
     const gap=fill?(fill.alpha*fill.delta-steel.alpha*steel.delta)*length:0;
-    $("mismatch").textContent=fill&&coupled()&&Number.isFinite(gap)?
+    $("mismatch").textContent=fill&&$("kind").value!=="bed-fork"&&coupled()&&Number.isFinite(gap)?
       "Free differential growth over "+Math.round(1000*length)+" mm  ·  "+gap.toFixed(2)+" µm (fill minus steel)":"";
     $("rateName").textContent=coupled()?"Max cell motion":"Local stiffness";
   }
@@ -58,7 +60,7 @@
   scene.add(new THREE.HemisphereLight(0xffffff,0xbac9ce,.95));
   const sun=new THREE.DirectionalLight(0xffffff,.45);
   sun.position.set(500,-600,1000);scene.add(sun);
-  const palette=["#224a88","#138fa4","#6fbf85","#f7c448","#db4c30"].map(c=>new THREE.Color(c));
+  const palette=["#303438","#785039","#ff870e","#ffe52b","#ee1a11"].map(c=>new THREE.Color(c));
   const fixture=[0x9ba9b3,0x164277,0xf2772d,0x157a77].map(c=>new THREE.Color(c));
   let model,field,worker,mesh,cellIds,picked,cut=100;
   const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
@@ -122,7 +124,7 @@
   const displacement=()=>$("display").value==="motion";
   const specific=()=>$("display").value==="specific";
   const factor=()=>field?.thermal?1:+$("force").value;
-  const bound=()=>field && (specific()?field.energy99:displacement()?field.maxMotion:$("display").value==="peak"?field.peak:field.p99);
+  const bound=()=>field && (specific()?field.energy99:displacement()?field.maxMotion:+$("redMPa").value>0?+$("redMPa").value/factor():$("display").value==="peak"?field.peak:field.p99);
   function paint(){
     if(!mesh)return;
     const col=mesh.geometry.attributes.color, c=new THREE.Color();
@@ -143,7 +145,8 @@
     const f=+$("force").value;
     $("load").textContent=f+" N";$("cutLabel").textContent=cut+"%";
     $("extra").textContent=field?"Grid mass "+field.mass.toFixed(2)+" kg"+(field.thermal?" · signed motion at the load point":
-      " · approximate energy-weighted damping "+(100*field.damping).toFixed(2)+"% · static strain weighting only"):"";
+      " · energy-weighted damping "+(100*field.damping).toFixed(2)+"% · static strain weighting only"):"";
+    $("redMPa").parentElement.hidden=specific()||displacement();
     $("legendTitle").textContent=specific()?"Elastic energy per mass · J/kg":displacement()?"Cell-centre displacement · µm":"Cell-centre von Mises stress · MPa";
     $("key").textContent=$("display").value==="materials"?"Grey steel · teal fill":"Dark blue supports · orange reference patches · grey steel · teal fill";
     $("motion").textContent=field?(field.flex*factor()).toPrecision(4)+" µm":"—";
@@ -154,7 +157,8 @@
     $("probe").textContent=picked==null?"Drag to rotate · scroll to zoom · click a cell to inspect":
       position(model.cells[picked]).map((v,j)=>"XYZ"[j]+" "+(v+model.h/2).toFixed(1)).join("  ")+
       " mm · "+(model.grid[model.cells[picked]]===2?"fill":"steel")+
-      (field?" · "+(field.stress[picked]*factor()).toPrecision(4)+" MPa · "+(field.motion[picked]*factor()).toPrecision(3)+" µm · "+(field.specific[picked]*factor()**2).toPrecision(3)+" J/kg":"");
+      (field?" · "+(field.stress[picked]*factor()).toPrecision(4)+" MPa · "+(field.motion[picked]*factor()).toPrecision(3)+" µm · "+(field.specific[picked]*factor()**2).toPrecision(3)+" J/kg"+
+      " · rotation XYZ "+[0,1,2].map(j=>(field.rotation[3*picked+j]*factor()).toPrecision(3)).join(" / ")+" µrad":"");
   }
   let down;
   canvas.addEventListener("pointerdown",e=>{down=[e.clientX,e.clientY];});
@@ -191,7 +195,7 @@
     worker.onmessage=({data:d})=>{
       if(d.error){fail(d.error);return;}
       if(d.cells){
-        model=d;$("grid").textContent=d.h+" mm · "+d.cells.length.toLocaleString()+" cells · "+(d.N-1).toLocaleString()+" nodes";
+        model=d;$("grid").textContent=d.h+" mm · "+d.cells.length.toLocaleString()+" cells · "+(d.N-1).toLocaleString()+" nodes · "+d.dofs.toLocaleString()+" free DOF";
         $("progress").textContent=d.backend+" · solving…";
         surface();fit();return;
       }
@@ -206,7 +210,7 @@
   }
   for(const id of ["kind","axis","pitch","backend","study"])$(id).onchange=reset;
   $("run").onclick=run;$("stop").onclick=()=>{stop();$("progress").textContent="Cancelled";};
-  $("reset").onclick=fit;$("display").onchange=paint;$("force").oninput=()=>coupled()?reset():readout();
+  $("reset").onclick=fit;$("display").onchange=paint;$("redMPa").oninput=paint;$("force").oninput=()=>coupled()?reset():+$("redMPa").value>0?paint():readout();
   $("pocket").onchange=reset;
   $("fill").onchange=()=>{if($("fill").value)inputs("fill",VoxelMaterials.fill[$("fill").value]);reset();};
   $("cut").oninput=()=>{cut=+$("cut").value;readout();};

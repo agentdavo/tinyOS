@@ -28,6 +28,11 @@ def prepare(case):
     u=a['fields'][:3].transpose(1,0,2)*1000 # mm under each 1 kN
     if case.endswith("warm"):u=u/1000 # fields already contain mm for the complete temperature step
     names,tags=np.unique(a['tags'],return_inverse=True)
+    # The tiled kernel identifies faces and seams by these domain indices.
+    expected = ["A journals", "C bearing", "Spindle joint", "X slides", "Y slides", "Z slides",
+                "base", "bridge", "carriage", "cradle", "lower", "ram", "spindle", "table", "upper", "walls", "zmotor"]
+    if names.tolist()!=expected:
+        raise ValueError("Check domain ordering in mill_voxel_full.cpp before preparing this mesh")
     mat=[0 if any(s in name for s in ['slides','bearing','journals','joint']) else
          2 if name in ('lower','upper') else 3 if name=='zmotor' else 1 for name in names]
     x=p[t]

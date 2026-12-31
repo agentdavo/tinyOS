@@ -28,7 +28,8 @@ canvas{display:block;position:absolute;width:100%;height:100%;touch-action:none}
 #banner,.legend{position:absolute;left:20px;right:20px;pointer-events:none}
 #banner{top:18px;font-size:13px} #name{font-size:20px;display:block}
 .legend{bottom:20px;width:min(370px,90%);font-size:12px;background:#ffffffeb;padding:12px 16px;border:1px solid #c2cfd0;border-radius:6px}
-#scale{height:9px;background:linear-gradient(90deg,#224a88,#138fa4,#6fbf85,#f7c448,#db4c30);margin:7px 0 3px}
+#redMPa{pointer-events:auto;width:8em}
+#scale{height:9px;background:linear-gradient(90deg,#303438,#785039,#ff870e,#ffe52b,#ee1a11);margin:7px 0 3px}
 .line{display:flex;justify-content:space-between;gap:10px}
 #readout{padding:10px 0;margin-top:16px;border-block:1px solid #cbd5d4;font-variant-numeric:tabular-nums}
 output{float:right;font-weight:500} .note,#progress{font-size:12px;color:#425e66} #progress{min-height:35px;overflow-wrap:anywhere}
@@ -43,16 +44,18 @@ output{float:right;font-weight:500} .note,#progress{font-size:12px;color:#425e66
 <div id="banner"><strong id="name"></strong><span id="grid"></span></div>
 <div class="legend">
 <div id="key">Dark blue supports · orange load · grey steel · teal fill</div>
-<div id="stressKey" hidden><span id="legendTitle">Cell-centre von Mises stress · MPa</span><div id="scale"></div><div class="line"><span>0</span><span id="limit"></span></div></div>
+<div id="stressKey" hidden><span id="legendTitle">Cell-centre von Mises stress · MPa</span><label>Red threshold · MPa<input id="redMPa" type="number" placeholder="Auto" min="0" step="any"></label><div id="scale"></div><div class="line"><span>0</span><span id="limit"></span></div></div>
 <div id="probe">Drag to rotate · scroll to zoom · click a cell to inspect</div>
 </div>
 </section>
 <aside>
 <a href="frame.html?flex=X">Frame</a> &nbsp; / &nbsp; <a href="sim.html#view=a">Simulator</a> &nbsp; / &nbsp; <a href="clamp_study.html">Stiffness</a> &nbsp; / &nbsp; <a href="assembly.html">Whole machine</a> · <a href="bed_modes.html">R15 bed dynamics</a>
 <h1>Material and stress study</h1>
-<p class="note">Compare identical loads and fixtures. <a href="assembly.html#ram">Ram steel comparison</a>. The 2 mm grid resolves even plate thicknesses when aligned. Compare mass and repeat at a second pitch for thin or curved features.</p>
+<p class="note">Each shared node moves in X, Y and Z. Rotation comes from displacement gradients. This local solve uses its own supports. <a href="assembly.html#fork-study">Whole-machine stiffness at 120 mm</a> uses a separate model. Compare identical loads and fixtures. <a href="assembly.html#ram">Ram steel comparison</a>. The 2 mm grid resolves even plate thicknesses when aligned. Compare mass and repeat at a second pitch for thin or curved features.</p>
 <label>Component<select id="kind">
-<option value="backer">Z saddle backing rail</option><option value="ram-mounted">Z ram · 20 mm sides, 24 mm back and upper ports</option><option value="ram-stock">Z ram · 12 mm reference</option><option value="ram-thick">Z ram · 15 mm front</option><option value="ram-even">Z ram · solid 16 mm</option><option value="ram-solid">Z ram · 15 mm front + sides</option><option value="ram-trial">Z ram · 15 mm + upper ports</option><option value="ram">Z ram · plate raster</option>
+<option value="bed-fork-bay">500 mm fork bed · right seat bay</option>
+<option value="bed-fork">500 mm fork bed · six elastic supports</option>
+<option value="backer" selected>Z saddle backing rail</option><option value="ram-mounted">Z ram · 20 mm sides, 24 mm back and upper ports</option><option value="ram-stock">Z ram · 12 mm reference</option><option value="ram-thick">Z ram · 15 mm front</option><option value="ram-even">Z ram · solid 16 mm</option><option value="ram-solid">Z ram · 15 mm front + sides</option><option value="ram-trial">Z ram · 15 mm + upper ports</option><option value="ram">Z ram · plate raster</option>
 <option value="coupon">Filled box · quarter specimen</option><option value="bed-bay">Right A seat · R20T</option><option value="bed-r15-bay">Right A seat · R15</option><option value="bed-old-bay">Right A seat · original</option>
 <option value="bed">Lower bed · R20T</option><option value="bed-r15">Lower bed · R15</option><option value="bed-old">Lower bed · original</option>
 <option value="floor">C cradle floor</option><option value="bar">Reference tensile bar</option></select></label>
@@ -90,6 +93,7 @@ output{float:right;font-weight:500} .note,#progress{font-size:12px;color:#425e66
 <label>Section along <span id="sliceAxis">Y</span> <output id="cutLabel"></output><input id="cut" type="range" min="5" max="100" step="1" value="100"></label>
 <button id="reset">Fit component</button>
 <h2>Interpretation</h2>
+<p class="note">Increasing force scales stress and displacement together. Stiffness stays constant in a linear solve. Use a fixed red threshold to compare stress at different loads. Click a cell for its rotation about X, Y and Z. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FORK_RESPONSE.md#degrees-of-freedom-and-numerical-checks">Numerical checks</a>.</p>
 <p class="note">This local linear model omits contact slip, backlash, bolt preload and cutting dynamics. Compare with the full-machine FE result separately. Peak values near stepped surfaces and rigid constraints can be mesh-sensitive.</p>
 <p class="note">A 2 mm ram can exceed one million cells. Use 5 mm if GPU memory is limited. Large CPU solves can take several minutes. WebGPU requires a compatible browser and secure origin.</p>
 </aside>

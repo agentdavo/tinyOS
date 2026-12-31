@@ -82,12 +82,18 @@ def screen(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=='__main__':
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('order',choices=['linear','quadratic'])
+    ap.add_argument('order',choices=['linear','quadratic','cheeks'])
     order = ap.parse_args().order
     BUILD.mkdir(exist_ok=True)
     ng.SetNumThreads(4)
     with ng.TaskManager():
-        if order=='quadratic':
+        if order=='cheeks':
+            # Change only the thickness of both U profiles within the same envelope.
+            def mass(parts, layers):
+                print("Cradle including housings kg", sum(s.mass for s in parts['cradle'][0])*7.85e-6)
+            result = ms.solve(dict(ms.DESIGN,yside=20.),size=42,quiet=True,study_support=mass,static_study=study)
+            (BUILD/'fork_cheeks.json').write_text(json.dumps(result,indent=2))
+        elif order=='quadratic':
             result = ms.solve(ms.DESIGN,size=42,quiet=True,study_support=trial,static_study=study)
             (BUILD/'fork_quadratic.json').write_text(json.dumps(result,indent=2))
         else:

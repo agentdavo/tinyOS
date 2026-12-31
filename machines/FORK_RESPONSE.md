@@ -15,6 +15,8 @@ Centred X and Y, Z at zero, A indexed at zero, six elastic supports. The load is
 | Four doubled support stiffnesses | 19.54 / 22.04 | 15.93 / 17.56 | 62.76 / 56.94 |
 | Target with current shaft | 26.03 / 26.03 | 20 / 20 | 50 / 50 |
 
+An additional geometric trial increased both U-shaped cradle profiles from 15 to 20 mm within the same envelope. Modelled cradle mass including housings rose from 68.50 to 70.35 kg. Quadratic frame stiffness rose to 16.45 / 18.01 N/µm and the result with the shaft reached 13.82 / 14.90 N/µm. This small improvement needs a mesh refinement check. The current CAD retains the 15 mm profiles.
+
 The second row doubles effective X and Y drive stiffness, C bearing layer stiffness and Z guide stiffness together. The Z screw stays unchanged. No parts, preload or controller gains have been changed. Even an infinitely stiff shaft in that trial leaves X below 20.
 
 ### Where the motion comes from
@@ -72,6 +74,17 @@ The current modal mesh has 435,260 linear tetrahedra and 279,210 degrees of free
 
 The previous indexed first mode was 69.42 Hz. The change is below the level worth interpreting. Damping comes from assumed material and joint losses. Confirm stiffness with relative spindle-to-table force tests and validate the resonances by impact testing before using them to select operating speeds.
 
+## Degrees of freedom and numerical checks
+
+The [local fork bed](voxel.html?part=bed-fork) and [right seat section](voxel.html?part=bed-fork-bay&pitch=2) solve for three translations at each shared node. The fourth GPU vector slot is padding. Click a cell after solving to read rotation about X, Y and Z, calculated as half the curl of displacement. A rigid rotation has zero strain. Adding independent rotations to the nodes would require a different element formulation.
+
+- A free eight-node brick has 24 scalar displacement entries, stiffness rank 18 and six rigid modes. The tests cover all three translations, three rotations, three normal strains, three shear planes, reciprocal work, thermal expansion and modulus scaling. End rotation under a pure bending moment reached 96.98%, 99.23% and 99.50% of the beam solution at 5, 2.5 and 2 mm. Those errors describe the coupon only.
+- The local solve integrates the full trilinear stiffness and strain energy. Equivalent stress and rotation are cell-centre samples. The damping readout weights assumed material losses by material strain energy. It omits foot and connection damping. Thermal loading imposes a temperature per material, with perfect bonding.
+- At 5 mm the integrated bed raster differs from CAD by -1.37% steel volume and +2.20% lower fill volume. Six nominal 1,000 N/µm springs act per direction over 90 mm diameter footprints, scaled by actual raster contact area. The seat section fixes its cut faces instead. A local shear plus overturning couple at the right seat omits the rest of the load path. Its stiffness cannot be compared directly to 20 N/µm at the spindle.
+- With the matched fill, the isolated 5 mm bed had 4,234,350 free displacement components. Equivalent right-seat compliance was 6.661 / 3.011 µm/kN for X / Y. Both final relative residuals were below 1e-5. This is a separate single-seat load case.
+- On an Intel Xe-LPG, all four combinations of packed or split buffers and standard or subgroup reductions passed CPU comparisons. At 5 mm the seat displacement vectors agreed within 0.00002% in relative norm for X and Y after tightening the residual target. Grid refinement still mattered. X compliance on the empty seat changed from 4.163 to 3.667 µm/kN between 5 and 2 mm.
+- The independent whole-machine check integrates face loads from triangles. It recovered all 44 projected fields in each clamp state. Net force cancelled, with less than 0.016 N mm of residual moment per newton due to the faceted faces. All 663,438 tile and load pairs passed the local residual check. The GPU and CPU total correction work agreed within 0.00002% per axis. These checks test arithmetic and consistency. Joint properties, fixture flexibility and mesh convergence remain independent sources of error.
+
 ## Reproduction
 
 Run from the repository root with the structural study dependencies, SciPy, Node and an OpenMP C++17 compiler. Keep the tracked quadratic reference for the same bed. The current-only exporter preserves earlier comparison rows.
@@ -82,13 +95,28 @@ python scripts/mill_assembly_report.py --current
 node scripts/sim_gantry_report.js
 python scripts/mill_fork_targets.py linear
 python scripts/mill_fork_targets.py quadratic
+python scripts/mill_fork_targets.py cheeks
 python scripts/mill_voxel_prepare.py mounted free
 g++ -O3 -march=native -fopenmp -std=c++17 scripts/mill_voxel_full.cpp -o build/fork-voxel
 build/fork-voxel build/v2_mounted
 build/fork-voxel build/v2_mounted --shift
 build/fork-voxel build/v2_free
 python scripts/mill_fork_review.py
+python scripts/mill_fork_voxels.py
+node scripts/sim_voxel_dof_test.js
+node scripts/sim_voxel_test.js
 node scripts/sim_assembly_test.js
 node scripts/sim_chassis_test.js
 node scripts/sim_physics_test.js
+```
+
+For the hardware checks set CHROME to a WebGPU-capable Chrome executable if the Windows default is unavailable. Allow roughly 1 GB per state for local right-hand-side data. The full browser test includes the elastic bed in X and Y.
+
+```sh
+node scripts/sim_voxel_gpu_test.js --full
+build/fork-voxel build/v2_mounted --gpu
+build/fork-voxel build/v2_free --gpu
+node scripts/mill_tile_test.js mounted
+node scripts/mill_tile_test.js free
+python scripts/mill_voxel_audit.py --gpu
 ```

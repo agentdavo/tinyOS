@@ -48,6 +48,8 @@ const Voxel = (() => {
     if(![2,2.5,5].includes(h)||![0,1].includes(axis)) throw Error("Unknown pitch or axis");
     const ram=kind.startsWith("ram"),bed=kind.startsWith("bed"), local=kind.endsWith("-bay");
     if(bed && !local && h!==5)throw Error("Use the seat bay for a 2 or 2.5 mm grid");
+    const fork=kind==="bed-fork"||kind==="bed-fork-bay";
+    if(fork&&(!parts?.feet||parts.feet.length!==6||!parts.cavities))throw Error("Missing integrated bed geometry");
     // Bed exports retain cavities and use hundredths of a millimetre.
     const bar=kind==="bar", shapes=kind==="web"||kind==="carrier"?parts.shapes:bar||coupon?[]:bed||kind.startsWith("ram-")?[{p:parts.base.p.map(v=>v/10),t:parts.base.t}]:select(parts,kind);
     const lo=bar||coupon?[0,0,0]:[Infinity,Infinity,Infinity], hi=coupon?[60,60,200]:bar?[20,20,60]:lo.map(()=>-Infinity);
@@ -66,7 +68,8 @@ const Voxel = (() => {
     if(bed) origin[2]=lo[2]-2*h;
     const X=k=>origin[0]+k%nx*h, Y=k=>origin[1]+(Math.floor(k/nx)%ny)*h, Z=k=>origin[2]+Math.floor(k/plane)*h;
     if(bar) for(let z=2;z<nz-2;z++) for(let y=2;y<ny-2;y++) for(let x=2;x<nx-2;x++) grid[x+nx*y+plane*z]=1;
-    for(const s of shapes) {
+    const solids=fill&&fork?[...shapes,...parts.cavities.map(s=>({p:s.p.map(v=>v/10),t:s.t,fill:true}))]:shapes;
+    for(const s of solids) {
       const p=s.p.map((v,i)=>(v/10-origin[i%3])/h), cols=new Map();
       for(let k=0;k<s.t.length;k+=3) {
         const a=3*s.t[k],b=3*s.t[k+1],c=3*s.t[k+2],x=p[a],z=p[a+2];
@@ -88,7 +91,10 @@ const Voxel = (() => {
       for(const [key,c] of cols) {
         c.sort((a,b)=>a-b);
         if(c.length%2)throw Error("Open surface in CAD raster");
-        for(let j=0;j<c.length;j+=2) for(let i=Math.ceil(c[j]-.500001);i<c[j+1]-.500001;i++) if(i>=2 && i<ny-2) grid[key+nx*i]=1;
+        for(let j=0;j<c.length;j+=2) for(let i=Math.ceil(c[j]-.500001);i<c[j+1]-.500001;i++) if(i>=2 && i<ny-2){
+          const index=key+nx*i;
+          if(!grid[index])grid[index]=s.fill?2:1;
+        }
       }
     }
     if(local) for(let k=0;k<size;k++) {
@@ -102,7 +108,7 @@ const Voxel = (() => {
       if(x>=0&&x<60&&y>=0&&y<60&&z>=0&&z<200)grid[k]=x>=45||y>=45?1:fill?2:0;
     }
     const [start,end]={all:[92,685],front:[142,391],rear:[403,602],both:[142,602]}[options.pocket||"all"];
-    if(fill && bed && !local)for(let k=0;k<size;k++){
+    if(fill && bed && !local && !fork)for(let k=0;k<size;k++){
       const x=Math.abs(X(k)+h/2),y=Y(k)+h/2,z=Z(k)+h/2;
       if(!grid[k]&&x>=246&&x<373&&y>=start&&y<end&&z>=-580&&z< -120)grid[k]=2;
     }
@@ -125,14 +131,32 @@ const Voxel = (() => {
     const table=new Map(),rows=[];
     const baseK=steel.nu===nu?K:coefficients(steel.nu);
     const fillK=fill?coefficients(fill.nu):null;
+    // Same scalar spring in X, Y and Z. Integrate nodal tributary area
+    // within each foot disk. Voids in the steel carry no reaction.
+    const close=(a,b)=>Math.abs(a-b)<.51*h;
+    const spring=new Uint8Array(size);
+    if(fork&&!local){
+      const counts=parts.feet.map(()=>0);
+      for(const k of cells){
+        if(grid[k]!==1||!close(Z(k),-600))continue;
+        const foot=parts.feet.findIndex(([x,y])=>Math.hypot(X(k)+h/2-x,Y(k)+h/2-y)<=45);
+        if(foot<0)continue;
+        for(let j=0;j<4;j++)spring[k+corners[j]]++;
+        counts[foot]++;
+      }
+      if(counts.some(n=>!n))throw Error("Missing foot bearing area");
+    }
     function row(k){
-      const b=phase[k],a=masks[k]^b,key=a+256*b;
+      const b=phase[k],a=masks[k]^b,key=a+256*b+65536*spring[k];
       if(table.has(key))return table.get(key);
       const i=rows.length,r=new Float64Array(324);
       for(let j=0;j<324;j++)r[j]=baseK[324*a+j]*(steel.E/E)+(b?fillK[324*b+j]*(fill.E/E):0);
+      if(spring[k]){
+        const gain=parts.footRate*1000*h*h*spring[k]/(4*Math.PI*45**2*E*h);
+        for(let j=0;j<3;j++)r[13*12+5*j]+=gain;
+      }
       rows.push(r);table.set(key,i);return i;
     }
-    const close=(a,b)=>Math.abs(a-b)<.51*h;
     let fixed=0,loaded=0;
     for(let i=1;i<N;i++){
       const k=nodes[i],x=X(k),y=Y(k),z=Z(k);
@@ -162,7 +186,7 @@ const Voxel = (() => {
       }
       if(bed){
         fix=local ? close(z,-300)||close(y,-150)||close(y,120) :
-          close(z,-600)&&[-285,185,655].some(t=>Math.hypot(Math.abs(x)-315,y-t)<=45);
+          !fork&&close(z,-600)&&[-285,185,655].some(t=>Math.hypot(Math.abs(x)-315,y-t)<=45);
         if(close(z,-90)&&Math.abs(Math.abs(x-337.5)-28.5)<=13 && Math.abs(Math.abs(y)-49)<=13)
           patches[(x>337.5?2:0)+(y>0?1:0)].push(i);
       }
@@ -193,7 +217,7 @@ const Voxel = (() => {
       for(const i of patches.flat())F[4*i+2]=-210*(at(i)-centre)*F[4*i+axis]/moment;
       loaded=1;
     }
-    if(!fixed||!loaded)throw Error("Empty fixture or load patch");
+    if((!fixed&&!spring.some(Boolean))||!loaded)throw Error("Empty fixture or load patch");
     for(let j=0;j<F.length;j++)F[j]/=loaded;
     const kernel=new Float64Array(rows.length*324);
     rows.forEach((r,i)=>kernel.set(r,i*324));
@@ -212,7 +236,8 @@ const Voxel = (() => {
       }
       if(!dot(F,F))throw Error("Apply a temperature change or force.");
     }
-    return {materials,kernel,probe,thermal,N,id,info,grid,cells:Uint32Array.from(cells),h,kind,axis,offsets,corners,inv,F,origin,nx,ny,nz,X,Y,Z};
+    const dofs=inv.reduce((n,q)=>n+Number(q>0),0);
+    return {materials,kernel,probe,spring,dofs,thermal,N,id,info,grid,cells:Uint32Array.from(cells),h,kind,axis,offsets,corners,inv,F,origin,nx,ny,nz,X,Y,Z};
   }
 
   function multiply(m,p,out) {
@@ -239,7 +264,7 @@ const Voxel = (() => {
     for(let i=0;i<r.length;i++)r[i]=m.F[i]-r[i];
     return {r,norm:Math.sqrt(dot(r,r)/dot(m.F,m.F))};
   }
-  function cpu(m,progress=()=>{},tol=m.thermal?1e-6:.001,limit=5000) {
+  function cpu(m,progress=()=>{},tol=m.thermal?1e-6:1e-5,limit=m.kind==='bed-fork'?16000:5000) {
     const {F,inv}=m,n=F.length,x=new Float64Array(n),r=F.slice(),p=new Float64Array(n),a=new Float64Array(n);
     for(let i=0;i<n;i++)p[i]=r[i]*inv[i];
     let rho=dot(p,r),base=dot(r,r),it=0;
@@ -257,42 +282,70 @@ const Voxel = (() => {
       for(let i=0;i<n;i++)p[i]=inv[i]*r[i]+next/rho*p[i];
       rho=next;
     }
-    return {x,it,norm:residual(m,x).norm,backend:"CPU"};
+    return {x,it,tol,norm:residual(m,x).norm,backend:"CPU"};
   }
 
   // Cell-centre small-strain tensor, von Mises equivalent in MPa per newton.
   function field(m,answer){
     const {x,norm,it,backend}=answer,{h,inv,id,corners,cells,F}=m;
-    if(!(norm<=(m.thermal?1.05e-6:.00105)))throw Error("No convergence. Relative residual "+norm.toExponential(2));
+    // Explicit coarse CPU studies can request a looser tolerance up to 0.1%.
+    const tolerance=m.thermal?1e-6:Math.min(.001,Math.max(answer.tol||0,1e-5));
+    if(!(norm<=1.05*tolerance))throw Error("No convergence. Relative residual "+norm.toExponential(2));
     const flex=dot(m.probe,x)*1000/(E*h);
     if(!Number.isFinite(flex)||(!m.thermal&&flex<=0))throw Error("Invalid compliance");
     const stress=new Float32Array(cells.length),g=new Float64Array(9);
+    const cross=new Float64Array(12);
+    // Energy of a displacement gradient (columns x,y,z) in physical units.
+    function density(G,L,a,b,c,d,e,f,g,h,i){
+      return G*(a*a+e*e+i*i+.5*((b+d)**2+(c+g)**2+(f+h)**2))+.5*L*(a+e+i)**2;
+    }
     let peak=0,mass=0,energy=0,loss=0,maxMotion=0;
+    // Axial vector of the skew displacement gradient, in microradians.
+    const rotation=new Float32Array(3*cells.length);
     const motion=new Float32Array(cells.length),specific=new Float32Array(cells.length);
     for(let i=0;i<cells.length;i++){
       const mat=m.materials[m.grid[cells[i]]];
       const mu=mat.E/E*.5/(1+mat.nu);
       mass+=mat.rho*h**3*1e-9;
       let dx=0,dy=0,dz=0;
-      g.fill(0);
+      g.fill(0);cross.fill(0);
       for(let a=0;a<8;a++){
         const t=4*id[cells[i]+corners[a]];
         dx+=x[t];dy+=x[t+1];dz+=x[t+2];
-        for(let j=0;j<3;j++)for(let l=0;l<3;l++)g[3*j+l]+=x[t+j]*(bit(a,l)?1:-1);
+        const sx=2*bit(a,0)-1,sy=2*bit(a,1)-1,sz=2*bit(a,2)-1;
+        for(let j=0;j<3;j++){
+          const value=x[t+j];
+          g[3*j]+=value*sx;g[3*j+1]+=value*sy;g[3*j+2]+=value*sz;
+          cross[j]+=value*sx*sy;cross[j+3]+=value*sx*sz;
+          cross[j+6]+=value*sy*sz;cross[j+9]+=value*sx*sy*sz;
+        }
       }
+      const spin=1e6/(8*E*h*h);
+      rotation[i*3]=spin*(g[7]-g[5]);
+      rotation[i*3+1]=spin*(g[2]-g[6]);
+      rotation[i*3+2]=spin*(g[3]-g[1]);
       const vm=mu/(4*h*h)*Math.sqrt(2*((g[0]-g[4])**2+(g[4]-g[8])**2+(g[8]-g[0])**2)
                             +3*((g[1]+g[3])**2+(g[2]+g[6])**2+(g[5]+g[7])**2));
       motion[i]=Math.hypot(dx,dy,dz)*1000/(8*E*h);
       maxMotion=Math.max(maxMotion,motion[i]);
       const tr=(g[0]+g[4]+g[8])/(4*E*h*h)-(m.thermal?3*mat.alpha*1e-6*mat.delta:0);
-      // Centre estimate of strain energy, omitting common cell volume.
-      const w=vm**2*(1+mat.nu)/(3*mat.E)+mat.E*tr**2/(6*(1-2*mat.nu));
+      // Exact mean strain energy for a trilinear cube. The gradient has
+      // constant, linear and bilinear terms in [-1,1]^3. These are orthogonal
+      // with mean squares 1, 1/3 and 1/9. Only the constant term sees the
+      // uniform cell thermal strain. Cell-centre stress alone misses bending.
+      const G=mu*E,L=2*G*mat.nu/(1-2*mat.nu),q=cross;
+      const linear=density(G,L,0,q[0],q[3],0,q[1],q[4],0,q[2],q[5])+
+        density(G,L,q[0],0,q[6],q[1],0,q[7],q[2],0,q[8])+
+        density(G,L,q[3],q[6],0,q[4],q[7],0,q[5],q[8],0);
+      const bilinear=(2*G+.5*L)*(q[9]**2+q[10]**2+q[11]**2);
+      const w=vm**2*(1+mat.nu)/(3*mat.E)+mat.E*tr**2/(6*(1-2*mat.nu))+
+        (linear/3+bilinear/9)/(4*E*h*h)**2;
       // MPa to J/m³, then divide by density in kg/m³.
       specific[i]=1e6*w/mat.rho;
       energy+=w;loss+=w*mat.zeta;
       stress[i]=vm;peak=Math.max(peak,vm);
     }
-    return {stress,specific,peak,flex,norm,it,backend,motion,maxMotion,mass,thermal:m.thermal,
+    return {stress,rotation,specific,energyNmm:energy*h**3,peak,flex,norm,it,backend,motion,maxMotion,mass,thermal:m.thermal,
             damping:energy>0?loss/energy:0};
   }
   return {mesh,cpu,field,residual,multiply,dot,K,E,nu};

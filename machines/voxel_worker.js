@@ -5,7 +5,10 @@ self.onmessage=async ({data:{kind,h,axis,engine,options}})=>{
   let device;
   try {
     let parts=Parts;
-    if(kind.startsWith("bed")){
+    if(kind.startsWith("bed-fork")){
+      importScripts("voxel_fork.js"+self.location.search);
+      parts=ForkBed;
+    }else if(kind.startsWith("bed")){
       importScripts("voxel_bed.js"+self.location.search);
       parts={base:kind.includes("old")?VoxelBeds.original:kind.includes("r15")?VoxelBeds.revised:VoxelBeds.reinforced};
     }
@@ -18,8 +21,22 @@ self.onmessage=async ({data:{kind,h,axis,engine,options}})=>{
     let backend="CPU";
     if(engine!=="CPU" && navigator.gpu) {
       try {
-        const adapter=await navigator.gpu.requestAdapter();
-        if(adapter)device=await adapter.requestDevice();
+        const adapter=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});
+        if(adapter){
+          const caps=adapter.limits;
+          const split=caps.maxStorageBuffersPerShaderStage>=10;
+          const bytes=Math.max(m.id.byteLength,m.info.byteLength,m.kernel.length*4,m.N*(split?16:64));
+          if(bytes>Math.min(caps.maxBufferSize,caps.maxStorageBufferBindingSize))
+            throw Error("This mesh exceeds the adapter's storage binding limit");
+          device=await adapter.requestDevice({
+            requiredFeatures:adapter.features.has("subgroups")?["subgroups"]:[],
+            requiredLimits:{
+              maxStorageBuffersPerShaderStage:split?10:8,
+              maxStorageBufferBindingSize:Math.max(134217728,bytes),
+              maxBufferSize:Math.max(268435456,bytes)
+            }
+          });
+        }
       }catch(e){ if(engine==="WebGPU")throw e; }
     }
     if(device)backend="WebGPU";
@@ -32,13 +49,13 @@ self.onmessage=async ({data:{kind,h,axis,engine,options}})=>{
       for(const j of m.corners){
         const a=m.id[k+j]*4;
         if(m.probe[a]||m.probe[a+1]||m.probe[a+2])marks[i]=2;
-        else if(!m.inv[a]&&!m.inv[a+1]&&!m.inv[a+2])marks[i]=1;
+        else if(marks[i]!==2&&(m.spring[k+j]||!m.inv[a]||!m.inv[a+1]||!m.inv[a+2]))marks[i]=1;
       }
     });
-    postMessage({cells,origin,nx,ny,nz,N,backend,h,marks,grid:m.grid});
+    postMessage({cells,origin,nx,ny,nz,N,dofs:m.dofs,backend,h,marks,grid:m.grid});
     const answer=device?await solveGPU(device,m,progress):Voxel.cpu(m,progress);
     const field=Voxel.field(m,answer);
-    postMessage(field,[field.stress.buffer,field.motion.buffer,field.specific.buffer]);
+    postMessage(field,[field.stress.buffer,field.rotation.buffer,field.motion.buffer,field.specific.buffer]);
   }catch(e){ postMessage({error:e.message}); }
   finally{if(device)device.destroy();}
 };
