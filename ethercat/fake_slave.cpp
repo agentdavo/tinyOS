@@ -52,12 +52,6 @@ FakeSlave g_fake_slave(2);
 
 namespace {
 
-inline void wait_until_us(uint64_t target_us) {
-    auto* t = kernel::g_platform ? kernel::g_platform->get_timer_ops() : nullptr;
-    if (!t) return;
-    while (t->get_system_time_us() < target_us) kernel::util::cpu_relax();
-}
-
 // Address layout helpers. FPRD/FPWR carry a 32-bit address whose upper 16 bits
 // are the configured (station) address and lower 16 bits are the register
 // offset. BRD/BWR ignore the station portion.
@@ -1156,7 +1150,9 @@ void FakeSlave::run_loop() {
         if (now > next_us) {
             next_us = now;
         } else {
-            wait_until_us(next_us);
+            // Block to the absolute deadline on a dedicated hart. The HAL
+            // yields to other workers when the placement shares this hart.
+            t->wait_until_ns(next_us * 1000ULL);
         }
     }
 }
@@ -2064,7 +2060,24 @@ const char* drive_power_selftest() noexcept {
     {   // RESET out of a quick stop the drive stays in.
         static HomingRig rig;
         if (!rig.bring_up(700)) return "bus did not come up";
-        rig.master.trip_fault("drive power self-test");
+        // Drive the production watchdog with synthetic timestamps, without
+        // relying on host scheduling to make two real deadlines expire.
+        auto& m = rig.master;
+        const auto trips = m.stats().overrun_trips.load();
+        const auto late = m.stats().late_release.load();
+        const auto long_work = m.stats().long_cycle.load();
+        constexpr auto active = Master::BOOT_GRACE_CYCLES;
+        m.test_timing(0, 250001, active - 1);
+        m.test_timing(0, 250001, active);
+        if (m.is_deadline_faulted()) return "boot miss counted toward trip";
+        m.test_timing(0, 250000, active + 1);
+        m.test_timing(260000, 270000, active + 2);
+        if (m.is_deadline_faulted()) return "isolated deadline miss tripped";
+        m.test_timing(50000, 260000, active + 3);
+        if (!m.is_deadline_faulted() || !m.drives_parked() ||
+            m.stats().overrun_trips.load() - trips != 1 ||
+            m.stats().late_release.load() - late != 1 ||
+            m.stats().long_cycle.load() - long_work != 2) return "missed deadline pair did not park";
         rig.cycles(5);
         if (rig.drive.cia_state() != State::QuickStopActive) return "trip did not quick-stop";
         rig.master.clear_deadline_fault();

@@ -1844,30 +1844,18 @@ void Master::service_dc_drift() noexcept {
                                                             std::memory_order_relaxed)) {
     }
 
-    // Single-line periodic log so a CI run can `grep "dc_drift"` and watch
-    // the bus settle. Cheap (one early_uart_puts per 100 ms per master).
-    {
-        char buf[96];
-        kernel::util::k_snprintf(buf, sizeof(buf),
-            "[ec%d] dc_drift slave=0x%04x ns=%lld\n",
-            id_, (unsigned)s.station_addr, (long long)drift_ns);
-        early_uart_puts(buf);
-    }
-
+    // Keep periodic telemetry in stats for "ec". Synchronous UART output
+    // on every sample consumed part of the 250 us cyclic budget.
     if (mag > dc_drift_threshold_ns_) {
-        if (++consecutive_drift_misses_ >= CONSECUTIVE_DRIFT_THRESHOLD
-            && !dc_sync_fault_.load(std::memory_order_relaxed)) {
-            dc_sync_fault_.store(true, std::memory_order_release);
+        const auto streak = consecutive_drift_misses_.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (streak >= CONSECUTIVE_DRIFT_THRESHOLD &&
+            !dc_sync_fault_.exchange(true, std::memory_order_acq_rel)) {
             stats_.dc_sync_trips.fetch_add(1, std::memory_order_relaxed);
-            if (!dc_sync_fault_logged_) {
-                dc_sync_fault_logged_ = true;
-                char rbuf[96];
-                kernel::util::k_snprintf(rbuf, sizeof(rbuf),
-                    "DC sync drift x%u (last=%lld ns slave=0x%04x)",
-                    (unsigned)consecutive_drift_misses_,
-                    (long long)drift_ns, (unsigned)s.station_addr);
-                trip_fault(rbuf);
-            }
+            char rbuf[96];
+            kernel::util::k_snprintf(rbuf, sizeof(rbuf),
+                "DC sync drift x%u (last=%lld ns slave=0x%04x)",
+                (unsigned)streak, (long long)drift_ns, (unsigned)s.station_addr);
+            trip_fault(rbuf);
         }
     } else {
         consecutive_drift_misses_ = 0;
@@ -1980,7 +1968,6 @@ void Master::sim_cycle() noexcept {
 
 void Master::run_loop() {
     auto* t = kernel::g_platform->get_timer_ops();
-    uint64_t next_wakeup_ns = t->get_system_time_ns();
 
     // Sync nominal period into the RT jitter tracker so `rt` reports true
     // jitter relative to the configured cycle (250 us, 500 us / 0.5 ms, etc.).
@@ -2003,16 +1990,19 @@ void Master::run_loop() {
     // Initial discovery pass: one BRD. On a real bus we'd parse WKC here.
     discover_slaves();
 
+    uint64_t next_wakeup_ns = t->get_system_time_ns();
     for (;;) {
+        const uint64_t release_ns = next_wakeup_ns;
+        const uint64_t start_ns = t->get_system_time_ns();
         // Snapshot epoch fence — bumped before any per-cycle write so
         // operator-side readers can detect a racing cycle. See header.
         begin_cycle();
 
         // Jitter sample at cycle top — tracks inter-cycle interval vs period.
         auto& jt = (id_ == 0) ? diag::rt::ecat_a : diag::rt::ecat_b;
-        jt.sample(t->get_system_time_ns());
+        jt.sample(start_ns);
 
-        const uint64_t cycle_start_us = t->get_system_time_us();
+        const uint64_t cycle_start_us = start_ns / 1000ULL;
         const uint64_t period_ns = static_cast<uint64_t>(period_us()) * 1000ULL;
         next_wakeup_ns += period_ns;
         // Closed-loop DC PI servo trim (nanoseconds): apply pending adjustment
@@ -2052,46 +2042,47 @@ void Master::run_loop() {
             }
         }
 
-        stats_.cycles.fetch_add(1, std::memory_order_relaxed);
+        const auto cycles = stats_.cycles.fetch_add(1, std::memory_order_relaxed) + 1;
 
         // Full-cycle latency: from the top of the iteration to just before
         // wait_until_ns. This is the actual work each cycle performs.
         hist_cycle_.record(t->get_system_time_us() - cycle_start_us);
 
         const uint64_t wait_t0_ns = t->get_system_time_ns();
+        record_cycle_timing(release_ns, start_ns, wait_t0_ns, next_wakeup_ns, cycles);
         if (wait_t0_ns > next_wakeup_ns) {
-            stats_.cycle_deadline_miss.fetch_add(1, std::memory_order_relaxed);
             next_wakeup_ns = wait_t0_ns;
-            // Boot grace: the first BOOT_GRACE_CYCLES iterations after
-            // the master starts coexist with virtio-gpu scanout setup,
-            // hmi DHCP discover, framebuffer clear, ESI blob ingestion,
-            // and the rest of the cold-start surge — all of which
-            // routinely blow the 250 µs deadline on QEMU TCG. Counting
-            // those toward the trip threshold gave every cold boot a
-            // "[ec0] FAULT TRIPPED" within seconds, before any operator
-            // action. The miss is still recorded in stats so it shows
-            // up in `ec` / histograms, but it doesn't accumulate the
-            // consecutive-miss counter that latches the fault. After
-            // grace, normal CONSECUTIVE_MISS_THRESHOLD applies.
-            const uint64_t cycles = stats_.cycles.load(std::memory_order_relaxed);
-            if (cycles < BOOT_GRACE_CYCLES || timing_waived_.load(std::memory_order_relaxed)) {
-                consecutive_misses_ = 0;
-            } else if (++consecutive_misses_ >= CONSECUTIVE_MISS_THRESHOLD &&
-                       !deadline_fault_.load(std::memory_order_relaxed)) {
-                on_deadline_fault();
-            }
         } else {
-            consecutive_misses_ = 0;
             t->wait_until_ns(next_wakeup_ns);
             hist_wait_.record((t->get_system_time_ns() - wait_t0_ns) / 1000ULL);
         }
     }
 }
 
-void Master::on_deadline_fault() noexcept {
+void Master::record_cycle_timing(uint64_t release, uint64_t start, uint64_t finish,
+                                 uint64_t deadline, uint64_t cycles) noexcept {
+    if (finish <= deadline) {
+        consecutive_misses_.store(0, std::memory_order_relaxed);
+        return;
+    }
+    // Mutually exclusive causes. The remainder started late and consumed
+    // the available slack. Elapsed work includes any preemption mid-cycle.
+    stats_.cycle_deadline_miss.fetch_add(1, std::memory_order_relaxed);
+    if (start >= deadline)
+        stats_.late_release.fetch_add(1, std::memory_order_relaxed);
+    else if (finish - start > deadline - release)
+        stats_.long_cycle.fetch_add(1, std::memory_order_relaxed);
+
+    // Account for boot misses, but only latch after the existing boot grace.
+    if (cycles < BOOT_GRACE_CYCLES || timing_waived_.load(std::memory_order_relaxed)) {
+        consecutive_misses_.store(0, std::memory_order_relaxed);
+        return;
+    }
+    const auto streak = consecutive_misses_.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (streak < CONSECUTIVE_MISS_THRESHOLD || is_deadline_faulted()) return;
+    stats_.overrun_trips.fetch_add(1, std::memory_order_relaxed);
     char reason[64];
-    kernel::util::k_snprintf(reason, sizeof(reason),
-        "deadline miss x%u", (unsigned)consecutive_misses_);
+    kernel::util::k_snprintf(reason, sizeof(reason), "deadline miss x%u", (unsigned)streak);
     trip_fault(reason);
 }
 
@@ -2102,9 +2093,6 @@ void Master::trip_fault(const char* reason) noexcept {
     const bool was_already = deadline_fault_.exchange(true, std::memory_order_acq_rel);
     if (!was_already) {
         stats_.deadline_trips.fetch_add(1, std::memory_order_relaxed);
-    }
-    if (!deadline_fault_logged_) {
-        deadline_fault_logged_ = true;
         char buf[128];
         kernel::util::k_snprintf(buf, sizeof(buf),
             "[ec%d] FAULT TRIPPED — %s, QuickStop broadcast\n",
@@ -2157,6 +2145,12 @@ void Master::dump_status(kernel::hal::UARTDriverOps* uart) const {
         (unsigned)esm_target_,
         (unsigned)stats_.esm_timeouts.load(std::memory_order_relaxed),
         allow_safeop_.load(std::memory_order_acquire) ? "open" : "closed");
+    uart->puts(buf);
+    kernel::util::k_snprintf(buf, sizeof(buf),
+        "    misses: late_release=%llu long_cycle=%llu overrun_trips=%u\n",
+        (unsigned long long)stats_.late_release.load(std::memory_order_relaxed),
+        (unsigned long long)stats_.long_cycle.load(std::memory_order_relaxed),
+        (unsigned)stats_.overrun_trips.load(std::memory_order_relaxed));
     uart->puts(buf);
     kernel::util::k_snprintf(buf, sizeof(buf),
         "    dc: ref=0x%04x dc_frmw_wkc=%u dc_pi_adj_ns=%ld dc_sys_diff_ns=%ld drift_max=%lluns samples=%u trips=%u\n",

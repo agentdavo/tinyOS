@@ -36,6 +36,9 @@
 #include "../../ethercat/bus_config.hpp"
 #include "../../ethercat/fake_slave.hpp"
 #include "../../ethercat/master.hpp"
+#if MINIOS_TEST_WIRE
+#include "test_wire.hpp"
+#endif
 #include "../../motion/motion.hpp"
 #include "../../cnc/interpreter.hpp"
 #include "../../automation/macro_runtime.hpp"
@@ -356,14 +359,17 @@ void TimerDriver::wait_until_ns(uint64_t target_ns) {
     // pending interrupt (mie.MTIE && mip.MTIP) even while mstatus.MIE == 0.
     // Parking mtimecmp = ~0ULL right after `wfi` (before restoring MIE)
     // drops the level-sensitive MTIP line cleanly with zero trap overhead.
+    // target_ns has the same origin as mtime. Adding a relative delay to a
+    // second clock read double-counted any deschedule between the reads.
+    // Round the absolute deadline up so a fractional tick never wakes early.
+    uint64_t wake_tick = kernel::util::mul_div_u64(target_ns, timer_freq_hz_, 1'000'000'000ULL);
+    if (kernel::util::mul_div_u64(wake_tick, 1'000'000'000ULL, timer_freq_hz_) < target_ns)
+        ++wake_tick;
     for (;;) {
-        const uint64_t now_ns = get_system_time_ns();
-        if (now_ns >= target_ns) return;
-        const uint64_t delta_tick =
-            kernel::util::mul_div_u64(target_ns - now_ns, timer_freq_hz_, 1'000'000'000ULL);
+        if (read_mtime() >= wake_tick) return;
         uint64_t prev_mstatus = 0;
         asm volatile("csrrci %0, mstatus, 0x8" : "=r"(prev_mstatus) :: "memory");
-        *clint_mtimecmp(hart) = read_mtime() + (delta_tick ? delta_tick : 1);
+        *clint_mtimecmp(hart) = wake_tick;
         csr_set_mtie();
         asm volatile("fence iorw, iorw\n\t"
                      "wfi"
@@ -520,6 +526,10 @@ void PlatformQEMUVirtRV64::early_init_core(uint32_t core_id) {
 // enable-on-every-hart-context (set_irq_affinity is a no-op on PLIC), so the
 // hook just enables the line and gives it a non-zero priority.
 kernel::hal::net::NetworkDriverOps* PlatformQEMUVirtRV64::get_net_ops(int idx) {
+#if MINIOS_TEST_WIRE
+    if (idx == 1) return &test_wire::master;
+    if (idx == 2) return &test_wire::slave;
+#endif
     if (idx < 0) return nullptr;
     if (idx < num_e1000_nics_) {
         return &e1000_nics_[idx];
@@ -531,7 +541,11 @@ kernel::hal::net::NetworkDriverOps* PlatformQEMUVirtRV64::get_net_ops(int idx) {
 }
 
 int PlatformQEMUVirtRV64::get_num_nets() const {
+#if MINIOS_TEST_WIRE
+    return 3; // eth0 is the real HMI NIC
+#else
     return num_e1000_nics_ + num_virtio_nics_;
+#endif
 }
 
 bool PlatformQEMUVirtRV64::init_e1000_nic(int idx, uintptr_t mmio_base, uint8_t irq) {
@@ -1065,6 +1079,9 @@ extern "C" void kernel_main_rv64(uint32_t hartid) {
     // IRQ lines are enabled first, then narrowed to the placement-selected hart
     // after the placement TSV is loaded below.
     plat.discover_virtio_nets();
+#if MINIOS_TEST_WIRE
+    uart.puts("[rv64] test wire eth1 <-> eth2\n");
+#endif
 
     // Release secondary harts via the spin-table. They'll run hart_main.
     uint64_t entry = reinterpret_cast<uint64_t>(&hart_main);

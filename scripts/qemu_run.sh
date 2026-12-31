@@ -8,6 +8,8 @@
 # Usage:
 #   scripts/qemu_run.sh <platform> [seconds] [input_string]
 #   scripts/qemu_run.sh <platform> [seconds] --stdin
+#   scripts/qemu_run.sh riscv64 600 --self-test
+#   scripts/qemu_run.sh riscv64 90 --probe
 #   scripts/qemu_run.sh <platform> [seconds] --gui [input_string]
 #   scripts/qemu_run.sh <platform> [seconds] --display <backend> [input_string]
 #   scripts/qemu_run.sh <platform> [seconds] --gui --no-hmi-forward
@@ -174,6 +176,13 @@ fi
 case "$PLATFORM" in
     riscv64)
         ELF="$ROOT/build/riscv64/miniOS_kernel_riscv64.elf"
+        if [[ "$INPUT_MODE" == "--self-test" ]]; then
+            [[ "$DISPLAY_MODE" == nographic && "$EC_LOOPBACK" == 1 ]] || usage
+            # Separate objects keep the test link out of the shipped kernel.
+            make -C "$ROOT" -j"$(nproc)" TARGET=riscv64 OBJDIR=build/selftest \
+                FAKE_SLAVE=1 EXTRA_CF=-DMINIOS_TEST_WIRE=1 || exit 1
+            ELF="$ROOT/build/selftest/miniOS_kernel_riscv64.elf"
+        fi
         QEMU=qemu-system-riscv64
         QEMU_ARGS=(
             -M virt -cpu rv64,b=true,v=true,vlen=128 -smp 4 -m 128M -bios none
@@ -194,7 +203,10 @@ case "$PLATFORM" in
         ;;
 esac
 
-if [[ "$EC_LOOPBACK" -eq 1 ]]; then
+if [[ "$INPUT_MODE" == "--self-test" ]]; then
+    # Functional tests use instruction time and the guest eth1/eth2 wire.
+    QEMU_ARGS+=(-icount shift=0,sleep=off)
+elif [[ "$EC_LOOPBACK" -eq 1 ]]; then
     EC_ARGS=(
         -netdev socket,id=n1,listen=:"$EC_PORT"
         -device virtio-net-device,netdev=n1
@@ -223,6 +235,10 @@ if [[ ! -f "$ELF" ]]; then
 fi
 
 # Pick the input source.
+if [[ "$INPUT_MODE" == "--self-test" || "$INPUT_MODE" == "--probe" ]]; then
+    exec timeout -k 5s "${SECONDS_ARG}s" python3 "$ROOT/scripts/qemu_selftest.py" "$INPUT_MODE" "$QEMU" "${QEMU_ARGS[@]}"
+fi
+
 FEED_INPUT=""
 case "$INPUT_MODE" in
     --no-input) ;;

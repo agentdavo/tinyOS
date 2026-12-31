@@ -2226,11 +2226,20 @@ bool start_long_move() {
            travel(kMoveAxis, 60) > 0;
 }
 
-const char* estop_case(const char* id) {
-    const size_t sp = static_cast<size_t>(op::spindle_axis_index());
+bool start_spindle_and_move() {
     op::spindle_set_rpm(1000);
     op::spindle_start();
-    if (!op::spindle_status().running || !start_long_move()) return kNotStarted;
+    return op::spindle_status().running && start_long_move();
+}
+
+const char* estop_case(const char* id, bool started) {
+    const size_t sp = static_cast<size_t>(op::spindle_axis_index());
+    if (!started) {
+        // The bus may have tripped before the first touch. HOLD and RESET
+        // in the following cases must still be delivered to the dashboard.
+        if (!ui_builder::set_page("dashboard")) return "cannot restore dashboard";
+        return kNotStarted;
+    }
     press(id);
     const bool latched = motion::g_motion.estop_latched();
     const char* why = nullptr;           // finger still down
@@ -2242,7 +2251,7 @@ const char* estop_case(const char* id) {
     else if (motion::g_motion.move_to(kMoveAxis, 0)) why = "accepted a move while latched";
     release(id);
     if (!why && !motion::g_motion.estop_latched()) why = "release cleared the latch";
-    (void)ui_builder::set_page("dashboard");
+    if (!ui_builder::set_page("dashboard")) return "cannot restore dashboard";
     tap("cyc_reset");
     if (!why && motion::g_motion.estop_latched()) why = "RESET did not clear the latch";
     if (!why && !wait_rest()) why = "reset never finished";
@@ -2250,10 +2259,16 @@ const char* estop_case(const char* id) {
     return why;
 }
 
-const char* case_estop()    { return estop_case("cyc_estop"); }
+const char* case_estop()    { return estop_case("cyc_estop", start_spindle_and_move()); }
 const char* case_ec_estop() {
-    (void)ui_builder::set_page("ethercat");
-    return estop_case("ec_estop_btn");
+    if (!ui_builder::set_page("ethercat")) return "cannot open EtherCAT page";
+    // Reproduce a rejected start before testing the real button. It must
+    // leave the next case on the dashboard even on the final attempt.
+    if (estop_case("ec_estop_btn", false) != kNotStarted ||
+        kernel::util::kstrcmp(ui_builder::active_page_id(), "dashboard") != 0)
+        return "rejected start left the wrong page active";
+    if (!ui_builder::set_page("ethercat")) return "cannot reopen EtherCAT page";
+    return estop_case("ec_estop_btn", start_spindle_and_move());
 }
 
 // The I/O sync overwrites a hand-written input within milliseconds, so the
@@ -2549,8 +2564,36 @@ const char* case_mdi_reset() {
     return s.state == cnc::interp::State::Running ? "program still running" : nullptr;
 }
 
+// Snapshot only live masters. The isolated EtherCAT test deliberately
+// trips its own watchdog and must not enter these counters.
+struct BusTiming {
+    uint64_t misses, late, long_work;
+    uint32_t trips;
+
+    explicit BusTiming(const ethercat::Master& master) {
+        const auto& s = master.stats();
+        misses = s.cycle_deadline_miss.load(std::memory_order_relaxed);
+        late = s.late_release.load(std::memory_order_relaxed);
+        long_work = s.long_cycle.load(std::memory_order_relaxed);
+        trips = s.overrun_trips.load(std::memory_order_relaxed);
+    }
+
+    void report(kernel::hal::UARTDriverOps* uart, const char* label,
+                const BusTiming* before = nullptr) const {
+        char buf[164];
+        kernel::util::k_snprintf(buf, sizeof(buf),
+            "%s misses=%llu late_release=%llu long_cycle=%llu overrun_trips=%u\n",
+            label, (unsigned long long)(misses - (before ? before->misses : 0)),
+            (unsigned long long)(late - (before ? before->late : 0)),
+            (unsigned long long)(long_work - (before ? before->long_work : 0)),
+            (unsigned)(trips - (before ? before->trips : 0)));
+        uart->puts(buf);
+    }
+};
+
 int run_all(kernel::hal::UARTDriverOps* uart) {
     Ctx c{uart};
+    const BusTiming initial_a(ethercat::g_master_a), initial_b(ethercat::g_master_b);
     const auto before = op::machine_snapshot();
     const int32_t rpm = op::spindle_status().requested_rpm;
     const int32_t home[2] = {pos(kJogAxis), pos(kMoveAxis)};
@@ -2599,6 +2642,8 @@ int run_all(kernel::hal::UARTDriverOps* uart) {
     ui_builder::clear_keyboard_focus();
     (void)ui_builder::set_page("dashboard");
 
+    BusTiming(ethercat::g_master_a).report(uart, "stop ec0", &initial_a);
+    BusTiming(ethercat::g_master_b).report(uart, "stop ec1", &initial_b);
     char buf[120];
     kernel::util::k_snprintf(buf, sizeof(buf),
         "stop test: %d checks, %d failed, %d attempts repeated => %s\n",
@@ -3449,6 +3494,8 @@ static int cmd_ec_slaves(const char*, kernel::hal::UARTDriverOps* uart) {
     return 0;
 }
 static int cmd_ec_hist(const char*, kernel::hal::UARTDriverOps* uart) {
+    stop_test::BusTiming(ethercat::g_master_a).report(uart, "ec0");
+    stop_test::BusTiming(ethercat::g_master_b).report(uart, "ec1");
     uart->puts("ec0 latency:\n");
     ethercat::g_master_a.hist_cycle().dump(uart, "ec0:cycle");
     ethercat::g_master_a.hist_probe().dump(uart, "ec0:probe");

@@ -181,9 +181,26 @@ board needs, what to change and how to bring it up step by step.
   and [EL5042](./devices/el5042_biss.md) device notes
 - [Developer notes](./CLAUDE.md): the rules to follow when changing the code
 
-Before sending a change, run `test all` and check it ends with `0 failed`. GitHub
-repeats that on every pull request, along with builds for real drives and for
-processors without vector instructions.
+Run the same two QEMU checks as GitHub Actions from the repository root.
+
+```sh
+bash scripts/qemu_run.sh riscv64 600 --self-test
+bash scripts/qemu_run.sh riscv64 90 --probe
+```
+
+The first command builds a separate fake-slave kernel in `build/selftest` and
+runs `test all` once the CLI and bus configuration are ready. QEMU counts guest
+instructions for time. Two in-memory Ethernet queues connect the master and
+slave on separate harts. Both watchdogs stay enabled. The isolated `ec9` drive
+test deliberately provokes a deadline trip and a cable fault. The stop suite
+must finish without retries or missed cycles on the live masters.
+
+The probe runs the regular build on the host clock with two VirtIO NICs and a
+socket link. It checks OP and the working counter. CI also gates cycle p99.
+Read `ec_hist` for misses where the worker started a full cycle late
+(`late_release`) or elapsed work exceeded the cycle budget (`long_cycle`).
+The remainder started late with too little time left. Host preemption can
+affect all three counts. Validate real-time behaviour on target hardware.
 
 The project is called miniOS; only the repository is named `tinyOS`.
 

@@ -135,10 +135,13 @@ struct Stats {
     std::atomic<uint64_t> tx_frames{0};
     std::atomic<uint64_t> rx_frames{0};
     std::atomic<uint64_t> cycle_deadline_miss{0};
+    std::atomic<uint64_t> late_release{0};  // started beyond the entire cycle
+    std::atomic<uint64_t> long_cycle{0};    // elapsed work exceeded a full period
+    std::atomic<uint32_t> overrun_trips{0};
     std::atomic<uint32_t> discovered{0};   // last discovery WKC
     std::atomic<uint32_t> esm_timeouts{0};
     std::atomic<uint32_t> sdo_tx{0};
-    std::atomic<uint32_t> deadline_trips{0}; // times the consecutive-miss threshold tripped
+    std::atomic<uint32_t> deadline_trips{0}; // all fault latch transitions, including E-stop
 
     // Distributed Clocks drift & FRMW/PI servo telemetry — populated by the
     // cyclic FRMW (0x0910) reference-clock distribution + periodic ESC 0x092C
@@ -389,6 +392,9 @@ public:
     // One bus cycle over `net` without the run_loop() thread, for tests that
     // must not depend on the emulator's timing.
     void test_cycle(kernel::hal::net::NetworkDriverOps& net) noexcept;
+    void test_timing(uint64_t start, uint64_t finish, uint64_t cycles) noexcept {
+        record_cycle_timing(0, start, finish, 250'000, cycles);
+    }
 #endif
 #if defined(__wasm__)
     void sim_cycle() noexcept;
@@ -454,15 +460,20 @@ public:
 #if MINIOS_FAKE_SLAVE
     // Emulation only: an emulated core cannot keep 250 us and its slave answers
     // late, so `test cycle` lets neither trip the bus while it runs programs.
-    void waive_timing(bool on) noexcept { timing_waived_.store(on, std::memory_order_relaxed); }
+    void waive_timing([[maybe_unused]] bool on) noexcept {
+#if !MINIOS_TEST_WIRE
+        // The functional CI build has a guest-clocked link. Keep both
+        // watchdogs enabled even for the mailbox and program tests.
+        timing_waived_.store(on, std::memory_order_relaxed);
+#endif
+    }
 #endif
     bool is_deadline_faulted() const noexcept {
         return deadline_fault_.load(std::memory_order_acquire);
     }
     void clear_deadline_fault() noexcept {
+        consecutive_misses_.store(0, std::memory_order_relaxed);
         deadline_fault_.store(false, std::memory_order_release);
-        deadline_fault_logged_ = false;
-        consecutive_misses_ = 0;
     }
     // Undo the QuickStop that trip_fault() commanded. Clearing the latches
     // does not do this, so only an operator RESET lets the drives back on,
@@ -495,9 +506,8 @@ public:
         return dc_sync_fault_.load(std::memory_order_acquire);
     }
     void clear_dc_sync_fault() noexcept {
+        consecutive_drift_misses_.store(0, std::memory_order_relaxed);
         dc_sync_fault_.store(false, std::memory_order_release);
-        dc_sync_fault_logged_ = false;
-        consecutive_drift_misses_ = 0;
     }
     int64_t last_dc_drift_ns() const noexcept {
         return last_dc_drift_ns_.load(std::memory_order_acquire);
@@ -612,7 +622,7 @@ private:
     std::atomic<uint8_t> dgram_idx_{0};
 
     // Deadline-trip & WKC-mismatch latch state.
-    uint32_t consecutive_misses_ = 0;
+    std::atomic<uint32_t> consecutive_misses_{0};
     uint32_t consecutive_wkc_misses_ = 0;
     uint32_t pdo_frame_ = 0;       // numbers the process data frames, never 0
     uint32_t lrw_unanswered_ = 0;             // cyclic thread
@@ -621,7 +631,6 @@ private:
     void check_bus_silence() noexcept;
     std::atomic<bool> timing_waived_{false};   // set only by waive_timing()
     std::atomic<bool> deadline_fault_{false};
-    bool deadline_fault_logged_ = false;
 
     // DC-sync drift sampler state. last_sample_us_ gates how often we pay
     // the cost of a blocking ESC read; dc_round_robin_idx_ ensures only one
@@ -632,9 +641,8 @@ private:
     static constexpr uint64_t DC_DRIFT_THRESHOLD_NS    = 5000;   // 5 µs
     uint32_t dc_drift_check_period_us_ = DC_DRIFT_CHECK_PERIOD_US;
     uint64_t dc_drift_threshold_ns_    = DC_DRIFT_THRESHOLD_NS;
-    uint32_t consecutive_drift_misses_ = 0;
+    std::atomic<uint32_t> consecutive_drift_misses_{0};
     std::atomic<bool>    dc_sync_fault_{false};
-    bool                 dc_sync_fault_logged_ = false;
     uint64_t             last_dc_sample_us_    = 0;
     std::atomic<int64_t> last_dc_drift_ns_{0};
     size_t               dc_round_robin_idx_   = 0;
@@ -768,7 +776,8 @@ private:
     void step_esm();
     void discover_slaves();
     void cycle_lrw();
-    void on_deadline_fault() noexcept;
+    void record_cycle_timing(uint64_t release, uint64_t start, uint64_t finish,
+                             uint64_t deadline, uint64_t cycles) noexcept;
     void service_dc_drift() noexcept;
     void service_sdo_upload() noexcept;  // task 1.2 cycle-loop hook
     void service_esc_read() noexcept;

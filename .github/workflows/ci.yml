@@ -113,19 +113,16 @@ jobs:
 
       - name: Run the kernel self-test suite (test all)
         run: |
-          bash scripts/qemu_run.sh riscv64 180 "test all" > test_all.log 2>&1 || true
-          grep -a -E "\[FAIL\]|diag |=> (PASSED|FAILED)|: PASSED|: FAILED|Tests completed" test_all.log || true
-          summary=$(grep -a -oE "Tests completed: [0-9]+, [0-9]+ failed" test_all.log | tail -1 || true)
-          if [ -z "$summary" ]; then
-              echo "::error::test all produced no summary (hang or crash?)"
+          # Exercise the unchanged watchdog on a guest clock independent of
+          # runner scheduling. The separate p99 gate stays on the host clock.
+          rc=0
+          bash scripts/qemu_run.sh riscv64 600 --self-test > test_all.log 2>&1 || rc=$?
+          grep -aE '\[FAIL\]|: FAIL -|: FAILED|=> (PASSED|FAILED)|stop ec|Tests completed|deadline miss x|no reply from the bus' test_all.log || true
+          if ((rc)); then
+              echo "::error::QEMU self-test failed or timed out (exit $rc)"
               tail -n 80 test_all.log
-              exit 1
+              exit "$rc"
           fi
-          echo "$summary"
-          case "$summary" in
-              *", 0 failed") ;;
-              *) echo "::error::$summary"; exit 1 ;;
-          esac
 
       - name: Enforce ClearPath-EC master cycle (>=250 µs, multiple of 250)
         run: |
@@ -150,8 +147,8 @@ jobs:
       - name: Gate measured cycle p99 (regression guard)
         run: |
           # The static cycle banner above only proves the configured period is
-          # legal. This step boots the kernel for ~90 s, drives `ec_hist` to
-          # dump the per-master LatencyHistogram (commit 69dbf4e), and parses
+          # legal. Sample the regular kernel and socket NICs after OP, then
+          # dump the per-master LatencyHistogram and parse
           # the p99 line from `diag/histogram.cpp::dump`:
           #   "  ec0:cycle: n=N min=Xus avg=Xus p50=Xus p99=Xus max=Xus"
           #
@@ -165,7 +162,10 @@ jobs:
           # configuration stabilises and observed p99 trends down.
           THRESHOLD_US=5000
 
-          bash scripts/qemu_run.sh riscv64 90 "ec_hist" > qemu_p99.log 2>&1 || true
+          bash scripts/qemu_run.sh riscv64 90 --probe > qemu_p99.log 2>&1 || {
+              tail -n 100 qemu_p99.log
+              exit 1
+          }
           # Steps run as bash -e -o pipefail: a grep with no match (ec1 has no
           # slaves) must not abort the step before the checks below.
           tail -n 200 qemu_p99.log
@@ -205,6 +205,7 @@ jobs:
           path: |
             build/riscv64/miniOS_kernel_riscv64.elf
             build/riscv64/miniOS_kernel_riscv64.elf.map
+            build/selftest/miniOS_kernel_riscv64.elf
             boot.log
             qemu_p99.log
             elf_headers.txt
