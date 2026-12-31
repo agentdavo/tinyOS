@@ -74,14 +74,14 @@
     <h1>Frame, spindle and parts list</h1>
     <p class="note">The mill of the <a href="sim.html">simulator</a>, welded from laser-cut plate. Drawn and calculated by
       <code>scripts/mill_structure.py</code>. Four SPS20LR blocks run on two 820 mm Z rails.
-      <a href="spindle.html">Spindle cutaway</a> · <a href="#tilt">Trunnion</a> · <a href="#magazine">Carousel</a> · <a href="#feet">Gantry feet</a> · <a href="#damper">Damper study</a></p>
+      <a href="spindle.html">Spindle cutaway</a> · <a href="#tilt">Trunnion</a> · <a href="#magazine">Carousel</a> · <a href="#bed">Fork pockets</a> &middot; <a href="#feet">Gantry feet</a> · <a href="#damper">Damper study</a></p>
     <p class="note">Design review only. The 20 N/µm lateral target remains open.
-      Static results include the reinforced cradle, twin A clamps and full-stroke saddle. The damper study predates these changes.
+      Static results include the 500 mm fork bed, reinforced cradle, twin A clamps and full-stroke saddle. The damper study predates these changes.
       Check the spindle flange fixings and overtravel before cutting steel.</p>
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
   <section id="energy">
-    <script type="application/json" id="flexData">{"PSC 40 shaft":[11.58,11.58],"Base":[1.39,1.266],"Bridge":[3.855,3.266],"Carriage":[3.551,5.711],"Ram and spindle housing":[9.229,7.161],"Cradle":[5.585,4.499],"Walls, rails, feet and residual":[2.997,0.387],"C table and bearing":[6.856,6.904],"Spindle flange":[0.757,0.887],"Y guides and drive":[1.87,9.533],"X guides and drive":[8.628,3.292],"Z guides and drive":[5.717,4.912],"A interfaces":[1.126,1.149]}</script>
+    <script type="application/json" id="flexData">{"PSC 40 shaft": [11.58, 11.58], "Base": [1.845, 1.344], "Bridge": [5.147, 4.249], "Carriage": [4.745, 7.213], "Ram and spindle housing": [11.273, 8.233], "Cradle": [8.635, 6.429], "Walls, rails, feet and residual": [3.723, 0.563], "C table and bearing": [7.371, 7.42], "Spindle flange": [0.816, 0.987], "Y guides and drive": [2.226, 9.739], "X guides and drive": [8.943, 3.427], "Z guides and drive": [5.901, 5.333], "A interfaces": [1.35, 1.177]}</script>
     <h2>Where the machine flexes</h2>
     <div class="row">
       <label>Colour by <select id="flex"><option value="">Material</option><option value="X">X compliance</option><option value="Y">Y compliance</option></select></label>
@@ -110,7 +110,32 @@
   </section>
   <section><h2>What the calculation says</h2><p class="note">A at zero. Height transfers the table reaction above its face. The spindle face stays at 120 mm. Estimated springs, no tool bending or slip. Assume 0.24 MN·m/rad released and 10 indexed across A. Each seated lock adds an assumed 500 N/µm axially.</p><div class="wide"><table id="facts"></table></div></section>
   <section id="bed">
-    <h2>R20T bed and trunnion seats</h2>
+    <h2>Front fork pockets &middot; 500 mm centres</h2>
+    <p><a href="?show=supports&amp;apart=48#bed">Expose the roof plates</a> &middot; <a href="?show=feet#bed">Six feet</a> &middot; <a href="?show=base#bed">41 bed plates</a> &middot; <a href="sim.html#view=forks&amp;split=0">Front view in simulation</a></p>
+    <svg viewBox="0 0 450 134" style="display:block;width:100%;margin:6px 0" role="img" aria-label="Front section looking down the two fork pockets. The dashed outlines are nominal fork envelopes. The removable conveyor fits between them.">
+      <defs><g id="laneSection">
+        <path fill="#8d9ba5" d="M72.5 34h7.5v48.65h-7.5z M170 34h17.65v39.125H170z M132.5 73.125H194V89h-61.5z"/>
+        <rect fill="#cc8130" x="72.5" y="24" width="115.15" height="10"/>
+        <path fill="#526370" d="M147.5 89h45v18h-14v9h21.5v9h-60v-9h21.5v-9h-14z"/>
+        <rect x="87.5" y="38" width="75" height="30" fill="#e5f0ef" stroke="#186155" stroke-dasharray="4 2"/>
+      </g></defs>
+      <g transform="translate(225 0)"><use href="#laneSection"/><use href="#laneSection" transform="scale(-1 1)"/>
+        <rect x="-132.5" y="82.65" width="265" height="6.35" fill="#8d9ba5"/>
+        <path stroke="currentColor" d="M-125 24V7 M125 24V7 M-125 13H-52 M52 13H125"/></g>
+      <g fill="currentColor" font-size="11" text-anchor="middle"><text x="225" y="16">500 mm centres</text><text x="100" y="57">150 &times; 60</text><text x="350" y="57">150 &times; 60</text><text x="225" y="57">Conveyor bay</text><text x="225" y="111">Front section at a bearing land</text><text x="225" y="125">Feet projected &middot; dimensions in mm</text></g>
+    </svg>
+    <p>Each 180 mm wide throat has 78.25 mm minimum clear height. Two bearing lands per tine sit inside the lower 130 mm of the bed. The underside stays at Z &minus;600. Six M36 &times; 2 feet set the nominal floor at Z &minus;700.</p>
+    <div class="wide"><table><caption>Estimated dry mass and centre of gravity in mm</caption>
+      <thead><tr><th>Configuration</th><th>kg</th><th>X</th><th>Y</th><th>Z</th></tr></thead>
+      <tbody><tr><td>Installed, Y 0</td><td>2,545</td><td>+1.9</td><td>285</td><td>+9</td></tr>
+      <tr><td>Transport, Y &minus;190</td><td>2,380</td><td>+1.6</td><td>225</td><td>+20</td></tr></tbody></table></div>
+    <p>Transport excludes loose feet, conveyor and magazine tools. The assumed fork face at Y &minus;570 puts the load centre 795 mm forward of the face. At partial contact the local rear land estimate rises from 14 to 38 MPa.</p>
+    <p class="note"><strong>Engineering study only. No lift rating.</strong> Verify the as-built weight and balance, fork profile, truck capacity, restraints, welds, slab and lifting plan before use. Static stiffness uses the integrated bed. The harmonic fit and older bed studies predate it.</p>
+    <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/LEVELLING.md">Feet, welds and checks</a> &middot; <a href="mass_budget.csv">Mass ledger</a> &middot; <a href="foot_loads.csv">Foot reactions</a> &middot; <a href="fork_stress.csv">Bed stresses</a> &middot; <a href="fork_land.csv">2 mm land study</a></p>
+    <p>STEP files &middot; <a href="cad/base.step">Bed</a> &middot; <a href="cad/levelling.step">Levelling feet</a> &middot; <a href="cad/conveyor.step">Conveyor and guides</a></p>
+  </section>
+  <section>
+    <h2>Tool changer and head clearance</h2>
     <p><a href="carousel.html">Upright C4 magazine · 28 pockets, duplex chain and stepped box gantry</a> · <a href="carousel.html#io">Simulated changer I/O</a> · <a href="carousel_study.html">Earlier storage study</a></p>
     <p>Two Ø100 front ports and four Ø68 side ports sit above the ram diaphragms. Allow for flush service covers. The gantry retains its Ø60 rib holes.</p>
     <p><a href="?show=mandrel">Stepped hobbing mandrel</a> · <a href="cad/mandrel.step">Fixture STEP</a> · <a href="sim.html#demo=hob&amp;view=hob&amp;run=1&amp;speed=10">Run spur demo</a>. The Ø40 × 64 mm foot carries an Ø22 × 50 mm nose beneath a 4 mm blank. Centring and retention remain open.</p>
@@ -153,9 +178,7 @@
       <p>These bounds cover the platter against the head only. Check clamps, tools, workholding and guards separately. The table must index with the head clear.</p>
     </details>
     <p><a href="assembly.html#ram">Compare ram steel</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Current ram at 2 mm pitch</a> · <a href="voxel.html?part=bed-bay&amp;pitch=2">Seat detail</a></p>
-    <p><a href="?show=supports&amp;apart=48">Lift the seat plates</a> · <a href="voxel.html?part=bed-bay&amp;pitch=2.5&amp;axis=Y">Solve the seat</a> · <a href="assembly.html">Whole machine</a> · <a href="interfaces.html">Spindle and Y mounts</a> · <a href="bed_modes.html">R15 bed dynamics</a> · <a href="voxel.html?part=coupon">Compare fills</a> · <a href="?show=base">All base plates</a> · <a href="cad/base.step">Bed STEP</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/BED.md">Study</a></p>
-    <p>Each orange 20 mm rib and its 12 mm return support the A seat. Trial the weld access at the 7 mm edge before release. Three blue 12 mm ribs carry each side wall. The 30 mm seat strips and 20 mm bottom stay continuous around the chip channel.</p>
-    <p>Six Ø26 bores on 630 × 470 mm centres. Check pad contact and anchor details before manufacture. The model assumes elastic supports. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/LEVELLING.md">Load sharing</a></p>
+    <p><a href="assembly.html">Earlier dynamics</a> &middot; <a href="interfaces.html">Spindle and Y mounts</a> &middot; <a href="bed_modes.html">R15 bed dynamics</a> &middot; <a href="voxel.html?part=coupon">Compare fills</a></p>
   </section>
   <section id="magazine">
     <h2>Upright C4 magazine</h2>
@@ -190,11 +213,11 @@
       Z already carries an estimated 11.33 kg more than the 690 mm design.</p>
   </section>
   <section><h2>Steel to order</h2><div class="wide"><table id="steel"></table></div>
-    <p class="note">Weight is the finished part, without the offcuts.</p></section>
+    <p class="note">These are part estimates before offcuts. See the <a href="#bed">mass ledger</a> for the assembled machine and purchased equipment allowances.</p></section>
   <section>
     <div class="row"><h2 style="margin:0">Parts</h2><button id="csv" type="button">List as CSV</button><button id="stock2" type="button">2 mm stock envelopes · CSV</button><button id="dxf" type="button">All flat patterns as DXF</button></div>
     <p class="note" style="margin-top:6px">CAD solids: <a href="cad/base.step">base</a>, <a href="cad/walls.step">side walls</a>, <a href="cad/bridge.step">bridge</a>, <a href="cad/carriage.step">carriage</a>,
-      <a href="cad/ram.step">ram</a>, <a href="cad/cradle.step">cradle</a>, <a href="cad/rack.step">rack</a> (STEP).</p>
+      <a href="cad/ram.step">ram</a>, <a href="cad/cradle.step">cradle</a>, <a href="cad/magazine.step">magazine</a> (STEP).</p>
     <div class="wide"><table id="list"></table></div>
   </section>
 </aside>

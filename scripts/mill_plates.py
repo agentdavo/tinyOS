@@ -858,7 +858,7 @@ def covers(shop, d):
         shop.plate("covers", "Strip over the joint", 2, "x", 248 if s > 0 else -250, [(108, JOINT + 2), (a, JOINT + 2), (b, fall(b) + 2), (684, fall(b) + 2), (684, fall(b) + 45), (b - 14, fall(b) + 45), (a - 14, JOINT + 45), (108, JOINT + 45)],
                    note="stainless, screwed to the side wall over a bead of sealant: keeps swarf and water out of the gap")
         shop.fold("covers", "Slide over the side plate", 2, "y", [(s * 247, JOINT + 16), (s * (CENTRE - 1), JOINT + 1), (s * (CENTRE - 1), JOINT - 10)], 93, (JOINT - 2 - fall(0)) / tan, note="stainless; covers the level edge between the floor and the side wall")
-        up = lambda x: 3 + (x - side_) * SLIDE_IN
+        up = lambda x: (8 if d.get('stock_bed')=='pad500' else 3) + (x - side_) * SLIDE_IN
         o = HALF - 3
         shop.facet("covers", "Slide over the front ledge", 3, [(s * side_, -329, ledge(-329) + up(side_)), (s * o, -329, ledge(-329) + up(o)), (s * o, -64, ledge(-64) + up(o)), (s * side_, -64, ledge(-64) + up(side_))],
                    "stainless; falls to the front and to the middle")
@@ -932,7 +932,7 @@ CABINET = {"x": 382.0, "door": 142.0, "y": (716.0, 922.0), "z": (-415.0, 61.0), 
            "rows": (-130.0, -370.0), "panes": ((-35.0, 35.0), (-285.0, -215.0))}      # lower edges of the two rows of drives, and the windows before their lamps
 
 
-def cabinet(shop):
+def cabinet(shop, inset=False):
     P, (y0, y1), (z0, z1), X, D = "cabinet", CABINET["y"], CABINET["z"], CABINET["x"], CABINET["door"]
     shop.rect(P, "Back of the cabinet", 2, "y", y0, -X, z0, X, z1)
     shop.rect(P, "Mounting plate", 3, "y", CABINET["plate"] - 3, -X + 10, z0 + 12, X - 10, z1 - 12, note="galvanised, on eight bolts")
@@ -941,8 +941,17 @@ def cabinet(shop):
     for s in (-1, 1):
         shop.rect(P, "Side of the cabinet", 2, "x", s * (X - 1) - 1, y0 + 2, z0 + 2, y1 - 3, z1)
         shop.fold(P, "Post beside the door", 2, "z", [(s * (D - 12), 880), (s * (D - 12), y1 - 4), (s * (D + 10), y1 - 4)], z0 + 2, z1, note="the seal of the door lies on it")
-        shop.rect(P, "Foot of the bracket", 10, "y", 700, *((250, -575, 350, -420) if s > 0 else (-350, -575, -250, -420)), [(s * x, z, 7) for x in (268, 332) for z in (-555, -440)], "four M12 into the back of the base")
-        shop.plate(P, "Bracket of the cabinet", 10, "x", s * 300 - 5, [(710, -575), (740, -575), (905, -435), (905, -425), (710, -425)])
+        if inset:
+            # Flush M12 heads, installed before the cabinet. Keep the toes clear.
+            a,b=sorted((s*264,s*372))
+            shop.rect(P, "Foot of the bracket", 10, "y",700,a,-462,b,-338,
+                      [(s*x,z,7) for x in (282,354) for z in (-444,-356)],
+                      "Countersink for four flush M12 into 25.4 end wall. Fit before cabinet.")
+            shop.plate(P, "Bracket of the cabinet",10,"x",s*300-5,
+                       [(710,-462),(740,-462),(905,-435),(905,-425),(710,-425)])
+        else:
+            shop.rect(P, "Foot of the bracket", 10, "y", 700, *((250, -575, 350, -420) if s > 0 else (-350, -575, -250, -420)), [(s * x, z, 7) for x in (268, 332) for z in (-555, -440)], "four M12 into the back of the base")
+            shop.plate(P, "Bracket of the cabinet", 10, "x", s * 300 - 5, [(710, -575), (740, -575), (905, -435), (905, -425), (710, -425)])
         shop.rect(P, "Rail of the bracket", 10, "z", -425, s * 300 - 25, 710, s * 300 + 25, 905, note="rubber mounts between this and the cabinet keep the machine's shaking out of it")
         x0, x1 = sorted((s * D, s * X))
         shop.plate("door right" if s > 0 else "door left", "Door", 2, "y", y1 - 2, [(x0, z0 + 2), (x1, z0 + 2), (x1, z1 - 2), (x0, z1 - 2)], windows=[[(x0 + 28, a), (x1 - 28, a), (x1 - 28, b), (x0 + 28, b)] for a, b in CABINET["panes"]],
@@ -1183,7 +1192,10 @@ def bought(d):
     else:
         add("Torque motor, C", rod("z",(0,0),C_R,-d["depth"]+d["floor"]+PIVOT,-32),"Ø210 reserve")
         add("Table with ring encoder, C",rod("z",(0,0),TABLE,-30,0),"Ø340")
-    conveyor_way = d.get("conveyor_way", WAY)
+    if d.get("stock_bed")=="pad500":
+        from mill_conveyor_rails import WAY as conveyor_way
+    else:
+        conveyor_way = d.get("conveyor_way", WAY)
     lift = conveyor_way[-1][1]-WAY[-1][1]
     belt = beside(conveyor_way, 88), beside(conveyor_way, 18)
     trim = lambda q: [(-262.0, q[0][1]), *q[1:3], (1455.0, q[3][1])]
@@ -1315,7 +1327,10 @@ def pieces(d, holes=True, joints=False):
     shop = Shop(holes, joints)
     tie_layout = d.get('independent_floor')
     stock=d.get('stock_bed')
-    if stock:
+    if stock=='pad500':
+        import mill_fork_bed
+        mill_fork_bed.make(shop, detail=joints)
+    elif stock:
         import mill_stock_bed
         mill_stock_bed.make(shop,stock)
     if tie_layout:
@@ -1350,10 +1365,17 @@ def pieces(d, holes=True, joints=False):
     if not d.get("nine"):
         rack(shop)
         swap_arm(shop)
-    conveyor(shop)
-    cabinet(shop)
-    covers(shop, d)
-    enclosure(shop,d)
+    if stock=='pad500':
+        import mill_conveyor_fit
+        moving,fixed,_=mill_conveyor_fit.fixtures(d,holes=holes)
+        shop.pieces.extend(q for q in moving if q.name not in mill_conveyor_fit.BELT)
+        shop.pieces.extend(fixed)
+        shop.pieces.extend(mill_fork_bed.feet())
+    else:
+        conveyor(shop)
+        cabinet(shop)
+        covers(shop, d)
+        enclosure(shop,d)
     if joints and d.get("c_seat"):
         from mill_c_table import floor_bores
         floor_bores(shop.pieces)
@@ -1361,7 +1383,8 @@ def pieces(d, holes=True, joints=False):
         mill_saddle.bores(shop.pieces)
     if joints:
         import mill_joints
-        mill_joints.join(shop.pieces, seats(d), locating=d.get("locating",False))
+        active = [q for q in shop.pieces if q.part!='base'] if stock=='pad500' else shop.pieces
+        mill_joints.join(active, seats(d), locating=d.get("locating",False))
     return shop.pieces
 
 
@@ -1384,7 +1407,11 @@ def filling(d, steel):
         rng = lambda u, v: u if side > 0 else -v
         if d.get('stock_bed'):
             from mill_stock_bed import core
-            room.append(core(d['stock_bed'],side))
+            if d['stock_bed']=='pad500':
+                # Leave fork lanes open even with the optional central fill.
+                room.append(core('padT',side)-box(-400,-331,-601,400,701,-470))
+            else:
+                room.append(core(d['stock_bed'],side))
         else:
             room.append(poly([(92, -580), (700 - s, -580), (700 - s, low), (92, low)], "x", rng(C, O), O - C))
         room.append(poly([(92 + s, over), (700 - s, over), (700 - s, pad), (-150 + s, pad), (-150 + s, 250), (92 + s, 136)], "x", rng(WALL + s, O), O - WALL - s))
@@ -1394,6 +1421,8 @@ def filling(d, steel):
         room.append(poly([(LIP, -580), (92, -580), (92, fall(92) - 1.3 * s), (LIP, fall(LIP) - 1.3 * s)], "x", -BED, 2 * BED) - tunnel)
     out = []
     for q in room:
+        if d.get('stock_bed')=='pad500':
+            for a in (-376,145):q-=box(a,-331,-601,a+231,701,-470)
         for k in steel:
             q = q - k
         out += [k for k in q.solids if k.mass > 2e4]

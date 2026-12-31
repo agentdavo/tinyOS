@@ -1,0 +1,2067 @@
+Group,Component,kg,X mm,Y mm,Z mm,Moves with Y,Basis
+base,Sole,54.380343,0.0,184.946714,-593.651071,0,steel volume
+base,Foot rail,31.425858,-326.435545,185.0,-584.077852,0,steel volume
+base,Inboard web,11.285219,-152.5,162.5,-538.65,0,steel volume
+base,Outer bearer,22.33397,-357.65,185.0,-529.125,0,steel volume
+base,Pocket roof,31.236563,-263.042807,175.602335,-478.685345,0,steel volume
+base,Foot rail,31.425858,326.435545,185.0,-584.077852,0,steel volume
+base,Inboard web,11.285219,152.5,162.5,-538.65,0,steel volume
+base,Outer bearer,22.33397,357.65,185.0,-529.125,0,steel volume
+base,Pocket roof,31.236563,263.042807,175.602335,-478.685345,0,steel volume
+base,Outer skin,43.250868,-381.65,211.961283,-349.075316,0,steel volume
+base,Inner skin,51.00393,-253.525,218.893077,-299.269018,0,steel volume
+base,Seat,19.560137,-315.863739,316.647787,-101.520613,0,steel volume
+base,Spine,22.975112,-318.0,308.8,-218.0,0,steel volume
+base,Seat rib,3.265301,-320.196554,-49.0,-290.746418,0,steel volume
+base,Seat rib,3.235792,-319.648957,49.0,-291.136256,0,steel volume
+base,Seat rib,3.235792,-319.648957,160.0,-291.136256,0,steel volume
+base,Seat rib,3.235792,-319.648957,287.0,-291.136256,0,steel volume
+base,Seat rib,3.235792,-319.648957,470.0,-291.136256,0,steel volume
+base,Seat rib,3.265301,-320.196554,632.0,-290.746418,0,steel volume
+base,End wall,7.933758,-319.18336,687.287905,-290.728043,0,steel volume
+base,Nose cover,3.43311,-319.175,-188.00779,-206.182693,0,steel volume
+base,Outer skin,43.250868,381.65,211.961283,-349.075316,0,steel volume
+base,Inner skin,51.00393,253.525,218.893077,-299.269018,0,steel volume
+base,Seat,19.560137,315.863739,316.647787,-101.520613,0,steel volume
+base,Spine,22.975112,318.0,308.8,-218.0,0,steel volume
+base,Seat rib,3.265301,320.196554,-49.0,-290.746418,0,steel volume
+base,Seat rib,3.235792,319.648957,49.0,-291.136256,0,steel volume
+base,Seat rib,3.235792,319.648957,160.0,-291.136256,0,steel volume
+base,Seat rib,3.235792,319.648957,287.0,-291.136256,0,steel volume
+base,Seat rib,3.235792,319.648957,470.0,-291.136256,0,steel volume
+base,Seat rib,3.265301,320.196554,632.0,-290.746418,0,steel volume
+base,End wall,7.933758,319.18336,687.287905,-290.728043,0,steel volume
+base,Nose cover,3.43311,319.175,-188.00779,-206.182693,0,steel volume
+base,Front,16.079802,-0.0,-323.65,-400.878076,0,steel volume
+base,Front return,1.946046,-0.0,-297.3,-295.312154,0,steel volume
+base,Front tie,23.114616,0.171775,52.379956,-242.219734,0,steel volume
+base,Back tie,26.630628,-0.107586,478.635143,-137.9375,0,steel volume
+base,Cross member,6.55105,-0.104404,-39.939273,-387.777829,0,steel volume
+base,Cross member,13.87522,-0.049293,175.028672,-309.824643,0,steel volume
+base,Cross member,14.860297,0.04876,390.0,-299.549195,0,steel volume
+base,Cross member,14.860297,0.04876,646.0,-299.549195,0,steel volume
+walls,Outer side,25.076829,-380.5,337.93056,161.301629,0,steel volume
+walls,Inner side,30.37823,-257.5,347.205565,135.225289,0,steel volume
+walls,Wall underside,3.538477,-321.364333,-25.803822,181.784869,0,steel volume
+walls,Wall nose,0.836685,-319.0,-142.5,278.380748,0,steel volume
+walls,Wall front,2.463801,-322.395622,99.5,26.5,0,steel volume
+walls,Wall back,4.892748,-320.709906,692.5,122.0,0,steel volume
+walls,Wall rib,3.573278,-320.873045,232.0,118.872964,0,steel volume
+walls,Wall rib,3.573278,-320.873045,342.0,118.872964,0,steel volume
+walls,Wall rib,3.573278,-320.873045,452.0,118.872964,0,steel volume
+walls,Wall rib,3.573278,-320.873045,562.0,118.872964,0,steel volume
+walls,"Wall rib, front",1.272402,-319.0,6.0,244.028074,0,steel volume
+walls,Pocket roof,1.067516,-320.567403,166.5,51.0,0,steel volume
+walls,Pocket roof,0.894847,-316.19523,287.0,51.0,0,steel volume
+walls,Pocket roof,0.894847,-316.19523,397.0,51.0,0,steel volume
+walls,Pocket roof,0.894847,-316.19523,507.0,51.0,0,steel volume
+walls,Pocket roof,1.047169,-320.597858,626.5,51.0,0,steel volume
+walls,Joint plate,15.376193,-318.92134,395.978077,-77.5,0,steel volume
+walls,Rail pad,25.133549,-326.810006,276.904996,321.082486,0,steel volume
+walls,Outer side,25.076829,380.5,337.93056,161.301629,0,steel volume
+walls,Inner side,30.37823,257.5,347.205565,135.225289,0,steel volume
+walls,Wall underside,3.538477,321.364333,-25.803822,181.784869,0,steel volume
+walls,Wall nose,0.836685,319.0,-142.5,278.380748,0,steel volume
+walls,Wall front,2.463801,322.395622,99.5,26.5,0,steel volume
+walls,Wall back,4.892748,320.709906,692.5,122.0,0,steel volume
+walls,Wall rib,3.573278,320.873045,232.0,118.872964,0,steel volume
+walls,Wall rib,3.573278,320.873045,342.0,118.872964,0,steel volume
+walls,Wall rib,3.573278,320.873045,452.0,118.872964,0,steel volume
+walls,Wall rib,3.573278,320.873045,562.0,118.872964,0,steel volume
+walls,"Wall rib, front",1.272402,319.0,6.0,244.028074,0,steel volume
+walls,Pocket roof,1.067516,320.567403,166.5,51.0,0,steel volume
+walls,Pocket roof,0.894847,316.19523,287.0,51.0,0,steel volume
+walls,Pocket roof,0.894847,316.19523,397.0,51.0,0,steel volume
+walls,Pocket roof,0.894847,316.19523,507.0,51.0,0,steel volume
+walls,Pocket roof,1.047169,320.597858,626.5,51.0,0,steel volume
+walls,Joint plate,15.376193,318.92134,395.978077,-77.5,0,steel volume
+walls,Rail pad,25.133549,326.810006,276.904996,321.082486,0,steel volume
+walls,Mount of the Y motor,1.775585,-374.055147,567.500802,367.693044,0,steel volume
+walls,Cover of the Y bearing,0.16031,-374.554425,553.0,378.0,0,steel volume
+walls,Housing of the front Y bearing,0.753367,-373.278411,-45.28721,359.936316,0,steel volume
+walls,Mount of the Y motor,1.775585,374.055147,567.500802,367.693044,0,steel volume
+walls,Cover of the Y bearing,0.16031,374.554425,553.0,378.0,0,steel volume
+walls,Housing of the front Y bearing,0.753367,373.278411,-45.28721,359.936316,0,steel volume
+bridge,End,2.090917,-382.0,361.480292,543.690246,1,steel volume
+bridge,Rib,2.090917,-286.0,361.480292,543.690246,1,steel volume
+bridge,Rib,2.090917,-240.0,361.480292,543.690246,1,steel volume
+bridge,Rib,2.090917,-144.0,361.480292,543.690246,1,steel volume
+bridge,Rib,2.090917,-48.0,361.480292,543.690246,1,steel volume
+bridge,Rib,2.090917,48.0,361.480292,543.690246,1,steel volume
+bridge,Rib,2.090917,144.0,361.480292,543.690246,1,steel volume
+bridge,Rib,2.090917,240.0,361.480292,543.690246,1,steel volume
+bridge,Rib,2.090917,286.0,361.480292,543.690246,1,steel volume
+bridge,End,2.090917,382.0,361.480292,543.690246,1,steel volume
+bridge,Upper rail plate,29.23968,-0.0,290.0,576.0,1,steel volume
+bridge,Lower rail plate,15.84444,-0.0,220.0,449.455172,1,steel volume
+bridge,Step,5.969768,-0.0,270.0,489.0,1,steel volume
+bridge,Bottom,23.439472,-0.0,331.239672,448.0,1,steel volume
+bridge,Top,10.437862,-0.0,366.26472,649.0,1,steel volume
+bridge,Back,17.175216,-0.0,433.0,547.093581,1,steel volume
+bridge,Foot,5.997193,-278.617036,248.48181,376.840119,1,steel volume
+bridge,Foot spine,2.433186,-286.0,273.829268,410.768293,1,steel volume
+bridge,Inner cheek,0.840076,-255.0,246.0,413.5,1,steel volume
+bridge,Heel,0.258485,-255.0,432.0,413.5,1,steel volume
+bridge,Housing screw,0.026315,-326.938763,242.0,377.0,1,steel volume
+bridge,Housing screw,0.026315,-326.938763,242.0,420.0,1,steel volume
+bridge,Housing screw,0.026315,-326.938763,262.0,377.0,1,steel volume
+bridge,Housing screw,0.026315,-326.938763,262.0,420.0,1,steel volume
+bridge,Carrier pad,0.974738,-308.952016,309.212637,419.624125,1,steel volume
+bridge,Nut housing,1.599387,-361.019111,224.538561,391.707755,1,steel volume
+bridge,Foot,5.997193,278.617036,248.48181,376.840119,1,steel volume
+bridge,Foot spine,2.433186,286.0,273.829268,410.768293,1,steel volume
+bridge,Inner cheek,0.840076,255.0,246.0,413.5,1,steel volume
+bridge,Heel,0.258485,255.0,432.0,413.5,1,steel volume
+bridge,Housing screw,0.026315,326.938763,242.0,377.0,1,steel volume
+bridge,Housing screw,0.026315,326.938763,242.0,420.0,1,steel volume
+bridge,Housing screw,0.026315,326.938763,262.0,377.0,1,steel volume
+bridge,Housing screw,0.026315,326.938763,262.0,420.0,1,steel volume
+bridge,Carrier pad,0.974738,308.952016,309.212637,419.624125,1,steel volume
+bridge,Nut housing,1.599387,361.019111,224.538561,391.707755,1,steel volume
+bridge,Mount of the X motor,2.426526,202.746418,205.446643,546.0,1,steel volume
+bridge,Cover of the X bearing,0.154598,194.0,206.304462,546.0,1,steel volume
+bridge,Housing of the left X bearing,0.308249,-291.724582,213.640569,546.0,1,steel volume
+bridge,Fixed seat pad,2.362536,194.0,256.0,546.0,1,steel volume
+bridge,Floating seat pad,0.310232,-292.0,256.0,546.0,1,steel volume
+carriage,Main plate,37.17967,0.009056,139.6556,664.511181,1,steel volume
+carriage,Z saddle backing rail,6.066535,-65.454893,106.853437,717.0,1,steel volume
+carriage,Z saddle backing rail,6.066535,65.454893,106.853437,717.0,1,steel volume
+carriage,Cheek,4.259347,-106.0,95.253421,689.239797,1,steel volume
+carriage,Cheek,4.259347,106.0,95.253421,697.242864,1,steel volume
+carriage,Tie,3.359794,0.0,192.08365,681.5,1,steel volume
+carriage,"Tie, upper",0.3768,0.0,162.0,978.5,1,steel volume
+carriage,Head for the Z bearing,4.232375,0.0,124.280831,1001.0,1,steel volume
+carriage,Lantern of the Z motor,2.861338,0.0,125.52414,1085.025071,1,steel volume
+carriage,Housing of the lower Z bearing,0.222841,-0.0,101.760901,502.380977,1,steel volume
+carriage,Tower rib,1.656978,-64.0,182.16309,796.501386,1,steel volume
+carriage,Tower rib,1.656978,-0.0,182.16309,796.501386,1,steel volume
+carriage,Tower rib,1.656978,64.0,182.16309,796.501386,1,steel volume
+carriage,Side gusset,0.130349,-186.5,178.158537,699.207317,1,steel volume
+carriage,Side gusset,0.130349,186.5,178.158537,699.207317,1,steel volume
+carriage,Spacer of the X block,1.600003,-111.471877,164.233275,459.0,1,steel volume
+carriage,Spacer of the X block,6.544304,-111.834462,199.677242,632.979308,1,steel volume
+carriage,Spacer of the X block,1.600003,111.471877,164.233275,459.0,1,steel volume
+carriage,Spacer of the X block,6.544304,111.834462,199.677242,632.979308,1,steel volume
+carriage,X nut boss,0.888771,-64.0,195.20927,546.0,1,steel volume
+carriage,Nut gusset,0.135397,-92.666667,179.666667,506.0,1,steel volume
+carriage,Nut gusset,0.135397,-92.666667,179.666667,586.0,1,steel volume
+ram,"Back, for the rails",22.522613,0.073283,50.402685,610.355656,1,steel volume
+ram,Front,13.748589,-0.0,-96.0,560.659533,1,steel volume
+ram,Side,14.563345,-72.0,-25.616417,578.272987,1,steel volume
+ram,Side,14.76124,72.0,-26.010346,574.884207,1,steel volume
+ram,Nose,4.20186,-0.226466,-31.960937,181.081136,1,steel volume
+ram,Head,1.308115,-1.184598,-30.719076,984.0,1,steel volume
+ram,Motor seat,1.046512,-6.751636,-51.672619,243.5,1,steel volume
+ram,Motor seat,1.046512,-6.751636,-51.672619,407.5,1,steel volume
+ram,Rail diaphragm,0.418816,-0.0,-47.513369,473.0,1,steel volume
+ram,Rail diaphragm,0.488584,0.0,-37.082262,675.0,1,steel volume
+ram,Holder of the Z nut,0.561527,0.0,90.008575,586.0,1,steel volume
+cradle,Side of the yoke,4.961986,-0.0,-72.5,-93.600971,0,steel volume
+cradle,Side of the yoke,5.195464,0.0,72.5,-95.77597,0,steel volume
+cradle,"Arm, outside",1.576872,-222.0,-0.0,6.987385,0,steel volume
+cradle,"Arm, outside",1.576872,222.0,-0.0,6.987385,0,steel volume
+cradle,"Arm, inside",1.406534,-188.0,-0.0,14.375223,0,steel volume
+cradle,"Arm, inside",1.406534,188.0,-0.0,14.375223,0,steel volume
+cradle,"Arm, end",0.29673,-205.0,0.0,67.0,0,steel volume
+cradle,"Arm, end",0.29673,205.0,0.0,67.0,0,steel volume
+cradle,"Floor, outside",4.080597,-0.0,-1.934742,-169.0,0,steel volume
+cradle,"Floor, inside",3.81922,0.0,-2.06715,-115.0,0,steel volume
+cradle,"Corner, outside",1.614683,-199.435897,0.0,-115.754836,0,steel volume
+cradle,"Corner, outside",1.614683,199.435897,-0.0,-115.754836,0,steel volume
+cradle,"Corner, inside",0.935218,-173.628318,-0.0,-78.372681,0,steel volume
+cradle,"Corner, inside",0.935218,173.628318,0.0,-78.372681,0,steel volume
+cradle,"Boss of the A drive, left",0.981478,-205.0,0.0,25.0,0,steel volume
+cradle,"Flange of the A drive, left",2.081572,-236.923992,0.0,23.20123,0,steel volume
+cradle,"Boss of the A drive, right",0.981478,205.0,0.0,25.0,0,steel volume
+cradle,"Flange of the A drive, right",2.081572,236.923992,-0.0,23.20123,0,steel volume
+cradle,Floor rib,0.54165,-124.0,-0.0,-142.0,0,steel volume
+cradle,Floor rib,0.54165,-54.0,-0.0,-142.0,0,steel volume
+cradle,Floor rib,0.54165,54.0,-0.0,-142.0,0,steel volume
+cradle,Floor rib,0.54165,124.0,-0.0,-142.0,0,steel volume
+cradle,C seat compression bar,0.880277,-85.0,0.0,-142.0,0,steel volume
+cradle,C seat compression bar,0.880277,-27.0,0.0,-142.0,0,steel volume
+cradle,C seat compression bar,0.880277,27.0,0.0,-142.0,0,steel volume
+cradle,C seat compression bar,0.880277,85.0,0.0,-142.0,0,steel volume
+conveyor,Side of the trough,6.279104,-126.5,688.247442,-368.974531,0,steel volume
+conveyor,Side of the trough,6.279104,126.5,688.247442,-368.974531,0,steel volume
+conveyor,"Bottom, level",8.107876,0.0,376.56706,-554.800314,0,steel volume
+conveyor,"Cover, level",4.634678,0.0,404.404889,-433.000163,0,steel volume
+conveyor,"Bottom, climbing",3.803568,0.0,1226.633938,-275.05,0,steel volume
+conveyor,"Cover, climbing",2.535712,0.0,1156.309684,-153.25,0,steel volume
+conveyor,"Bottom, head",0.275924,0.0,1411.564301,4.70924,0,steel volume
+conveyor,"Cover, head",0.754347,0.0,1413.904553,126.501001,0,steel volume
+conveyor,Front end,0.714154,0.0,-310.5,-492.65,0,steel volume
+conveyor,Rear end,0.720041,0.0,1508.5,64.35,0,steel volume
+conveyor,Leg,1.752911,-108.0,1410.0,-341.4,0,steel volume
+conveyor,Leg,1.752911,108.0,1410.0,-341.4,0,steel volume
+conveyor,Leg shoe,0.11775,-108.0,1410.0,-689.0,0,steel envelope estimate
+conveyor,Leg rubber pad,0.024,-108.0,1410.0,-696.0,0,elastomer estimate
+conveyor,Load rubber tyre,0.006635,-86.0,-280.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,-86.0,-280.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,-86.0,-280.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-71.5,-280.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-100.5,-280.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,-86.0,-85.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,-86.0,-85.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,-86.0,-85.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-71.5,-85.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-100.5,-85.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,-86.0,125.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,-86.0,125.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,-86.0,125.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-71.5,125.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-100.5,125.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,-86.0,335.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,-86.0,335.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,-86.0,335.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-71.5,335.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-100.5,335.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,-86.0,540.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,-86.0,540.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,-86.0,540.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-71.5,540.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-100.5,540.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,-86.0,675.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,-86.0,675.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,-86.0,675.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-71.5,675.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,-100.5,675.0,-567.247948,0,steel envelope estimate
+conveyor,Side mount,0.014512,-114.160124,-294.0,-558.8,0,steel envelope estimate
+conveyor,Side rubber tyre,0.003619,-117.0,-294.0,-568.3,0,elastomer estimate
+conveyor,Side bearing envelope,0.014205,-117.0,-294.0,-568.3,0,steel envelope estimate
+conveyor,Side axle,0.007892,-117.0,-294.0,-566.3,0,steel envelope estimate
+conveyor,Side mount,0.014512,-114.160124,58.0,-558.8,0,steel envelope estimate
+conveyor,Side rubber tyre,0.003619,-117.0,58.0,-568.3,0,elastomer estimate
+conveyor,Side bearing envelope,0.014205,-117.0,58.0,-568.3,0,steel envelope estimate
+conveyor,Side axle,0.007892,-117.0,58.0,-566.3,0,steel envelope estimate
+conveyor,Side mount,0.014512,-114.160124,305.0,-558.8,0,steel envelope estimate
+conveyor,Side rubber tyre,0.003619,-117.0,305.0,-568.3,0,elastomer estimate
+conveyor,Side bearing envelope,0.014205,-117.0,305.0,-568.3,0,steel envelope estimate
+conveyor,Side axle,0.007892,-117.0,305.0,-566.3,0,steel envelope estimate
+conveyor,Side mount,0.014512,-114.160124,624.0,-558.8,0,steel envelope estimate
+conveyor,Side rubber tyre,0.003619,-117.0,624.0,-568.3,0,elastomer estimate
+conveyor,Side bearing envelope,0.014205,-117.0,624.0,-568.3,0,steel envelope estimate
+conveyor,Side axle,0.007892,-117.0,624.0,-566.3,0,steel envelope estimate
+conveyor,Rear lug,0.146246,-151.0,708.5,-487.5,0,steel envelope estimate
+conveyor,Leg shoe,0.11775,108.0,1410.0,-689.0,0,steel envelope estimate
+conveyor,Leg rubber pad,0.024,108.0,1410.0,-696.0,0,elastomer estimate
+conveyor,Load rubber tyre,0.006635,86.0,-280.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,86.0,-280.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,86.0,-280.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,71.5,-280.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,100.5,-280.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,86.0,-85.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,86.0,-85.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,86.0,-85.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,71.5,-85.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,100.5,-85.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,86.0,125.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,86.0,125.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,86.0,125.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,71.5,125.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,100.5,125.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,86.0,335.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,86.0,335.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,86.0,335.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,71.5,335.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,100.5,335.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,86.0,540.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,86.0,540.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,86.0,540.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,71.5,540.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,100.5,540.0,-567.247948,0,steel envelope estimate
+conveyor,Load rubber tyre,0.006635,86.0,675.0,-572.3,0,elastomer estimate
+conveyor,Load bearing envelope,0.026043,86.0,675.0,-572.3,0,steel envelope estimate
+conveyor,Load axle,0.013416,86.0,675.0,-572.3,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,71.5,675.0,-567.247948,0,steel envelope estimate
+conveyor,Load axle ear,0.016082,100.5,675.0,-567.247948,0,steel envelope estimate
+conveyor,Side mount,0.014512,114.160124,-294.0,-558.8,0,steel envelope estimate
+conveyor,Side rubber tyre,0.003619,117.0,-294.0,-568.3,0,elastomer estimate
+conveyor,Side bearing envelope,0.014205,117.0,-294.0,-568.3,0,steel envelope estimate
+conveyor,Side axle,0.007892,117.0,-294.0,-566.3,0,steel envelope estimate
+conveyor,Side mount,0.014512,114.160124,58.0,-558.8,0,steel envelope estimate
+conveyor,Side rubber tyre,0.003619,117.0,58.0,-568.3,0,elastomer estimate
+conveyor,Side bearing envelope,0.014205,117.0,58.0,-568.3,0,steel envelope estimate
+conveyor,Side axle,0.007892,117.0,58.0,-566.3,0,steel envelope estimate
+conveyor,Side mount,0.014512,114.160124,305.0,-558.8,0,steel envelope estimate
+conveyor,Side rubber tyre,0.003619,117.0,305.0,-568.3,0,elastomer estimate
+conveyor,Side bearing envelope,0.014205,117.0,305.0,-568.3,0,steel envelope estimate
+conveyor,Side axle,0.007892,117.0,305.0,-566.3,0,steel envelope estimate
+conveyor,Side mount,0.014512,114.160124,624.0,-558.8,0,steel envelope estimate
+conveyor,Side rubber tyre,0.003619,117.0,624.0,-568.3,0,elastomer estimate
+conveyor,Side bearing envelope,0.014205,117.0,624.0,-568.3,0,steel envelope estimate
+conveyor,Side axle,0.007892,117.0,624.0,-566.3,0,steel envelope estimate
+conveyor,Rear lug,0.146246,151.0,708.5,-487.5,0,steel envelope estimate
+covers,Corner slide of the bed,0.50354,-201.319865,-106.392403,-297.166978,0,steel volume
+covers,Strip over the joint,0.44496,-249.0,399.118896,51.542818,0,steel volume
+covers,Slide over the side plate,0.078703,-235.750226,167.80834,-85.730152,0,steel volume
+covers,Slide over the front ledge,1.093102,-313.622463,-195.642507,-170.25254,0,steel volume
+covers,Slide behind the A block,0.094764,-313.649256,77.0,-76.342556,0,steel volume
+covers,"Drip rim, side",0.580369,-389.5,-199.5,-165.128537,0,steel volume
+covers,"Drip rim, rear",0.056515,-389.5,79.0,-68.85,0,steel volume
+covers,Hood of the ring encoder of A,0.151544,-395.0,-0.0,25.943496,0,steel volume
+covers,"Drip rim, middle",0.108801,-389.5,0.0,-97.5,0,steel volume
+covers,Drip collar of a hood,0.219398,-389.5,0.0,49.076904,0,steel volume
+covers,Corner slide of the bed,0.50354,201.319865,-106.392403,-297.166978,0,steel volume
+covers,Strip over the joint,0.44496,249.0,399.118896,51.542818,0,steel volume
+covers,Slide over the side plate,0.078703,235.750226,167.80834,-85.730152,0,steel volume
+covers,Slide over the front ledge,1.093102,313.622463,-195.642507,-170.25254,0,steel volume
+covers,Slide behind the A block,0.094764,313.649256,77.0,-76.342556,0,steel volume
+covers,"Drip rim, side",0.580369,389.5,-199.5,-165.128537,0,steel volume
+covers,"Drip rim, rear",0.056515,389.5,79.0,-68.85,0,steel volume
+covers,Hood of the belt shaft of A,0.151544,395.0,-0.0,25.943496,0,steel volume
+covers,"Drip rim, middle",0.108801,389.5,0.0,-97.5,0,steel volume
+covers,Drip collar of a hood,0.219398,389.5,0.0,49.076904,0,steel volume
+covers,"Rim, front",0.724662,0.0,-331.5,-282.598621,0,steel volume
+covers,Lid of the hand holes,0.820482,0.0,-331.5,-505.0,0,steel volume
+covers,Shelf of the Y chain,0.765223,406.879688,120.0,266.695988,0,steel volume
+cabinet,Back of the cabinet,5.709525,0.0,717.0,-177.0,0,steel volume
+cabinet,Mounting plate,7.919582,0.0,725.5,-177.0,0,steel volume
+cabinet,Bottom of the cabinet,2.36321,0.0,819.277827,-414.0,0,steel volume
+cabinet,Roof of the cabinet,3.068133,-0.0,823.372043,69.271326,0,steel volume
+cabinet,Side of the cabinet,1.495802,-381.0,818.5,-176.0,0,steel volume
+cabinet,Post beside the door,0.436826,-134.128488,905.694192,-176.0,0,steel volume
+cabinet,Foot of the bracket,1.002935,-318.0,705.0,-400.0,0,steel volume
+cabinet,Bracket of the cabinet,0.391519,-300.0,788.518797,-439.257143,0,steel volume
+cabinet,Rail of the bracket,0.765375,-300.0,807.5,-420.0,0,steel volume
+door left,Door,1.374064,-262.0,921.0,-192.305302,0,steel volume
+cabinet,Side of the cabinet,1.495802,381.0,818.5,-176.0,0,steel volume
+cabinet,Post beside the door,0.436826,134.128488,905.694192,-176.0,0,steel volume
+cabinet,Foot of the bracket,1.002935,318.0,705.0,-400.0,0,steel volume
+cabinet,Bracket of the cabinet,0.391519,300.0,788.518797,-439.257143,0,steel volume
+cabinet,Rail of the bracket,0.765375,300.0,807.5,-420.0,0,steel volume
+door right,Door,1.374064,262.0,921.0,-192.305302,0,steel volume
+cabinet,Middle panel,2.074912,-0.0,921.0,-177.0,0,steel volume
+cabin floor,Side of the apron,0.644158,-314.147395,-392.117353,-184.402081,0,steel volume
+cabin floor,Gutter beside a wall,1.630313,-449.364328,276.04961,197.307796,0,steel volume
+cabin floor,End of the gutter,0.083932,-449.25,699.0,230.5,0,steel volume
+cabin floor,Spout of the gutter,0.014355,-381.478315,-129.5,161.021979,0,steel volume
+cabin left,Foot of the enclosure,0.429193,-427.110884,180.0,126.545144,0,steel volume
+cabin left,Foot of the enclosure,0.429193,-427.110884,590.0,126.545144,0,steel volume
+cabin floor,Side of the apron,0.644158,314.147395,-392.117353,-184.402081,0,steel volume
+cabin floor,Gutter beside a wall,1.815838,456.352647,276.049674,197.306523,0,steel volume
+cabin floor,End of the gutter,0.093603,456.25,699.0,230.5,0,steel volume
+cabin floor,Spout of the gutter,0.014355,381.478315,-129.5,161.021979,0,steel volume
+cabin right,Foot of the enclosure,0.462163,433.238088,180.0,127.504994,0,steel volume
+cabin right,Foot of the enclosure,0.462163,433.238088,590.0,127.504994,0,steel volume
+cabin front,Foot of the front,0.456275,-200.0,-377.134694,-342.656234,0,steel volume
+cabin front,Foot of the front,0.456275,200.0,-377.134694,-342.656234,0,steel volume
+cabin front,Front panel,12.687735,-0.0,-469.0,521.44739,0,steel volume
+cabin front,Slope of the front,2.863441,0.0,-390.259675,1262.327751,0,steel volume
+cabin front,Guide of the door,2.354455,-363.444924,-445.699666,537.075,0,steel volume
+cabin seals,"Wiper of the door, outside",0.012654,-343.0,-453.5,197.075,0,elastomer estimate
+cabin seals,"Wiper of the door, inside",0.012654,-343.0,-434.5,197.075,0,elastomer estimate
+cabin front,Rim over the side of the apron,0.051651,-293.866821,-467.0,-135.925231,0,steel volume
+cabin front,End of the tray,0.004474,-337.5,-463.0,-118.5,0,steel volume
+cabin front,Guide of the door,2.354455,363.444924,-445.699666,537.075,0,steel volume
+cabin seals,"Wiper of the door, outside",0.012654,343.0,-453.5,197.075,0,elastomer estimate
+cabin seals,"Wiper of the door, inside",0.012654,343.0,-434.5,197.075,0,elastomer estimate
+cabin front,Rim over the side of the apron,0.051651,293.866821,-467.0,-135.925231,0,steel volume
+cabin front,End of the tray,0.004474,337.5,-463.0,-118.5,0,steel volume
+cabin front,Lip under the door,0.650168,-0.0,-459.0,-130.799189,0,steel volume
+cabin front,Tray behind the lip,0.113379,-0.0,-466.100705,-123.089395,0,steel volume
+cabin seals,Flap over the door,0.075547,-0.0,-460.913116,509.501949,0,elastomer estimate
+cabin front,Strip of the flap,0.25148,-0.0,-464.5,521.0,0,steel volume
+cabin left,"Side, front",6.921313,-387.0,-290.457853,542.126797,0,steel volume
+cabin left,"Side, rear",17.221279,-511.0,306.002005,748.98883,0,steel volume
+cabin front,Shoulder,2.332266,-450.0,-153.0,749.0,0,steel volume
+cabin right,"Side, front",6.921313,387.0,-290.457853,542.126797,0,steel volume
+cabin right,"Side, rear",17.221279,525.0,306.002005,748.98883,0,steel volume
+cabin front,Shoulder,2.595587,457.0,-153.0,749.0,0,steel volume
+cabin top,Roof,16.72822,4.913756,241.097489,1349.0,0,steel volume
+cabin back,Back panel,14.350365,9.586927,765.0,882.107107,0,steel volume
+cabin door,"Door, outside",2.429481,-0.0,-451.0,191.263971,0,steel volume
+cabin door,"Door, inside",2.57794,-0.0,-437.0,209.731693,0,steel volume
+cabin door,Edge of the door,0.112663,-353.0,-444.0,193.0,0,steel volume
+cabin door,Edge of the door,0.112663,353.0,-444.0,193.0,0,steel volume
+cabin door,Floor of the channel,0.17271,0.0,-444.054848,480.833048,0,steel volume
+cabin door,Hood over the slots,0.563394,0.0,-429.664801,475.891438,0,steel volume
+cabin door,Hook over the lip,0.375685,0.0,-458.655377,-98.174767,0,steel volume
+cabin door,Drip edge of the door,0.272992,0.0,-440.43488,-108.43488,0,steel volume
+covers,Raised side chute,0.461611,-183.694086,-230.75,-333.793537,0,steel volume
+covers,Raised side chute,0.461611,183.694086,-230.75,-333.793537,0,steel volume
+covers,Raised floor lip,0.09693,0.0,-191.5,-410.46073,0,steel volume
+cabin floor,Apron over return,3.28192,-0.0,-383.243105,-223.221382,0,steel volume
+covers,Front splash dam,0.657437,0.0,-273.0,-352.777114,0,steel volume
+covers,Removable bed liner,11.108807,0.0,239.701142,-111.900401,0,steel volume
+covers,Arm pedestal web,1.128514,-52.0,391.31923,-60.769839,0,steel volume
+covers,Arm pedestal web,1.128514,52.0,391.31923,-60.769839,0,steel volume
+covers,Chain pedestal web,0.759932,-11.0,676.129298,-19.98111,0,steel volume
+covers,Chain pedestal web,0.759932,11.0,676.129298,-19.98111,0,steel volume
+guides,Guide plate screw head,0.002466,-56.0,-245.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-114.0,-245.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-56.0,-125.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-114.0,-125.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-56.0,72.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-114.0,72.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-56.0,274.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-114.0,274.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-56.0,510.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-114.0,510.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-56.0,606.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,-114.0,606.0,-582.3,0,steel envelope estimate
+guides,Guide plate foot,2.045164,-89.414651,196.534936,-585.8,0,steel envelope estimate
+guides,Guide upstand,0.379777,-131.773466,195.924331,-572.3,0,steel volume
+guides,Front rubber stop,0.003027,-103.0,-314.65,-443.0,0,elastomer estimate
+guides,Keeper screw head,0.003699,-193.0,666.0,-578.3,0,steel envelope estimate
+guides,Keeper screw head,0.003699,-193.0,680.0,-578.3,0,steel envelope estimate
+guides,Keeper foot,0.047447,-193.536051,679.432615,-584.3,0,steel envelope estimate
+guides,Keeper post,0.507502,-192.5,708.0,-516.65,0,steel envelope estimate
+guides,Keeper web,0.203001,-192.5,694.0,-516.65,0,steel envelope estimate
+guides,Keeper jaw,0.228592,-172.5,722.0,-480.0,0,steel envelope estimate
+guides,Keeper rubber buffer,0.00504,-157.0,716.0,-487.5,0,elastomer estimate
+guides,Keeper cap,0.037366,-160.0,709.5,-455.5,0,steel envelope estimate
+guides,Keeper rubber lift pad,0.002016,-157.0,709.0,-461.0,0,elastomer estimate
+guides,Guide plate screw head,0.002466,56.0,-245.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,114.0,-245.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,56.0,-125.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,114.0,-125.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,56.0,72.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,114.0,72.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,56.0,274.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,114.0,274.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,56.0,510.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,114.0,510.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,56.0,606.0,-582.3,0,steel envelope estimate
+guides,Guide plate screw head,0.002466,114.0,606.0,-582.3,0,steel envelope estimate
+guides,Guide plate foot,2.045164,89.414651,196.534936,-585.8,0,steel envelope estimate
+guides,Guide upstand,0.379777,131.773466,195.924331,-572.3,0,steel volume
+guides,Front rubber stop,0.003027,103.0,-314.65,-443.0,0,elastomer estimate
+guides,Keeper screw head,0.003699,193.0,666.0,-578.3,0,steel envelope estimate
+guides,Keeper screw head,0.003699,193.0,680.0,-578.3,0,steel envelope estimate
+guides,Keeper foot,0.047447,193.536051,679.432615,-584.3,0,steel envelope estimate
+guides,Keeper post,0.507502,192.5,708.0,-516.65,0,steel envelope estimate
+guides,Keeper web,0.203001,192.5,694.0,-516.65,0,steel envelope estimate
+guides,Keeper jaw,0.228592,172.5,722.0,-480.0,0,steel envelope estimate
+guides,Keeper rubber buffer,0.00504,157.0,716.0,-487.5,0,elastomer estimate
+guides,Keeper cap,0.037366,160.0,709.5,-455.5,0,steel envelope estimate
+guides,Keeper rubber lift pad,0.002016,157.0,709.0,-461.0,0,elastomer estimate
+feet,Upper shoe,2.000159,-340.0,-260.0,-622.125005,0,steel volume
+feet,Lock ring,0.150894,-340.0,-260.0,-652.0,0,steel volume
+feet,Levelling spindle and pad,2.408499,-340.0,-260.0,-679.441955,0,steel volume
+feet,Upper shoe,2.000159,-340.0,185.0,-622.125005,0,steel volume
+feet,Lock ring,0.150894,-340.0,185.0,-652.0,0,steel volume
+feet,Levelling spindle and pad,2.408499,-340.0,185.0,-679.441955,0,steel volume
+feet,Upper shoe,2.000159,-340.0,630.0,-622.125005,0,steel volume
+feet,Lock ring,0.150894,-340.0,630.0,-652.0,0,steel volume
+feet,Levelling spindle and pad,2.408499,-340.0,630.0,-679.441955,0,steel volume
+feet,Upper shoe,2.000159,340.0,-260.0,-622.125005,0,steel volume
+feet,Lock ring,0.150894,340.0,-260.0,-652.0,0,steel volume
+feet,Levelling spindle and pad,2.408499,340.0,-260.0,-679.441955,0,steel volume
+feet,Upper shoe,2.000159,340.0,185.0,-622.125005,0,steel volume
+feet,Lock ring,0.150894,340.0,185.0,-652.0,0,steel volume
+feet,Levelling spindle and pad,2.408499,340.0,185.0,-679.441955,0,steel volume
+feet,Upper shoe,2.000159,340.0,630.0,-622.125005,0,steel volume
+feet,Lock ring,0.150894,340.0,630.0,-652.0,0,steel volume
+feet,Levelling spindle and pad,2.408499,340.0,630.0,-679.441955,0,steel volume
+bought,"Rail, Y",3.855159,-286.0,270.0,342.696586,0,steel envelope estimate
+bought,"Block, Y",1.5,-286.0,142.0,353.834214,1,unit mass assumption
+bought,"Block, Y",1.5,-286.0,344.0,353.834214,1,unit mass assumption
+bought,"Ballscrew, Y",3.644464,-373.0,254.363065,378.0,0,steel envelope estimate
+bought,"Fixed bearing of the screw, Y",0.397741,-373.0,535.0,378.0,0,steel envelope estimate
+bought,"Locknut, Y",0.128733,-373.0,559.0,378.0,0,steel envelope estimate
+bought,"Coupling, Y",0.139831,-373.0,585.0,378.0,0,steel envelope estimate
+bought,"Floating bearing of the screw, Y",0.044335,-373.0,-42.5,378.0,0,steel envelope estimate
+bought,"Nut screw, Y",0.018202,-356.75,237.350639,406.145826,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,-373.0,237.350639,410.5,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,-389.25,237.350639,406.145826,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,-389.25,237.350639,349.854174,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,-373.0,237.350639,345.5,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,-356.75,237.350639,349.854174,1,steel envelope estimate
+bought,"Nut, Y",0.712224,-373.0,220.613478,378.0,1,steel envelope estimate
+bought,"Servo motor, Y",3.5,-373.0,680.183776,381.525865,0,unit mass assumption
+bought,"Block, Z",1.0,-64.0,79.966928,573.0,1,unit mass assumption
+bought,"Block, Z",1.0,-64.0,79.966928,861.0,1,unit mass assumption
+bought,"Rail, Z",2.836078,-64.0,69.645546,576.0,1,steel envelope estimate
+bought,"Block, X",1.5,-112.0,185.165786,459.0,1,unit mass assumption
+bought,"Block, X",1.5,-112.0,255.165786,633.0,1,unit mass assumption
+bought,"Rail, Y",3.855159,286.0,270.0,342.696586,0,steel envelope estimate
+bought,"Block, Y",1.5,286.0,142.0,353.834214,1,unit mass assumption
+bought,"Block, Y",1.5,286.0,344.0,353.834214,1,unit mass assumption
+bought,"Ballscrew, Y",3.644464,373.0,254.363065,378.0,0,steel envelope estimate
+bought,"Fixed bearing of the screw, Y",0.397741,373.0,535.0,378.0,0,steel envelope estimate
+bought,"Locknut, Y",0.128733,373.0,559.0,378.0,0,steel envelope estimate
+bought,"Coupling, Y",0.139831,373.0,585.0,378.0,0,steel envelope estimate
+bought,"Floating bearing of the screw, Y",0.044335,373.0,-42.5,378.0,0,steel envelope estimate
+bought,"Nut screw, Y",0.018202,389.25,237.350639,406.145826,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,373.0,237.350639,410.5,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,356.75,237.350639,406.145826,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,356.75,237.350639,349.854174,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,373.0,237.350639,345.5,1,steel envelope estimate
+bought,"Nut screw, Y",0.018202,389.25,237.350639,349.854174,1,steel envelope estimate
+bought,"Nut, Y",0.712224,373.0,220.613478,378.0,1,steel envelope estimate
+bought,"Servo motor, Y",3.5,373.0,680.183776,381.525865,0,unit mass assumption
+bought,"Block, Z",1.0,64.0,79.966928,573.0,1,unit mass assumption
+bought,"Block, Z",1.0,64.0,79.966928,861.0,1,unit mass assumption
+bought,"Rail, Z",2.836078,64.0,69.645546,576.0,1,steel envelope estimate
+bought,"Block, X",1.5,112.0,185.165786,459.0,1,unit mass assumption
+bought,"Block, X",1.5,112.0,255.165786,633.0,1,unit mass assumption
+bought,"Rail, X",3.488001,0.0,196.303414,459.0,1,steel envelope estimate
+bought,"Rail, X",3.488001,0.0,266.303414,633.0,1,steel envelope estimate
+bought,"Ballscrew, X",2.950934,-48.324238,204.0,546.0,1,steel envelope estimate
+bought,"Fixed bearing of the screw, X",0.397741,176.0,204.0,546.0,1,steel envelope estimate
+bought,"Locknut, X",0.128733,200.0,204.0,546.0,1,steel envelope estimate
+bought,"Coupling, X",0.139831,232.0,204.0,546.0,1,steel envelope estimate
+bought,"Floating bearing of the screw, X",0.044335,-290.5,204.0,546.0,1,steel envelope estimate
+bought,"Ballscrew, Z",1.389706,-0.0,101.0,787.249762,1,steel envelope estimate
+bought,"Fixed bearing of the screw, Z",0.520204,-0.0,101.0,1028.5,1,steel envelope estimate
+bought,"Locknut, Z",0.074909,-0.0,101.0,1050.0,1,steel envelope estimate
+bought,"Coupling, Z",0.139831,-0.0,101.0,1116.0,1,steel envelope estimate
+bought,"Floating bearing of the screw, Z",0.044335,0.0,101.0,503.5,1,steel envelope estimate
+bought,"Nut, X",0.74818,-63.59901,204.0,546.0,1,steel envelope estimate
+bought,"Nut, Z",0.3916,-0.0,101.0,593.111185,1,steel envelope estimate
+bought,"Servo motor, X",3.5,327.183776,207.525865,546.0,1,unit mass assumption
+bought,"Servo motor, Z",2.3,0.0,106.431105,1218.351077,1,unit mass assumption
+bought,Brake of Z,1.0,0.0,101.0,1079.5,1,unit mass assumption
+cstage,"Seat tie, C",0.055858,-85.0,-36.0,-141.096026,0,steel envelope estimate
+cstage,"Seat tie, C",0.055858,-85.0,36.0,-141.096026,0,steel envelope estimate
+cstage,"Seat tie, C",0.055858,85.0,-36.0,-141.096026,0,steel envelope estimate
+cstage,"Seat tie, C",0.055858,85.0,36.0,-141.096026,0,steel envelope estimate
+cstage,"Seat tie, C",0.055858,-27.0,-48.0,-141.096026,0,steel envelope estimate
+cstage,"Seat tie, C",0.055858,-27.0,48.0,-141.096026,0,steel envelope estimate
+cstage,"Seat tie, C",0.055858,27.0,-48.0,-141.096026,0,steel envelope estimate
+cstage,"Seat tie, C",0.055858,27.0,48.0,-141.096026,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,65.199993,17.470286,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,58.456715,33.75,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,47.729708,47.729708,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,33.75,58.456715,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,17.470286,65.199993,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,0.0,67.5,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-17.470286,65.199993,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-33.75,58.456715,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-47.729708,47.729708,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-58.456715,33.75,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-65.199993,17.470286,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-65.199993,-17.470286,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-58.456715,-33.75,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-47.729708,-47.729708,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-33.75,-58.456715,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-17.470286,-65.199993,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,-0.0,-67.5,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,17.470286,-65.199993,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,33.75,-58.456715,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,47.729708,-47.729708,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,58.456715,-33.75,-48.191892,0,steel envelope estimate
+cstage,"Inner ring screw, C",0.013687,65.199993,-17.470286,-48.191892,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,90.078254,37.311635,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,77.351951,59.354239,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,59.354239,77.351951,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,37.311635,90.078254,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,12.726304,96.665874,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-12.726304,96.665874,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-37.311635,90.078254,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-77.351951,59.354239,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-90.078254,37.311635,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-96.665874,12.726304,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-96.665874,-12.726304,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-90.078254,-37.311635,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-77.351951,-59.354239,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-59.354239,-77.351951,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,-12.726304,-96.665874,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,12.726304,-96.665874,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,37.311635,-90.078254,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,59.354239,-77.351951,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,77.351951,-59.354239,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,90.078254,-37.311635,-44.771429,0,steel envelope estimate
+cstage,"Outer ring screw, C",0.010358,96.665874,-12.726304,-44.771429,0,steel envelope estimate
+cstage,"Platen screw, C",0.016227,35.107422,14.54197,-11.308511,0,steel envelope estimate
+cstage,"Platen screw, C",0.016227,14.54197,35.107422,-11.308511,0,steel envelope estimate
+cstage,"Platen screw, C",0.016227,-14.54197,35.107422,-11.308511,0,steel envelope estimate
+cstage,"Platen screw, C",0.016227,-35.107422,14.54197,-11.308511,0,steel envelope estimate
+cstage,"Platen screw, C",0.016227,-35.107422,-14.54197,-11.308511,0,steel envelope estimate
+cstage,"Platen screw, C",0.016227,-14.54197,-35.107422,-11.308511,0,steel envelope estimate
+cstage,"Platen screw, C",0.016227,14.54197,-35.107422,-11.308511,0,steel envelope estimate
+cstage,"Platen screw, C",0.016227,35.107422,-14.54197,-11.308511,0,steel envelope estimate
+cstage,"Locating body, C",6.975185,0.0,-0.0,-91.09033,0,steel envelope estimate
+cstage,"ZKLDF120 outer, C",3.001159,-0.0,0.0,-48.394926,0,steel envelope estimate
+cstage,"ZKLDF120 inner, C",2.357018,-0.0,0.0,-49.56586,0,steel envelope estimate
+cstage,"Drive hub, C",6.052342,-0.0,-0.0,-40.743889,0,steel envelope estimate
+cstage,"Platen, C",17.924128,-0.0,-0.0,-13.499186,0,steel envelope estimate
+cstage,"Encoder envelope, C",0.620064,0.0,-0.0,-36.0,0,steel envelope estimate
+cstage,"Torque motor reserve, C",7.0,-0.0,-0.0,-81.5,0,unit mass assumption
+conveyor,"Hinged belt, upper run",10.089024,0.0,688.236302,-345.935178,0,steel envelope estimate
+conveyor,"Hinged belt, lower run",10.089024,0.0,694.910509,-430.494753,0,steel envelope estimate
+conveyor,Sprocket shaft of the conveyor,6.271913,0.0,-262.0,-503.3,0,steel envelope estimate
+conveyor,Sprocket shaft of the conveyor,6.271913,0.0,1455.0,56.2,0,steel envelope estimate
+conveyor,Gear motor of the conveyor,6.0,181.0,1450.0,55.7,0,unit mass assumption
+trunnion,Retainer tie,0.016099,336.571326,67.25,25.0,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,336.571326,47.552931,72.552931,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,336.571326,0.0,92.25,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,336.571326,-47.552931,72.552931,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,336.571326,-67.25,25.0,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,336.571326,-47.552931,-22.552931,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,336.571326,-0.0,-42.25,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,336.571326,47.552931,-22.552931,0,steel envelope estimate
+trunnion,Right cartridge,12.931581,339.778117,-0.0,8.694142,0,steel volume
+trunnion,Foot stud,0.049718,309.0,-49.0,-79.0,0,steel envelope estimate
+trunnion,Foot washer,0.003884,309.0,-49.0,-66.0,0,steel envelope estimate
+trunnion,Foot nut,0.013148,309.0,-49.0,-60.0,0,steel envelope estimate
+trunnion,Foot stud,0.049718,309.0,49.0,-79.0,0,steel envelope estimate
+trunnion,Foot washer,0.003884,309.0,49.0,-66.0,0,steel envelope estimate
+trunnion,Foot nut,0.013148,309.0,49.0,-60.0,0,steel envelope estimate
+trunnion,Foot stud,0.049718,366.0,-49.0,-79.0,0,steel envelope estimate
+trunnion,Foot washer,0.003884,366.0,-49.0,-66.0,0,steel envelope estimate
+trunnion,Foot nut,0.013148,366.0,-49.0,-60.0,0,steel envelope estimate
+trunnion,Foot stud,0.049718,366.0,49.0,-79.0,0,steel envelope estimate
+trunnion,Foot washer,0.003884,366.0,49.0,-66.0,0,steel envelope estimate
+trunnion,Foot nut,0.013148,366.0,49.0,-60.0,0,steel envelope estimate
+trunnion,Flange screw,0.031197,255.353755,51.737254,46.430272,0,steel envelope estimate
+trunnion,Flange screw,0.031197,255.353755,21.430272,76.737254,0,steel envelope estimate
+trunnion,Flange screw,0.031197,255.353755,-21.430272,76.737254,0,steel envelope estimate
+trunnion,Flange screw,0.031197,255.353755,-51.737254,46.430272,0,steel envelope estimate
+trunnion,Flange screw,0.031197,255.353755,-51.737254,3.569728,0,steel envelope estimate
+trunnion,Flange screw,0.031197,255.353755,-21.430272,-26.737254,0,steel envelope estimate
+trunnion,Flange screw,0.031197,255.353755,21.430272,-26.737254,0,steel envelope estimate
+trunnion,Flange screw,0.031197,255.353755,51.737254,3.569728,0,steel envelope estimate
+trunnion,Right flanged journal,8.779421,321.824383,0.0,25.0,0,steel volume
+trunnion,Locating bearing,1.251263,305.0,-0.0,25.0,0,steel envelope estimate
+trunnion,Locating bearing,1.251263,327.0,-0.0,25.0,0,steel envelope estimate
+trunnion,Ground abutment,0.087894,340.0,0.0,25.0,0,steel volume
+trunnion,Inner locknut,0.880416,356.0,0.0,25.0,0,steel envelope estimate
+trunnion,Rear labyrinth,0.492429,380.0,0.0,25.0,0,steel volume
+trunnion,Outer retainer,0.544255,287.897413,0.0,25.0,0,steel volume
+trunnion,Split reaction cheek,0.677106,253.0,0.0,25.0,0,steel volume
+trunnion,Clamp bridge,0.945769,276.478602,-0.0,25.0,0,steel volume
+trunnion,Dry friction ring,0.143076,258.4,0.0,25.0,0,steel envelope estimate
+trunnion,Dry friction ring,0.143076,271.6,0.0,25.0,0,steel envelope estimate
+trunnion,Apply piston,0.294162,276.0,0.0,25.0,0,steel volume
+trunnion,Axial lock sleeve,0.114488,282.0,-0.0,25.0,0,steel volume
+trunnion,Axial lock housing,0.277787,282.0,-0.0,25.0,0,steel volume
+trunnion,Retainer tie,0.016099,-336.571326,67.25,25.0,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,-336.571326,47.552931,72.552931,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,-336.571326,0.0,92.25,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,-336.571326,-47.552931,72.552931,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,-336.571326,-67.25,25.0,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,-336.571326,-47.552931,-22.552931,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,-336.571326,-0.0,-42.25,0,steel envelope estimate
+trunnion,Retainer tie,0.016099,-336.571326,47.552931,-22.552931,0,steel envelope estimate
+trunnion,Left cartridge,13.526897,-339.215755,-0.0,9.41176,0,steel volume
+trunnion,Foot stud,0.049718,-309.0,-49.0,-79.0,0,steel envelope estimate
+trunnion,Foot washer,0.003884,-309.0,-49.0,-66.0,0,steel envelope estimate
+trunnion,Foot nut,0.013148,-309.0,-49.0,-60.0,0,steel envelope estimate
+trunnion,Foot stud,0.049718,-309.0,49.0,-79.0,0,steel envelope estimate
+trunnion,Foot washer,0.003884,-309.0,49.0,-66.0,0,steel envelope estimate
+trunnion,Foot nut,0.013148,-309.0,49.0,-60.0,0,steel envelope estimate
+trunnion,Foot stud,0.049718,-366.0,-49.0,-79.0,0,steel envelope estimate
+trunnion,Foot washer,0.003884,-366.0,-49.0,-66.0,0,steel envelope estimate
+trunnion,Foot nut,0.013148,-366.0,-49.0,-60.0,0,steel envelope estimate
+trunnion,Foot stud,0.049718,-366.0,49.0,-79.0,0,steel envelope estimate
+trunnion,Foot washer,0.003884,-366.0,49.0,-66.0,0,steel envelope estimate
+trunnion,Foot nut,0.013148,-366.0,49.0,-60.0,0,steel envelope estimate
+trunnion,Flange screw,0.031197,-255.353755,51.737254,46.430272,0,steel envelope estimate
+trunnion,Flange screw,0.031197,-255.353755,21.430272,76.737254,0,steel envelope estimate
+trunnion,Flange screw,0.031197,-255.353755,-21.430272,76.737254,0,steel envelope estimate
+trunnion,Flange screw,0.031197,-255.353755,-51.737254,46.430272,0,steel envelope estimate
+trunnion,Flange screw,0.031197,-255.353755,-51.737254,3.569728,0,steel envelope estimate
+trunnion,Flange screw,0.031197,-255.353755,-21.430272,-26.737254,0,steel envelope estimate
+trunnion,Flange screw,0.031197,-255.353755,21.430272,-26.737254,0,steel envelope estimate
+trunnion,Flange screw,0.031197,-255.353755,51.737254,3.569728,0,steel envelope estimate
+trunnion,Left flanged journal,6.037174,-304.985293,0.0,25.0,0,steel volume
+trunnion,Floating bearing,1.251263,-305.0,-0.0,25.0,0,steel envelope estimate
+trunnion,Ground abutment,0.070137,-318.0,0.0,25.0,0,steel volume
+trunnion,Inner locknut,0.880416,-334.0,0.0,25.0,0,steel envelope estimate
+trunnion,Rear labyrinth,0.492429,-380.0,0.0,25.0,0,steel volume
+trunnion,Outer retainer,0.502084,-287.972788,0.0,25.0,0,steel volume
+trunnion,Output encoder,0.628868,-394.0,0.0,25.0,0,steel envelope estimate
+trunnion,Readhead,0.05225,-394.0,-0.0,90.5,0,steel envelope estimate
+trunnion,Split reaction cheek,0.677106,-253.0,0.0,25.0,0,steel volume
+trunnion,Clamp bridge,0.934523,-276.402533,0.0,25.0,0,steel volume
+trunnion,Dry friction ring,0.143076,-258.4,0.0,25.0,0,steel envelope estimate
+trunnion,Dry friction ring,0.143076,-271.6,0.0,25.0,0,steel envelope estimate
+trunnion,Apply piston,0.294162,-276.0,0.0,25.0,0,steel volume
+trunnion,Axial lock sleeve,0.114488,-282.0,-0.0,25.0,0,steel volume
+trunnion,Axial lock housing,0.277787,-282.0,-0.0,25.0,0,steel volume
+trunnion,Belt backplate,10.394532,-411.0,51.472196,-51.830723,0,steel volume
+trunnion,Backplate stand-off,0.230602,-396.5,57.0,-141.0,0,steel volume
+trunnion,Backplate stand-off,0.230602,-396.5,138.0,-163.0,0,steel volume
+trunnion,108T wheel,9.960946,-448.0,0.0,25.0,0,steel envelope estimate
+trunnion,18T pinion,0.363558,-448.0,185.806359,-245.0,0,steel envelope estimate
+trunnion,Pulley index,9.9e-05,-475.5,0.0,154.509871,0,steel envelope estimate
+trunnion,Pulley index,9.9e-05,-475.5,185.806359,-230.081688,0,steel envelope estimate
+trunnion,Synchronous belt,0.506387,-448.0,48.093019,-44.885203,0,belt estimate
+trunnion,Pinion spindle,0.450843,-460.5,185.806359,-245.0,0,steel volume
+trunnion,Pinion support,0.192267,-409.5,185.806359,-245.0,0,steel envelope estimate
+trunnion,Take-up cartridge,0.128733,-409.5,185.806359,-245.0,0,steel volume
+trunnion,Pinion support,0.192267,-486.5,185.806359,-245.0,0,steel envelope estimate
+trunnion,Take-up cartridge,0.128733,-486.5,185.806359,-245.0,0,steel volume
+trunnion,Outer carrier,10.394532,-485.0,51.472196,-51.830723,0,steel volume
+trunnion,End cap,0.178673,-493.5,0.0,25.0,0,steel volume
+trunnion,Belt guard,2.843559,-448.0,64.950292,-74.041216,0,steel envelope estimate
+trunnion,Motor coupling,1.950141,-530.249421,185.806359,-245.0,0,steel envelope estimate
+trunnion,Motor shaft,0.183941,-561.0,185.806359,-245.0,0,steel envelope estimate
+trunnion,Adapter bell,4.787389,-546.887927,185.806359,-245.0,0,steel volume
+trunnion,Motor shelf,4.26569,-597.0,185.806359,-341.0,0,steel volume
+trunnion,Shelf gusset,2.62504,-527.333333,126.806359,-399.333333,0,steel volume
+trunnion,Shelf gusset,2.62504,-527.333333,244.806359,-399.333333,0,steel volume
+trunnion,Servo and fan,25.0,-751.5,185.806359,-245.0,0,unit mass assumption
+trunnion,Belt backplate,10.394532,411.0,51.472196,-51.830723,0,steel volume
+trunnion,Backplate stand-off,0.230602,396.5,57.0,-141.0,0,steel volume
+trunnion,Backplate stand-off,0.230602,396.5,138.0,-163.0,0,steel volume
+trunnion,108T wheel,9.960946,448.0,0.0,25.0,0,steel envelope estimate
+trunnion,18T pinion,0.363558,448.0,185.806359,-245.0,0,steel envelope estimate
+trunnion,Pulley index,9.9e-05,475.5,0.0,154.509871,0,steel envelope estimate
+trunnion,Pulley index,9.9e-05,475.5,185.806359,-230.081688,0,steel envelope estimate
+trunnion,Synchronous belt,0.506387,448.0,48.093019,-44.885203,0,belt estimate
+trunnion,Pinion spindle,0.450843,460.5,185.806359,-245.0,0,steel volume
+trunnion,Pinion support,0.192267,409.5,185.806359,-245.0,0,steel envelope estimate
+trunnion,Take-up cartridge,0.128733,409.5,185.806359,-245.0,0,steel volume
+trunnion,Pinion support,0.192267,486.5,185.806359,-245.0,0,steel envelope estimate
+trunnion,Take-up cartridge,0.128733,486.5,185.806359,-245.0,0,steel volume
+trunnion,Outer carrier,10.394532,485.0,51.472196,-51.830723,0,steel volume
+trunnion,End cap,0.249698,493.5,0.0,25.0,0,steel volume
+trunnion,Belt guard,2.843559,448.0,64.950292,-74.041216,0,steel envelope estimate
+trunnion,Motor coupling,1.950141,530.249421,185.806359,-245.0,0,steel envelope estimate
+trunnion,Motor shaft,0.183941,561.0,185.806359,-245.0,0,steel envelope estimate
+trunnion,Adapter bell,4.787389,546.887927,185.806359,-245.0,0,steel volume
+trunnion,Motor shelf,4.26569,597.0,185.806359,-341.0,0,steel volume
+trunnion,Shelf gusset,2.62504,527.333333,126.806359,-399.333333,0,steel volume
+trunnion,Shelf gusset,2.62504,527.333333,244.806359,-399.333333,0,steel volume
+trunnion,Servo and fan,25.0,751.5,185.806359,-245.0,0,unit mass assumption
+shutter,Rodless cylinder,1.024142,73.0,338.0,373.0,0,steel envelope estimate
+shutter,Screen carriage,0.005275,-0.0,332.0,363.0,0,steel envelope estimate
+shutter,Screen shut limit,0.00314,0.0,324.0,370.0,0,steel envelope estimate
+shutter,Screen open limit,0.00314,196.0,324.0,370.0,0,steel envelope estimate
+shutter,Screen header,0.164662,0.0,321.0,372.5,0,steel envelope estimate
+shutter,Header cover,0.229094,0.0,338.0,383.0,0,steel envelope estimate
+shutter,Screen sill,0.306323,-0.0,321.0,-15.207601,0,steel envelope estimate
+shutter,Screen jamb,0.328836,-219.5,321.0,183.5,0,steel envelope estimate
+shutter,Front screen,0.287718,-24.5,327.0,175.0,0,steel envelope estimate
+shutter,Front screen,0.311205,-71.5,330.0,175.0,0,steel envelope estimate
+shutter,Front screen,0.311205,-120.5,333.0,175.0,0,steel envelope estimate
+shutter,Front screen,0.311205,-169.5,336.0,175.0,0,steel envelope estimate
+shutter,Screen jamb,0.328836,219.5,321.0,183.5,0,steel envelope estimate
+shutter,Front screen,0.287718,24.5,327.0,175.0,0,steel envelope estimate
+shutter,Front screen,0.311205,71.5,330.0,175.0,0,steel envelope estimate
+shutter,Front screen,0.311205,120.5,333.0,175.0,0,steel envelope estimate
+shutter,Front screen,0.311205,169.5,336.0,175.0,0,steel envelope estimate
+shutter,Centre wiper,0.070462,0.0,325.0,175.0,0,steel envelope estimate
+arm,Swap arm,2.282039,0.0,388.0,345.162359,0,steel envelope estimate
+arm,Jaw,0.008167,152.0,378.229394,352.0,0,steel envelope estimate
+arm,Cover of a bolt,0.021085,84.5,401.5,340.0,0,steel envelope estimate
+arm,Jaw,0.008167,-152.0,397.770606,352.0,0,steel envelope estimate
+arm,Cover of a bolt,0.021085,-84.5,374.5,340.0,0,steel envelope estimate
+arm,Cap of the hub,0.036622,-0.0,388.0,354.5,0,steel envelope estimate
+arm,Flange of the shaft,0.25569,-0.0,388.0,326.0,0,steel envelope estimate
+arm,Spline shaft,0.651064,-0.0,388.0,260.0,0,steel envelope estimate
+arm,Spline bush,3.736809,-0.0,388.0,226.0,0,steel envelope estimate
+arm,Drive pack,5.0,-0.0,388.0,132.0,0,unit mass assumption
+arm,Stand,1.15428,0.0,388.0,76.0,0,steel envelope estimate
+arm,Stand,0.482467,-52.0,380.236158,36.181098,0,steel envelope estimate
+arm,Stand,0.482467,52.0,380.236158,36.181098,0,steel envelope estimate
+rack,Outer link,0.004348,0.0,603.538607,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,0.0,603.538607,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,0.0,603.538607,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,0.0,603.538607,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-7.9375,603.538607,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,7.9375,603.538607,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-0.0,566.228564,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-0.0,566.228564,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-0.0,540.0,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-0.0,540.0,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,0.0,540.0,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-0.0,540.0,420.5,0,steel envelope estimate
+rack,Button,0.017977,-0.0,540.0,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-16.0,573.0,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-16.0,573.0,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,16.0,573.0,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,16.0,573.0,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-0.0,592.0,363.5,0,steel envelope estimate
+rack,Roller,0.004487,7.912256,603.536121,384.0,0,steel envelope estimate
+rack,Roller,0.004487,23.482222,606.63318,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,15.697239,605.08465,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,15.697239,605.08465,389.65,0,steel envelope estimate
+rack,Roller,0.004487,7.912256,603.536121,400.59,0,steel envelope estimate
+rack,Roller,0.004487,23.482222,606.63318,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,15.697239,605.08465,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,15.697239,605.08465,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,30.791242,609.663366,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,30.791242,609.663366,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,30.791242,609.663366,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,30.791242,609.663366,407.94,0,steel envelope estimate
+rack,Pin,0.005632,23.457948,606.625816,392.3,0,steel envelope estimate
+rack,Pin,0.005632,38.124536,612.700916,392.3,0,steel envelope estimate
+rack,Roller,0.004487,38.102165,612.688958,384.0,0,steel envelope estimate
+rack,Roller,0.004487,51.301745,621.508636,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,44.701955,617.098797,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,44.701955,617.098797,389.65,0,steel envelope estimate
+rack,Roller,0.004487,38.102165,612.688958,400.59,0,steel envelope estimate
+rack,Roller,0.004487,51.301745,621.508636,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,44.701955,617.098797,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,44.701955,617.098797,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,56.894796,627.105204,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,56.894796,627.105204,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,56.894796,627.105204,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,56.894796,627.105204,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,51.282136,621.492543,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,62.507457,632.717864,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,83.276981,600.723019,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,83.276981,600.723019,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,101.823376,582.176624,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,101.823376,582.176624,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,101.823376,582.176624,403.5,0,steel envelope estimate
+rack,Cap,0.040765,101.823376,582.176624,420.5,0,steel envelope estimate
+rack,Button,0.017977,101.823376,582.176624,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,67.175144,594.197439,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,67.175144,594.197439,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,89.802561,616.824856,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,89.802561,616.824856,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,65.053824,618.946176,363.5,0,steel envelope estimate
+rack,Roller,0.004487,62.491364,632.698255,384.0,0,steel envelope estimate
+rack,Roller,0.004487,71.311042,645.897835,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,66.901203,639.298045,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,66.901203,639.298045,389.65,0,steel envelope estimate
+rack,Roller,0.004487,62.491364,632.698255,400.59,0,steel envelope estimate
+rack,Roller,0.004487,71.311042,645.897835,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,66.901203,639.298045,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,66.901203,639.298045,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,74.747432,653.038237,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,74.747432,653.038237,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,74.747432,653.038237,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,74.747432,653.038237,407.94,0,steel envelope estimate
+rack,Pin,0.005632,71.303698,645.886692,392.3,0,steel envelope estimate
+rack,Pin,0.005632,78.191165,660.189783,392.3,0,steel envelope estimate
+rack,Roller,0.004487,78.190902,660.189236,384.0,0,steel envelope estimate
+rack,Roller,0.004487,84.994473,674.532424,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,81.592688,667.36083,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,81.592688,667.36083,389.65,0,steel envelope estimate
+rack,Roller,0.004487,78.190902,660.189236,400.59,0,steel envelope estimate
+rack,Roller,0.004487,84.994473,674.532424,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,81.592688,667.36083,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,81.592688,667.36083,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,88.396259,681.704018,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,88.396259,681.704018,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,88.396259,681.704018,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,88.396259,681.704018,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,84.994473,674.532424,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,91.798045,688.875612,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,121.754426,665.88085,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,121.754426,665.88085,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,145.452141,654.640037,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,145.452141,654.640037,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,145.452141,654.640037,403.5,0,steel envelope estimate
+rack,Cap,0.040765,145.452141,654.640037,420.5,0,steel envelope estimate
+rack,Button,0.017977,145.452141,654.640037,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,108.779237,654.326767,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,108.779237,654.326767,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,122.493523,683.23902,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,122.493523,683.23902,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,98.46973,676.925751,363.5,0,steel envelope estimate
+rack,Roller,0.004487,91.798045,688.875612,384.0,0,steel envelope estimate
+rack,Roller,0.004487,98.601616,703.2188,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,95.199831,696.047206,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,95.199831,696.047206,389.65,0,steel envelope estimate
+rack,Roller,0.004487,91.798045,688.875612,400.59,0,steel envelope estimate
+rack,Roller,0.004487,98.601616,703.2188,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,95.199831,696.047206,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,95.199831,696.047206,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,102.003402,710.390394,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,102.003402,710.390394,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,102.003402,710.390394,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,102.003402,710.390394,407.94,0,steel envelope estimate
+rack,Pin,0.005632,98.601616,703.2188,392.3,0,steel envelope estimate
+rack,Pin,0.005632,105.405188,717.561988,392.3,0,steel envelope estimate
+rack,Roller,0.004487,105.405188,717.561988,384.0,0,steel envelope estimate
+rack,Roller,0.004487,112.208759,731.905176,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,108.806973,724.733582,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,108.806973,724.733582,389.65,0,steel envelope estimate
+rack,Roller,0.004487,105.405188,717.561988,400.59,0,steel envelope estimate
+rack,Roller,0.004487,112.208759,731.905176,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,108.806973,724.733582,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,108.806973,724.733582,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,115.610545,739.07677,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,115.610545,739.07677,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,115.610545,739.07677,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,115.610545,739.07677,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,112.208759,731.905176,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,119.012331,746.248363,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,148.968711,723.253602,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,148.968711,723.253602,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,172.666426,712.012789,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,172.666426,712.012789,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,172.666426,712.012789,403.5,0,steel envelope estimate
+rack,Cap,0.040765,172.666426,712.012789,420.5,0,steel envelope estimate
+rack,Button,0.017977,172.666426,712.012789,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,135.993523,711.699519,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,135.993523,711.699519,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,149.707808,740.611772,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,149.707808,740.611772,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,125.684015,734.298503,363.5,0,steel envelope estimate
+rack,Roller,0.004487,119.012331,746.248363,384.0,0,steel envelope estimate
+rack,Roller,0.004487,125.815902,760.591551,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,122.414116,753.419957,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,122.414116,753.419957,389.65,0,steel envelope estimate
+rack,Roller,0.004487,119.012331,746.248363,400.59,0,steel envelope estimate
+rack,Roller,0.004487,125.815902,760.591551,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,122.414116,753.419957,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,122.414116,753.419957,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,129.217688,767.763145,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,129.217688,767.763145,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,129.217688,767.763145,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,129.217688,767.763145,407.94,0,steel envelope estimate
+rack,Pin,0.005632,125.815902,760.591551,392.3,0,steel envelope estimate
+rack,Pin,0.005632,132.619473,774.934739,392.3,0,steel envelope estimate
+rack,Roller,0.004487,132.619473,774.934739,384.0,0,steel envelope estimate
+rack,Roller,0.004487,139.423045,789.277927,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,136.021259,782.106333,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,136.021259,782.106333,389.65,0,steel envelope estimate
+rack,Roller,0.004487,132.619473,774.934739,400.59,0,steel envelope estimate
+rack,Roller,0.004487,139.423045,789.277927,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,136.021259,782.106333,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,136.021259,782.106333,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,142.824831,796.449521,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,142.824831,796.449521,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,142.824831,796.449521,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,142.824831,796.449521,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,139.423045,789.277927,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,146.226616,803.621115,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,176.182997,780.626354,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,176.182997,780.626354,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,199.880712,769.38554,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,199.880712,769.38554,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,199.880712,769.38554,403.5,0,steel envelope estimate
+rack,Cap,0.040765,199.880712,769.38554,420.5,0,steel envelope estimate
+rack,Button,0.017977,199.880712,769.38554,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,163.207808,769.072271,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,163.207808,769.072271,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,176.922094,797.984524,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,176.922094,797.984524,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,152.898301,791.671255,363.5,0,steel envelope estimate
+rack,Roller,0.004487,146.226616,803.621115,384.0,0,steel envelope estimate
+rack,Roller,0.004487,153.030188,817.964303,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,149.628402,810.792709,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,149.628402,810.792709,389.65,0,steel envelope estimate
+rack,Roller,0.004487,146.226616,803.621115,400.59,0,steel envelope estimate
+rack,Roller,0.004487,153.030188,817.964303,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,149.628402,810.792709,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,149.628402,810.792709,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,156.431973,825.135897,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,156.431973,825.135897,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,156.431973,825.135897,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,156.431973,825.135897,407.94,0,steel envelope estimate
+rack,Pin,0.005632,153.030188,817.964303,392.3,0,steel envelope estimate
+rack,Pin,0.005632,159.833759,832.307491,392.3,0,steel envelope estimate
+rack,Roller,0.004487,159.833759,832.307491,384.0,0,steel envelope estimate
+rack,Roller,0.004487,166.637331,846.650679,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,163.235545,839.479085,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,163.235545,839.479085,389.65,0,steel envelope estimate
+rack,Roller,0.004487,159.833759,832.307491,400.59,0,steel envelope estimate
+rack,Roller,0.004487,166.637331,846.650679,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,163.235545,839.479085,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,163.235545,839.479085,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,170.039116,853.822273,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,170.039116,853.822273,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,170.039116,853.822273,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,170.039116,853.822273,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,166.637331,846.650679,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,173.440902,860.993867,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,203.397283,837.999106,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,203.397283,837.999106,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,227.094998,826.758292,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,227.094998,826.758292,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,227.094998,826.758292,403.5,0,steel envelope estimate
+rack,Cap,0.040765,227.094998,826.758292,420.5,0,steel envelope estimate
+rack,Button,0.017977,227.094998,826.758292,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,190.422094,826.445023,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,190.422094,826.445023,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,204.13638,855.357276,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,204.13638,855.357276,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,180.112587,849.044007,363.5,0,steel envelope estimate
+rack,Roller,0.004487,173.440902,860.993867,384.0,0,steel envelope estimate
+rack,Roller,0.004487,180.244473,875.337055,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,176.842688,868.165461,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,176.842688,868.165461,389.65,0,steel envelope estimate
+rack,Roller,0.004487,173.440902,860.993867,400.59,0,steel envelope estimate
+rack,Roller,0.004487,180.244473,875.337055,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,176.842688,868.165461,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,176.842688,868.165461,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,183.646259,882.508649,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,183.646259,882.508649,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,183.646259,882.508649,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,183.646259,882.508649,407.94,0,steel envelope estimate
+rack,Pin,0.005632,180.244473,875.337055,392.3,0,steel envelope estimate
+rack,Pin,0.005632,187.048045,889.680243,392.3,0,steel envelope estimate
+rack,Roller,0.004487,187.048045,889.680243,384.0,0,steel envelope estimate
+rack,Roller,0.004487,193.851616,904.023431,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,190.449831,896.851837,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,190.449831,896.851837,389.65,0,steel envelope estimate
+rack,Roller,0.004487,187.048045,889.680243,400.59,0,steel envelope estimate
+rack,Roller,0.004487,193.851616,904.023431,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,190.449831,896.851837,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,190.449831,896.851837,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,197.253402,911.195025,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,197.253402,911.195025,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,197.253402,911.195025,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,197.253402,911.195025,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,193.851616,904.023431,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,200.655188,918.366619,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,230.611568,895.371857,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,230.611568,895.371857,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,254.309284,884.131044,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,254.309284,884.131044,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,254.309284,884.131044,403.5,0,steel envelope estimate
+rack,Cap,0.040765,254.309284,884.131044,420.5,0,steel envelope estimate
+rack,Button,0.017977,254.309284,884.131044,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,217.63638,883.817775,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,217.63638,883.817775,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,231.350666,912.730028,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,231.350666,912.730028,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,207.326873,906.416758,363.5,0,steel envelope estimate
+rack,Roller,0.004487,200.655188,918.366619,384.0,0,steel envelope estimate
+rack,Roller,0.004487,207.458759,932.709807,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,204.056973,925.538213,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,204.056973,925.538213,389.65,0,steel envelope estimate
+rack,Roller,0.004487,200.655188,918.366619,400.59,0,steel envelope estimate
+rack,Roller,0.004487,207.458759,932.709807,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,204.056973,925.538213,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,204.056973,925.538213,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,210.860545,939.881401,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,210.860545,939.881401,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,210.860545,939.881401,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,210.860545,939.881401,407.94,0,steel envelope estimate
+rack,Pin,0.005632,207.458759,932.709807,392.3,0,steel envelope estimate
+rack,Pin,0.005632,214.262331,947.052995,392.3,0,steel envelope estimate
+rack,Roller,0.004487,214.262331,947.052995,384.0,0,steel envelope estimate
+rack,Roller,0.004487,221.065902,961.396183,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,217.664116,954.224589,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,217.664116,954.224589,389.65,0,steel envelope estimate
+rack,Roller,0.004487,214.262331,947.052995,400.59,0,steel envelope estimate
+rack,Roller,0.004487,221.065902,961.396183,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,217.664116,954.224589,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,217.664116,954.224589,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,224.467688,968.567777,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,224.467688,968.567777,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,224.467688,968.567777,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,224.467688,968.567777,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,221.065902,961.396183,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,227.869473,975.739371,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,257.825854,952.744609,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,257.825854,952.744609,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,281.523569,941.503796,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,281.523569,941.503796,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,281.523569,941.503796,403.5,0,steel envelope estimate
+rack,Cap,0.040765,281.523569,941.503796,420.5,0,steel envelope estimate
+rack,Button,0.017977,281.523569,941.503796,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,244.850666,941.190527,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,244.850666,941.190527,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,258.564951,970.102779,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,258.564951,970.102779,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,234.541158,963.78951,363.5,0,steel envelope estimate
+rack,Roller,0.004487,227.869473,975.739371,384.0,0,steel envelope estimate
+rack,Roller,0.004487,234.673045,990.082559,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,231.271259,982.910965,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,231.271259,982.910965,389.65,0,steel envelope estimate
+rack,Roller,0.004487,227.869473,975.739371,400.59,0,steel envelope estimate
+rack,Roller,0.004487,234.673045,990.082559,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,231.271259,982.910965,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,231.271259,982.910965,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,238.074831,997.254153,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,238.074831,997.254153,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,238.074831,997.254153,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,238.074831,997.254153,407.94,0,steel envelope estimate
+rack,Pin,0.005632,234.673045,990.082559,392.3,0,steel envelope estimate
+rack,Pin,0.005632,241.476616,1004.425747,392.3,0,steel envelope estimate
+rack,Roller,0.004487,241.476616,1004.425747,384.0,0,steel envelope estimate
+rack,Roller,0.004487,248.280188,1018.768935,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,244.878402,1011.597341,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,244.878402,1011.597341,389.65,0,steel envelope estimate
+rack,Roller,0.004487,241.476616,1004.425747,400.59,0,steel envelope estimate
+rack,Roller,0.004487,248.280188,1018.768935,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,244.878402,1011.597341,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,244.878402,1011.597341,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,251.681973,1025.940529,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,251.681973,1025.940529,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,251.681973,1025.940529,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,251.681973,1025.940529,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,248.280188,1018.768935,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,255.083759,1033.112123,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,285.04014,1010.117361,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,285.04014,1010.117361,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,308.737855,998.876548,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,308.737855,998.876548,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,308.737855,998.876548,403.5,0,steel envelope estimate
+rack,Cap,0.040765,308.737855,998.876548,420.5,0,steel envelope estimate
+rack,Button,0.017977,308.737855,998.876548,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,272.064951,998.563278,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,272.064951,998.563278,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,285.779237,1027.475531,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,285.779237,1027.475531,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,261.755444,1021.162262,363.5,0,steel envelope estimate
+rack,Roller,0.004487,255.083759,1033.112123,384.0,0,steel envelope estimate
+rack,Roller,0.004487,261.887331,1047.455311,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,258.485545,1040.283717,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,258.485545,1040.283717,389.65,0,steel envelope estimate
+rack,Roller,0.004487,255.083759,1033.112123,400.59,0,steel envelope estimate
+rack,Roller,0.004487,261.887331,1047.455311,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,258.485545,1040.283717,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,258.485545,1040.283717,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,264.878319,1054.797425,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,264.878319,1054.797425,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,264.878319,1054.797425,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,264.878319,1054.797425,407.94,0,steel envelope estimate
+rack,Pin,0.005632,261.883734,1047.446482,392.3,0,steel envelope estimate
+rack,Pin,0.005632,267.872903,1062.148369,392.3,0,steel envelope estimate
+rack,Roller,0.004487,267.86682,1062.127041,384.0,0,steel envelope estimate
+rack,Roller,0.004487,270.963879,1077.697007,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,269.41535,1069.912024,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,269.41535,1069.912024,389.65,0,steel envelope estimate
+rack,Roller,0.004487,267.86682,1062.127041,400.59,0,steel envelope estimate
+rack,Roller,0.004487,270.963879,1077.697007,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,269.41535,1069.912024,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,269.41535,1069.912024,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,270.961393,1085.609263,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,270.961393,1085.609263,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,270.961393,1085.609263,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,270.961393,1085.609263,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,270.961393,1077.671763,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,270.961393,1093.546763,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,308.271436,1085.609263,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,308.271436,1085.609263,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,334.5,1085.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,334.5,1085.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,334.5,1085.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,334.5,1085.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,334.5,1085.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,301.5,1069.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,301.5,1069.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,301.5,1101.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,301.5,1101.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,282.5,1085.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,270.963879,1093.521519,384.0,0,steel envelope estimate
+rack,Roller,0.004487,267.86682,1109.091485,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,269.41535,1101.306502,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,269.41535,1101.306502,389.65,0,steel envelope estimate
+rack,Roller,0.004487,270.963879,1093.521519,400.59,0,steel envelope estimate
+rack,Roller,0.004487,267.86682,1109.091485,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,269.41535,1101.306502,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,269.41535,1101.306502,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,264.836634,1116.400505,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,264.836634,1116.400505,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,264.836634,1116.400505,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,264.836634,1116.400505,407.94,0,steel envelope estimate
+rack,Pin,0.005632,267.874184,1109.067211,392.3,0,steel envelope estimate
+rack,Pin,0.005632,261.799084,1123.733799,392.3,0,steel envelope estimate
+rack,Roller,0.004487,261.811042,1123.711428,384.0,0,steel envelope estimate
+rack,Roller,0.004487,252.991364,1136.911008,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,257.401203,1130.311218,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,257.401203,1130.311218,389.65,0,steel envelope estimate
+rack,Roller,0.004487,261.811042,1123.711428,400.59,0,steel envelope estimate
+rack,Roller,0.004487,252.991364,1136.911008,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,257.401203,1130.311218,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,257.401203,1130.311218,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,247.394796,1142.504059,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,247.394796,1142.504059,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,247.394796,1142.504059,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,247.394796,1142.504059,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,253.007457,1136.891399,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,241.782136,1148.116719,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,273.776981,1168.886244,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,273.776981,1168.886244,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,292.323376,1187.432639,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,292.323376,1187.432639,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,292.323376,1187.432639,403.5,0,steel envelope estimate
+rack,Cap,0.040765,292.323376,1187.432639,420.5,0,steel envelope estimate
+rack,Button,0.017977,292.323376,1187.432639,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,280.302561,1152.784407,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,280.302561,1152.784407,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,257.675144,1175.411824,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,257.675144,1175.411824,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,255.553824,1150.663087,363.5,0,steel envelope estimate
+rack,Roller,0.004487,241.801745,1148.100627,384.0,0,steel envelope estimate
+rack,Roller,0.004487,228.602165,1156.920305,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,235.201955,1152.510466,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,235.201955,1152.510466,389.65,0,steel envelope estimate
+rack,Roller,0.004487,241.801745,1148.100627,400.59,0,steel envelope estimate
+rack,Roller,0.004487,228.602165,1156.920305,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,235.201955,1152.510466,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,235.201955,1152.510466,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,221.291242,1159.945897,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,221.291242,1159.945897,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,221.291242,1159.945897,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,221.291242,1159.945897,407.94,0,steel envelope estimate
+rack,Pin,0.005632,228.624536,1156.908347,392.3,0,steel envelope estimate
+rack,Pin,0.005632,213.957948,1162.983447,392.3,0,steel envelope estimate
+rack,Roller,0.004487,213.982222,1162.976083,384.0,0,steel envelope estimate
+rack,Roller,0.004487,198.412256,1166.073142,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,206.197239,1164.524613,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,206.197239,1164.524613,389.65,0,steel envelope estimate
+rack,Roller,0.004487,213.982222,1162.976083,400.59,0,steel envelope estimate
+rack,Roller,0.004487,198.412256,1166.073142,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,206.197239,1164.524613,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,206.197239,1164.524613,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,190.493628,1166.265315,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,190.493628,1166.265315,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,190.493628,1166.265315,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,190.493628,1166.265315,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,198.428738,1166.070558,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,182.558517,1166.460072,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,190.5,1203.380699,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,190.5,1203.380699,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,190.5,1229.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,190.5,1229.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,190.5,1229.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,190.5,1229.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,190.5,1229.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,206.5,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,206.5,1196.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,174.5,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,174.5,1196.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,190.5,1177.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,182.5625,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,166.6875,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,174.625,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,174.625,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,182.5625,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,166.6875,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,174.625,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,174.625,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,158.75,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,158.75,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,158.75,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,158.75,1166.459974,407.94,0,steel envelope estimate
+rack,Pin,0.005632,166.6875,1166.459974,392.3,0,steel envelope estimate
+rack,Pin,0.005632,150.8125,1166.459974,392.3,0,steel envelope estimate
+rack,Roller,0.004487,150.8125,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,134.9375,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,142.875,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,142.875,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,150.8125,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,134.9375,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,142.875,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,142.875,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,127.0,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,127.0,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,127.0,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,127.0,1166.459974,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,134.9375,1166.459974,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,119.0625,1166.459974,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,127.0,1203.380699,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,127.0,1203.380699,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,127.0,1229.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,127.0,1229.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,127.0,1229.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,127.0,1229.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,127.0,1229.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,143.0,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,143.0,1196.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,111.0,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,111.0,1196.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,127.0,1177.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,119.0625,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,103.1875,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,111.125,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,111.125,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,119.0625,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,103.1875,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,111.125,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,111.125,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,95.25,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,95.25,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,95.25,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,95.25,1166.459974,407.94,0,steel envelope estimate
+rack,Pin,0.005632,103.1875,1166.459974,392.3,0,steel envelope estimate
+rack,Pin,0.005632,87.3125,1166.459974,392.3,0,steel envelope estimate
+rack,Roller,0.004487,87.3125,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,71.4375,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,79.375,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,79.375,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,87.3125,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,71.4375,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,79.375,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,79.375,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,63.5,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,63.5,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,63.5,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,63.5,1166.459974,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,71.4375,1166.459974,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,55.5625,1166.459974,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,63.5,1203.380699,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,63.5,1203.380699,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,63.5,1229.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,63.5,1229.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,63.5,1229.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,63.5,1229.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,63.5,1229.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,79.5,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,79.5,1196.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,47.5,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,47.5,1196.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,63.5,1177.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,55.5625,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,39.6875,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,47.625,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,47.625,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,55.5625,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,39.6875,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,47.625,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,47.625,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,31.75,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,31.75,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,31.75,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,31.75,1166.459974,407.94,0,steel envelope estimate
+rack,Pin,0.005632,39.6875,1166.459974,392.3,0,steel envelope estimate
+rack,Pin,0.005632,23.8125,1166.459974,392.3,0,steel envelope estimate
+rack,Roller,0.004487,23.8125,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,7.9375,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,15.875,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,15.875,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,23.8125,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,7.9375,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,15.875,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,15.875,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-0.0,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-0.0,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-0.0,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-0.0,1166.459974,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,7.9375,1166.459974,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-7.9375,1166.459974,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-0.0,1203.380699,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-0.0,1203.380699,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,0.0,1229.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,0.0,1229.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,0.0,1229.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,0.0,1229.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,0.0,1229.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,16.0,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,16.0,1196.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-16.0,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-16.0,1196.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-0.0,1177.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-7.9375,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-23.8125,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-15.875,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-15.875,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-7.9375,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-23.8125,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-15.875,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-15.875,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-31.75,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-31.75,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-31.75,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-31.75,1166.459974,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-23.8125,1166.459974,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-39.6875,1166.459974,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-39.6875,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-55.5625,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-47.625,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-47.625,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-39.6875,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-55.5625,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-47.625,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-47.625,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-63.5,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-63.5,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-63.5,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-63.5,1166.459974,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-55.5625,1166.459974,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-71.4375,1166.459974,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-63.5,1203.380699,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-63.5,1203.380699,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-63.5,1229.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-63.5,1229.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-63.5,1229.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-63.5,1229.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,-63.5,1229.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-47.5,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-47.5,1196.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-79.5,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-79.5,1196.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-63.5,1177.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-71.4375,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-87.3125,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-79.375,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-79.375,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-71.4375,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-87.3125,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-79.375,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-79.375,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-95.25,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-95.25,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-95.25,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-95.25,1166.459974,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-87.3125,1166.459974,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-103.1875,1166.459974,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-103.1875,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-119.0625,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-111.125,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-111.125,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-103.1875,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-119.0625,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-111.125,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-111.125,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-127.0,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-127.0,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-127.0,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-127.0,1166.459974,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-119.0625,1166.459974,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-134.9375,1166.459974,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-127.0,1203.380699,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-127.0,1203.380699,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-127.0,1229.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-127.0,1229.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-127.0,1229.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-127.0,1229.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,-127.0,1229.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-111.0,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-111.0,1196.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-143.0,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-143.0,1196.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-127.0,1177.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-134.9375,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-150.8125,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-142.875,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-142.875,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-134.9375,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-150.8125,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-142.875,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-142.875,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-158.75,1166.459974,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-158.75,1166.459974,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-158.75,1166.459974,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-158.75,1166.459974,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-150.8125,1166.459974,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-166.6875,1166.459974,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-166.6875,1166.459974,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-182.5625,1166.459974,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-174.625,1166.459974,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-174.625,1166.459974,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-166.6875,1166.459974,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-182.5625,1166.459974,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-174.625,1166.459974,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-174.625,1166.459974,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-190.493628,1166.265315,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-190.493628,1166.265315,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-190.493628,1166.265315,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-190.493628,1166.265315,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-182.558517,1166.460072,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-198.428738,1166.070558,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-190.5,1203.380699,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-190.5,1203.380699,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-190.5,1229.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-190.5,1229.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-190.5,1229.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-190.5,1229.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,-190.5,1229.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-174.5,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-174.5,1196.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-206.5,1196.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-206.5,1196.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-190.5,1177.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-198.412256,1166.073142,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-213.982222,1162.976083,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-206.197239,1164.524613,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-206.197239,1164.524613,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-198.412256,1166.073142,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-213.982222,1162.976083,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-206.197239,1164.524613,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-206.197239,1164.524613,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-221.291242,1159.945897,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-221.291242,1159.945897,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-221.291242,1159.945897,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-221.291242,1159.945897,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-213.957948,1162.983447,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-228.624536,1156.908347,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-228.602165,1156.920305,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-241.801745,1148.100627,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-235.201955,1152.510466,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-235.201955,1152.510466,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-228.602165,1156.920305,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-241.801745,1148.100627,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-235.201955,1152.510466,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-235.201955,1152.510466,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-247.394796,1142.504059,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-247.394796,1142.504059,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-247.394796,1142.504059,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-247.394796,1142.504059,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-241.782136,1148.116719,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-253.007457,1136.891399,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-273.776981,1168.886244,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-273.776981,1168.886244,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-292.323376,1187.432639,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-292.323376,1187.432639,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-292.323376,1187.432639,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-292.323376,1187.432639,420.5,0,steel envelope estimate
+rack,Button,0.017977,-292.323376,1187.432639,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-257.675144,1175.411824,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-257.675144,1175.411824,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-280.302561,1152.784407,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-280.302561,1152.784407,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-255.553824,1150.663087,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-252.991364,1136.911008,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-261.811042,1123.711428,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-257.401203,1130.311218,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-257.401203,1130.311218,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-252.991364,1136.911008,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-261.811042,1123.711428,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-257.401203,1130.311218,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-257.401203,1130.311218,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-264.836634,1116.400505,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-264.836634,1116.400505,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-264.836634,1116.400505,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-264.836634,1116.400505,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-261.799084,1123.733799,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-267.874184,1109.067211,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-267.86682,1109.091485,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-270.963879,1093.521519,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-269.41535,1101.306502,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-269.41535,1101.306502,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-267.86682,1109.091485,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-270.963879,1093.521519,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-269.41535,1101.306502,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-269.41535,1101.306502,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-270.961393,1085.609263,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-270.961393,1085.609263,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-270.961393,1085.609263,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-270.961393,1085.609263,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-270.961393,1093.546763,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-270.961393,1077.671763,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-308.271436,1085.609263,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-308.271436,1085.609263,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-334.5,1085.609263,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-334.5,1085.609263,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-334.5,1085.609263,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-334.5,1085.609263,420.5,0,steel envelope estimate
+rack,Button,0.017977,-334.5,1085.609263,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-301.5,1101.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-301.5,1101.609263,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-301.5,1069.609263,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-301.5,1069.609263,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-282.5,1085.609263,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-270.963879,1077.697007,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-267.86682,1062.127041,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-269.41535,1069.912024,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-269.41535,1069.912024,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-270.963879,1077.697007,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-267.86682,1062.127041,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-269.41535,1069.912024,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-269.41535,1069.912024,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-264.878319,1054.797425,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-264.878319,1054.797425,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-264.878319,1054.797425,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-264.878319,1054.797425,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-267.872903,1062.148369,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-261.883734,1047.446482,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-261.887331,1047.455311,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-255.083759,1033.112123,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-258.485545,1040.283717,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-258.485545,1040.283717,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-261.887331,1047.455311,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-255.083759,1033.112123,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-258.485545,1040.283717,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-258.485545,1040.283717,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-251.681973,1025.940529,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-251.681973,1025.940529,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-251.681973,1025.940529,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-251.681973,1025.940529,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-255.083759,1033.112123,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-248.280188,1018.768935,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-285.04014,1010.117361,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-285.04014,1010.117361,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-308.737855,998.876548,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-308.737855,998.876548,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-308.737855,998.876548,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-308.737855,998.876548,420.5,0,steel envelope estimate
+rack,Button,0.017977,-308.737855,998.876548,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-285.779237,1027.475531,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-285.779237,1027.475531,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-272.064951,998.563278,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-272.064951,998.563278,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-261.755444,1021.162262,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-248.280188,1018.768935,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-241.476616,1004.425747,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-244.878402,1011.597341,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-244.878402,1011.597341,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-248.280188,1018.768935,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-241.476616,1004.425747,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-244.878402,1011.597341,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-244.878402,1011.597341,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-238.074831,997.254153,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-238.074831,997.254153,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-238.074831,997.254153,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-238.074831,997.254153,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-241.476616,1004.425747,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-234.673045,990.082559,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-234.673045,990.082559,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-227.869473,975.739371,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-231.271259,982.910965,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-231.271259,982.910965,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-234.673045,990.082559,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-227.869473,975.739371,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-231.271259,982.910965,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-231.271259,982.910965,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-224.467688,968.567777,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-224.467688,968.567777,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-224.467688,968.567777,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-224.467688,968.567777,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-227.869473,975.739371,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-221.065902,961.396183,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-257.825854,952.744609,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-257.825854,952.744609,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-281.523569,941.503796,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-281.523569,941.503796,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-281.523569,941.503796,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-281.523569,941.503796,420.5,0,steel envelope estimate
+rack,Button,0.017977,-281.523569,941.503796,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-258.564951,970.102779,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-258.564951,970.102779,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-244.850666,941.190527,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-244.850666,941.190527,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-234.541158,963.78951,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-221.065902,961.396183,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-214.262331,947.052995,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-217.664116,954.224589,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-217.664116,954.224589,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-221.065902,961.396183,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-214.262331,947.052995,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-217.664116,954.224589,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-217.664116,954.224589,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-210.860545,939.881401,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-210.860545,939.881401,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-210.860545,939.881401,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-210.860545,939.881401,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-214.262331,947.052995,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-207.458759,932.709807,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-207.458759,932.709807,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-200.655188,918.366619,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-204.056973,925.538213,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-204.056973,925.538213,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-207.458759,932.709807,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-200.655188,918.366619,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-204.056973,925.538213,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-204.056973,925.538213,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-197.253402,911.195025,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-197.253402,911.195025,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-197.253402,911.195025,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-197.253402,911.195025,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-200.655188,918.366619,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-193.851616,904.023431,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-230.611568,895.371857,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-230.611568,895.371857,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-254.309284,884.131044,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-254.309284,884.131044,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-254.309284,884.131044,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-254.309284,884.131044,420.5,0,steel envelope estimate
+rack,Button,0.017977,-254.309284,884.131044,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-231.350666,912.730028,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-231.350666,912.730028,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-217.63638,883.817775,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-217.63638,883.817775,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-207.326873,906.416758,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-193.851616,904.023431,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-187.048045,889.680243,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-190.449831,896.851837,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-190.449831,896.851837,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-193.851616,904.023431,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-187.048045,889.680243,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-190.449831,896.851837,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-190.449831,896.851837,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-183.646259,882.508649,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-183.646259,882.508649,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-183.646259,882.508649,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-183.646259,882.508649,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-187.048045,889.680243,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-180.244473,875.337055,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-180.244473,875.337055,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-173.440902,860.993867,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-176.842688,868.165461,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-176.842688,868.165461,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-180.244473,875.337055,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-173.440902,860.993867,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-176.842688,868.165461,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-176.842688,868.165461,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-170.039116,853.822273,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-170.039116,853.822273,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-170.039116,853.822273,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-170.039116,853.822273,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-173.440902,860.993867,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-166.637331,846.650679,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-203.397283,837.999106,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-203.397283,837.999106,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-227.094998,826.758292,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-227.094998,826.758292,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-227.094998,826.758292,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-227.094998,826.758292,420.5,0,steel envelope estimate
+rack,Button,0.017977,-227.094998,826.758292,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-204.13638,855.357276,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-204.13638,855.357276,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-190.422094,826.445023,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-190.422094,826.445023,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-180.112587,849.044007,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-166.637331,846.650679,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-159.833759,832.307491,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-163.235545,839.479085,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-163.235545,839.479085,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-166.637331,846.650679,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-159.833759,832.307491,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-163.235545,839.479085,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-163.235545,839.479085,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-156.431973,825.135897,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-156.431973,825.135897,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-156.431973,825.135897,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-156.431973,825.135897,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-159.833759,832.307491,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-153.030188,817.964303,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-153.030188,817.964303,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-146.226616,803.621115,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-149.628402,810.792709,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-149.628402,810.792709,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-153.030188,817.964303,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-146.226616,803.621115,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-149.628402,810.792709,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-149.628402,810.792709,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-142.824831,796.449521,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-142.824831,796.449521,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-142.824831,796.449521,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-142.824831,796.449521,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-146.226616,803.621115,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-139.423045,789.277927,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-176.182997,780.626354,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-176.182997,780.626354,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-199.880712,769.38554,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-199.880712,769.38554,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-199.880712,769.38554,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-199.880712,769.38554,420.5,0,steel envelope estimate
+rack,Button,0.017977,-199.880712,769.38554,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-176.922094,797.984524,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-176.922094,797.984524,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-163.207808,769.072271,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-163.207808,769.072271,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-152.898301,791.671255,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-139.423045,789.277927,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-132.619473,774.934739,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-136.021259,782.106333,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-136.021259,782.106333,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-139.423045,789.277927,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-132.619473,774.934739,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-136.021259,782.106333,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-136.021259,782.106333,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-129.217688,767.763145,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-129.217688,767.763145,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-129.217688,767.763145,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-129.217688,767.763145,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-132.619473,774.934739,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-125.815902,760.591551,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-125.815902,760.591551,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-119.012331,746.248363,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-122.414116,753.419957,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-122.414116,753.419957,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-125.815902,760.591551,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-119.012331,746.248363,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-122.414116,753.419957,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-122.414116,753.419957,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-115.610545,739.07677,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-115.610545,739.07677,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-115.610545,739.07677,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-115.610545,739.07677,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-119.012331,746.248363,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-112.208759,731.905176,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-148.968711,723.253602,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-148.968711,723.253602,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-172.666426,712.012789,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-172.666426,712.012789,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-172.666426,712.012789,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-172.666426,712.012789,420.5,0,steel envelope estimate
+rack,Button,0.017977,-172.666426,712.012789,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-149.707808,740.611772,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-149.707808,740.611772,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-135.993523,711.699519,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-135.993523,711.699519,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-125.684015,734.298503,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-112.208759,731.905176,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-105.405188,717.561988,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-108.806973,724.733582,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-108.806973,724.733582,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-112.208759,731.905176,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-105.405188,717.561988,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-108.806973,724.733582,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-108.806973,724.733582,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-102.003402,710.390394,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-102.003402,710.390394,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-102.003402,710.390394,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-102.003402,710.390394,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-105.405188,717.561988,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-98.601616,703.2188,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-98.601616,703.2188,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-91.798045,688.875612,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-95.199831,696.047206,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-95.199831,696.047206,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-98.601616,703.2188,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-91.798045,688.875612,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-95.199831,696.047206,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-95.199831,696.047206,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-88.396259,681.704018,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-88.396259,681.704018,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-88.396259,681.704018,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-88.396259,681.704018,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-91.798045,688.875612,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-84.994473,674.532424,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-121.754426,665.88085,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-121.754426,665.88085,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-145.452141,654.640037,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-145.452141,654.640037,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-145.452141,654.640037,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-145.452141,654.640037,420.5,0,steel envelope estimate
+rack,Button,0.017977,-145.452141,654.640037,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-122.493523,683.23902,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-122.493523,683.23902,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-108.779237,654.326767,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-108.779237,654.326767,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-98.46973,676.925751,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-84.994473,674.532424,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-78.190902,660.189236,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-81.592688,667.36083,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-81.592688,667.36083,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-84.994473,674.532424,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-78.190902,660.189236,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-81.592688,667.36083,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-81.592688,667.36083,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-74.747432,653.038237,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-74.747432,653.038237,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-74.747432,653.038237,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-74.747432,653.038237,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-78.191165,660.189783,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-71.303698,645.886692,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-71.311042,645.897835,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-62.491364,632.698255,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-66.901203,639.298045,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-66.901203,639.298045,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-71.311042,645.897835,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-62.491364,632.698255,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-66.901203,639.298045,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-66.901203,639.298045,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-56.894796,627.105204,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-56.894796,627.105204,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-56.894796,627.105204,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-56.894796,627.105204,407.94,0,steel envelope estimate
+rack,Attachment pin,0.008751,-62.507457,632.717864,392.5,0,steel envelope estimate
+rack,Attachment pin,0.008751,-51.282136,621.492543,392.5,0,steel envelope estimate
+rack,Top bracket,0.141288,-83.276981,600.723019,416.0,0,steel envelope estimate
+rack,Lower bracket,0.141288,-83.276981,600.723019,369.0,0,steel envelope estimate
+rack,C4 socket,0.28107,-101.823376,582.176624,392.5,0,steel envelope estimate
+rack,Shoulder,0.060229,-101.823376,582.176624,363.0,0,steel envelope estimate
+rack,Lock body,0.066512,-101.823376,582.176624,403.5,0,steel envelope estimate
+rack,Cap,0.040765,-101.823376,582.176624,420.5,0,steel envelope estimate
+rack,Button,0.017977,-101.823376,582.176624,407.5,0,steel envelope estimate
+rack,Spacer,0.025389,-89.802561,616.824856,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-89.802561,616.824856,398.521595,0,steel envelope estimate
+rack,Spacer,0.025389,-67.175144,594.197439,392.5,0,steel envelope estimate
+rack,Tie screw,0.014846,-67.175144,594.197439,398.521595,0,steel envelope estimate
+rack,Wear pad,0.00628,-65.053824,618.946176,363.5,0,steel envelope estimate
+rack,Roller,0.004487,-51.301745,621.508636,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-38.102165,612.688958,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-44.701955,617.098797,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-44.701955,617.098797,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-51.301745,621.508636,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-38.102165,612.688958,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-44.701955,617.098797,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-44.701955,617.098797,406.24,0,steel envelope estimate
+rack,Outer link,0.004348,-30.791242,609.663366,376.65,0,steel envelope estimate
+rack,Outer link,0.004348,-30.791242,609.663366,391.35,0,steel envelope estimate
+rack,Outer link,0.004348,-30.791242,609.663366,393.24,0,steel envelope estimate
+rack,Outer link,0.004348,-30.791242,609.663366,407.94,0,steel envelope estimate
+rack,Pin,0.005632,-38.124536,612.700916,392.3,0,steel envelope estimate
+rack,Pin,0.005632,-23.457948,606.625816,392.3,0,steel envelope estimate
+rack,Roller,0.004487,-23.482222,606.63318,384.0,0,steel envelope estimate
+rack,Roller,0.004487,-7.912256,603.536121,384.0,0,steel envelope estimate
+rack,Inner link,0.004348,-15.697239,605.08465,378.35,0,steel envelope estimate
+rack,Inner link,0.004348,-15.697239,605.08465,389.65,0,steel envelope estimate
+rack,Roller,0.004487,-23.482222,606.63318,400.59,0,steel envelope estimate
+rack,Roller,0.004487,-7.912256,603.536121,400.59,0,steel envelope estimate
+rack,Inner link,0.004348,-15.697239,605.08465,394.94,0,steel envelope estimate
+rack,Inner link,0.004348,-15.697239,605.08465,406.24,0,steel envelope estimate
+rack,Sprocket blank,0.795481,0.0,684.0,384.0,0,steel envelope estimate
+rack,Sprocket blank,0.795481,-0.0,684.0,400.59,0,steel envelope estimate
+rack,Hub,1.006781,0.0,684.0,385.0,0,steel envelope estimate
+rack,Bearing housing,1.783618,0.0,684.0,336.5,0,steel envelope estimate
+rack,Nose post,3.654243,0.0,684.0,274.0,0,steel envelope estimate
+rack,Sprocket blank,0.795481,-190.5,1085.609263,384.0,0,steel envelope estimate
+rack,Sprocket blank,0.795481,-190.5,1085.609263,400.59,0,steel envelope estimate
+rack,Hub,1.006781,-190.5,1085.609263,385.0,0,steel envelope estimate
+rack,Bearing housing,1.783618,-190.5,1085.609263,336.5,0,steel envelope estimate
+rack,Chain drive,5.0,-190.5,1085.609263,274.0,0,unit mass assumption
+rack,Sprocket blank,0.795481,190.5,1085.609263,384.0,0,steel envelope estimate
+rack,Sprocket blank,0.795481,190.5,1085.609263,400.59,0,steel envelope estimate
+rack,Hub,1.006781,190.5,1085.609263,385.0,0,steel envelope estimate
+rack,Bearing housing,1.783618,190.5,1085.609263,336.5,0,steel envelope estimate
+rack,Take-up slide,0.851066,190.5,1085.609263,309.0,0,steel envelope estimate
+rack,Tensioner,3.045202,190.5,1085.609263,267.0,0,steel envelope estimate
+rack,Runway,0.200768,90.256213,676.175421,357.0,0,steel envelope estimate
+rack,Runway,0.191414,207.326873,906.416758,357.0,0,steel envelope estimate
+rack,Runway,0.208112,234.681276,1129.219974,357.0,0,steel envelope estimate
+rack,Runway,0.191414,0.0,1177.609263,357.0,0,steel envelope estimate
+rack,Runway,0.208112,-234.681276,1129.219974,357.0,0,steel envelope estimate
+rack,Runway,0.191414,-207.326873,906.416758,357.0,0,steel envelope estimate
+rack,Runway,0.200768,-90.256213,676.175421,357.0,0,steel envelope estimate
+rack,Guide rib,0.170973,-0.0,592.0,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,98.46973,676.925751,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,152.898301,791.671255,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,207.326873,906.416758,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,261.755444,1021.162262,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,255.553824,1150.663087,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,127.0,1177.609263,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,0.0,1177.609263,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,-127.0,1177.609263,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,-255.553824,1150.663087,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,-261.755444,1021.162262,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,-207.326873,906.416758,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,-152.898301,791.671255,292.5,0,steel envelope estimate
+rack,Guide rib,0.170973,-98.46973,676.925751,292.5,0,steel envelope estimate
+rack,Magazine spine,15.10096,0.0,951.963793,219.0,0,steel envelope estimate
+magazine cover,Guard,2.446688,-377.0,1036.5,264.023109,0,steel envelope estimate
+magazine cover,Guard,2.446688,377.0,1036.5,264.023109,0,steel envelope estimate
+magazine cover,Guard,4.027244,0.0,1279.0,279.446555,0,steel envelope estimate
+covers,Drip pan,13.768272,0.0,990.0,101.093109,0,steel envelope estimate
+magazine cover,Pan supports,4.891806,-274.0,988.5,69.063109,0,hollow support allowance
+magazine cover,Pan supports,4.891806,274.0,988.5,69.063109,0,hollow support allowance
+magazine cover,Pan supports,2.92864,0.0,1085.609263,84.005294,0,hollow support allowance
+magazine cover,Pan supports,0.228329,-90.0,1085.592364,155.502478,0,hollow support allowance
+magazine cover,Pan supports,0.228329,90.0,1085.592364,155.502478,0,hollow support allowance
+magazine cover,Pan supports,0.501343,0.0,675.843874,149.516866,0,hollow support allowance
+spindle,Shaft,3.529776,0.0,2.9e-05,240.719404,1,steel volume
+spindle,Nose housing,0.295695,0.0,-0.0,149.944244,1,steel volume
+spindle,Locking ring,0.205721,0.0,-0.0,156.258372,1,steel volume
+spindle,Cover of the lock,0.175796,0.0,-0.0,162.870596,1,steel volume
+spindle,Switch of the lock,0.001649,-52.65,0.0,153.0,1,steel envelope estimate
+spindle,Front housing,2.689701,-0.0,-6.657476,180.88781,1,steel volume
+spindle,"Screw M8 x 30, 12.9",0.020173,-68.0,-46.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,-68.0,-16.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,-68.0,16.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,-68.0,44.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,-42.0,52.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,-32.0,-68.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,68.0,-46.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,68.0,-16.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,68.0,16.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,68.0,44.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,42.0,52.0,163.149144,1,steel envelope estimate
+spindle,"Screw M8 x 30, 12.9",0.020173,32.0,-68.0,163.149144,1,steel envelope estimate
+spindle,Motor housing,2.290116,-0.0,-0.0,311.0,1,steel volume
+spindle,Flange of the rear housing,0.368221,0.0,-0.0,398.5,1,steel volume
+spindle,Rear housing,1.276085,-0.0,-0.0,416.0,1,steel volume
+spindle,SKF 71912 ACE/HCP4A,0.290543,-0.0,-0.0,172.5,1,steel envelope estimate
+spindle,SKF 71912 ACE/HCP4A,0.290543,-0.0,-0.0,185.5,1,steel envelope estimate
+spindle,SKF 71912 ACE/HCP4A,0.290543,-0.0,-0.0,198.5,1,steel envelope estimate
+spindle,SKF 71912 ACE/HCP4A,0.290543,-0.0,-0.0,211.5,1,steel envelope estimate
+spindle,Locknut of the front bearings,0.11364,0.0,-0.0,222.5,1,steel volume
+spindle,Cooling jacket of the motor,1.742335,0.0,0.0,310.5,1,steel envelope estimate
+spindle,"Siemens 1FE1042-6WN, stator",4.407175,-0.0,-0.0,310.5,1,steel envelope estimate
+spindle,"Siemens 1FE1042-6WN, rotor",0.566409,-0.0,-0.0,310.5,1,steel envelope estimate
+spindle,SKF 71908 ACE/HCP4A,0.166021,-0.0,-0.0,408.0,1,steel envelope estimate
+spindle,SKF 71908 ACE/HCP4A,0.166021,-0.0,-0.0,420.0,1,steel envelope estimate
+spindle,Sleeve of the encoder ring,0.193285,0.0,0.0,437.0,1,steel volume
+spindle,"Encoder ring, 75 mm",0.1603,0.0,-0.0,439.0,1,steel envelope estimate
+spindle,Readhead of the encoder,0.035042,46.25,-0.0,439.0,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,254.7,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,256.2,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,257.7,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,259.569,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,261.069,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,262.569,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,264.438,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,265.938,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,267.438,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,269.307,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,270.807,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,272.307,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,274.176,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,275.676,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,277.176,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,279.045,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,280.545,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,282.045,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,283.914,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,285.414,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,286.914,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,288.783,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,290.283,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,291.783,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,293.652,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,295.152,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,296.652,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,298.521,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,300.021,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,301.521,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,303.39,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,304.89,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,306.39,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,308.259,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,309.759,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,311.259,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,313.128,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,314.628,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,316.128,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,317.997,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,319.497,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,320.997,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,322.866,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,324.366,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,325.866,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,327.735,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,329.235,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,330.735,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,332.604,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,334.104,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,335.604,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,337.473,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,338.973,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,340.473,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,342.342,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,343.842,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,345.342,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,347.211,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,348.711,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,350.211,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,352.08,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,353.58,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,355.08,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,356.949,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,358.449,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,359.949,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,361.818,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,363.318,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,364.818,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,366.687,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,368.187,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,369.687,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,371.556,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,373.056,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,374.556,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,376.425,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,377.925,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,379.425,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,381.294,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,382.794,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,384.294,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,386.163,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,387.663,1,steel envelope estimate
+spindle,Disc spring 28 x 14.2 x 1.5,0.005027,-0.0,-0.0,389.163,1,steel envelope estimate
+spindle,Seat of the springs,0.092435,-0.0,-0.0,241.0,1,steel volume
+spindle,Drawbar,0.320868,-0.0,-0.0,332.410896,1,steel volume
+spindle,Clamping segment,0.002871,6.578348,0.0,141.224975,1,steel volume
+spindle,Clamping segment,0.002871,3.289174,5.697016,141.224975,1,steel volume
+spindle,Clamping segment,0.002871,-3.289174,5.697016,141.224975,1,steel volume
+spindle,Clamping segment,0.002871,-6.578348,0.0,141.224975,1,steel volume
+spindle,Clamping segment,0.002871,-3.289174,-5.697016,141.224975,1,steel volume
+spindle,Clamping segment,0.002871,3.289174,-5.697016,141.224975,1,steel volume
+spindle,Plug of the shaft,0.040733,0.0,-0.0,446.0,1,steel volume
+spindle,Claws on the shaft,0.105733,0.0,-0.0,456.0,1,steel volume
+spindle,Target on the drawbar,0.010358,0.0,-0.0,461.25,1,steel volume
+spindle,Sensor of the drawbar,0.016108,36.0,-0.0,469.25,1,steel envelope estimate
+spindle,Release piston,0.107721,-0.0,-0.0,471.0,1,steel volume
+spindle,Release cylinder,0.190584,0.0,-0.0,479.0,1,steel volume
+spindle,Lantern,1.080524,-2.287839,0.064513,469.300896,1,steel volume
+spindle,Rotary union,0.138499,-0.0,-0.0,508.0,1,steel envelope estimate
+spindle,Temperature of the front bearings,0.000355,-43.8,-0.0,199.0,1,steel envelope estimate
+spindle,Temperature of the rear bearings,0.000355,-32.5,-0.0,414.0,1,steel envelope estimate
+spindle,Vibration sensor,0.003946,-47.8,-0.0,178.0,1,steel envelope estimate
+fill,Mineral fill,73.859391,-319.247122,197.922734,-309.023778,0,nominal 2350 kg/m3
+fill,Mineral fill,41.099484,-319.0,331.436674,193.327263,0,nominal 2350 kg/m3
+fill,Mineral fill,73.859391,319.247122,197.922734,-309.023778,0,nominal 2350 kg/m3
+fill,Mineral fill,41.099484,319.0,331.436674,193.327263,0,nominal 2350 kg/m3
+reserve,Electrical gear and cooler,55,0,815,-165,0,additional allowance
+reserve,Harnesses and hoses,18,0,290,350,0,additional allowance
+reserve,Pneumatic and hydraulic hardware,22,0,600,-80,0,additional allowance
+reserve,Operator terminal and arm,15,0,-485,175,0,additional allowance
+reserve,Glazing and seals,14,0,-390,220,0,additional allowance
+reserve,"Missing hardware, plugs and weld metal",30,0,200,0,0,additional allowance
+reserve,Drive brakes and auxiliaries,12,0,186,-245,0,additional allowance
+tools,Magazine load,60,0,870,300,0,assumed loaded magazine

@@ -1,4 +1,6 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+> The [500 mm fork bed and support record](LEVELLING.md) supersedes earlier base geometry, foot coordinates and static results below. Earlier modal studies remain comparisons.
 # Lower welded bed
 
 **Current build** · [R20T assembly study](ASSEMBLY.md) · [Interactive comparison](assembly.html). The frame, plate list, base STEP and simulator use the 20 mm front webs with returns, six adjustable support positions and 42.5 GPa mineral trial. The original R15 development study below uses 15 mm webs and 35 GPa in the static comparisons. The R15 pocket screen uses 42.5 GPa.

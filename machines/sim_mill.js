@@ -232,6 +232,10 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
   // machined lands still get their bare-metal finish in SimSurface.
   function paintedBed(parent) {
     const shades = {
+      Sole: 0xa9b0b6, "Foot rail": 0xc3cbd0, "Outer bearer": 0xabb5bf,
+      "Inboard web": 0xa0a9b1, "Pocket roof": 0xe0e5e7, Seat: 0xe8ebed,
+      "Seat rib": 0xb5c1c8, "Cross member": 0xb0b8bb, "Outer skin": 0xd3d7da,
+      "Inner skin": 0xb7bcc0, "Front return": 0xe2e5ea, "End wall": 0xadb2b6,
       Bottom: 0xadb2b6, "Outer side": 0xd3d7da, "Centre side": 0xb7bcc0,
       "Ledge side": 0xc0c5c9, "Wall back": 0xadb2b6, "Ledge back": 0xe1e4e6,
       "Ledge slope": 0xa9afb4, "Seat plate": 0xe8ebed, Front: 0xa6adb2,
@@ -240,7 +244,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     };
     const bed = cast(parent, "basePlates", 0, M.seats);
     bed.name = "Base plates";
-    // Retain the original welded envelope for the low-vertex operator panel.
+    // Use the simplified fork bed and foot envelopes for the operator panel.
     bed.userData.os = castGeometry(Frame.base);
     const rgb = new Float32Array(bed.geometry.attributes.position.count * 3);
     let start = 0;
@@ -507,7 +511,7 @@ void main() {
    *  runs through the base and climbs behind the magazine. `bin`: where it drops them. */
   function conveyor(base) {
     cast(base, "conveyor", 0, M.sheet).userData.os = false;
-    const PITCH = 40, SPEED = 2500 / 60, WAY = [[-312, -577], [1066, -577], [1389, -17.5], [1510, -17.5]];
+    const PITCH = 40, SPEED = 2500 / 60, WAY = Frame.conveyorWay;
     const beside = (by) => WAY.map((p, i) => {
       const n = [[WAY[i - 1], p], [p, WAY[i + 1]]].filter(([a, b]) => a && b).map(([a, b]) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(a[1] - b[1]) / l, (b[0] - a[0]) / l]; });
       const x = n.reduce((q, v) => q + v[0], 0) / n.length, y = n.reduce((q, v) => q + v[1], 0) / n.length, k = by / (x * x + y * y);
@@ -532,7 +536,7 @@ void main() {
     const place = (by) => { for (let i = 0; i < slats; ++i) { put(belt, i, i * step + by); put(hinges, i, (i * step + by + step / 2) % far[far.length - 1]); } belt.instanceMatrix.needsUpdate = hinges.instanceMatrix.needsUpdate = true; };
     place(0);
     for (const [y, z] of [[-262, WAY[0][1] + 53], [1455, WAY[3][1] + 53]]) { const s = new THREE.Group(); s.position.set(-124, y, z); base.add(s); point(s, VX); rod(s, M.ground, 15, 0, 248).userData.os = false; for (const k of [30, 90, 150, 210]) rod(s, M.castingDark, 32, k, k + 8, 32, 20).userData.os = false; }
-    box(base, M.black, 131, 1400, -20, 231, 1500, 90).userData.os = false;
+    box(base, M.black, 131, 1400, WAY[3][1] - 2.5, 231, 1500, WAY[3][1] + 107.5).userData.os = false;
     let at = 0;
     return {
       speed: SPEED, lip: -190, top: WAY[0][1] + 53 + R + 2, drain: WAY[0][1] + 4,
@@ -575,9 +579,8 @@ void main() {
     // Between the walls the floor falls to the front, so that the
     // table clears it when it tilts forward, and swarf and coolant fall on the conveyor.
     const fall = (y) => PIVOT - SWING / Math.cos(SLOPE) + Math.min(y,450) * Math.tan(SLOPE) + Math.max(0,Math.min(y,700)-450)*Math.tan(TAU/36) + Math.max(0,y-700)*0.02;
-    box(base, M.castingDark, -HALF - 2, -332, -600, HALF + 2, 702, -581).userData.os = false;
-    for (const s of [-1, 1]) box(base, M.castingDark, Math.min(s * 136, s * (HALF + 2)), 697, -581, Math.max(s * 136, s * (HALF + 2)), 702, -562).userData.os = false;
-    for (const x of [-315, 315]) for (const y of [-285, 185, 655]) { const f = rod(base, M.black, 32, FLOOR, -600, 24, 16); f.position.x = x; f.position.y = y; }
+    cast(base, "feet", 0, M.ground).userData.os = false;
+    cast(base, "conveyorGuides", 0, M.steel).userData.os = false;
     cast(base, "covers", 0, M.sheet).userData.os = false;    // chutes, shelf of the Y chain
     const belt = conveyor(base);
     // Height of what coolant and chips fall on beside the table, and which way it runs off:
@@ -597,7 +600,7 @@ void main() {
         if (x >= T.right[0] && x <= T.right[1] && Math.abs(py) <= 80) return 105;
         const radius = x < 249 ? T.flange[0] : px > 0 ? 89 : 72;
         if (Math.abs(py) < radius) return PIVOT + Math.sqrt(radius ** 2 - py ** 2);
-        return Math.max(front, LEDGE + (Math.min(-62, py) + 62) * Math.tan(SLOPE) + 3 + (x - SIDE) * SLIDE_IN);
+        return Math.max(front, LEDGE + (Math.min(-62, py) + 62) * Math.tan(SLOPE) + 8 + (x - SIDE) * SLIDE_IN);
       }
       if (x >= HALF && x < (px < 0 ? -ROOM.left : ROOM.right) && py > ROOM.shoulder && py < 700) return ROOM.gutter[0] + (py + 150) * ROOM.gutter[1] + (x - HALF) * 14 / ((px < 0 ? -ROOM.left : ROOM.right) - HALF);
       return x < belt.bin.x && py > belt.bin.y0 && py < belt.bin.y1 ? belt.bin.z : FLOOR;

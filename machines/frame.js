@@ -51,7 +51,7 @@
 
   // Where each assembly goes when the machine is pulled apart; bought parts go with
   // the axis they belong to.
-  const away = { mandrel: [0, -760, 760], cstage: [0, -760, 510], trunnion: [0, -930, -140], base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
+  const away = { feet: [0,0,-440], guides: [0,800,-340], mandrel: [0, -760, 760], cstage: [0, -760, 510], trunnion: [0, -930, -140], base: [0, 0, 0], walls: [0, 0, 330], bridge: [0, 0, 620], carriage: [0, -520, 760], ram: [0, -1000, 760], cradle: [0, -760, 120], rack: [0, 420, 260], arm: [0, 420, 520],
     conveyor: [0, 1100, -300], covers: [0, -260, -420], "bridge covers": [0, 330, 760], shutter: [0, 260, 40], "magazine cover": [0, 860, 420], cabinet: [0, 900, -60], "door left": [-120, 1200, -60], "door right": [120, 1200, -60], "cabin floor": [0, -900, -420], "cabin front": [0, -1350, 0],
     "cabin left": [-420, 0, 0], "cabin right": [420, 0, 0], "cabin top": [0, 0, 950], "cabin back": [0, 1250, 200], "cabin door": [0, -1600, 0], "cabin seals": [0, -1475, 0], spindle: [620, -1000, 700] };
   const byAxis = { Y: [0, 0, 260], X: [0, -260, 690], Z: [0, -760, 760], A: [0, -380, 60], C: [0, -760, 380], r: [0, -1000, 1050] };
@@ -141,7 +141,7 @@
     const bed = shown === "supports";
     const service = shown === "service", stage = $("serviceStage");
     stage.hidden = !(service || bed);
-    if (bed) stage.textContent = "Outer skins and slopes hidden · orange ledge ribs under A · blue ribs under side walls";
+    if (bed) stage.textContent = "Outer skins hidden · orange pocket roofs · blue bearers and seat webs";
     $("motionLabel").textContent = service ? "Explode housing" : bed ? "Lift seat plates" : "Pull apart";
     $("screenControls").hidden=shown!=="shutter";
     if(shown==="shutter"){
@@ -170,11 +170,11 @@
       p.mesh.material = p.i === chosen ? picked : mapped ? heat[band(key)] : own(p.q);
       if (bed) {
         const name = p.q.name;
-        p.mesh.visible = p.q.part === "base" && !["Outer side", "Ledge slope"].includes(name);
-        p.mesh.position.set(0, 0, name === "Seat plate" ? f * 310 : 0);
+        p.mesh.visible = ["base","feet","guides"].includes(p.q.part) && !["Outer skin","Nose cover"].includes(name);
+        p.mesh.position.set(0, 0, name === "Seat" ? f * 310 : 0);
         if (p.i !== chosen && !mapped) {
-          if (name === "Ledge rib" || name === "A seat return") p.mesh.material = track;
-          if (name === "Wall rib") p.mesh.material = rearInsert;
+          if (name === "Pocket roof") p.mesh.material = track;
+          if (name === "Seat rib" || name === "Outer bearer") p.mesh.material = rearInsert;
         }
       }
       if (service) {
@@ -228,7 +228,7 @@
     const add = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries({ fill: "none", stroke: "#1d2326", "vector-effect": "non-scaling-stroke", ...attrs })) e.setAttribute(k, v); svg.append(e); };
     add("polygon", { points: q.flat.map(([u, v]) => `${u},${-v}`).join(" "), fill: "#e4eaec" });
     for (const s of q.slots) add("polygon", { points: s.map(([u, v]) => `${u},${-v}`).join(" "), fill: "#fff" });
-    const seat = q.part === "base" && q.name === "Seat plate";
+    const seat = q.part === "base" && ["Seat","Foot rail","End wall","Sole","Outer skin"].includes(q.name);
     for (const [u, v, r] of q.holes) add("circle", { cx: u, cy: -v, r, fill: seat ? "#f2b955" : "#fff" });
     if (design.nut_relief && q.name === "Nut plate") {
       const x = u0 < 0 ? -322 : 296;
@@ -271,14 +271,14 @@
         box.append(text("p", "Minimum stock envelope on a 2 mm grid · " + stock.join(" × ") +
           " mm before allowances. Keep the specified finished thickness and exact DXF.", "note"));
       }
-      if (q.part === "base" && q.name === "Seat plate")
+      if (q.part === "base" && ["Seat","Foot rail","End wall","Sole","Outer skin"].includes(q.name))
         box.append(text("p", "Amber circles are machining references. Keep them off the laser cut layer. Drill after welding and facing.", "note"));
       if (q.folds.length) box.append(text("p", "Fold lines from the lower edge: " + q.folds.map(([v, a]) => `${v} mm (${Math.abs(a)}° ${a > 0 ? "up" : "down"})`).join(", "), "note"));
       const b = text("button", "Flat pattern as DXF"); b.type = "button"; b.onclick = () => save(fileOf(q), PlateStock.dxf(q, design), "application/dxf");
       box.append(b);
     }
     if (q.note) box.append(text("p", q.note, "note"));
-    if (shown && shown !== q.part && !(shown === "supports" && q.part === "base") && !(shown === "service" && servicePart(q))) { shown = q.part; $("group").value = shown; fit(); } else place();
+    if (shown && shown !== q.part && !(shown === "supports" && ["base","feet","guides"].includes(q.part)) && !(shown === "service" && servicePart(q))) { shown = q.part; $("group").value = shown; fit(); } else place();
   }
 
   // ----- the tables

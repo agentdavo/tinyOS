@@ -132,7 +132,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
 <aside>
   <div class="intro">
     <h1>miniOS mill</h1>
-    <p class="note">The WebAssembly controller runs nine simulated drives on ec0, including both Y motors, the magazine chain and the tool arm. The table is also a lathe spindle. <a href="frame.html">Frame and parts list</a>, <a href="spindle.html">the spindle, cut open</a>, <a href="index.html">machine editor</a></p>
+    <p class="note">The WebAssembly controller runs nine simulated drives on ec0, including both Y motors, the magazine chain and the tool arm. The table is also a lathe spindle. <a href="frame.html?show=supports#bed">500 mm fork pockets and levelling</a>, <a href="frame.html">frame and parts list</a>, <a href="spindle.html">the spindle, cut open</a>, <a href="index.html">machine editor</a></p>
     <p class="note" id="version" data-version="">A local copy.</p>
   </div>
   <p id="hint" role="status" aria-live="polite">Starting miniOS…</p>
@@ -298,7 +298,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
     <p class="note">A twist above assumes both ends share torque equally when indexed. Preview only. No hardware commands.</p>
     <h3>Static stiffness · PSC 40</h3>
     <p class="note">Reinforced cradle and one-piece saddle · 4 SPS20LR blocks · 370 mm Z travel. A at zero, force and reaction at 120 mm, no cutter flex.</p>
-    <script id="aRates" type="application/json">{"clamped":[15.837286,16.516293],"released":[14.069645,10.689235]}</script>
+    <script id="aRates" type="application/json">{"released": [11.921648, 9.156896], "clamped": [13.594948, 14.772524]}</script>
     <p id="aStiffness"></p>
     <p class="note" id="aMotion"></p>
     <p class="note"><a href="frame.html?show=cstage&amp;apart=62">C cartridge</a> · <a href="voxel.html?part=backer&amp;pitch=2.5">Saddle stress</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Ram</a> · <a href="voxel.html?part=floor">C seat</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FITS.md">Fit review</a></p>
@@ -319,7 +319,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
   <canvas id="view" aria-label="3D view of the mill. Drag to turn it; press the touchscreen to operate miniOS."></canvas>
   <div id="views">
     <button id="split" aria-pressed="true" title="Show or hide the live operator panel">Split screen</button>
-    <button data-view="machine">Machine</button><button data-view="base">Base</button><button data-view="screen">Touchscreen</button>
+    <button data-view="machine">Machine</button><button data-view="base">Base</button><button data-view="forks" title="Front entry at 500 mm centres. Design study only.">Fork pockets</button><button data-view="screen">Touchscreen</button>
     <button data-view="work">Workpiece</button>
     <button data-view="x">X screw</button><button data-view="y">Y screws</button><button data-view="z">Z screw and brake</button><button data-view="a">A · twin clamps</button>
     <button data-view="tools">Tool changer</button>

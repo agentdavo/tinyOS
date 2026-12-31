@@ -85,7 +85,7 @@ PRE_PAD = dict(PRE_SUPPORT, ribbed_ram=True, c_seat=True, c_annulus=True, ram=12
 PRE_BED = dict(PRE_PAD, pad_extension=15.)
 R15 = dict(PRE_BED, bed_three=True, bed_web=15., bed_window=36.)
 R20T = dict(R15, bed_web=20., bed_return=True, mineral_E=42500.)
-DESIGN = dict(R20T, web_radius=30, nine=True, pad_extension=18., ram=20., back=24., ram_front=16.,
+DESIGN = dict(R20T, stock_bed="pad500", web_radius=30, nine=True, pad_extension=18., ram=20., back=24., ram_front=16.,
               ram_ports=True, ram_head=12., joint_mount=True, ear_um=9.45,
               mount_normal=380., mount_shear=145.)
 
@@ -321,7 +321,8 @@ def solve(d, size=42.0, modes=24, quiet=False, where=False, static_check=None, s
 
     feet = ng.CoefficientFunction(0)
     from mill_stock_bed import foot_rows
-    for x in (-315, 315):
+    foot_x = d.get("foot_x", 340 if d.get("stock_bed")=="pad500" else 315)
+    for x in (-foot_x, foot_x):
         for y in foot_rows(d.get("stock_bed","")):
             feet += ng.IfPos(45 ** 2 - (ng.x - x) ** 2 - (ng.y - y) ** 2, 1, 0)
     foot_k = FOOT * 1e3 / (math.pi * 45 ** 2)
@@ -671,18 +672,31 @@ def write_mesh(d, name):
     list_ = plates.pieces(d, holes=False)
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The frame of the machine, welded from the plates of scripts/mill_plates.py; made by\n"
             "// scripts/mill_structure.py --mesh. Do not edit. p: points in 0.01 mm, t: triangles.\n\"use strict\";\n\nconst Frame = {\n")
+    if d.get('stock_bed')=='pad500':
+        from mill_conveyor_rails import WAY
+        text += f'  conveyorWay: {json.dumps(WAY)},\n'
     panel = plates.Shop(holes=False)
     plates.bridge(panel,dict(d,panel=True))
-    for n in (*SHOWN, "bridgePanel"):
+    extra = ('feet','guides') if d.get('stock_bed')=='pad500' else ()
+    for n in (*SHOWN, *extra, "bridgePanel"):
         if d.get('nine') and n in ('rack','arm','bridge covers','shutter','shutter lower','magazine cover','bridgePanel'):
             continue
         p, t = [], []
-        part = welded(panel.pieces,"bridge") if n=="bridgePanel" else welded(list_,n)
-        for solid in part.solids:
+        if n == 'base' and extra:
+            # miniOS has 1024 points for the entire fixed link. Keep both
+            # through channels. The browser uses the separate detailed plates.
+            from mill_fork_bed import panel_envelope
+            solids = panel_envelope(list_)
+        elif n in extra or (extra and n in ('conveyor','covers')):
+            solids = [s for q in list_ if q.part==n for s in q.solid.solids]
+        else:
+            part = welded(panel.pieces,"bridge") if n=="bridgePanel" else welded(list_,n)
+            solids = part.solids
+        for solid in solids:
             q, own = triangles(solid, outside=True)
             t += [[k + len(p) for k in c] for c in own]
             p += q
-        text += f"  {json.dumps(n)}: {{ p: {json.dumps([c for q in p for c in q], separators=(',', ':'))}, t: {json.dumps([c for q in t for c in q], separators=(',', ':'))} }},\n"
+        text += f"  {json.dumps('conveyorGuides' if n == 'guides' else n)}: {{ p: {json.dumps([c for q in p for c in q], separators=(',', ':'))}, t: {json.dumps([c for q in t for c in q], separators=(',', ':'))} }},\n"
         if n == "base":
             text += base_plates(list_)
         print(f"{n:<14}{len(p):6} points {len(t):6} triangles")
@@ -737,6 +751,8 @@ CODES = dict(zip(GROUPS, ("A", "W", "B", "C", "D", "E", "F", "L", "K", "G", "H",
 
 
 CODES["mandrel"] = "HM"
+CODES.update(feet="LF",guides="CG")
+GROUPS.update(feet="Levelling feet",guides="Conveyor guides")
 
 
 def write_page(d, r, name):
@@ -775,8 +791,11 @@ def write_page(d, r, name):
     fill = filling(d, [welded(bare, "base"), welded(bare, "walls")]) if d["fill"] != "none" else []
     out = {"design": d, "result": r, "spindle": mill_spindle.figures(), "groups": GROUPS, "order": mill_joints.ORDER, "fill": round(sum(q.mass for q in fill) / 1e6, 1),
            "lines": [{k: v for k, v in q.items() if k != "i"} for q in lines.values()], "shapes": shapes}
+    if d.get("stock_bed")=="pad500":
+        from mill_fork_bed import ORDER
+        out["order"]=dict(out["order"],base=ORDER)
     if d.get("simple_legs"):
-        out["order"] = dict(mill_joints.ORDER, bridge=mill_joints.ORDER["bridge"][:2]+[
+        out["order"] = dict(out["order"], bridge=mill_joints.ORDER["bridge"][:2]+[
             "Machine the nut plates before welding. Keep the step on the front face and the nut datum on the rear.",
             "Fixture each web and foot. Check the weld footprints and trial the M8 driver at both outer Y202 holes before welding.",
             "Finish the seats together. Fit and torque the gantry to the Y blocks before fitting the saddle, shutters and sides."])
@@ -836,6 +855,12 @@ def main():
         plates.hob_mandrel().solid.WriteStep(os.path.join(q.step, "mandrel.step"))
         from netgen.occ import Compound
         list_ = plates.pieces(d)
+        if d.get("stock_bed")=="pad500":
+            detailed = plates.Shop(joints=True)
+            import mill_fork_bed
+            mill_fork_bed.make(detailed, detail=True)
+            list_ = detailed.pieces+[q for q in list_ if q.part!="base"]
+            Compound([q.solid for q in list_ if q.part=="feet"]).WriteStep(os.path.join(q.step,"levelling.step"))
         if d.get("nine"):
             import mill_rear
             list_ += list(mill_rear.items())
@@ -865,6 +890,9 @@ def main():
                 shop = plates.Shop(joints=True)
                 plates.bridge(shop,d)
                 group = shop.pieces
+            if name=='base' and d.get('stock_bed')=='pad500':
+                Compound([q.solid for q in group if q.part=='base']).WriteStep(os.path.join(q.step,'base.step'))
+                continue
             part = welded(group, name)
             if name == "base":
                 for s in (-1, 1):

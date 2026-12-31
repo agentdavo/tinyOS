@@ -36,7 +36,8 @@ def collect(states):
 def compare(data):
     current = read(MACHINES / "trunnion_results.json")
     psc = 1000/current["psc40"]["side"]
-    modal = read(ROOT / "scripts" / "mill_modal_reference.json")
+    # Archived ed4915a fit from 55606b6. The live modal reference follows later gantries.
+    original_xy = [18.90869753183671, 18.609594561875245]
     rows = {}
     for name, case in data.items():
         C = np.asarray(case["compliance"])
@@ -47,7 +48,7 @@ def compare(data):
         T[0, 6], T[1, 5] = -0.120, 0.120
         frame = 1000*np.diag(T @ C @ T.T)
         if name == "original":
-            np.testing.assert_allclose(1/C.diagonal()[:2], [modal["stiffness"][k] for k in "xy"])
+            np.testing.assert_allclose(1/C.diagonal()[:2], original_xy)
         else:
             energy = case["um_per_kN"]
             # Affine couple projection versus the legacy nominal centre on the

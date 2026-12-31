@@ -32,7 +32,7 @@ const PlateStock = (() => {
     const ear = design.nut_relief && q.name === "Nut plate", foot = design.nut_relief && q.name === "Foot";
     for (const [u, v, r] of q.holes) {
       const circle = (layer, radius) => out.push("0", "CIRCLE", "8", layer, "10", u, "20", v, "30", 0, "40", radius);
-      circle(ear || foot || (q.part === "base" && q.name === "Seat plate") ? "MACHINE_REFERENCE" : "CUT", r);
+      circle(ear || foot || (q.part === "base" && ["Seat plate","Seat","Foot rail","End wall","Sole","Outer skin"].includes(q.name)) ? "MACHINE_REFERENCE" : "CUT", r);
       if (foot) circle("CBORE_20_DEEP",7.5);
     }
     if (ear) {

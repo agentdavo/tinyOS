@@ -2,7 +2,7 @@
 """Rear-insert conveyor trial on the reinforced bed. All lengths mm."""
 import mill_plates as p
 import mill_structure as ms
-import mill_stock_bed as bed
+import mill_fork_bed as bed
 
 from mill_conveyor_rails import rails, WAY, DEPTH, FLOOR, TRACK, LOAD, SIDE
 
@@ -12,23 +12,44 @@ def liner(shop):
         shop.fold('covers','Raised side chute',3,'y',[(242*s,-239.42),(242*s,-284.42),
                   (116*s,-396.92),(116*s,-424)],-271.5,-190)
     shop.fold('covers','Raised floor lip',2,'x',[(-191.5,p.fall(-190)-2),(-191.5,-424)],-114,114)
-    shop.fold('covers','Apron over return',3,'x',[(-466.5,-128),(-466.5,-181.7),(-311,-269.86),(-273,-282),(-273,-299)],-242,242)
+    shop.fold('cabin floor','Apron over return',3,'x',[(-466.5,-128),(-466.5,-181.7),(-311,-269.86),(-273,-282),(-273,-299)],-242,242)
     shop.plate('covers','Front splash dam',2,'y',-274,
                [(-240,-299),(-240,-300),(-115,-403),(-115,-424),(115,-424),(115,-403),
                 (240,-300),(240,-299)],note='Seal apron and both end seams. Prototype for splash tests.')
 
-def fixtures():
+BELT={'Hinged belt, upper run','Hinged belt, lower run','Sprocket shaft of the conveyor','Gear motor of the conveyor'}
+
+def fixtures(d=None, holes=True):
+    if d is None:d=ms.DESIGN
     parts=p.Shop()
     p.conveyor(parts,WAY,DEPTH)
-    parts.pieces.extend(q for q in p.bought(dict(ms.DESIGN,conveyor_way=WAY)) if q.part=='conveyor')
-    fixed=p.Shop()
-    p.covers(fixed,ms.DESIGN)
-    p.cabinet(fixed)
-    p.enclosure(fixed,ms.DESIGN)
+    parts.pieces.extend(q for q in p.bought(dict(d,conveyor_way=WAY)) if q.part=='conveyor')
+    fixed=p.Shop(holes=holes)
+    p.covers(fixed,d)
+    p.cabinet(fixed,d.get("stock_bed")=="pad500")
+    p.enclosure(fixed,d)
     takeoff=('Apron','Drip edge of the front','Drip edge of the floor','Chute beside the conveyor')
     old=[q for q in fixed.pieces if q.name in takeoff]
     fixed.pieces[:]=[q for q in fixed.pieces if q.name not in takeoff]
     liner(fixed)
+    if d.get('stock_bed')=='pad500':
+        import math
+        # Removable liner over both cross ties. Carry the changer stand on
+        # welded support webs through sealed interfaces, not a free sheet.
+        r=math.radians(10)
+        h=p.fall(450)
+        path=[(-190,p.fall(-190)),(450,h),(700,h+250*math.tan(r))]
+        mid=p.beside(path,-1.5)
+        fixed.fold('covers','Removable bed liner',3,'x',mid,-228,228,
+                   note='Stainless, 25 degree bend. Seal edges and clamp through onto support webs.')
+        for x in (-58,46):
+            fixed.plate('covers','Arm pedestal web',12,'x',x,
+                        [(344,-130),(432,-130),(432,p.fall(432)-3/math.cos(p.SLOPE)),
+                         (344,p.fall(344)-3/math.cos(p.SLOPE))],note='Fit on back tie after machining.')
+        for x in (-16,6):
+            pole=lambda y:h+(y-450)*math.tan(r)-3/math.cos(r)
+            fixed.plate('covers','Chain pedestal web',10,'x',x,
+                        [(654,-130),(698,-130),(698,pole(698)),(654,pole(654))])
     rails(fixed,parts)
     return parts.pieces,fixed.pieces,old
 
@@ -100,5 +121,5 @@ def check(base):
 
 if __name__=='__main__':
     shop=p.Shop(joints=True)
-    bed.make(shop,'padT')
+    bed.make(shop,detail=True)
     check(shop.pieces)

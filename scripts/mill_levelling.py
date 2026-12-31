@@ -16,6 +16,17 @@ import mill_structure as ms
 
 
 def geometry(d):
+    if d.get("stock_bed") == "pad500":
+        import mill_fork_bed as bed
+        shop = plates.Shop()
+        bed.make(shop)
+        rails = [q for q in shop.pieces if q.name == "Foot rail"]
+        assert sorted((x,y) for q in rails for x,y,r in q.holes if r == 13) == bed.FEET
+        for x,y in bed.FEET:
+            disc = plates.rod("z", (x,y), 45, -601, -599)
+            area = sum((disc*q.solid).mass for q in rails)
+            assert math.isclose(area, math.pi*(45**2-13**2), rel_tol=1e-6)
+        return np.array(bed.FEET)
     shop = plates.Shop()
     plates.base(shop, d)
     bottom, *panels = shop.pieces

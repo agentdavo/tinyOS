@@ -37,6 +37,23 @@ for(const name of ["Lower rail plate","Upper rail plate"]){
 assert.equal(g.x.upper-g.x.base,70);
 assert.equal(parts.design.guide, "SPS20LR");
 const sum = name => parts.lines.filter(p => p.name === name).reduce((s,p) => s + p.n,0);
+assert.equal(parts.design.stock_bed, "pad500");
+assert.equal(parts.lines.filter(q => q.part === "base").reduce((n,q) => n + q.n, 0), 41);
+for (const [group, name, count] of [
+  ["base","Pocket roof",2], ["base","Inboard web",2], ["base","Outer bearer",2], ["base","Foot rail",2],
+  ["feet","Upper shoe",6], ["feet","Levelling spindle and pad",6], ["feet","Lock ring",6],
+  ["conveyor","Load rubber tyre",12], ["conveyor","Side rubber tyre",8]]) {
+  assert.equal(parts.lines.filter(q => q.part === group && q.name === name)
+    .reduce((n,q) => n+q.n,0), count, name);
+}
+for (const q of parts.lines.filter(q => q.name === "Foot rail")) {
+  assert.equal(q.t,31.75);
+  assert.deepEqual(q.holes.map(([x,y,r])=>[Math.abs(x),y,r]).sort((a,b)=>a[1]-b[1]),
+    [-260,185,630].map(y=>[340,y,13]));
+  const drawing = stock.dxf(q, parts.design);
+  assert.equal(drawing.match(/CIRCLE\r\n8\r\nMACHINE_REFERENCE/g)?.length,3);
+  assert.doesNotMatch(drawing,/CIRCLE\r\n8\r\nCUT/);
+}
 assert.equal(sum("Nut screw, Y"),12);
 assert.equal(sum("Block, Z"),4);
 assert.equal(sum("Rail, Z"),2);
@@ -81,6 +98,7 @@ console.log("Chassis, guide layout, parts list, static flexibility and harmonic 
 global.THREE = require("../machines/vendor/three.min.js");
 const frameMesh = require("../machines/sim_frame.js");
 const bedMesh = require("../machines/sim_mill.js").build(new THREE.Scene(), null).root.getObjectByName("Base plates");
+for (const m of [frameMesh.feet, frameMesh.conveyorGuides]) assert.ok(m.t.length && m.p.length);
 const paint = bedMesh.geometry.attributes.color;
 const shades = new Set();
 let start = 0;

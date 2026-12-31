@@ -1,4 +1,6 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+> The [500 mm fork bed and support record](LEVELLING.md) supersedes earlier base geometry, foot coordinates and static results below. Earlier modal studies remain comparisons.
 # The frame and the spindle of the browser machine
 
 > [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · The active model uses the ported box ram with 20 mm sides, 24 mm back and 16 mm front, a single 30 mm end plate, twelve flange joints and stepped 26 mm Y nut plates.
