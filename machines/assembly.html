@@ -31,7 +31,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 @media(max-width:740px){main{grid-template-columns:1fr}body{padding:12px}section,aside{padding:12px}}
 </style></head>
 <body>
-<nav><a href="interfaces.html">Spindle and Y joints</a><a href="carousel_study.html">Upright carousel</a><a href="frame.html?show=supports&amp;apart=48">Frame</a><a href="voxel.html?part=bed-fork-bay">Local voxel solver</a><a href="bed_modes.html">Pocket study</a><a href="sim.html">Simulator</a><a href="ASSEMBLY.md">Method</a></nav>
+<nav><a href="#coupled">Coupled voxel study</a><a href="interfaces.html">Spindle and Y joints</a><a href="carousel_study.html">Upright carousel</a><a href="frame.html?show=supports&amp;apart=48">Frame</a><a href="voxel.html?part=bed-fork-bay">Local voxel solver</a><a href="bed_modes.html">Pocket study</a><a href="sim.html">Simulator</a><a href="ASSEMBLY.md">Method</a></nav>
 <h1>Whole-machine dynamics</h1>
 <small id="version" data-version="">Local study</small>
 <p><a href="#fork-study">500 mm integrated fork bed and 120 mm stiffness study</a> · twelve compliant flange pads, ribbed Y nut housings and centred foot spines. Older comparisons assume a bonded housing and ideal nut plates. <a href="interfaces.html">Check mounting compliance and access</a> before using the stiffness results.</p>
@@ -97,6 +97,30 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </section>
 <section><h2 id="energyTitle">Strain energy</h2><div id="energy"></div><p id="decay" class="muted"></p></section>
 </div>
+<section class="wide" id="coupled">
+<h2>Coupled voxel study &middot; 120 mm above the table</h2>
+<p>Five steel regions in the ram, cradle and carriage transfer forces to the entire machine. Compare the offline WebGPU solutions below. The controls here affect this comparison only.</p>
+<div class="scroll"><table><thead><tr><th>Model &middot; X / Y</th><th>Frame N/&micro;m</th><th>+ PSC40 N/&micro;m</th><th>Quadratic + PSC40</th><th>First mode Hz</th><th>Peak response Hz</th></tr></thead><tbody id="coupledRows"></tbody></table></div>
+<p class="muted">Use the independent quadratic column for the 20 N/&micro;m target. The coupled model uses linear tetrahedra outside the hexahedral regions and tends to overestimate stiffness. The steel-only trial is static.</p>
+<div class="split">
+<div>
+<div class="row"><label>Compare against indexed 2 mm<select id="coupledCase"></select></label>
+<label>Load axis<select id="coupledAxis"><option>X</option><option>Y</option><option>Z</option></select></label>
+<label>Frequency, Hz<input type="number" id="coupledHz" min="0" step="0.1" value="100"></label></div>
+<div class="scroll"><svg id="coupledGraph" viewBox="0 0 740 245" style="width:100%;min-width:470px;cursor:crosshair" role="img" aria-label="Frame compliance versus forcing frequency"></svg></div>
+<p class="muted">Grey shows the current indexed machine. Teal shows the selected case. Click to probe the frame response at 1 kN.</p>
+<p id="coupledReadout" aria-live="polite"></p>
+</div>
+<div>
+<h2 id="coupledTitle"></h2><p id="coupledSummary"></p>
+<p id="coupledGap"></p>
+<details><summary>Where does the frame move?</summary>
+<p class="muted">Strain energy expressed as equivalent motion per 1 kN load on the indexed 2 mm model. Changing a support redistributes load throughout the structure.</p>
+<table><thead><tr><th>Load path</th><th>X &micro;m</th><th>Y &micro;m</th></tr></thead><tbody id="coupledParts"></tbody></table></details><p class="muted" id="coupledAudit"></p>
+<p>Each sweep includes 36 modes and the remaining static compliance. The harmonic curves exclude the shaft spring, tool and fixture. The drive trial changes equivalent support rates only.</p>
+<a href="https://github.com/agentdavo/tinyOS/blob/main/machines/COUPLED.md">Solver, assumptions and verification</a>
+</div></div>
+</section>
 <section class="wide" id="fork-study">
 <h2>Where to stiffen the machine at 120 mm</h2>
 <p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.84 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 23.56 / 17.69 µm per kN from the complete load path.</p>
@@ -104,7 +128,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <tbody><tr><td>Current fork bed</td><td>16.14 / 17.82</td><td>13.595 / 14.773</td><td>23.56 / 17.69</td></tr>
 <tr><td>Double X and Y drive, C bearing and Z guide stiffness</td><td>19.54 / 22.04</td><td>15.93 / 17.56</td><td>12.76 / 6.94</td></tr></tbody></table></div>
 <p class="muted">The second row is a sensitivity test. It leaves steel geometry, shaft compliance and the released case unchanged. The plot above always uses the selected assembly.</p>
-<p>The 2 mm voxel study points to the cradle under X load and the carriage under Y load. Both also load the spindle nose. Compare the <a href="fork_hotspots.csv" download>stress and rotation coordinates</a> with the <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FORK_RESPONSE.md">component budget and support trials</a>. The local fields inherit displacement at tile boundaries.</p>
+<p>The earlier tiled 2 mm study points to the cradle under X load and the carriage under Y load. Both also load the spindle nose. Compare the <a href="fork_hotspots.csv" download>stress and rotation coordinates</a> with the <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FORK_RESPONSE.md">component budget and support trials</a>. The local fields inherit displacement at tile boundaries.</p>
 </section>
 <section class="wide"><h2>Spindle and edge-passing harmonics</h2>
 <p class="muted">Uses spindle rpm and edge count above. Each row assumes a separate 10 N sinusoidal force along the selected axis. Select a frequency to inspect the field with the force input above. Actual harmonic amplitudes require measurement.</p>
@@ -140,4 +164,5 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <script src="vendor/three.min.js"></script><script src="vendor/OrbitControls.js"></script>
 <script src="assembly_data.js"></script><script src="assembly.js"></script>
 <script src="assembly_grid.js"></script><script src="assembly_gpu.js"></script>
+<script src="coupled_data.js"></script><script src="coupled_view.js"></script>
 <script src="assembly_view.js"></script></body></html>

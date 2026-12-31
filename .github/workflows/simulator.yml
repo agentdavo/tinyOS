@@ -104,6 +104,7 @@ jobs:
           node scripts/sim_voxel_dof_test.js
           node scripts/sim_bed_modes_test.js
           node scripts/sim_assembly_test.js
+          node scripts/sim_coupled_test.js
           node scripts/sim_magazine_test.js
           node scripts/sim_screen_test.js
           node scripts/sim_chassis_test.js

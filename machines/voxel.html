@@ -51,7 +51,7 @@ output{float:right;font-weight:500} .note,#progress{font-size:12px;color:#425e66
 <aside>
 <a href="frame.html?flex=X">Frame</a> &nbsp; / &nbsp; <a href="sim.html#view=a">Simulator</a> &nbsp; / &nbsp; <a href="clamp_study.html">Stiffness</a> &nbsp; / &nbsp; <a href="assembly.html">Whole machine</a> · <a href="bed_modes.html">R15 bed dynamics</a>
 <h1>Material and stress study</h1>
-<p class="note">Each shared node moves in X, Y and Z. Rotation comes from displacement gradients. This local solve uses its own supports. <a href="assembly.html#fork-study">Whole-machine stiffness at 120 mm</a> uses a separate model. Compare identical loads and fixtures. <a href="assembly.html#ram">Ram steel comparison</a>. The 2 mm grid resolves even plate thicknesses when aligned. Compare mass and repeat at a second pitch for thin or curved features.</p>
+<p class="note">Each shared node moves in X, Y and Z. Rotation comes from displacement gradients. This local solve uses its own supports. <a href="assembly.html#coupled">Coupled whole-machine stiffness at 120 mm</a> uses a separate model. Compare identical loads and fixtures. <a href="assembly.html#ram">Ram steel comparison</a>. The 2 mm grid resolves even plate thicknesses when aligned. Compare mass and repeat at a second pitch for thin or curved features.</p>
 <label>Component<select id="kind">
 <option value="bed-fork-bay">500 mm fork bed · right seat bay</option>
 <option value="bed-fork">500 mm fork bed · six elastic supports</option>

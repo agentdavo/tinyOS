@@ -109,6 +109,7 @@
     $("frequency").value=fmt(Math.max(0,Math.min(1,(pt.x-55)/690))*model.limit,2);$("study").value="frequency";update();
   };
   for(const el of document.querySelectorAll("input,select")){
+    if(el.closest("#coupled"))continue;
     el.onchange=()=>{
       if(el.type==="number")el.value=Math.min(+el.max,Math.max(+el.min,+el.value));
       if(["rpm","edges","order"].includes(el.id))order();

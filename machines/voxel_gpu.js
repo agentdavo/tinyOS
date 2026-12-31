@@ -2,7 +2,7 @@
 // Matrix-free, diagonally preconditioned conjugate gradient. Each invocation
 // gathers one nodal row. Only reduction scalars cross work groups between passes.
 "use strict";
-async function solveGPU(device,m,progress=()=>{}) {
+async function solveGPU(device,m,progress=()=>{},tolerance=m.thermal?1e-6:1e-5) {
   const {N,nx,ny}=m, groups=Math.ceil(N/128);
   const split=device.limits.maxStorageBuffersPerShaderStage>=10;
   const wave=device.features.has("subgroups");
@@ -150,7 +150,7 @@ fn reduce(l:u32, v:vec2f) -> vec2f {
     queue.writeBuffer(data[split?9:4],split?0:3*bytes,new Float32Array(m.inv));
     let it=0,norm=1,r=m.F;
     // Residual replacement with double precision accumulation between GPU solves.
-    for(let round=0;round<8 && norm>(m.thermal?1e-6:1e-5);round++){
+    for(let round=0;round<8 && norm>tolerance;round++){
       const p=new Float32Array(4*N);
       for(let j=0;j<p.length;j++)p[j]=m.inv[j]*r[j];
       queue.writeBuffer(data[3],0,p);

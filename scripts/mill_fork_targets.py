@@ -12,6 +12,16 @@ from mill_assembly import BUILD, group
 COMBINED = dict(x=2, y=2, c=2, z=2)
 
 
+def drive_trial():
+    # Equivalent stiffness screen only. No claim of radial or motor clearance.
+    def ratio(axis, extra, ear):
+        a=1/ms.screw_stiffness(ms.DESIGN["screw"],axis,extra)
+        b=1/ms.screw_stiffness(40.,axis,extra)
+        return (a+ear)/(b+ear/2)
+    return dict(x=ratio("x",216-ms.SPAN["x"],0.),
+                y=ratio("y",24,ms.DESIGN["ear_um"]/1000),c=4.,z=1.)
+
+
 def trial(parts, layers):
     for name, (body, across, travel, rates, drive) in layers.items():
         key = name[0]
@@ -82,7 +92,7 @@ def screen(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=='__main__':
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('order',choices=['linear','quadratic','cheeks'])
+    ap.add_argument('order',choices=['linear','quadratic','cheeks','drives'])
     order = ap.parse_args().order
     BUILD.mkdir(exist_ok=True)
     ng.SetNumThreads(4)
@@ -93,9 +103,12 @@ if __name__=='__main__':
                 print("Cradle including housings kg", sum(s.mass for s in parts['cradle'][0])*7.85e-6)
             result = ms.solve(dict(ms.DESIGN,yside=20.),size=42,quiet=True,study_support=mass,static_study=study)
             (BUILD/'fork_cheeks.json').write_text(json.dumps(result,indent=2))
-        elif order=='quadratic':
+        elif order in ('quadratic','drives'):
+            if order=='drives':
+                COMBINED=drive_trial()
+                print('Trial stiffness ratios',COMBINED,flush=True)
             result = ms.solve(ms.DESIGN,size=42,quiet=True,study_support=trial,static_study=study)
-            (BUILD/'fork_quadratic.json').write_text(json.dumps(result,indent=2))
+            (BUILD/f'fork_{order}.json').write_text(json.dumps(result,indent=2))
         else:
             # Split the fill exactly as mill_assembly does, including material names.
             def support(parts,layers):

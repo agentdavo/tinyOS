@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+"use strict";
+const assert=require("node:assert/strict");
+const {rows,shaft,ports}=require("../machines/coupled_data");
+const flex=require("../machines/coupled_view");
+const near=(a,b,tol=1e-7)=>assert.ok(Math.abs(a-b)<tol,a+" versus "+b);
+const base=rows.current2;
+assert.ok(base.directError<1e-6);
+assert.equal(ports.length,5);
+for(const [name,row] of Object.entries(rows)){
+  const cells=ports.reduce((s,[,lo,hi])=>s+hi.reduce((v,x,i)=>v*(x-lo[i])/row.pitch,1),0);
+  assert.equal(row.cells,cells);
+  assert.ok(row.dofs>row.outer&&row.residual<1e-5&&row.extensionResidual<2e-9);
+  for(let i=0;i<3;i++){
+    const k=row.frame[i],shaftK=i===2?shaft.along:shaft.side;
+    near(k*row.compliance[i][i],.001);
+    near(1/row.withShaft[i],1/k+1/shaftK);
+    for(let j=0;j<3;j++)near(row.compliance[i][j],row.compliance[j][i],1e-12);
+    if(name==="local2")continue;
+    assert.equal(row.hz.length,36);
+    assert.ok(row.hz.every((f,j)=>f>(row.hz[j-1]||0)&&row.damping[j]>0));
+    assert.ok(row.modalResidual<1e-4&&row.returnResidual<1e-5);
+    near(flex(row,i,0),1000/k);
+    near(1000/flex(row,i,row.peak[i]),row.dynamic[i]);
+    assert.ok(row.limit>=row.peak[i]);
+  }
+}
+for(const i of [0,1]){
+  assert.ok(rows.local2.frame[i]>base.frame[i]);
+  assert.ok(rows.bearing2.frame[i]>rows.local2.frame[i]);
+  assert.ok(rows.drives2.frame[i]>rows.bearing2.frame[i]);
+  assert.ok(rows.released.frame[i]<base.frame[i]);
+  near(rows.current4.frame[i]/base.frame[i],1,.002);
+  assert.ok(base.quadratic[i]<base.frame[i]);
+}
+console.log("Coupled solid equilibrium, reciprocity, pitch, modal and transfer checks passed");
