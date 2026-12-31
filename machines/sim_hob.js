@@ -7,6 +7,14 @@ const SimHob=((Gear,frame)=>{
   // Project the complete platter cylinder into YZ. C spin cannot enlarge it.
   // Separating axes give conservative lower bounds ignoring lateral X separation.
   // 'spread' bounds the whole linear feed from its midpoint in one test.
+  const projection=Object.freeze({lift:76, rail:760, lower:649, upper:861});
+  function headBounds(lift=0){
+    const g=frame.guides.z, bottom=g.ends[0]+lift;
+    const end=lift===projection.lift?bottom+projection.rail:g.ends[1]+lift;
+    // Retain a 115 mm collar envelope around the 104 mm cylindrical housing.
+    return {rail:[g.base,g.base+16,bottom,end], ram:[g.front,g.base,bottom,end+4],
+      flange:[-82,62,148+lift,bottom],nose:[-57.5,57.5,143.8,bottom],shaft:[-23,23,120,144]};
+  }
   function platterGaps(a,y,z,spread=0,radius=frame.tilt.table,lift=0){
     const s=Math.sin(-a*rad), c=Math.cos(-a*rad), pivot=25;
     const axes=[[1,0],[0,1],[c,s],[-s,c]];
@@ -17,11 +25,7 @@ const SimHob=((Gear,frame)=>{
         return Math.abs(d)-plate-(Math.abs(u)*(rear-front)+Math.abs(v)*(high-low))/2;
       }));
     }
-    const g=frame.guides.z;
-    // Concept only when lift > 0. Keep the bearing pack at the gauge end.
-    const bottom=g.ends[0]+lift, top=g.ends[1]+lift;
-    return {rail:gap(g.base,g.base+16,bottom,top),ram:gap(g.front,g.base,bottom,top),
-      flange:gap(-82,62,148+lift,bottom),nose:gap(-57.5,57.5,144,bottom),shaft:gap(-23,23,120,144)};
+    return Object.fromEntries(Object.entries(headBounds(lift)).map(([name,b])=>[name,gap(...b)]));
   }
   function strokeGaps(j,height=fixture.height+2,radius=frame.tilt.table,lift=0){
     const offset=height-25;
@@ -334,7 +338,7 @@ const SimHob=((Gear,frame)=>{
     dialog.onclose=dispose;
     draw();play.click();
   }
-  return {study,state,open,program,report,demo,mandrelGeometry,fixture,clearance,platterGaps,strokeGaps};
+  return {study,state,open,program,report,demo,mandrelGeometry,fixture,projection,headBounds,clearance,platterGaps,strokeGaps};
 })(typeof SimGear!=="undefined"?SimGear:require("./sim_gear.js"),
    typeof Frame!=="undefined"?Frame:require("./sim_frame.js"));
 if(typeof module!=="undefined")module.exports=SimHob;

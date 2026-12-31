@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Projecting cartridge option. Indexed 120 mm static cross-check in mm, N, µm."""
+from pathlib import Path
+import argparse
+import json
+import sys
+
+
+def factors():
+    # TPI 120, YRTC120-XL. Cap axial stiffness to avoid overestimating tilt
+    # with a uniform layer. 18,200 Nm/mrad = 18.2e6 Nm/rad.
+    normal = min(5800, 18.2e6 / ((105**2 + 60**2)/4))
+    return normal/1500, 3640/400
+
+
+def quadratic(case):
+    import ngsolve as ng
+    import mill_structure as ms
+    from mill_clamp_study import study
+
+    def support(parts, layers):
+        if case.endswith("xl"):
+            body, axis, travel, rates, drive = layers["c"]
+            layers["c"] = body, axis, travel, tuple(r*k for r,k in zip(rates,factors())), drive
+
+    cfg = dict(ms.DESIGN, projecting=case.startswith("nose"), indexed=True)
+    ng.SetNumThreads(4)
+    with ng.TaskManager():
+        r = ms.solve(cfg, size=42, quiet=True, study_support=support, static_study=study)
+    Path("build").mkdir(exist_ok=True)
+    Path(f"build/fork_{case}.json").write_text(json.dumps(r,indent=2))
+
+
+def spindle_cases():
+    import contextlib
+    import io
+    import math
+    import numpy as np
+    sys.path.insert(0,str(Path(__file__).resolve().parent/"spindle"))
+    import c4_lock as lock
+    with contextlib.redirect_stdout(io.StringIO()):
+        lock.shaft()
+    s, layout = lock.sh, lock.beam.L
+    result = {}
+    original = layout.front[:]
+    try:
+        for name,angle,pair,rpm in [("ACE",25,173,36000),("CE",15,73,40000)]:
+            for spacing in (2,0):
+                layout.front[:] = [lock.p.seat+6.5+(13+spacing)*i for i in range(4)]
+                s.rows[:4] = layout.front
+                with lock.beam.installed(1):
+                    s.kr[:4] = pair*s.d.hybrid/(4*math.tan(math.radians(angle))**2)
+                    s.d.ka = 2*pair*s.d.hybrid
+                    y,ka,_ = s.stat(s.fe((0,0,0,0)))
+                    result[name+str(spacing)] = dict(side=float(1/y[0]),along=float(ka),
+                        oilAir=round(.53*rpm),centres=layout.front[:])
+    finally:
+        layout.front[:] = s.rows[:4] = original
+    ref = json.loads(Path("machines/trunnion_results.json").read_text())["psc40"]
+    for axis in ("side","along"):
+        np.testing.assert_allclose(result["ACE2"][axis],ref[axis],rtol=1e-5)
+    return result
+
+
+def publish():
+    from mill_coupled_report import quadratic
+    import numpy as np
+    web = Path("machines")
+    ref = json.loads((web/"trunnion_results.json").read_text())
+    shaft = spindle_cases()
+    rows = []
+    for case,title in [("stock","Current"),("nose","Projecting"),("stockxl","Current + XL"),("nosexl","Projecting + XL")]:
+        frame = ref["clamped"]["120"] if case=="stock" else quadratic(case)
+        def combined(name):
+            s = shaft[name]
+            return 1/(1/np.array(frame)+1/np.array([s["side"],s["side"],s["along"]]))
+        print(case, np.round(frame,3), "ACE", np.round(combined("ACE2"),3), "CE", np.round(combined("CE2"),3))
+        def pair(values):
+            return " / ".join(f"{v:.2f}" for v in values[:2])
+        rows.append(f"<tr><td>{title}</td><td>{pair(combined('ACE2'))}</td><td>{pair(combined('CE2'))}</td></tr>")
+    gpu = []
+    for file in ["mounted/current2","nose/current2","nose/yrtc2"]:
+        r = json.loads(Path(f"build/coupled/{file}.json").read_text())
+        assert r["pitch"]==2 and r["cells"]==33072 and r["residual"]<1e-5
+        assert r["extensionResidual"]<1e-7 and r["returnResidual"]<1e-5
+        if file.endswith("current2"):
+            assert r["directError"]<1e-6
+        gpu.append(pair(r["withShaft"]))
+        print(file, gpu[-1],r["residual"],r["hz"][:2])
+    body = """
+      <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
+      <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
+        <thead><tr><th>Ram + C</th><th>25° ACE</th><th>15° CE</th></tr></thead>
+        <tbody>""" + "\n".join(rows) + """</tbody>
+      </table>
+      <p>Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates """+gpu[0]+" current, "+gpu[1]+" projecting and "+gpu[2]+""" projecting with XL, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      """
+    for name in ("frame.html","sim.html"):
+        page=web/name
+        start,end="<!-- nose-results -->","<!-- /nose-results -->"
+        text=page.read_text(encoding="utf8")
+        assert text.count(start)==text.count(end)==1
+        page.write_text(text.split(start)[0]+start+body+end+text.split(end)[1], encoding="utf8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case",choices=["nose","nosexl","stockxl","shaft","report"])
+    case = parser.parse_args().case
+    if case == "report":
+        publish()
+    elif case == "shaft":
+        print(spindle_cases())
+    else:
+        quadratic(case)

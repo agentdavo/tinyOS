@@ -72,6 +72,46 @@ def review():
     (B/"spindle_mount.json").write_text(json.dumps(result,indent=2))
     print(result)
 
+def projecting():
+    """C4 envelope with nominal race seats and a lock keep-out."""
+    d = dict(ms.DESIGN,projecting=True)
+    shop = p.Shop(joints=True)
+    p.ram(shop,d)
+    import mill_joints
+    plates = [q for q in shop.pieces if q.kind=="plate"]
+    mill_joints.join(plates,p.seats(d),locating=True)
+    for a,b in combinations(plates,2):
+        assert (a.solid*b.solid).mass<.001,(a.name,b.name)
+    wall = p.welded(plates,"ram")
+    assert len(wall.solids)==1
+    def ann(ro,ri,a,b):
+        return cylinder((0,0),ro,a,b)-cylinder((0,0),ri,a-1,b+1)
+    # Separate the lock reserve, bearing pack, clamping space, motor envelope.
+    rings = [ann(42.5,30,168.4+15*i,181.4+15*i) for i in range(4)]
+    lock = ann(57.5,23,144,156)
+    barrel = ann(52,42.5,156,232)
+    flange = p.box(-80,-82,232,80,62,242)-cylinder((0,0),42.5,231,243)
+    motor = ann(53,47.5,242,395)
+    screws = []
+    for xy in bolt:
+        flange -= cylinder(xy,4.5,231,243)
+        screws.append(cylinder(xy,6.5,224,232)+cylinder(xy,4,232,262))
+    package = [wall,lock,barrel,flange,motor,*rings,*screws]
+    for a,b in combinations(package,2):
+        assert (a*b).mass<.001
+    for xy in bolt:
+        tool = cylinder(xy,8,60,224)
+        assert all((tool*q).mass<.001 for q in package)
+    for sweep in (cylinder((0,0),53,241,430),p.box(38.5,-9,241,54,9,447),
+                  cylinder((0,0),52,241,493),cylinder((0,0),15,241,521)):
+        assert (wall*sweep).mass<.001
+    path = B/"projecting_envelope.step"
+    Compound(package).WriteStep(str(path))
+    assert len(OCCGeometry(str(path)).shape.solids)==len(package)
+    print("Trial ram, mounting and insertion envelopes clear. STEP",path)
+
+
 if __name__=="__main__":
     B.mkdir(exist_ok=True)
     review()
+    projecting()

@@ -603,14 +603,33 @@
   $("gapFixture").setAttribute("d", "M"+(-r)+" 0V"+shoulder+"H"+(-neck)+"V"+fixture.height+
     "H"+neck+"V"+shoulder+"H"+r+"V0Z");
   $("gapBlank").setAttribute("y",fixture.height);
+  function drawGapHead() {
+    const lift=$("gapDesign").value==="projecting"?SimHob.projection.lift:0;
+    const b=SimHob.headBounds(lift);
+    const rect=([l,r,b,t],color)=>`<rect x="${l}" y="${b}" width="${r-l}" height="${t-b}" fill="${color}"/>`;
+    const rows=[0,1,2,3].map(i=>[-1,1].map(s=>rect([36.25*s-6.25,36.25*s+6.25,
+      168.4+15*i,181.4+15*i],"#8ce1bd")).join("")).join("");
+    $("gapHousing").innerHTML=rect(b.ram,"#87949e")+rect(b.rail,"#d86626")+
+      rect(b.flange,"#51606d")+rect(b.nose,"#3a4852")+rect(b.shaft,"#3a4852")+
+      rect([-52,52,154,230],"#3a4852")+rows;
+  }
+  $("gapDesign").addEventListener("change",drawGapHead);
+  drawGapHead();
+
   function showTilt(s, now) {
     if (mill.block.hobbing) {
       const a=s.pos_a/1e4, y=s.pos_y/1e4, z=s.pos_z/1e4;
       $("gapHead").setAttribute("transform","translate("+y+" "+z+")");
       $("gapTable").setAttribute("transform","rotate("+(-a)+" 0 25)");
-      const g=SimHob.platterGaps(a,y,z);
+      const stock=SimHob.platterGaps(a,y,z);
+      const trial=SimHob.platterGaps(a,y,z,0,170,SimHob.projection.lift);
+      const g=$("gapDesign").value==="projecting"?trial:stock;
       const bound=v=>v>0?"≥ "+(Math.floor(v*10)/10).toFixed(1)+" mm":"check overlap";
-      text($("gapReadout"),"A "+a.toFixed(2)+"° · platter to rail "+bound(g.rail)+
+      text($("gapCompare"),"Closest feature now, current "+bound(Math.min(...Object.values(stock)))+
+        " / trial "+bound(Math.min(...Object.values(trial))));
+      const close=Math.min(...Object.values(g))<5;
+      $("gapReadout").style.color=close?"#b44020":"";
+      text($("gapReadout"),(close?"Below 5 mm bound / ":"")+"A "+a.toFixed(2)+"° · platter to rail "+bound(g.rail)+
         " · ram "+bound(g.ram)+" · nose / flange "+bound(Math.min(g.flange,g.nose,g.shaft)));
     }
     const preview = $("aClamp");

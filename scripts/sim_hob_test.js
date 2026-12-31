@@ -52,3 +52,24 @@ for(const helix of [false,true]){
   }
   console.log({helix,tilt:j.tilt,time:j.minutes,force:j.force,torque:j.torque,height:j.minimumHeight});
 }
+
+// Complete 38 mm feed at the square setup, then the actual demo angles.
+const lift=Hob.projection.lift;
+assert.deepEqual(Hob.headBounds(lift).rail,[62,78,242,1002]);
+for(const [rise,rail,minimum] of [[0,19,19],[lift,52,35]]){
+  const g=Hob.platterGaps(-90,-91,5,19,170,rise);
+  assert(Math.abs(g.rail-rail)<1e-6 && Math.abs(Math.min(...Object.values(g))-minimum)<1e-6);
+}
+for(const helix of [false,true]){
+  const j=Hob.study(helix,MATERIAL.steel,Hob.demo);
+  const g=Hob.strokeGaps(j,116,170,lift);
+  assert(Math.floor(g.rail*100)===(helix?4689:5647));
+  assert(Math.floor(Math.min(...Object.values(g))*100)===(helix?2908:4412));
+}
+// A clearance claim for all positions would be false. At X=-64 the right
+// rail contains (0,0,199) for Y=-70, Z=-44. The same point is in the platter.
+const theta=108*Math.PI/180;
+assert(Math.abs(174*Math.sin(theta))<170);
+assert(174*Math.cos(theta)<-25 && 174*Math.cos(theta)>-55);
+assert(Hob.platterGaps(-108,-70,-44,0,170,lift).rail<0);
+assert.equal(Hob.platterGaps(-90,-30,-44,0,170,lift).rail,3);

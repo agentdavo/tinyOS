@@ -22,12 +22,18 @@ async function check(helix){
   assert.equal(blank.under.geometry.boundingBox.max.z,Hob.fixture.height);
   assert.equal(blank.top-blank.width,Hob.fixture.height);
   let gap=Infinity;
+  const minima={};
   assert(os.loadProgram(nc));os.start();
   let feeds=0,s,active=false;
   for(let ms=0;ms<510000;ms+=40){
     os.step(40);s=os.state();
     assert(!s.changer_crash && s.program_state!==7,os.faultText()+" line "+s.program_line);
     const clear=Hob.platterGaps(s.pos_a/1e4,s.pos_y/1e4,s.pos_z/1e4);
+    const trial=Hob.platterGaps(s.pos_a/1e4,s.pos_y/1e4,s.pos_z/1e4,0,170,Hob.projection.lift);
+    for(const [key,value] of Object.entries({...trial,stockRail:clear.rail})){
+      minima[key]=Math.min(minima[key]??Infinity,value);
+      assert(value>=5,JSON.stringify({kind,key,value,ms}));
+    }
     gap=Math.min(gap,...Object.values(clear));
     assert(gap>=5,JSON.stringify({kind,ms,clear,a:s.pos_a,y:s.pos_y,z:s.pos_z}));
     const bad=mill.run(s);
@@ -46,6 +52,7 @@ async function check(helix){
   assert(blank.pos.array.every(Number.isFinite));
   assert.equal(Math.abs(blank.phase[0]-blank.phase.at(-1))>0,helix);
   assert(Math.abs(blank.removed/job.volume-1)<.05);
+  console.log(kind,"trial and reference (mm)",minima);
   console.log(kind,"min projected gap",gap,"mm, finished",s.time_ms,blank.removed,"mm3",s.gear_phase_nm,"nm");
 }
 (async()=>{for(const h of [false,true])await check(h)})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -79,6 +79,7 @@ def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
     term('loss',mesh.MaterialCF({n:loss(n) for n in tags})*energy(u,v))
     eu,ev=strain(u),strain(v)
     for name,tag,terms in [('x','X slides',[5]),('y','Y slides',[3]),('c','C bearing',range(6)),
+                           ('radial','C bearing',[3,4,5]),
                            ('z','Z slides',[0,1,2,4,5])]:
         mask=mesh.MaterialCF({n:float(group(n)==tag) for n in tags})
         term(name,mask*sum(C[i]*eu[i]*ev[i] for i in terms))
@@ -88,9 +89,9 @@ def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("states",nargs="+",choices=["mounted","free"])
+    parser.add_argument("states",nargs="+",choices=["mounted","free","nose"])
     ng.SetNumThreads(4)
     with ng.TaskManager():
         for state in parser.parse_args().states:
-            ms.solve(dict(ms.DESIGN,indexed=state=="mounted"),size=48,quiet=True,
+            ms.solve(dict(ms.DESIGN,indexed=state!="free",projecting=state=="nose"),size=48,quiet=True,
                      study_support=cut,assembly=export)

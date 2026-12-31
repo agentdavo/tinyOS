@@ -173,6 +173,12 @@ def build(d, bare=False):
         spindle = (rod("z",(0,0),52,163,430)-rod("z",(0,0),42.5,180,431)
                    +box(-80,-82,156,80,62,164)+rod("z",(0,0),50,144,157)
                    +rod("z",(0,0),23,120,144))
+    lift = 76 if d.get("projecting") else 0
+    if lift:
+        # 104 OD housing, 85 OD races. Shaft compliance enters separately.
+        # Continue the annular wall through the flange with no solid bulkhead.
+        spindle = (rod("z",(0,0),52,144,430)+box(-80,-82,232,80,62,240)
+                   -rod("z",(0,0),42.5,168.4,431)+rod("z",(0,0),23,120,144))
     heavy = (sum(q.kg() for q in mill_spindle.pieces()) + 0.9) / spindle.mass * 1e-3       # with a tool, t/mm3
     housing = rod("z", (0, 0), plates.C_R, -d["depth"] + d["floor"] + PIVOT, -32)
     made["cradle"] += housing
@@ -200,7 +206,7 @@ def build(d, bare=False):
         # distributing its load over two guide patches on that side.
         drive["y"] = 1/(1/drive["y"] + d["ear_um"]/1000)
         for i,xy in enumerate(plates.FLANGE_BOLTS):
-            layers[f"mount{i}"]=(rod("z",xy,9,164,166),"z",None,
+            layers[f"mount{i}"]=(rod("z",xy,9,164+lift,166+lift),"z",None,
                                  (d["mount_normal"],d["mount_shear"]),0)
     X_BLOCK, Y_BLOCK, Z_BLOCK = (GUIDES[d[k]][i] for i, k in enumerate(("xguide", "yguide", "guide")))
     for s in (-1, 1):

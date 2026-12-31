@@ -198,6 +198,15 @@ def solve(root,h,trial,check):
     K0,M0,L0=map(read,['K','M','loss'])
     keys=['x','y','z','c']
     changes={k:read(k) for k in keys}
+    if trial=='yrtc':
+        if not (root/"radial.npz").exists():
+            raise FileNotFoundError(f"Re-export {root.name} with mill_coupled_parent.py for the split C layer")
+        from mill_nose import factors
+        axial,radial=factors()
+        change=changes['c']*(axial-1)+read('radial')*(radial-axial)
+        K0+=change
+        L0+=.03*change
+        changes['c']+=change
     if trial in ('supports','drives','bearing'):
         if trial=='bearing':
             scales=dict(x=1.,y=1.,z=1.,c=4.)
@@ -295,12 +304,12 @@ def solve(root,h,trial,check):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage',choices=['prepare','solve'])
-    parser.add_argument('pose',choices=['mounted','free'])
+    parser.add_argument('pose',choices=['mounted','free','nose'])
     parser.add_argument('h',type=int,choices=[4,2])
-    parser.add_argument('--trial',choices=['current','supports','local','drives','bearing'],default='current')
+    parser.add_argument('--trial',choices=['current','supports','local','drives','bearing','yrtc'],default='current')
     parser.add_argument('--check',action='store_true')
     args=parser.parse_args()
-    if args.trial!='current' and (args.pose!='mounted' or args.h!=2):
+    if args.trial!='current' and (args.pose=='free' or args.h!=2):
         parser.error('Support comparisons use the 2 mm indexed case')
     if args.stage=='prepare':
         prepare(ROOT/args.pose,args.h)

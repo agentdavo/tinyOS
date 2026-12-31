@@ -140,42 +140,56 @@
     <p>Two Ø100 front ports and four Ø68 side ports sit above the ram diaphragms. Allow for flush service covers. The gantry retains its Ø60 rib holes.</p>
     <p><a href="?show=mandrel">Stepped hobbing mandrel</a> · <a href="cad/mandrel.step">Fixture STEP</a> · <a href="sim.html#demo=hob&amp;view=hob&amp;run=1&amp;speed=10">Run spur demo</a>. The Ø40 × 64 mm foot carries an Ø22 × 50 mm nose beneath a 4 mm blank. Centring and retention remain open.</p>
     <details id="rail-study"><summary>Platter clearance and projecting bearing housing</summary>
-      <svg viewBox="0 0 466 253" role="img" aria-label="Side sections at the same gauge line. On the right the square ram ends 64 mm higher and the four front bearings project below it." style="display:block;width:100%;background:#edf2f3;margin-top:8px">
+      <svg viewBox="0 0 466 253" role="img" aria-label="Side sections at the same gauge line. On the right the square ram ends 76 mm higher and the four front bearings project below it." style="display:block;width:100%;background:#edf2f3;margin-top:8px">
         <defs>
           <g id="bearingPair" fill="#cce6dd" stroke="#216659" stroke-width="1">
             <rect x="-42.5" width="12.5" height="13"/><rect x="30" width="12.5" height="13"/>
             <circle cx="-36.25" cy="6.5" r="4.3"/><circle cx="36.25" cy="6.5" r="4.3"/>
           </g>
           <g id="roundPack">
-            <path fill="#506575" d="M-53 50H53V172H57.5V194H23V218H-23V194H-57.5V172H-53Z"/>
+            <path fill="#506575" d="M-52 50H52V182H57.5V194H23V218H-23V194H-57.5V182H-52Z"/>
             <rect x="-30" y="102" width="60" height="86" fill="#b7c7d1"/>
-            <use href="#bearingPair" y="120"/><use href="#bearingPair" y="133"/>
-            <use href="#bearingPair" y="146"/><use href="#bearingPair" y="159"/>
+            <use href="#bearingPair" y="111.6"/><use href="#bearingPair" y="126.6"/>
+            <use href="#bearingPair" y="141.6"/><use href="#bearingPair" y="156.6"/>
             <path d="M0 43V224" fill="none" stroke="#223445" stroke-dasharray="6 3"/>
           </g>
         </defs>
         <g fill="#18354a" font-size="14" text-anchor="middle">
           <text x="117" y="22">Current mount</text><text x="350" y="22">Raised mount study</text>
-          <text x="117" y="40">46 mm to face</text><text x="350" y="40">110 mm to face</text>
+          <text x="117" y="40">46 mm to face</text><text x="350" y="40">122 mm to face</text>
           <text x="233" y="242">C4 gauge line · bearings in green · Z rails in orange</text>
         </g>
         <g fill="#8798a2">
-          <path d="M13 50H179V172H13Z M246 50H412V108H246Z"/>
-          <path fill="#cc6129" d="M179 50H195V172H179Z M412 50H428V108H412Z"/>
-          <path fill="#344856" d="M35 172H179V182H35Z M268 108H412V118H268Z"/>
+          <path d="M13 50H179V172H13Z M246 50H412V96H246Z"/>
+          <path fill="#cc6129" d="M179 50H195V172H179Z M412 50H428V96H412Z"/>
+          <path fill="#344856" d="M35 172H179V182H35Z M268 96H412V106H268Z"/>
         </g>
         <use href="#roundPack" x="117"/><use href="#roundPack" x="350"/>
         <path d="M12 218H454" stroke="#355466" stroke-dasharray="4 3"/>
       </svg>
-      <p>Minimum projected separation over the 6° helical stroke at A −93.45°. Dimensions in mm. The projection ignores X separation and includes the full platter rim.</p>
-      <table><thead><tr><th>Platter / work centre</th><th>Rail</th><th>Closest head feature</th></tr></thead><tbody>
-        <tr><td>Ø340 / 100 · prior</td><td>Overlap</td><td>Rail</td></tr>
-        <tr><td><strong>Ø340 / 116 · fitted</strong></td><td>8.58</td><td>Rail · 8.58</td></tr>
-        <tr><td>Ø250 / 100 · study</td><td>16.03</td><td>Flange · 11.32</td></tr>
-        <tr><td>Ø340 / 100 · raised 64</td><td>34.92</td><td>Round housing · 13.11</td></tr>
+      <p>Same C4 gauge line and 340 mm platter. The trial carries four 60 × 85 × 13 mm bearings in a 104 mm barrel, with 2 mm spacers. The pack ends 15.6 mm below the square ram. The flange moves up 76 mm. The guide rows move from 288 to 212 mm apart.</p>
+      <h3>Head clearance over the full 38 mm feed</h3>
+      <p>Conservative YZ bounds in mm, work centre 116 mm above the platter. Each pair shows the rail / closest head feature.</p>
+      <table><thead><tr><th>T18 setup</th><th>Current</th><th>Projecting</th></tr></thead><tbody>
+        <tr><td>Spur · A −87.45°</td><td>25.56 / 25.56</td><td>56.47 / 44.12</td></tr>
+        <tr><td>Square · A −90°</td><td>19 / 19</td><td>52 / 35</td></tr>
+        <tr><td>Helical · A −93.45°</td><td>8.58 / 8.58</td><td>46.89 / 29.08</td></tr>
       </tbody></table>
-      <p>The last case keeps the four Ø85 bearings at Z166–218, inside a round Ø115 envelope, and raises the square ram and mounting face to Z230. At 1 kN with 120 mm tool reach the joint moment rises from 166 to 230 N·m. The raised rails would reach Z1376 at full retraction, 26 mm beyond the current roof. This concept needs a new saddle, enclosure and flange check.</p>
-      <p>These bounds cover the platter against the head only. Check clamps, tools, workholding and guards separately. The table must index with the head clear.</p>
+      <p>At A −90° and Z −44, the raised rail has only 3 mm guaranteed vertically. Index with the head retracted. These bounds exclude tools, clamps, hoses and guards. <a href="sim.html#demo=hob_helix&amp;view=hob&amp;run=1&amp;speed=10">Compare sections during the helical demo</a></p>
+      <h3>Stiffness at 120 mm</h3>
+      <!-- nose-results -->
+      <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
+      <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
+        <thead><tr><th>Ram + C</th><th>25° ACE</th><th>15° CE</th></tr></thead>
+        <tbody><tr><td>Current</td><td>13.59 / 14.77</td><td>13.80 / 15.01</td></tr>
+<tr><td>Projecting</td><td>10.80 / 10.77</td><td>10.92 / 10.90</td></tr>
+<tr><td>Current + XL</td><td>14.64 / 16.03</td><td>14.88 / 16.31</td></tr>
+<tr><td>Projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
+      </table>
+      <p>Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 15.77 / 16.52 current, 12.74 / 12.53 projecting and 13.64 / 13.40 projecting with XL, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <!-- /nose-results -->
+      <p>Trial only. <a href="cad/projecting_envelope.step">Download the ram and housing envelope (STEP)</a>. Four SPS20LR blocks, 760 mm rails, 370 mm travel, 5.75 mm minimum end reserve and 18 mm nominal roof reserve. Bench assembly requires two inboard spacer lugs and four reliefs in the tie. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/NOSE.md">Review the fits, access and solver checks</a>.</p>
     </details>
     <p><a href="assembly.html#coupled">Coupled voxel results</a> &middot; <a href="assembly.html#ram">Compare ram steel</a> · <a href="voxel.html?part=ram-mounted&amp;pitch=2">Current ram at 2 mm pitch</a> · <a href="voxel.html?part=bed-fork-bay&amp;pitch=2">Seat detail</a></p>
     <p><a href="assembly.html">Earlier dynamics</a> &middot; <a href="interfaces.html">Spindle and Y mounts</a> &middot; <a href="bed_modes.html">R15 bed dynamics</a> &middot; <a href="voxel.html?part=coupon">Compare fills</a></p>
