@@ -277,6 +277,14 @@ bool Store::open_selected(size_t channel) noexcept {
     return true;
 }
 
+bool Store::selected_preview(size_t channel, Preview& out) const noexcept {
+    kernel::core::ScopedLock lock(lock_);
+    const auto* entry = selected_program(channel);
+    if (!entry) return false;
+    out = entry->preview;
+    return true;
+}
+
 bool Store::rebuild_preview(size_t idx) noexcept {
     if (idx >= count_) return false;
     kernel::core::ScopedLock lock(lock_);

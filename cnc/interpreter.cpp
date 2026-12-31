@@ -4490,25 +4490,26 @@ int run_cnc_sim_selftest(kernel::hal::UARTDriverOps* uart) noexcept {
             "G2 X20 Y20 I0 J10\n"
             "G83 X10 Y10 Z-5 R2 Q3\n"
             "G80\n";
-        (void)programs::g_store.write_program(slot_name, kProgPrev);
-        const auto* prev_entry = programs::g_store.selected_program(0);
+        // The UI can rebuild the preview in place. Inspect a single generation
+        // under the store lock and keep the point array off the kernel stack.
+        static programs::Preview preview{};
+        const bool wrote = programs::g_store.write_program(slot_name, kProgPrev);
+        const bool copied = wrote && programs::g_store.selected_preview(0, preview);
         bool saw_rapid = false, saw_linear = false, saw_arc = false;
-        if (prev_entry) {
-            for (size_t i = 0; i < prev_entry->preview.point_count; ++i) {
-                const uint8_t m = prev_entry->preview.point_modes[i];
+        if (copied) {
+            for (size_t i = 0; i < preview.point_count; ++i) {
+                const uint8_t m = preview.point_modes[i];
                 if (m == programs::PREVIEW_MODE_RAPID)  saw_rapid = true;
                 if (m == programs::PREVIEW_MODE_LINEAR) saw_linear = true;
                 if (m == programs::PREVIEW_MODE_ARC)    saw_arc = true;
             }
         }
-        check("preview_wcs_and_modes",
-              prev_entry && prev_entry->preview.valid &&
-              absf(prev_entry->preview.work_offset_mm.x - 10.0f) < 1e-2f &&
-              prev_entry->preview.max.x >= 29.9f &&
-              saw_rapid && saw_linear && saw_arc &&
-              prev_entry->preview.rapid_length_mm > 0.0f &&
-              prev_entry->preview.cut_length_mm > 0.0f &&
-              prev_entry->preview.estimated_time_s > 0.0f);
+        check("preview_written_and_valid", copied && preview.valid);
+        check("preview_wcs_and_modes", copied &&
+              absf(preview.work_offset_mm.x - 10.0f) < 1e-2f &&
+              preview.max.x >= 29.9f && saw_rapid && saw_linear && saw_arc);
+        check("preview_lengths_and_time", copied && preview.rapid_length_mm > 0.0f &&
+              preview.cut_length_mm > 0.0f && preview.estimated_time_s > 0.0f);
 
         // Restore offsets, program slot, and zero axes cleanly.
         (void)offsets::g_service.set_work_axis(0, 0, orig_g54.axis[0]);

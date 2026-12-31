@@ -114,7 +114,7 @@ jobs:
       - name: Run the kernel self-test suite (test all)
         run: |
           bash scripts/qemu_run.sh riscv64 180 "test all" > test_all.log 2>&1 || true
-          grep -a -E "=> (PASSED|FAILED)|: PASSED|: FAILED|Tests completed" test_all.log || true
+          grep -a -E "\[FAIL\]|diag |=> (PASSED|FAILED)|: PASSED|: FAILED|Tests completed" test_all.log || true
           summary=$(grep -a -oE "Tests completed: [0-9]+, [0-9]+ failed" test_all.log | tail -1 || true)
           if [ -z "$summary" ]; then
               echo "::error::test all produced no summary (hang or crash?)"

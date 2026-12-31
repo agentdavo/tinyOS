@@ -85,6 +85,7 @@ public:
     bool open_selected() noexcept;
     bool open_selected(size_t channel) noexcept;
     bool rebuild_preview(size_t idx) noexcept;
+    bool selected_preview(size_t channel, Preview& out) const noexcept;
     size_t channel_count() const noexcept { return MAX_CHANNELS; }
     const ChannelProgramState& channel_state(size_t channel) const noexcept { return channels_[channel]; }
 
