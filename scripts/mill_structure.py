@@ -785,7 +785,7 @@ def write_page(d, r, name):
             flat = [[round(u, 2), round(v, 2)] for u, v in p.flat]
             cut = p.kind in ("plate", "sheet")
             lines[key] = {"id": f"{CODES[p.part]}{count[p.part]:02d}", "part": p.part, "name": p.name, "kind": p.kind, "t": p.t, "size": [round(q, 1) for q in p.size()],
-                          "kg": round(p.kg(), 2) if p.kind != "bought" else None, "stock": p.stock, "note": p.note, "n": 0,
+                          "kg": round(p.kg(), 2) if p.kind != "bought" or p.unit_mass is not None else None, "stock": p.stock, "note": p.note, "n": 0,
                           "flat": flat if cut else [], "holes": [[round(q, 2) for q in h] for h in p.holes] if cut else [],
                           "slots": [[[round(u, 2), round(v, 2)] for u, v in s] for s in p.slots],
                           "mark": mill_joints.mark(p, f"{CODES[p.part]}{count[p.part]:02d}") if p.kind == "plate" else None, "folds": [[round(a, 1), b] for a, b in p.folds]}

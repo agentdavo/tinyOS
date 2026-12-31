@@ -2,30 +2,55 @@
 
 > [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · Current stiffness includes spindle mount pads and Y ear compliance. Earlier numerical tables below use the older bonded housing.
 
-Historical drive study for the 340 mm table. The [current 260 mm face](FITS.md#fixture-and-scale) retains the A drive. Read the [bearing, fit and assembly review](FITS.md) and [Z screw access sequence](Z_ACCESS.md) first. Open the [section through both bearing carriers](a_section.svg) to identify the disc, yoke, pulley and bearing envelopes. Use [the assembly](frame.html?show=trunnion) to inspect the parts and [the simulator](sim.html#view=a) to vary cut force, speed and friction. [STEP](cad/trunnion.step) is a packaging model. The assembly is **not released for manufacture or powered motion**.
+The [260 mm face](FITS.md#fixture-and-scale) tilts on twin inboard motor drives. [Explode the A drive](frame.html?show=trunnion&apart=68#tilt) to see both bearing sets. Read the [bearing, fit and assembly review](FITS.md) and [Z screw access sequence](Z_ACCESS.md) first. Open the [section through both bearing carriers](a_section.svg) to identify the disc, yoke, pulley and bearing envelopes. Use [the assembly](frame.html?show=trunnion) to inspect the parts and [the simulator](sim.html#view=a) to vary cut force, speed and friction. [STEP](cad/trunnion.step) is a packaging model. The assembly is **not released for manufacture or powered motion**.
 
-## Choice of drive
+## Inboard A drive
 
-Use a motor at each end, especially if the table must move under gravity. One motor on the proposed belt gives 75.3 N·m at rest and 68.2 at 100 rpm. The unloaded gravity allowance is 71 N·m, rounded above the 69 N·m uniform-steel CAD estimate. A 20 kg fixture and part with a centre of gravity 100 mm off axis can add 19.62 N·m in the adverse direction. Balancing the cradle and shortening the load arm are worth more than a larger motor for continuous cutting.
+Both [Tecnotion QTR-A-160-34Z motors](https://www.tecnotion.com/wp-content/uploads/2025/11/QTR160_Specsheet_EN_2.4.pdf#page=1) sit between the bed and the 18T pinions. The Ø180 liquid jackets run from |X| 393 to 437 mm, 5 mm outside the side skins. Each Ø25 spindle carries the rotor cup and pinion between a rear motor lid and an outboard brake and feedback allowance. The two 6205-size bearings straddle each pinion. The overall drive width drops from 1,846 to **1,140 mm** including two Ø122 × 54 reserves. Add service space for guards, fittings, plugs, hoses and axial withdrawal. The machine enclosure has its own envelope.
 
-The [Teknic D1003A fan curve](https://teknic.com/model-info/CPM-IPHP-D1003A-RLNB_Fan/?model_voltage=230VAC1ph) is the reference for sizing at 230 V single phase with forced cooling. Each motor needs its own drive. [ClearPath IP](https://teknic.com/products/clearpath-brushless-dc-servo-motors/ethernet-ip-servo/) speaks EtherNet/IP. Do not order this model for direct connection to the machine's EtherCAT line. Specify two EtherCAT servos meeting the curve, rotor inertia and duty below, with verified drive support for coupled axes, suitable power supplies, regeneration and independent holding provision. Recheck the final motor drawing, speed range and thermal derating.
+| 100 rpm at A, 600 rpm at each motor | N·m at A |
+|---|---:|
+| Rated continuous, 15.3 per motor, 55/45 split | 156.89 |
+| Continuous allowing 20% derating | 125.52 |
+| 300 N cut at 95 mm, gravity and drag | 122.72 |
+| Same case accelerating at 1,500°/s² | 181.27 |
+| Short peak at 90% of 21.4 per motor | 197.50 |
 
-| Table rpm | Motor rpm | Continuous per motor | Two belts at 94% | Usable at 55/45 sharing |
-|---:|---:|---:|---:|---:|
-| 0 | 0 | 13.35 N·m | 150.6 N·m | 136.9 N·m |
-| 100 | 600 | 12.09 N·m | 136.4 N·m | 124.0 N·m |
+Use 6 × 0.94 / 0.55 to convert the more heavily loaded motor's torque to total output. At 300 N that motor supplies 11.97 N·m or about 12.9 A RMS at 0.93 N·m/A. The model budgets 71 N·m for the tilting assembly (CAD about 67.5), 19.62 for 20 kg at 100 mm and 3.6 drag including 0.6 for extra bearings. Just **2.80 N·m remains** at 80% rating. A 75% rating, 60/40 split or 500 N cut fails that conservative moving case. Index and clamp for heavy milling. Acceleration uses 1.55 kg·m² assembly, 0.345 payload allowance and 0.341 reflected drive inertia including both rotors, cups, shafts and wheels. Add actual brake inertia, friction, belt inertia and speed losses when available. Peak torque is transient with a 6 K/s catalogue heating condition. Repeating it requires a measured duty cycle.
 
-- Output torque is motor torque × 6 × 0.94 for each side. The 55% side sets the limit. The quoted 32.85 N·m peak per motor gives about 371 N·m combined before transmission limits. No belt, hub or drive duty approval is implied. The simulator uses 240 N·m as a provisional short-duration **display scale**, with one virtual output and a separate holding brake. It does not simulate a second EtherCAT slave, torque sharing faults or mechanical slip.
-- Use 1.55 kg·m² for a sensitivity check pending actual mass properties. This adds 0.11 to the former 1.44 estimate for the reinforced floor and uncertain C stack. Add 0.345 for a thin 20 kg disc of radius 170 mm with 100 mm offset. At 1,500°/s² and 3 N·m drag, worst gravity gives 143.2 N·m before cutting. The 100 rpm continuous budget permits about 918°/s² before cutting with this payload. Recompute the motion profile with the actual drives, inertia and thermal duty.
-- At steady 100 rpm, 300 N at a 95 mm arm requires 122.1 N·m including gravity and drag. Only 1.9 N·m of continuous allowance remains at 55/45. At 500 N the demand reaches 141.1 N·m. For heavy cuts index and clamp. Check duty, acceleration and actual workholding separately.
+Use the 230 V winding on a compatible 325 V DC bus. The catalogue continuous speed at rated voltage is 2,734 rpm. At 600 rpm the 36 poles require 180 Hz electrical. Specify two current-controlled drives sized for 16.4 A RMS continuous and 26.5 A RMS peak each. Prove commutation feedback, torque sharing, cross-monitoring, regeneration and fault response. The simulator has one logical A output and a provisional 240 N·m plot scale. The physical second drive, brakes and safety circuits still need qualification and mapping. Never credit one drive or either belt alone for gravity restraint.
+
+### Cooling
+
+The [thermal data](https://www.tecnotion.com/wp-content/uploads/2022/05/Torque-QTR-160-series_2024-high-stacks-added.pdf#page=1) give 441 W at continuous torque, 0.17 K/W and 0.0014 kg·m² rotor inertia. Estimate winding loss by scaling with torque squared inside continuous rating. At 11.97 N·m this gives 270 W, a 1.94 K water rise at 2 L/min and about 86 °C winding at a **measured** 40 °C mount. Full rated loss at that mount gives 115 °C, above the 100 °C catalogue condition. Actual losses and temperature need validation at speed.
+
+Use two separately monitored parallel water branches, each 2 L/min minimum at design load. The model shows Ø6 ports on opposite sides of a dam in the 4 × 28 annular channel. At a 470 W allowance per motor the bulk rise is 3.37 K. Retain the [C circuit](C_MOTOR.md) budget of 1.5 kW and allow at least 2.44 kW combined before pump, ambient and fouling margins. Confirm pressure drop, local hot spots, liner seals, corrosion protection and dew point. Route ports outboard of the bed with a custom manifold. Prove leakage isolation from bearings and brakes. Monitor each flow, winding and mount. Interlock loss of cooling with a controlled stop and secured gravity load.
 
 ## Transmission and mounting
 
 Two open belts. Each wheel has 108 teeth and each pinion 18 at 8 mm pitch. The pitch diameters are 275.02 and 45.84 mm. The [Gates catalogue](https://www.gates.com/content/dam/documents-library/catalogs/industrial-belts-catalog-pt-br.pdf#page=83) lists the 150-tooth 1200-8MGT-50. From the exact two tangent lengths and unequal wrap angles, the centres are 327.756 mm apart. Small pulley wrap is 139.07° or 6.95 pitches. Validate minimum pulley, teeth in mesh, reverse fatigue, tension, flange spacing, permissible speed, thermal growth and peak/service factors with the belt maker. The smooth models reserve pitch and rim space. They omit grooves, flanges and the hub locking details.
 
-At 240 N·m total and a 55% share the larger wheel needs 132 N·m or 960 N of tension difference. An illustrative 600 N per strand gives approximately 1,080 N tight and 120 N slack, before transients. This can impose nearly 1.2 kN radial load, above the reference motor's 756 N limit. Straddle each pinion with two 25 × 52 × 15 bearings and drive its shaft via a disc coupling rated for at least 40 N·m and 40 kN·m/rad. Allow adjustment on both cheeks and realign the motor after tensioning. Verify preload with the supplier. At the driven end check about 158 N·m overhang per journal (1.2 kN × 132 mm) plus weight and cutting reactions. A simple 606 mm support span puts about 1.46 kN on the near support for that single force alone. Size the bearings, abutments, hubs, mounting rails and welds for the simultaneous loads. Check belt tracking when the floating end moves.
+At 197.5 N·m and a 55% share, belt tension difference is 790 N. A provisional 600 N mean per strand gives 995 N tight and 205 N slack. Check at **1.2 kN radial pull** on each wheel and pinion. The simply supported 77 mm pinion span bends about 2.83 µm under that central force, with about 1.49 µm bending contribution at the rotor centre. Bearing compliance, tolerances and rotor runout are additional. The rotor split, bond, bearing seats, mounting holes, lead exits and seals need supplier drawings. The model shows 0.5 mm radial magnetic clearance for packaging only.
 
-Each motor reserves 182 × 182 × 343 mm, from |X| 580 to 923 mm. The pair spans 1,846 mm, plus fan air, wiring, brake, withdrawal and guarding space. The laser-cut backplates and gusseted shelves bolt to the bed. Fit and shim them after welding. Finish the supports together. The outer carrier and guard must be removable. Fit backing plates and cross ties. Validate mounting holes, cable bends, shelf stiffness and full enclosure before manufacture.
+### Driven journals
+
+Keep the 7016 DB pair as the axial datum and NU 1016 as the floating main bearing. Both shafts now run at Ø65 from the locknut to |X| 418, then Ø55 to 498. Keep the left Ø40 service passage. Each [SKF 6011-2RS1](https://www.skf.com/uk/products/rolling-bearings/ball-bearings/deep-groove-ball-bearings/productid-6011-2RS1) occupies 418–436 mm. Ratings are 29.6 kN dynamic and 21.2 kN static. Verify combined load, fits, internal clearance, service life, reversal and minimum load with SKF. The supported wheel centre is 41 mm beyond the extra bearing. Nominal CAD gaps are 1 mm between lid and wheel, 4 mm from wheel to carrier, 4 mm between pinion and bearing cover, 2 mm between rotor cup and cover, and at least 3 mm belt to guard. Prove hot clearance, runout, belt tracking and service routing with the production stack. The local bending moment there is 49.2 N·m. Main bearing moment depends on the actual reaction.
+
+- Fit each inner ring against its Ø65 shoulder with ≤1 mm fillet and a 5 mm ground spacer under the wheel hub. Prove hub retention under reversals. Use a sliding Ø90 outer seat from 416 to 438 with 2 mm nominal float each way to avoid a second axial datum. Verify thermal movement and creep under reversing loads.
+- The 12 mm backplate spans two lower pads and an upper wall pad beside the access window. Extend the splash hood to the backplate. Bed the supports, align to the loaded shafts and verify shaft torque and deflection through a full cycle before pinning. Finish the fasteners, backing plates and cross ties separately. Fit the left encoder before the cup and check readhead access.
+- Set the pinion and both cheeks together using an alignment arbor. Set the belt tension with matched carrier offsets before finish-boring and dowelling. Fixed nominal bores in the CAD provide no sliding adjustment. Finish the replaceable take-up details and belt installation path before manufacture.
+
+| Wheel displacement at 1.2 kN | Left µm | Right µm |
+|---|---:|---:|
+| Former Ø55 shafts, wheel at 448 | 11.26 | 5.39 |
+| Ø65 shoulders, wheel at 468, no new bearing reaction | 11.21 | 6.80 |
+| Effective radial support 150 N/µm, no lost motion | 7.76 | 5.42 |
+| Same with 5 µm lost motion | 10.37 | 6.80 |
+| Effective radial support 300 N/µm, no lost motion | 6.16 | 4.58 |
+
+The [stepped beam](../scripts/mill_a_drive.py) fixes slope and displacement at each main bearing centre. It includes shear flexibility and the hollow left side. At 150 N/µm and zero gap the extra bearings take 626 / 434 N, leaving 119 / 134 N·m at the roots. A 10 µm error toward the belt reaction can raise reactions above 1.5 kN. A gap of 10 µm can unload both. Verify the radial take-up under installed belt tension on both sides. No guaranteed improvement on the right.
+
+The [quadratic solid model](../scripts/mill_a_cup.py) bonds the cup, backplate and three supports, fixes the pads and applies cosine pressure toward the motor. At 16 and 10 mm maximum element sizes, with 5 mm local refinement, the directional rates are 944 and 899 N/µm. The 5% change warrants refinement before stress use. With an assumed bearing stiffness of 150–300 N/µm in series, the finer model predicts **8.08–6.84 µm left** and **5.58–4.96 µm right**. Both cases omit play, preload, joint slip and bed movement. The assumed bearing stiffness is independent of the catalogue load rating. Measure radial force versus displacement at operating temperature before taking credit.
 
 ## Materials and vibration
 
@@ -71,6 +96,10 @@ Each C45 block is 95 mm axially by 160 mm wide and 195 mm tall including its 35 
 
 ## Static estimates
 
+The current [full-machine study](clamp_study.html) includes the 260 mm face, mounting interfaces and PSC 40. At 120 mm the reference X/Y values are 11.98/9.19 N/µm released and 13.67/14.86 indexed. The 42 mm nominal mesh recheck gave raw X/Y/Z rates of 13.896/10.284/31.33 released and 16.236/17.944/38.15 indexed. Adding the 86.36 N/µm lateral spindle spring gives 11.97/9.19 and 13.67/14.86. The browser retains the seven-load compliance transfer, which differs by 0.01 N/µm in released X from the direct force test. The local cup and journal study screens belt loading separately. The whole-machine solve retains the same A interface springs and credits no extra tool-point stiffness for those bearings. Both directions still fall short of 20 N/µm.
+
+### Earlier frame comparisons
+
 A at zero, head centred. Quadratic NGSolve solids at nominal 42 mm maximum mesh size. Equal and opposite unit loads at the spindle and table faces. A table couple transfers the reaction to the listed height. The head stays at 120 mm. Add the previous PSC 40 springs in series (86.36 N/µm lateral and 357.13 axial). No cutter, fixture or workpiece flexibility. This is a single-mesh comparison with ideal bonded feet and equivalent support springs. It omits slip, free play, heat and dynamics. The older vibration curves have not been recalculated.
 
 | Reaction height | Released X / Y | Indexed X / Y | Units |
@@ -87,13 +116,17 @@ See the [X](frame.html?flex=X) and [Y](frame.html?flex=Y) unit-load energy contr
 
 The axial locks are **assumed** to add 500 N/µm at each end only after indexing. This is a sensitivity input. The equivalent journal model condenses the clamp, shaft and bearing path into the support interface. No collar contact stiffness, pressure or seal performance is derived from the packaging geometry.
 
-When released, assume 223 N/µm axial on the right and negligible axial restraint on the left. Screen at 500 and 480 N/µm radial respectively. The torsional input is 120 kN·m/rad per drive. Order-of-magnitude check per belt with assumed EA 3 MN, 307 mm span and 137.5 mm radius gives 2 EA R²/L ≈ 370 kN·m/rad. Put motor control stiffness (assumed 10 kN·m/rad × 36), coupling (40 × 36), journals and supports in series. The resulting 120 is an allowance to measure on the build. Each indexed boundary replaces its drive spring with 5 MN·m/rad, equivalent to about 913 N/µm tangential at 74 mm. That stick stiffness is an assumption independent of slip torque. It adds lateral restraint in the equivalent annular interface. At 95 mm lever the isolated drive compliance contributes 37.6 µm per kN released and 0.90 µm indexed. Measure force versus displacement in both directions with external support, then identify actual stiffness and hysteresis before setting limits.
+When released, assume 223 N/µm axial on the right and negligible axial restraint on the left. Screen at 500 and 480 N/µm radial respectively. The torsional input is 120 kN·m/rad per drive. Order-of-magnitude check per belt with assumed EA 3 MN, 307 mm span and 137.5 mm radius gives 2 EA R²/L ≈ 370 kN·m/rad. Put motor control stiffness (assumed 10 kN·m/rad × 36), integral pinion shafts, journals and supports in series. At a Ø25 torque path over 63.5 mm the reflected pinion stiffness is 1,756 kN·m/rad. Stepped journals contribute 533 left and 712 right. The series totals are 126 and 134 kN·m/rad before hub, tooth and mounting losses. Retain 120 per end as a sensitivity assumption until measured. Each indexed boundary replaces its drive spring with 5 MN·m/rad, equivalent to about 913 N/µm tangential at 74 mm. That stick stiffness is an assumption independent of slip torque. It adds lateral restraint in the equivalent annular interface. At 95 mm lever the isolated drive compliance contributes 37.6 µm per kN released and 0.90 µm indexed. Measure force versus displacement in both directions with external support, then identify actual stiffness and hysteresis before setting limits.
 
 ## Reproduction
 
-Run from the repository root with Netgen, NGSolve, SciPy and NumPy. The FE script prints raw frame X/Y/Z arrays by height. Preserve the PSC 40 inputs when updating [the saved results](trunnion_results.json). The STEP assembly contains nominal envelopes. The OCC checks exclude intended tapped engagement. The browser travel test excludes the coincident Ø80 fitted land only for the journal/bearing pair.
+Run from the repository root with Netgen, NGSolve, SciPy and NumPy. The FE script prints raw frame X/Y/Z arrays by height. Preserve the PSC 40 inputs when updating [the saved results](trunnion_results.json). The STEP assembly contains nominal envelopes. The OCC checks exclude intended tapped engagement. The browser travel test excludes the coincident Ø80 and Ø55 fitted lands only for the journal/bearing pair.
 
 ```sh
+python scripts/mill_balance.py
+python scripts/mill_a_drive.py
+python scripts/mill_a_cup.py
+python scripts/mill_a_section.py
 python scripts/mill_tilt_check.py
 python scripts/mill_fit_check.py
 python scripts/mill_z_access.py

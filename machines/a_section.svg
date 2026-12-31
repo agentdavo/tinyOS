@@ -5,17 +5,17 @@
 <text x="48" y="90" font-size="22" font-weight="400" fill="#172f43" text-anchor="start">Vertical section through the shaft centres   ·   Y = 0   ·   A = 0°   ·   Clamps released   ·   Dimensions in mm</text>
 <rect x="26" y="117" width="750" height="650" rx="14" fill="white"/>
 <text x="56" y="161" font-size="25" font-weight="700" fill="#172f43" text-anchor="start">LEFT    /    Floating end</text>
-<g transform="translate(1249.4,536) scale(2.4,-2.4)">
+<g transform="translate(1218.88,532.25) scale(2.25,-2.25)">
 <path d="M-375,94.75 -375,96.5 -380,96.5 -380,88 -375,88 -375,89.75 -285,89.75 -285,94.75Z" fill="#465664" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Retainer tie</title></path>
 <path d="M-375,-39.75 -375,-38 -380,-38 -380,-46.5 -375,-46.5 -375,-44.75 -285,-44.75 -285,-39.75Z" fill="#465664" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Retainer tie</title></path>
 <path d="M-385,96.75 -385,105 -290,105 -290,95 -375,95 -375,96.75Z M-385,78 -385,87.75 -375,87.75 -375,89.5 -290,89.5 -290,87.5 -316,87.5 -316,78Z M-385,-37.75 -385,-28 -316,-28 -316,-37.5 -290,-37.5 -290,-39.5 -375,-39.5 -375,-37.75Z M-385,-90 -385,-46.75 -375,-46.75 -375,-45 -290,-45 -290,-90Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Left cartridge</title></path>
-<path d="M-260,91 -248,91 -248,65 -244,65 -244,45 -478,45 -478,52.5 -348,52.5 -348,60 -316,60 -316,65 -294,65 -294,72.1 -289,72.1 -289,70 -270,70 -270,107 -260,107Z M-260,-57 -260,-41 -248,-41 -248,-15 -244,-15 -244,5 -478,5 -478,-2.5 -348,-2.5 -348,-10 -316,-10 -316,-15 -294,-15 -294,-22.1 -289,-22.1 -289,-20 -270,-20 -270,-57Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Left flanged journal</title></path>
+<path d="M-260,91 -248,91 -248,65 -244,65 -244,45 -498,45 -498,52.5 -418,52.5 -418,57.5 -348,57.5 -348,60 -316,60 -316,65 -294,65 -294,72.1 -289,72.1 -289,70 -270,70 -270,107 -260,107Z M-260,-57 -260,-41 -248,-41 -248,-15 -244,-15 -244,5 -498,5 -498,-2.5 -418,-2.5 -418,-7.5 -348,-7.5 -348,-10 -316,-10 -316,-15 -294,-15 -294,-22.1 -289,-22.1 -289,-20 -270,-20 -270,-57Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Left flanged journal</title></path>
 <path d="M-294,65 -294,87.5 -316,87.5 -316,65Z M-316,-37.5 -316,-15 -294,-15 -294,-37.5Z" fill="#3486b7" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Floating bearing</title></path>
 <path d="M-316,60 -316,69 -320,69 -320,60Z M-320,-19 -320,-10 -316,-10 -316,-19Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Ground abutment</title></path>
 <path d="M-320,60 -320,75 -348,75 -348,60Z M-348,-25 -348,-10 -320,-10 -320,-25Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Inner locknut</title></path>
-<path d="M-375,53.5 -375,78 -385,78 -385,53.5Z M-385,-28 -385,-3.5 -375,-3.5 -375,-28Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Rear labyrinth</title></path>
+<path d="M-375,58.5 -375,78 -385,78 -385,58.5Z M-385,-28 -385,-8.5 -375,-8.5 -375,-28Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Rear labyrinth</title></path>
 <path d="M-284,94.75 -284,97 -290,97 -290,94.75Z M-290,-47 -290,-44.75 -284,-44.75 -284,-47Z M-290,74 -290,79 -294,79 -294,87.5 -290,87.5 -290,89.75 -284,89.75 -284,74Z M-290,-39.75 -290,-37.5 -294,-37.5 -294,-29 -290,-29 -290,-24 -284,-24 -284,-39.75Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Outer retainer</title></path>
-<path d="M-389,52.5 -389,82.5 -399,82.5 -399,52.5Z M-399,-32.5 -399,-2.5 -389,-2.5 -389,-32.5Z" fill="#9368b0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Output encoder</title></path>
+<path d="M-389,57.5 -389,82.5 -399,82.5 -399,57.5Z M-399,-32.5 -399,-7.5 -389,-7.5 -389,-32.5Z" fill="#9368b0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Output encoder</title></path>
 <path d="M-402,84 -402,97 -386,97 -386,84Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Readhead</title></path>
 <path d="M-249,92 -249,114 -257,114 -257,92Z M-257,-64 -257,-42 -249,-42 -249,-64Z" fill="#7891a1" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Split reaction cheek</title></path>
 <path d="M-257,109 -257,114 -273,114 -273,109 -289.6,109 -289.6,98 -283.6,98 -283.6,74 -282,74 -282,105 -274,105 -274,107 -271,107 -271,109Z M-273,-64 -273,-59 -289.6,-59 -289.6,-48 -283.6,-48 -283.6,-24 -282,-24 -282,-55 -274,-55 -274,-57 -271,-57 -271,-59 -257,-59 -257,-64Z" fill="#7891a1" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Clamp bridge</title></path>
@@ -24,10 +24,14 @@
 <path d="M-273,89 -273,103 -279,103 -279,89Z M-279,-53 -279,-39 -273,-39 -273,-53Z" fill="#c15c41" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Apply piston</title></path>
 <path d="M-275,109.05 -275,111 -289,111 -289,109.05Z M-289,-61 -289,-59.05 -275,-59.05 -275,-61Z" fill="#c15c41" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Axial lock sleeve</title></path>
 <path d="M-274,111 -274,115 -290,115 -290,111Z M-290,-65 -290,-61 -274,-61 -274,-65Z" fill="#95a8b5" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Axial lock housing</title></path>
-<path d="M-417,-95 -417,-9 -405,-9 -405,-95Z M-417,145 -405,145 -405,59 -417,59Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Belt backplate</title></path>
-<path d="M-454,-95 -454,-23 -475,-23 -475,-2.5 -421,-2.5 -421,-23 -442,-23 -442,-95Z M-454,145 -442,145 -442,73 -421,73 -421,52.5 -475,52.5 -475,73 -454,73Z" fill="#829eab" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>108T wheel</title></path>
-<path d="M-491,-95 -491,-9 -479,-9 -479,-95Z M-491,145 -479,145 -479,59 -491,59Z" fill="#dee7eb" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Outer carrier</title></path>
-<path d="M-491,49 -491,70 -496,70 -496,49Z M-496,-20 -496,1 -491,1 -491,-20Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>End cap</title></path>
+<path d="M-437,-95 -437,-31 -425,-31 -425,-95Z M-437,145 -425,145 -425,81 -437,81Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Belt backplate</title></path>
+<path d="M-437,81 -425,81 -425,87 -412,87 -412,81 -410,81 -410,65 -416,65 -416,70 -437,70Z M-437,-31 -437,-20 -416,-20 -416,-15 -410,-15 -410,-31 -412,-31 -412,-37 -425,-37 -425,-31Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Wheel bearing cup</title></path>
+<path d="M-437,70 -437,81 -440,81 -440,65 -438,65 -438,70Z M-440,-31 -440,-15 -438,-15 -438,-20 -437,-20 -437,-31Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Wheel bearing lid</title></path>
+<path d="M-418,52.5 -418,70 -436,70 -436,52.5Z M-436,-20 -436,-2.5 -418,-2.5 -418,-20Z" fill="#3486b7" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Wheel support</title></path>
+<path d="M-436,52.5 -436,57.5 -441,57.5 -441,52.5Z M-441,-7.5 -441,-2.5 -436,-2.5 -436,-7.5Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Wheel spacer</title></path>
+<path d="M-474,-95 -474,-23 -495,-23 -495,-2.5 -441,-2.5 -441,-23 -462,-23 -462,-95Z M-474,145 -462,145 -462,73 -441,73 -441,52.5 -495,52.5 -495,73 -474,73Z" fill="#829eab" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>108T wheel</title></path>
+<path d="M-505,145 -499,145 -499,59 -511,59 -511,142 -505,142Z M-511,-95 -511,-9 -499,-9 -499,-95Z" fill="#dee7eb" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Outer carrier</title></path>
+<path d="M-511,49 -511,70 -516,70 -516,49Z M-516,-20 -516,1 -511,1 -511,-20Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>End cap</title></path>
 <path d="M-216,-61 -228,-61 -228,5 -216,5Z M-228,45 -228,73 -216,73 -216,45Z" fill="#d8bd94" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Arm, outside</title></path>
 <path d="M-207,61 -216,61 -216,73 -207,73Z" fill="#d8bd94" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Arm, end</title></path>
 <path d="M-214.281,-95 -228,-61 -216.872,-56.5097 -207,-80.9746 -207,-95Z" fill="#d8bd94" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Corner, outside</title></path>
@@ -35,34 +39,36 @@
 <path d="M-243.5,45 -243.5,65 -248,65 -248,93 -240,93 -228,93 -228,45Z M-248,-43 -240,-43 -228,-55 -228,5 -243.5,5 -243.5,-15 -248,-15Z" fill="#d8bd94" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Flange of the A drive, left</title></path>
 </g>
 <path d="M35,476h732" stroke="#172f43" stroke-dasharray="14 5 3 5"/>
-<circle cx="620.6" cy="298.4" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="620.6" y="304.4" font-size="17" font-weight="700" fill="white" text-anchor="middle">1</text>
-<circle cx="599.0" cy="269.6" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="599.0" y="275.6" font-size="17" font-weight="700" fill="white" text-anchor="middle">2</text>
-<circle cx="517.4" cy="353.6" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="517.4" y="359.6" font-size="17" font-weight="700" fill="white" text-anchor="middle">3</text>
-<circle cx="471.8" cy="548.0" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="471.8" y="554.0" font-size="17" font-weight="700" fill="white" text-anchor="middle">4</text>
-<circle cx="450.2" cy="372.8" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="450.2" y="378.8" font-size="17" font-weight="700" fill="white" text-anchor="middle">5</text>
-<circle cx="174.2" cy="267.2" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="174.2" y="273.2" font-size="17" font-weight="700" fill="white" text-anchor="middle">6</text>
-<circle cx="303.8" cy="370.4" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="303.8" y="376.4" font-size="17" font-weight="700" fill="white" text-anchor="middle">7</text>
+<circle cx="629.38" cy="309.5" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="629.38" y="315.5" font-size="17" font-weight="700" fill="white" text-anchor="middle">1</text>
+<circle cx="609.12" cy="282.5" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="609.12" y="288.5" font-size="17" font-weight="700" fill="white" text-anchor="middle">2</text>
+<circle cx="532.62" cy="361.25" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="532.62" y="367.25" font-size="17" font-weight="700" fill="white" text-anchor="middle">3</text>
+<circle cx="489.88" cy="543.5" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="489.88" y="549.5" font-size="17" font-weight="700" fill="white" text-anchor="middle">4</text>
+<circle cx="469.62" cy="379.25" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="469.62" y="385.25" font-size="17" font-weight="700" fill="white" text-anchor="middle">5</text>
+<circle cx="165.88" cy="280.25" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="165.88" y="286.25" font-size="17" font-weight="700" fill="white" text-anchor="middle">6</text>
+<circle cx="258.12" cy="395.0" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="258.12" y="401.0" font-size="17" font-weight="700" fill="white" text-anchor="middle">8</text>
+<circle cx="332.38" cy="377.0" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="332.38" y="383.0" font-size="17" font-weight="700" fill="white" text-anchor="middle">7</text>
 <text x="401" y="797" font-size="20" font-weight="600" fill="#172f43" text-anchor="middle">NU 1016    /    22 wide    /    Ø40 service passage</text>
 <text x="401" y="826" font-size="17" font-weight="400" fill="#526c7c" text-anchor="middle">Belt side     ←         |         →     Cradle</text>
 <rect x="824" y="117" width="750" height="650" rx="14" fill="white"/>
 <text x="854" y="161" font-size="25" font-weight="700" fill="#172f43" text-anchor="start">RIGHT    /    Locating end</text>
-<g transform="translate(350.6,536) scale(2.4,-2.4)">
+<g transform="translate(381.12,532.25) scale(2.25,-2.25)">
 <path d="M380,88 380,96.5 375,96.5 375,94.75 285,94.75 285,89.75 375,89.75 375,88Z" fill="#465664" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Retainer tie</title></path>
 <path d="M380,-46.5 380,-38 375,-38 375,-39.75 285,-39.75 285,-44.75 375,-44.75 375,-46.5Z" fill="#465664" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Retainer tie</title></path>
 <path d="M290,95 290,105 385,105 385,96.75 375,96.75 375,95Z M290,87.5 290,89.5 375,89.5 375,87.75 385,87.75 385,78 338,78 338,87.5Z M290,-39.5 290,-37.5 338,-37.5 338,-28 385,-28 385,-37.75 375,-37.75 375,-39.5Z M290,-90 290,-45 375,-45 375,-46.75 385,-46.75 385,-90Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Right cartridge</title></path>
-<path d="M248,91 260,91 260,107 270,107 270,70 294,70 294,65 338,65 338,60 370,60 370,52.5 478,52.5 478,-2.5 370,-2.5 370,-10 338,-10 338,-15 294,-15 294,-20 270,-20 270,-57 260,-57 260,-41 248,-41 248,-15 244,-15 244,65 248,65Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Right flanged journal</title></path>
+<path d="M248,91 260,91 260,107 270,107 270,70 294,70 294,65 338,65 338,60 370,60 370,57.5 418,57.5 418,52.5 498,52.5 498,-2.5 418,-2.5 418,-7.5 370,-7.5 370,-10 338,-10 338,-15 294,-15 294,-20 270,-20 270,-57 260,-57 260,-41 248,-41 248,-15 244,-15 244,65 248,65Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Right flanged journal</title></path>
 <path d="M316,65 316,87.5 294,87.5 294,65Z M294,-37.5 294,-15 316,-15 316,-37.5Z" fill="#3486b7" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Locating bearing</title></path>
 <path d="M338,65 338,87.5 316,87.5 316,65Z M316,-37.5 316,-15 338,-15 338,-37.5Z" fill="#3486b7" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Locating bearing</title></path>
 <path d="M342,60 342,71 338,71 338,60Z M338,-21 338,-10 342,-10 342,-21Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Ground abutment</title></path>
 <path d="M370,60 370,75 342,75 342,60Z M342,-25 342,-10 370,-10 370,-25Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Inner locknut</title></path>
-<path d="M385,53.5 385,78 375,78 375,53.5Z M375,-28 375,-3.5 385,-3.5 385,-28Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Rear labyrinth</title></path>
+<path d="M385,58.5 385,78 375,78 375,58.5Z M375,-28 375,-8.5 385,-8.5 385,-28Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Rear labyrinth</title></path>
 <path d="M290,94.75 290,97 284,97 284,94.75Z M284,-47 284,-44.75 290,-44.75 290,-47Z M294,79 294,87.5 290,87.5 290,89.75 284,89.75 284,71 290,71 290,79Z M284,-39.75 284,-21 290,-21 290,-29 294,-29 294,-37.5 290,-37.5 290,-39.75Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Outer retainer</title></path>
 <path d="M257,92 257,114 249,114 249,92Z M249,-64 249,-42 257,-42 257,-64Z" fill="#7891a1" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Split reaction cheek</title></path>
 <path d="M257,114 273,114 273,109 289.6,109 289.6,98 283.6,98 283.6,71 282,71 282,105 274,105 274,107 271,107 271,109 257,109Z M257,-64 257,-59 271,-59 271,-57 274,-57 274,-55 282,-55 282,-21 283.6,-21 283.6,-48 289.6,-48 289.6,-59 273,-59 273,-64Z" fill="#7891a1" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Clamp bridge</title></path>
@@ -71,10 +77,14 @@
 <path d="M279,89 279,103 273,103 273,89Z M273,-53 273,-39 279,-39 279,-53Z" fill="#c15c41" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Apply piston</title></path>
 <path d="M289,109.05 289,111 275,111 275,109.05Z M275,-61 275,-59.05 289,-59.05 289,-61Z" fill="#c15c41" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Axial lock sleeve</title></path>
 <path d="M290,111 290,115 274,115 274,111Z M274,-65 274,-61 290,-61 290,-65Z" fill="#95a8b5" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Axial lock housing</title></path>
-<path d="M405,-95 405,-9 417,-9 417,-95Z M405,145 417,145 417,59 405,59Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Belt backplate</title></path>
-<path d="M442,-95 442,-23 421,-23 421,-2.5 475,-2.5 475,-23 454,-23 454,-95Z M442,145 454,145 454,73 475,73 475,52.5 421,52.5 421,73 442,73Z" fill="#829eab" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>108T wheel</title></path>
-<path d="M479,-95 479,-9 491,-9 491,-95Z M479,145 491,145 491,59 479,59Z" fill="#dee7eb" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Outer carrier</title></path>
-<path d="M496,-20 496,70 491,70 491,-20Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>End cap</title></path>
+<path d="M425,-95 425,-31 437,-31 437,-95Z M425,145 437,145 437,81 425,81Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Belt backplate</title></path>
+<path d="M425,-37 425,-31 437,-31 437,-20 416,-20 416,-15 410,-15 410,-31 412,-31 412,-37Z M437,70 437,81 425,81 425,87 412,87 412,81 410,81 410,65 416,65 416,70Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Wheel bearing cup</title></path>
+<path d="M437,81 440,81 440,65 438,65 438,70 437,70Z M437,-31 437,-20 438,-20 438,-15 440,-15 440,-31Z" fill="#ccd9e0" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Wheel bearing lid</title></path>
+<path d="M436,52.5 436,70 418,70 418,52.5Z M418,-20 418,-2.5 436,-2.5 436,-20Z" fill="#3486b7" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Wheel support</title></path>
+<path d="M441,52.5 441,57.5 436,57.5 436,52.5Z M436,-7.5 436,-2.5 441,-2.5 441,-7.5Z" fill="#edac4d" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Wheel spacer</title></path>
+<path d="M462,-95 462,-23 441,-23 441,-2.5 495,-2.5 495,-23 474,-23 474,-95Z M462,145 474,145 474,73 495,73 495,52.5 441,52.5 441,73 462,73Z" fill="#829eab" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>108T wheel</title></path>
+<path d="M499,-95 499,-9 511,-9 511,-95Z M499,145 505,145 505,142 511,142 511,59 499,59Z" fill="#dee7eb" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Outer carrier</title></path>
+<path d="M516,-20 516,70 511,70 511,-20Z" fill="#637685" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>End cap</title></path>
 <path d="M228,-61 216,-61 216,5 228,5Z M216,45 216,73 228,73 228,45Z" fill="#d8bd94" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Arm, outside</title></path>
 <path d="M207,61 207,73 216,73 216,61Z" fill="#d8bd94" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Arm, end</title></path>
 <path d="M207,-95 207,-80.9746 216.872,-56.5097 228,-61 214.281,-95Z" fill="#d8bd94" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Corner, outside</title></path>
@@ -82,18 +92,20 @@
 <path d="M240,93 248,93 248,65 243.5,65 243.5,45 228,45 228,93Z M240,-43 228,-55 228,5 243.5,5 243.5,-15 248,-15 248,-43Z" fill="#d8bd94" stroke="#172f43" stroke-width=".32" fill-rule="evenodd"><title>Flange of the A drive, right</title></path>
 </g>
 <path d="M833,476h732" stroke="#172f43" stroke-dasharray="14 5 3 5"/>
-<circle cx="979.4" cy="298.4" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="979.4" y="304.4" font-size="17" font-weight="700" fill="white" text-anchor="middle">1</text>
-<circle cx="1001.0" cy="269.6" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="1001.0" y="275.6" font-size="17" font-weight="700" fill="white" text-anchor="middle">2</text>
-<circle cx="1082.6" cy="353.6" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="1082.6" y="359.6" font-size="17" font-weight="700" fill="white" text-anchor="middle">3</text>
-<circle cx="1128.2" cy="500.0" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="1128.2" y="506.0" font-size="17" font-weight="700" fill="white" text-anchor="middle">4</text>
-<circle cx="1205.0" cy="372.8" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="1205.0" y="378.8" font-size="17" font-weight="700" fill="white" text-anchor="middle">5</text>
-<circle cx="1425.8" cy="267.2" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
-<text x="1425.8" y="273.2" font-size="17" font-weight="700" fill="white" text-anchor="middle">6</text>
+<circle cx="970.62" cy="309.5" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="970.62" y="315.5" font-size="17" font-weight="700" fill="white" text-anchor="middle">1</text>
+<circle cx="990.88" cy="282.5" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="990.88" y="288.5" font-size="17" font-weight="700" fill="white" text-anchor="middle">2</text>
+<circle cx="1067.38" cy="361.25" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="1067.38" y="367.25" font-size="17" font-weight="700" fill="white" text-anchor="middle">3</text>
+<circle cx="1110.12" cy="498.5" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="1110.12" y="504.5" font-size="17" font-weight="700" fill="white" text-anchor="middle">4</text>
+<circle cx="1182.12" cy="379.25" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="1182.12" y="385.25" font-size="17" font-weight="700" fill="white" text-anchor="middle">5</text>
+<circle cx="1434.12" cy="280.25" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="1434.12" y="286.25" font-size="17" font-weight="700" fill="white" text-anchor="middle">6</text>
+<circle cx="1341.88" cy="395.0" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="1341.88" y="401.0" font-size="17" font-weight="700" fill="white" text-anchor="middle">8</text>
 <text x="1199" y="797" font-size="20" font-weight="600" fill="#172f43" text-anchor="middle">7016 ACD    /    back-to-back pair    /    44 wide</text>
 <text x="1199" y="826" font-size="17" font-weight="400" fill="#526c7c" text-anchor="middle">Cradle     ←         |         →     Belt side</text>
 <circle cx="58" cy="889" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
@@ -124,7 +136,9 @@
 <text x="854" y="1031" font-size="17" font-weight="700" fill="white" text-anchor="middle">7</text>
 <text x="881" y="1031" font-size="21" font-weight="700" fill="#172f43" text-anchor="start">Left output encoder</text>
 <text x="881" y="1057" font-size="19" font-weight="400" fill="#172f43" text-anchor="start">The purple ring sits behind the floating cartridge.</text>
-<text x="881" y="1099" font-size="21" font-weight="700" fill="#a94a30" text-anchor="start">Design review only</text>
-<text x="881" y="1125" font-size="19" font-weight="400" fill="#172f43" text-anchor="start">Nominal gaps are 0.20 per lining and 0.05 radial at the sleeve.</text>
-<text x="48" y="1173" font-size="17" font-weight="400" fill="#526c7c" text-anchor="start">Section from the CAD solids  ·  Clipped beyond the carriers  ·  Off-plane bolts, hydraulic details and belt teeth omitted</text>
+<circle cx="854" cy="1093" r="14" fill="#172f43" stroke="white" stroke-width="1.5"/>
+<text x="854" y="1099" font-size="17" font-weight="700" fill="white" text-anchor="middle">8</text>
+<text x="881" y="1099" font-size="21" font-weight="700" fill="#172f43" text-anchor="start">Wheel support</text>
+<text x="881" y="1125" font-size="19" font-weight="400" fill="#172f43" text-anchor="start">6011-2RS1. Outer ring can slide ±2 mm in its cup.</text>
+<text x="48" y="1173" font-size="17" font-weight="400" fill="#526c7c" text-anchor="start">Design review only  ·  CAD section  ·  Pad gap 0.20  ·  Sleeve gap 0.05  ·  Off-plane bolts, hydraulic details and belt teeth omitted</text>
 </g></svg>

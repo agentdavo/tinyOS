@@ -17,6 +17,38 @@ def check():
     b = p.pieces(ms.DESIGN, joints=True)
     from mill_c_table import parts as cparts
     c = cparts()
+    # Sweep the two machined mounting faces 1 mm into their substrates.
+    # Exclude sheet covers so they can never be credited as a bed support.
+    for item in a:
+        if item.name not in ("Motor pad","Bearing bridge pad","Backplate stand-off"):
+            continue
+        test = item.solid.Move(Vec(-math.copysign(1,item.solid.center.x),0,0))
+        lo,hi = test.bounding_box
+        area = (hi[1]-lo[1])*(hi[2]-lo[2])
+        contact = sum((q.solid*test).mass for q in b if q.name in ("Outer side","Outer skin"))
+        assert abs(area-contact)<.01, (item.name,item.solid.center,area,contact)
+    print("Both drives seated on structural skins",flush=True)
+    # Minimum nominal air gaps. Check both halves independently to catch
+    # incorrect mirroring and confirm both radial ports meet the channel.
+    for sign in (-1,1):
+        side = {q.name:q.solid for q in a if sign*q.solid.center.x>0}
+        for one,two,minimum in (
+            ("Wheel bearing lid","108T wheel",1),
+            ("Outer carrier","108T wheel",4),
+            ("Motor bearing cover","18T pinion",4),
+            ("Rotor cup","Motor bearing cover",2),
+            ("QTR stator","QTR rotor",.5),
+            ("Motor rear lid","Pinion spindle",2),
+            ("Synchronous belt","Belt guard",3),
+        ):
+            gap = side[one].Distance(side[two])
+            assert gap >= minimum-1e-4, (sign,one,two,gap)
+        y,z = motor
+        for dz in (-10,10):
+            probe = p.rod("y",(sign*405,z+dz),2.99,y+84,y+95)
+            assert (probe*side["A cooling jacket"]).mass < .001
+            assert (probe*side["Motor bridge"]).mass < .001
+    print("Wheel, pinion, motor and belt gaps and four coolant bores checked",flush=True)
     errors = []
     tests = 0
     def pair(x,y):

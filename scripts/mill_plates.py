@@ -141,6 +141,8 @@ class Piece:
         self.flat, self.holes, self.folds, self.note, self.stock = flat, list(holes), list(folds), note, stock
         self.frame, self.at0 = frame, at0              # origin and directions of the flat pattern in the machine
         self.slots, self.bores = [], []                # outlines cut inside it; holes bored after welding
+        self.density = STEEL
+        self.unit_mass = None
         self.windows = [list(w) for w in windows]      # large openings, as outlines
 
     def size(self):
@@ -148,7 +150,7 @@ class Piece:
         return tuple(sorted((max(u) - min(u), max(v) - min(v)), reverse=True))
 
     def kg(self):
-        return self.solid.mass * STEEL
+        return self.solid.mass * self.density if self.unit_mass is None else self.unit_mass
 
 
 class Shop:
@@ -890,7 +892,7 @@ def covers(shop, d):
         high = up(o) + 45
         shop.plate("covers", "Drip rim, side", 3, "x", s * (HALF + 1.5) - 1.5, [(-333, ledge(-333) - 25), (-66, ledge(-66) - 25), (-66, ledge(-66) + high), (-333, ledge(-333) + high)], note="stainless, sealed and screwed to the outside")
         shop.rect("covers", "Drip rim, rear", 3, "x", s * (HALF + 1.5) - 1.5, 66, JOINT - 25, 92, JOINT + high, note="stainless, sealed and screwed to the outside")
-        x0, x1 = (385,405) if s > 0 else (-405,-385)
+        x0, x1 = (385,425) if s > 0 else (-425,-385)
         shop.fold("covers", "Hood of the " + ("belt shaft" if s > 0 else "ring encoder") + " of A", 2, "x", [(-64, JOINT), (-64, 66), (-34, 108), (34, 108), (64, 66), (64, JOINT)], x0, x1, note="stainless, stands in a bead of sealant; seal to the belt backplate")
         shop.rect("covers", "Drip rim, middle", 3, "x", s * (HALF + 1.5) - 1.5, -66, JOINT - 25, 66, JOINT + 10, note="stainless, sealed and screwed to the outside; closes the rim below the hood")
         shop.plate("covers", "Drip collar of a hood", 3, "x", s * (HALF + 1.5) - 1.5, [(-85, JOINT + 30), (-85, 75), (-43, 130), (43, 130), (85, 75), (85, JOINT + 30)],

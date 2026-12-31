@@ -8,15 +8,15 @@
 
 | Dry state | Gantry Y | kg | X | Y | Z |
 |---|---:|---:|---:|---:|---:|
-| Installed, 60 kg magazine load | 0 | 2,535.48 | 1.89 | 285.80 | 9.35 |
-| Same, parked forward | −190 | 2,535.48 | 1.89 | 256.90 | 9.35 |
-| Transport, no feet, conveyor or tools | −190 | 2,369.95 | 1.56 | 225.60 | 20.64 |
-| Transport, neutral | 0 | 2,369.95 | 1.56 | 256.52 | 20.64 |
-| Transport, rear | 240 | 2,369.95 | 1.56 | 295.57 | 20.64 |
+| Installed, 60 kg magazine load | 0 | 2,456.33 | 1.98 | 289.63 | 17.53 |
+| Same, parked forward | −190 | 2,456.33 | 1.98 | 259.80 | 17.53 |
+| Transport, no feet, conveyor or tools | −190 | 2,290.80 | 1.65 | 227.63 | 29.81 |
+| Transport, neutral | 0 | 2,290.80 | 1.65 | 259.62 | 29.81 |
+| Transport, rear | 240 | 2,290.80 | 1.65 | 300.02 | 29.81 |
 
 These are calculation results, not weighing tolerances. X and Z are at model zero and A is flat. The [mass ledger](mass_budget.csv) includes the 700 kg bed, nominal 98 litres of mineral fill across the upper and lower side boxes at 2,350 kg/m³, spindle, rotary assembly, covers, tool changer, electrics and auxiliaries. It uses solid volumes, estimated purchased masses and 166 kg of allowances. Replace allowances with individual checked items as the BOM matures. Excludes workholding, stock, liquid inventory, external tank, restraints and shipping pallet. STEP models use nominal thread envelopes. Do not infer gross weight from part volumes alone.
 
-Moving Y from zero to −190 moves the transport CG forward 30.9 mm. With the assumed vertical fork face at Y −570, the horizontal load centre is **795.6 mm**. At 500 mm spacing, a rigid static estimate gives left/right shares of 49.69/50.31%. Extra stand-off between truck and machine increases that distance. Measure it at the actual fork face, including any stand-off. The Z coordinate is 510 mm above the loaded contact plane.
+Moving Y from zero to −190 moves the transport CG forward 32.0 mm. With the assumed vertical fork face at Y −570, the horizontal load centre is **797.6 mm**. At 500 mm spacing, a rigid static estimate gives left/right shares of 49.67/50.33%. Extra stand-off between truck and machine increases that distance. Measure it at the actual fork face, including any stand-off. The Z coordinate is 520 mm above the loaded contact plane.
 
 ## Front entry and load path
 
@@ -39,7 +39,7 @@ The rear conveyor rolls between the pockets on twelve load tyres with eight side
 
 These are loose compression supports. The pilot locates the shoe. It provides no positive attachment against uplift. The flat discs require level bearing surfaces. Provide independent restraint or anchoring designed for the site. Handle loose feet separately in the transport configuration under an engineered support and restraint plan. No person should work beneath an unsupported machine.
 
-The [18 equilibrium checks](foot_loads.csv) include Y −200, 0 and +240, full or empty magazine, six equal-height springs, corners only and both middle feet 10 µm low. The assumed rate is 917 N/µm per annulus. Peak reaction is 6.09 kN level and **8.17 kN** with the middle pair unloaded. At that extreme the gross floor pressure is 0.72 MPa, mean shoe bearing stress 1.40 MPa and direct compression on an assumed Ø32 thread core 10.2 MPa. These averages exclude uneven slab contact, bending, thread stripping, cutting dynamics and seismic loads. Verify all six contact loads and machine twist after locking and again after settlement. Establish torques from the selected thread finish, friction and tests.
+The [18 equilibrium checks](foot_loads.csv) include Y −200, 0 and +240, full or empty magazine, six equal-height springs, corners only and both middle feet 10 µm low. The assumed rate is 917 N/µm per annulus. Peak reaction is 5.97 kN level and **7.99 kN** with the middle pair unloaded. At that extreme the gross floor pressure is 0.71 MPa, mean shoe bearing stress 1.37 MPa and direct compression on an assumed Ø32 thread core 9.93 MPa. These averages exclude uneven slab contact, bending, thread stripping, cutting dynamics and seismic loads. Verify all six contact loads and machine twist after locking and again after settlement. Establish torques from the selected thread finish, friction and tests.
 
 ## Weld map and sequence for fabrication review
 
@@ -60,6 +60,8 @@ The throat sizes are proposed for procedure development. A direct shear screen a
 4. Drill lower outer skin fill and vent openings Ø32 at Z −375 and Ø10 at Z −285 at Y −180, 0, 100, 220, 370, 550 and 653. Before pouring, prove interconnections, high-point venting and leak tightness for every cavity in the chosen fixture orientation. Plug flush after cure. Keep fork lanes, guides, locating bores and cable routes clear. Reinspect rail and foot datums after cure.
 
 ## Simulation limits and release gates
+
+The lift stress comparison below predates the inboard A motors. The current mass, centre of gravity and foot reactions above include them. Requalify the lifting arrangement with the finished hardware.
 
 | Gravity case, Y −190 | Front / rear per tine, kN | 5 mm bed peak, MPa | 2 mm isolated rear land peak, MPa |
 |---|---:|---:|---:|

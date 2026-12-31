@@ -121,11 +121,13 @@ const check = (a, b, at) => {
         p.copy(q).applyMatrix4(s.matrixWorld);
         // The shaft of the arm stands in its bearing, its wheel and its cylinder, and a still rod in the shaft.
         if (a === "arm" && b === "base" && Math.hypot(p.x, p.y - CHANGER.pivot) < 17) continue;
-        // The Ø80 journal and bearing ID are coincident cylindrical surfaces.
-        // A rotating faceted bore is polygonal. Only exempt this fitted land.
-        if (a === "A" && b === "base" && m.userData.tiltRole === "shaft" && n.userData.tiltRole === "bearing" &&
-            Math.abs(p.x) >= 293.99 && Math.abs(p.x) <= (p.x > 0 ? 338.01 : 316.01) &&
-            Math.abs(Math.hypot(p.y, p.z - 25) - 40) < 0.25) continue;
+        // Coincident journal and bore facets cross on rotation. Only accept
+        // points on the fitted Ø80 main and Ø55 wheel lands, checked in OCC.
+        if (a === "A" && b === "base" && m.userData.tiltRole === "shaft" && n.userData.tiltRole === "bearing") {
+          const x = Math.abs(p.x), radius = Math.hypot(p.y, p.z - 25);
+          if (x >= 293.99 && x <= (p.x > 0 ? 338.01 : 316.01) && Math.abs(radius-40) < .25) continue;
+          if (x >= 417.99 && x <= 436.01 && Math.abs(radius-27.5) < .02) continue;
+        }
         if (box.containsPoint(p) && inside(t, p)) { hits.add(`${a} and ${b} at ${at}: ${p.toArray().map((v) => v.toFixed(0)).join(", ")}`); return; }
       }
     }

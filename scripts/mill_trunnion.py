@@ -94,6 +94,9 @@ def parts():
         a,b,c = [round(hi[i]-lo[i],2) for i in range(3)]
         item = p.Piece("trunnion",name,kind,a,body,[(0,0),(b,0),(b,c),(0,c)],stock=spec,note=note)
         item.role = role
+        item.unit_mass = {"QTR stator":1.212, "QTR rotor":.401, "Wheel support":.386}.get(name)
+        if name in ("108T wheel","A cooling jacket","Motor rear lid"):
+            item.density = 2.7e-6
         out.append(item)
 
     for s, label in ((1,"Right"),(-1,"Left")):
@@ -127,11 +130,11 @@ def parts():
         shaft = ann(40,bore,244,248)+ann(66,bore,248,270)+ann(45,bore,270,294)+ann(40,bore,294,end)+ann(35,bore,end,end+32)
         shaft += ann(82,66,260,270)
         if s>0:
-            shaft += ann(27.5,0,370,478)
+            shaft += ann(32.5,0,370,418)+ann(27.5,0,418,498)
         else:
             shaft += ann(47.1,45,289,294)  # NU 1016 db >= 94, pass through cap and yoke
-            shaft += ann(27.5,0,348,478)
-            shaft -= ann(20,0,243,479)
+            shaft += ann(32.5,0,348,418)+ann(27.5,0,418,498)
+            shaft -= ann(20,0,243,499)
         for y,z in p.flange_holes():
             shaft -= ring((y,z),5.5,0,s*247,s*271)
             shaft -= ring((y,z),9,0,s*259,s*271)
@@ -147,11 +150,11 @@ def parts():
         add("Ground abutment",ann(44 if s<0 else 46,35,end,end+4),
             "Ø88 × Ø70 × 4" if s<0 else "Ø92 × Ø70 × 4","Check ring land and locknut face contact.","shaft","turned")
         add("Inner locknut",ann(50,35,end+4,end+32),"SKF KMT 14 · M70×2","Lock on the bench before inserting the cartridge in the bed.","shaft")
-        add("Rear labyrinth",ann(53,28.5,375,385),"Ø106 × 10 seal envelope","Provide drain and a ground running land.","seal","turned")
+        add("Rear labyrinth",ann(53,33.5,375,385),"Ø106 × 10 seal envelope","Provide drain and a ground running land.","seal","turned")
         add("Outer retainer",cap,"Steel, stepped",
             "Seat against the outer ring. Set cap depth from measured stack.","seal","turned")
         if s<0:
-            add("Output encoder",ann(57.5,27.5,389,399),"RESA30 Ø115 envelope","Independent output position. Reserve a separate receiver.","encoder")
+            add("Output encoder",ann(57.5,32.5,389,399),"RESA30 Ø115 envelope","Independent output position. Reserve a separate receiver.","encoder")
             add("Readhead",p.box(-402,-16,84,-386,16,97),"BiSS-C head envelope","Final read gap from supplier drawing.","seal")
         # Annular, opposed, dry friction faces. Floating reaction shell is
         # torque keyed to the fixed cartridge and self-centres on the rotor.
@@ -181,51 +184,71 @@ def parts():
             x = slab(a,b)
             return p.box(x,y0,z0,x+b-a,y1,z1)
         y,z = motor
-        shop = p.Shop()
-        shop.plate("trunnion","Belt backplate",12,"x",slab(405,417),plate,[(0,P,34),(y,z,32)],
-                   "S355. Finish bearing cartridge slots and rail fixings after welding.")
-        shop.pieces[-1].role = "fixed"
-        out.extend(shop.pieces)
-        for cy,cz in ((39,-141),(120,-163)):
-            add("Backplate stand-off",rect(388,405,cy,cz-24,cy+36,cz+24),"S355, bed mounting rail",
-                "Bolt through to a backing plate before fitting the covers.","fixed","milled")
+        # Outboard bearing cups are removable so the sliding outer rings can
+        # be aligned to the assembled main journals with the belt unloaded.
+        add("Belt backplate",(prism(plate,425,437)+rect(425,437,-68,-198,80,-64))-cyl(motor,90,0,424,438)-cyl(axis,56,0,424,438),
+            "S355, 12 mm","Finish the pilot after bedding both side pads.","fixed","milled")
+        add("Bearing bridge pad",rect(388,425,95,-8,115,26),"Steel, ground",
+            "Fit to reinforced wall land beside service window.","fixed","milled")
+        for cy in (-44,56):
+            add("Backplate stand-off",rect(388,425,cy-16,-190,cy+16,-146),"Steel, ground",
+                "Through bolt to the lower side wall.","fixed","milled")
+        add("Wheel bearing cup",cyl(axis,56,45,412,437)+cyl(axis,56,40,410,412)
+            +cyl(axis,45,40,412,416)+cyl(axis,62,56,412,425),
+            "Steel, sliding Ø90 seat","Align to main journals. Check radial play after fitting.","fixed","turned")
+        add("Wheel bearing lid",cyl(axis,56,45,437,438)+cyl(axis,56,40,438,440),
+            "Steel, relieved","Retain outer ring with ±2 mm axial float.","fixed","turned")
+        add("Wheel support",cyl(axis,45,27.5,418,436),"SKF 6011-2RS1 · 55 × 90 × 18",
+            "Sliding outer ring. No additional axial datum.","bearing")
+        add("Wheel spacer",cyl(axis,32.5,27.5,436,441),"Ground steel",
+            "Trap inner ring against Ø65 shoulder via clamped hub.","shaft","turned")
         # Recess both cheeks to leave a 12 mm web. Teeth represented by
         # smooth pitch envelopes. Middle plane common to the two pulleys.
-        wheel = cyl(axis,R-2.2,27.5,421,475)
-        for a,b in ((420,442),(454,476)):
+        wheel = cyl(axis,R-2.2,27.5,441,495)
+        for a,b in ((440,462),(474,496)):
             wheel -= cyl(axis,R-14,48,a,b)
         add("108T wheel",wheel,"6082-T6, 8 mm pitch, 50 mm belt",
             "High-friction hub. Confirm bidirectional capacity, rim and tooth profile.","wheel")
-        add("18T pinion",cyl(motor,r-2.2,12.5,421,475),"Integral or interference-fit steel pinion",
+        add("18T pinion",cyl(motor,r-2.2,12.5,441,495),"Integral or interference-fit steel pinion",
             "Ø25 journal. Fit flanges and check minimum tooth count for the selected belt.","pinion")
         for at,rad,role in ((axis,R,"wheel"),(motor,r,"pinion")):
-            add("Pulley index",cyl((at[0],at[1]+rad-8),2,0,475,476),"Index marker",role=role)
-        add("Synchronous belt",prism(belt(4),423,473)-prism(belt(-2),422,474),
-            "Gates 1200-8MGT-50","150 teeth. Nominal centre %.2f mm. Paired eccentric take-up."%C,"belt")
-        add("Pinion spindle",cyl(motor,12.5,0,402,519),"Ø25 bearing seats","No belt tension through servo bearings.","pinion","turned")
-        for a in (402,479):
-            add("Pinion support",cyl(motor,26,12.5,a,a+15),"6205 size, 25 × 52 × 15","Select fit and life at full belt tension.","bearing")
-            add("Take-up cartridge",cyl(motor,32,26,a,a+15),"Eccentric adjuster envelope","Clock both ends together. Realign coupling after setting tension.","seal","turned")
-        add("Outer carrier",prism(plate,479,491)-cyl(motor,32,0,478,492)-cyl(axis,34,0,478,492),
-            "S355, removable","Dowel both cheeks in one setup. Provide stiff cross ties.","guard","milled")
-        add("End cap",cyl(axis,45,24 if s<0 else 0,491,496),"Ø90 × 5","Left side needs a service gland.","seal","turned")
-        add("Belt guard",prism(plate,417,479)-prism(outline(145),416,480),
+            add("Pulley index",cyl((at[0],at[1]+rad-8),2,0,495,496),"Index marker",role=role)
+        add("Synchronous belt",prism(belt(4),443,493)-prism(belt(-2),442,494),
+            "Gates 1200-8MGT-50","150 teeth. Nominal centre %.2f mm. Translate both pinion carriers and motor together."%C,"belt")
+        add("Pinion spindle",cyl(motor,12.5,0,399,558),"Ø25 bearing seats",
+            "Common shaft for rotor, pinion and brake.","pinion","turned")
+        for a in (422,499):
+            add("Pinion support",cyl(motor,26,12.5,a,a+15),"6205 size, 25 × 52 × 15",
+                "Locate one ring set axially. Float opposite end.","bearing")
+            add("Take-up cartridge",cyl(motor,32,26,a,a+15),"Piloted bearing insert",
+                "Translate shells and motor as one. Dowel after alignment.","seal","turned")
+        carrier = prism(plate,499,511)-cyl(motor,32,0,498,512)-cyl(axis,34,0,498,512)
+        add("Outer carrier",carrier-rect(505,512,-170,142,170,182),
+            "S355, removable","6 mm crown rebate for enclosure. Tie both cheeks together.","guard","milled")
+        add("End cap",cyl(axis,45,24 if s<0 else 0,511,516),"Ø90 × 5","Left side needs a service gland.","seal","turned")
+        add("Belt guard",prism(plate,437,499)-prism(outline(145),436,500),
             "Perimeter shroud, 4 mm","Close before enabling. Service with the axis supported.","guard")
-        add("Motor coupling",cyl(motor,36,0,497,564)-cyl(motor,12.5,0,496,519)-cyl(motor,14.01,0,542,565),
-            "Zero-backlash disc coupling","Specify ≥40 Nm peak and ≥40 kNm/rad, verify bores.","pinion")
-        add("Motor shaft",cyl(motor,14.01,0,542,580),"Ø28.02 shaft envelope","Check extension and shoulder from motor STEP.","pinion")
-        add("Adapter bell",cyl(motor,56,40,491,568)+cyl(motor,89,40,568,580),
-            "Steel, mounting envelope","Pilot to actual motor. Support outboard weight from bed.","fixed","turned")
-        # Remove the shelf before withdrawing the coupled motor axially.
-        shelf = p.Shop()
-        shelf.rect("trunnion","Motor shelf",10,"z",-346,slab(388,806),y-65,slab(388,806)+418,y+65,
-                   note="Bolt to bed through the two gussets. Shim under the motor feet without preloading the coupling.")
-        for v in (y-64,y+54):
-            shelf.plate("trunnion","Shelf gusset",10,"y",v,[(s*x,h) for x,h in ((388,-346),(806,-346),(388,-506))],
-                        note="S355. Weld to shelf on bench. Drill the bed interface after trial alignment.")
-        for piece in shelf.pieces:
-            piece.role="fixed"
-            out.append(piece)
-        add("Servo and fan",rect(580,923,y-91,z-91,y+91,z+91),
-            "D100 · 182 square × 343 reserved","Teknic IPHP fan motor used for sizing only. Require compatible EtherCAT servos and independent holding brakes.","servo")
+        # Liquid-cooled sleeve, single circumferential pass with a solid dam.
+        channel = cyl(motor,87,83,401,429)-rect(400,430,y+80,z-3,y+91,z+3)
+        jacket = cyl(motor,90,80.03,393,437)-channel
+        for dz in (-10,10):
+            jacket -= p.rod("y",(s*405,z+dz),3,y+85,y+92)
+        add("A cooling jacket",jacket,"Ø180 aluminium jacket, 2 × Ø6 ports",
+            "Seal grooved liner to outer sleeve. Pressure and flow test independently.","fixed","turned")
+        add("Motor rear lid",cyl(motor,80.03,0,393,397),"Aluminium","Provide sealed lead exit.","fixed","turned")
+        add("QTR stator",cyl(motor,80,62.5,398.5,433),"Tecnotion QTR-A-160-34Z",
+            "Ø160 envelope. Confirm actual gap, leads and bond line with OEM.","servo")
+        add("QTR rotor",cyl(motor,62,55.5,403.5,428),"QTR-A-160-34Z, Ø111 bore",
+            "Illustrative magnetic split. Use vendor paired geometry.","pinion")
+        add("Rotor cup",cyl(motor,55.49,47,400,429)+cyl(motor,47,12.5,400,409),
+            "Steel, ground","Balance with spindle and register rotor concentrically.","pinion","turned")
+        add("Motor bearing cover",cyl(motor,80.03,32,434,437)+cyl(motor,45,32,422,434),
+            "Steel, piloted","Check runout and rotor clearance under belt pull.","fixed","turned")
+        add("Brake and feedback reserve",cyl(motor,61,12.5,516,570),"Ø122 × 54 allowance",
+            "Independent brake and commutation encoder required. Envelope only.","servo")
+        add("Motor bridge",rect(409,425,84,-351,288,-118)-cyl(motor,90,0,408,426),
+            "S355, 16 mm","Translate motor module on bed pads to set belt tension.","fixed","milled")
+        for cy,cz in ((105,-132),(265,-132),(105,-335),(265,-335)):
+            add("Motor pad",rect(388,409,cy-14,cz-12,cy+14,cz+12),"Steel, ground",
+                "Clamp to backed side wall.","fixed","milled")
     return out

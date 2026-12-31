@@ -319,14 +319,19 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
     <p class="note" style="margin-top:6px">See what its sensors say on miniOS's panel: SERVICE, then SPINDLE.</p>
   </div>
   <div>
-    <h2>A · twin 6:1 drives and clamps</h2>
-    <p class="note">Sizing study only · 20 kg load, worst gravity, 95 mm cutting arm. Compare the same load moving and indexed.</p>
+    <h2>A · twin inboard 6:1 drives</h2>
+    <p class="note">Tecnotion QTR-A-160-34Z × 2 · sizing only · 20 kg load, worst gravity, 95 mm cutting arm. Compare the same load moving and indexed.</p>
     <label>Table speed <input type="range" id="aSpeed" min="0" max="100" value="50"></label>
     <label>Cut force <input type="range" id="aLoad" min="0" max="2000" step="25" value="300"></label>
     <label>Clamp friction <select id="aMu"><option value="0.16">Dry · 0.16</option><option value="0.08">Low · 0.08</option></select></label>
+    <label>Continuous rating <select id="aRating"><option value="75">75%</option><option value="80" selected>80%</option><option value="90">90%</option><option value="100">100%</option></select></label>
+    <label>Water per motor <select id="aFlow"><option value="0">Stopped</option><option value="1">1 L/min</option><option value="2" selected>2 L/min</option><option value="3">3 L/min</option></select></label>
     <p id="aValues"></p>
     <p class="note" id="aFree"></p>
+    <p class="note" id="aPeak"></p>
+    <p class="note" id="aHeat"></p>
     <p class="note" id="aLock"></p>
+    <p class="note"><a href="frame.html?show=trunnion&amp;apart=68#tilt">Explode A drive</a> · 6011 wheel supports · 41 mm overhang. The local bearing study gives no extra stiffness credit here.</p>
     <label><input type="checkbox" id="aClamp"> Preview both clamps and axial locks at rest</label>
     <p class="note" id="aState"></p>
     <p class="note">A twist above assumes both ends share torque equally when indexed. Preview only. No hardware commands.</p>

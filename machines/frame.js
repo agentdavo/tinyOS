@@ -46,7 +46,10 @@
   const cMaterials = {lock:new THREE.MeshStandardMaterial({color:0xc97731}), reader:new THREE.MeshStandardMaterial({color:0x268484}),
     stationary:new THREE.MeshStandardMaterial({color:0x637b8e}),
     turning:new THREE.MeshStandardMaterial({color:0xc1b491}), fastener:new THREE.MeshStandardMaterial({color:0x33424c})};
-  const own = (q) => q.part === "cstage" ? (/^Lock (piston|facing)/.test(q.name) ? cMaterials.lock : q.name==="Readhead, C" ? cMaterials.reader : /screw|tie/.test(q.name) ? cMaterials.fastener :
+  const aMaterials = {"QTR stator":cMaterials.lock, "QTR rotor":cMaterials.turning,
+    "Wheel support":cMaterials.reader, "Pinion support":cMaterials.reader,
+    "A cooling jacket":cMaterials.stationary, "Brake and feedback reserve":cMaterials.fastener};
+  const own = (q) => q.part === "trunnion" && aMaterials[q.name] ? aMaterials[q.name] : q.part === "cstage" ? (/^Lock (piston|facing)/.test(q.name) ? cMaterials.lock : q.name==="Readhead, C" ? cMaterials.reader : /screw|tie/.test(q.name) ? cMaterials.fastener :
     /inner|Platen|hub|Scale|rotor/.test(q.name) ? cMaterials.turning : cMaterials.stationary) : mats[(q.part === "base" ? "base " : "") + q.kind];
   const picked = new THREE.MeshStandardMaterial({ color: 0xd9601a, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x2c363b });
@@ -112,6 +115,13 @@
   }
   const move = new THREE.Vector3();
   $("cabin").addEventListener("change", () => fit());
+  // Spread the A cartridges along their two shaft axes in the isolated view.
+  const aLift = {"Motor rear lid":180,"Motor bridge":230,"A cooling jacket":315,
+    "QTR stator":415,"QTR rotor":510,"Rotor cup":585,"Motor bearing cover":660,
+    "Belt backplate":745,"Wheel bearing cup":820,"Wheel support":875,"Wheel bearing lid":910,
+    "Wheel spacer":940,"Pinion spindle":860,"18T pinion":990,"108T wheel":990,
+    "Pulley index":990,"Synchronous belt":990,"Outer carrier":1140,"Belt guard":1290,
+    "End cap":1330,"Brake and feedback reserve":1390};
   // Pull the C stack apart on its own axis. Keep each bolt circle in register.
   const cLift = {"Platen screw, C":315, "Platen, C":255, "Scale, C":218, "Scale screw, C":185,
     "Readhead, C":120, "Reader screw, C":35, "Reader pedestal, C":70, "Reader base screw, C":95,
@@ -159,6 +169,12 @@
       p.mesh.visible = shown ? p.q.part === shown : $("cabin").checked || !p.q.part.startsWith("cabin ") || p.i === chosen;      // it would hide all the rest
       move.copy(p.mid).sub(centre[p.q.part]).multiplyScalar(p.q.part === "bought" ? 0 : wide * (one ? 1.1 : 0.55));
       if (p.q.part === "spindle") move.set(0, 0, move.z * 1.6);
+      if (shown === "trunnion" && p.q.part === shown) {
+        const x = Math.abs(p.mid.x);
+        const shift = /^(Pinion support|Take-up cartridge)$/.test(p.q.name) ?
+          (x < 460 ? 840 : 1080) : aLift[p.q.name] ?? Math.max(0,x-260);
+        move.set(Math.sign(p.mid.x)*wide*shift,0,0);
+      }
       if (p.q.part === "cstage") move.set(0,0,(cLift[p.q.name]||0)*wide*(one?1:.5));
       p.mesh.position.copy(p.out).multiplyScalar(far).add(move);
       if(!shown && p.q.part==="mandrel") p.mesh.visible = p.i === chosen;

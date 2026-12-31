@@ -22,7 +22,7 @@ def text(x, y, s, size=20, weight=400, colour=ink, align="start"):
 
 def section(q, side):
     # Section is a polygon in this meridian. Reconnect unoriented OCC edges.
-    a, b = sorted((side*207, side*500))
+    a, b = sorted((side*207, side*520))
     cut = q.solid * p.box(a, 0, -95, b, 1, 145)
     path = []
     for face in cut.faces:
@@ -63,17 +63,17 @@ def draw():
         svg.append(f'<rect x="{cx-375}" y="117" width="750" height="650" rx="14" fill="white"/>')
         text(cx-345,161,title,25,700)
         def x(at):
-            return round(cx + s*(at-353.5)*2.4, 2)
+            return round(cx + s*(at-363.5)*2.25, 2)
         def y(at):
-            return round(476-(at-25)*2.4, 2)
-        svg.append(f'<g transform="translate({x(0)},536) scale(2.4,-2.4)">')
+            return round(476-(at-25)*2.25, 2)
+        svg.append(f'<g transform="translate({x(0)},532.25) scale(2.25,-2.25)">')
         for q in parts:
             if q.solid.center.x*s > 0:
                 section(q, s)
         svg.append('</g>')
         svg.append(f'<path d="M{cx-366},476h732" stroke="{ink}" stroke-dasharray="14 5 3 5"/>')
         for n, at, z in [(1,262,99),(2,271,111),(3,305,76),(4,324,15),
-                         (5,333 if s<0 else 356,68),(6,448,112)]:
+                         (5,333 if s<0 else 356,68),(6,468,112),(8,427,61)]:
             label(x(at), y(-5 if n == 4 and s < 0 else z), n)
         if s < 0:
             label(x(394),y(69),7)
@@ -88,15 +88,14 @@ def draw():
             ("Flanged journal","The cradle bolts to the inboard face with eight M10s."),
             ("Inner locknut","M70 × 2 and a ground spacer retain the inner ring."),
             ("Driven belt pulley","108 teeth, 8 mm pitch. The motor pinion has 18 teeth."),
-            ("Left output encoder","The purple ring sits behind the floating cartridge.")]):
+            ("Left output encoder","The purple ring sits behind the floating cartridge."),
+            ("Wheel support","6011-2RS1. Outer ring can slide ±2 mm in its cup.")]):
         col, row = divmod(i,4)
         x, y = 58+col*796, 895+row*68
         label(x,y-6,i+1)
         text(x+27,y,a,21,700)
         text(x+27,y+26,b,19)
-    text(881,1099,"Design review only",21,700,"#a94a30")
-    text(881,1125,"Nominal gaps are 0.20 per lining and 0.05 radial at the sleeve.",19)
-    text(48,1173,"Section from the CAD solids  ·  Clipped beyond the carriers  ·  Off-plane bolts, hydraulic details and belt teeth omitted",17,400,"#526c7c")
+    text(48,1173,"Design review only  ·  CAD section  ·  Pad gap 0.20  ·  Sleeve gap 0.05  ·  Off-plane bolts, hydraulic details and belt teeth omitted",17,400,"#526c7c")
     svg.append("</g></svg>")
     path = Path(__file__).resolve().parents[1] / "machines" / "a_section.svg"
     path.write_text("\n".join(svg)+"\n", encoding="utf8", newline="\n")

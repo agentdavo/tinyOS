@@ -96,8 +96,9 @@
   </section>
   <section id="tilt">
     <h2>A axis · twin belts and twin indexing clamps</h2>
-    <p><a href="?show=trunnion">Isolate drive assembly</a> · <a href="cad/trunnion.step">STEP model</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/TRUNNION.md">Sizing and assumptions</a> · <a href="sim.html#view=a">Try the load study</a></p>
-    <p>18 to 108 teeth on each side. A supported pinion keeps belt load off the servo. Allow 1,846 mm across the motors plus service space.</p>
+    <p><a href="?show=trunnion">Isolate drive assembly</a> · <a href="?show=trunnion&amp;apart=68#tilt">Explode A drive</a> · <a href="cad/trunnion.step">STEP model</a> · <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/TRUNNION.md">Sizing and assumptions</a> · <a href="sim.html#view=a">Try the load study</a></p>
+    <p>Twin Tecnotion QTR-A-160-34Z motors sit inboard of the 18T pinions. The drive spans 1,140 mm including brake and encoder allowances. Allow extra space for hoses, wiring and withdrawal.</p>
+    <p>Orange marks the stators and teal marks the drive bearings. Each 108T wheel has a sliding 6011-2RS1 support 41 mm from its centre. Align both cups under belt load. The bonded cup model predicts 899 N/µm before bearing and joint compliance. Each Ø180 jacket needs its own monitored 2 L/min water branch. Brake selection and cooling tests remain open.</p>
     <a href="a_section.svg"><img src="a_section.svg" width="1600" height="1193" style="display:block;width:100%;height:auto" alt="Section through both A carriers, brake discs, clamps and pulleys"></a>
     <p><a href="a_section.svg">Open full-size bearing section</a> · The silver yokes surround the Ø164 journal discs. The outboard wheels drive A.</p>
     <p>A 7016 DB pair locates the right end. The left NU 1016 allows axial float when released. Both ends have a dry clamp and an independent axial locking sleeve. Allow 0.20 mm per pad and 0.05 mm radial release at each sleeve.</p>
@@ -220,9 +221,9 @@
     <p>Each 180 mm wide throat has 78.25 mm minimum clear height. Two bearing lands per tine sit inside the lower 130 mm of the bed. The underside stays at Z &minus;600. Six M36 &times; 2 feet set the nominal floor at Z &minus;700.</p>
     <div class="wide"><table><caption>Estimated dry mass and centre of gravity in mm</caption>
       <thead><tr><th>Configuration</th><th>kg</th><th>X</th><th>Y</th><th>Z</th></tr></thead>
-      <tbody><tr><td>Installed, Y 0</td><td>2,535</td><td>+1.9</td><td>286</td><td>+9</td></tr>
-      <tr><td>Transport, Y &minus;190</td><td>2,370</td><td>+1.6</td><td>226</td><td>+21</td></tr></tbody></table></div>
-    <p>Transport excludes loose feet, conveyor and magazine tools. The assumed fork face at Y &minus;570 puts the load centre 796 mm forward of the face. At partial contact the local rear land estimate rises from 14 to 38 MPa.</p>
+      <tbody><tr><td>Installed, Y 0</td><td>2,456</td><td>+2.0</td><td>290</td><td>+18</td></tr>
+      <tr><td>Transport, Y &minus;190</td><td>2,291</td><td>+1.6</td><td>228</td><td>+30</td></tr></tbody></table></div>
+    <p>Transport excludes loose feet, conveyor and magazine tools. The assumed fork face at Y &minus;570 puts the load centre 798 mm forward of the face. In the previous lift study, at partial contact the local rear land estimate rises from 14 to 38 MPa.</p>
     <p class="note"><strong>Engineering study only. No lift rating.</strong> Verify the as-built weight and balance, fork profile, truck capacity, restraints, welds, slab and lifting plan before use. The <a href="assembly.html#fork-study">static and harmonic study</a> includes the integrated bed. Older comparisons use earlier bases.</p>
     <p><a href="https://github.com/agentdavo/tinyOS/blob/main/machines/LEVELLING.md">Feet, welds and checks</a> &middot; <a href="mass_budget.csv">Mass ledger</a> &middot; <a href="foot_loads.csv">Foot reactions</a> &middot; <a href="fork_stress.csv">Bed stresses</a> &middot; <a href="fork_land.csv">2 mm land study</a></p>
     <p>STEP files &middot; <a href="cad/base.step">Bed</a> &middot; <a href="cad/levelling.step">Levelling feet</a> &middot; <a href="cad/conveyor.step">Conveyor and guides</a></p>

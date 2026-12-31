@@ -18,7 +18,8 @@ from mill_conveyor_fit import check, overlaps
 OUT=Path('build/inset')
 DEST=Path('machines')
 # kg per item. Replace purchasing allowances with scale data at acceptance.
-RESERVE={'Servo and fan':25.,'Servo motor, Y':3.5,'Servo motor, X':3.5,
+RESERVE={'Brake and feedback reserve':0.,
+         'Servo motor, Y':3.5,'Servo motor, X':3.5,
          'Servo motor, Z':2.3,'Brake of Z':1.,'Gear motor of the conveyor':6.,
          'Block, Z':1.,'Block, X':1.5,'Block, Y':1.5,**mill_c_table.MOTOR_KG,
          'Drive pack':5.,'Chain drive':5.}
@@ -82,6 +83,10 @@ def inventory(rows):
         elif 'rubber' in q.name.lower() or q.part=='cabin seals':
             kg*=1.2/7.85
             basis='elastomer estimate'
+        elif q.unit_mass is not None:
+            basis='catalogue mass'
+        elif q.density==2.7e-6:
+            basis='aluminium volume'
         elif q.name=='Synchronous belt':
             kg*=1.4/7.85
             basis='belt estimate'

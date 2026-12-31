@@ -902,11 +902,11 @@ void main() {
     // Both A motors follow one virtual output. Mesh coordinates are absolute at A zero.
     const cradle = group(root, 0, 0, PIVOT), pinions = group(base, 0, ...T.pinion), clamp = [];
     const appearance = { bearing: M.rail, tie: M.black, shaft: M.steel, bolt: M.black, wheel: M.ground, encoder: M.brass,
-      pinion: M.steel, belt: M.hose, servo: M.castingDark, seal: M.black, guard: M.clear, piston: M.copper,
+      pinion: M.steel, belt: M.hose, servo: M.copper, seal: M.black, guard: M.clear, piston: M.copper,
       padIn: M.brakeOpen, padOut: M.brakeOpen, yoke: M.ground, collar: M.steel, lock: M.copper };
     for (const part of T.parts) {
       const role = part.role, rotates = ["shaft", "bolt", "wheel", "encoder"].includes(role);
-      const mesh = cast(rotates ? cradle : role === "pinion" ? pinions : base, part, rotates ? -PIVOT : 0, appearance[role]);
+      const mesh = cast(rotates ? cradle : role === "pinion" ? pinions : base, part, rotates ? -PIVOT : 0, role === "servo" && Math.abs(part.p[0]) > 50000 ? M.castingDark : appearance[role]);
       mesh.userData.tiltRole = role;
       if (role === "pinion") mesh.geometry.translate(0, -T.pinion[0], -T.pinion[1]);
       if (role === "guard") mesh.castShadow = false;

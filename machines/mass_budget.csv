@@ -299,7 +299,7 @@ covers,Slide over the front ledge,1.093102,-313.622463,-195.642507,-170.25254,0,
 covers,Slide behind the A block,0.094764,-313.649256,77.0,-76.342556,0,steel volume
 covers,"Drip rim, side",0.580369,-389.5,-199.5,-165.128537,0,steel volume
 covers,"Drip rim, rear",0.056515,-389.5,79.0,-68.85,0,steel volume
-covers,Hood of the ring encoder of A,0.151544,-395.0,-0.0,25.943496,0,steel volume
+covers,Hood of the ring encoder of A,0.303088,-405.0,-0.0,25.943496,0,steel volume
 covers,"Drip rim, middle",0.108801,-389.5,0.0,-97.5,0,steel volume
 covers,Drip collar of a hood,0.219398,-389.5,0.0,49.076904,0,steel volume
 covers,Corner slide of the bed,0.50354,201.319865,-106.392403,-297.166978,0,steel volume
@@ -309,7 +309,7 @@ covers,Slide over the front ledge,1.093102,313.622463,-195.642507,-170.25254,0,s
 covers,Slide behind the A block,0.094764,313.649256,77.0,-76.342556,0,steel volume
 covers,"Drip rim, side",0.580369,389.5,-199.5,-165.128537,0,steel volume
 covers,"Drip rim, rear",0.056515,389.5,79.0,-68.85,0,steel volume
-covers,Hood of the belt shaft of A,0.151544,395.0,-0.0,25.943496,0,steel volume
+covers,Hood of the belt shaft of A,0.303088,405.0,-0.0,25.943496,0,steel volume
 covers,"Drip rim, middle",0.108801,389.5,0.0,-97.5,0,steel volume
 covers,Drip collar of a hood,0.219398,389.5,0.0,49.076904,0,steel volume
 covers,"Rim, front",0.724662,0.0,-331.5,-282.598621,0,steel volume
@@ -659,12 +659,12 @@ trunnion,Flange screw,0.031197,255.353755,-51.737254,3.569728,0,steel envelope e
 trunnion,Flange screw,0.031197,255.353755,-21.430272,-26.737254,0,steel envelope estimate
 trunnion,Flange screw,0.031197,255.353755,21.430272,-26.737254,0,steel envelope estimate
 trunnion,Flange screw,0.031197,255.353755,51.737254,3.569728,0,steel envelope estimate
-trunnion,Right flanged journal,8.779421,321.824383,0.0,25.0,0,steel volume
+trunnion,Right flanged journal,9.507552,331.039772,0.0,25.0,0,steel volume
 trunnion,Locating bearing,1.251263,305.0,-0.0,25.0,0,steel envelope estimate
 trunnion,Locating bearing,1.251263,327.0,-0.0,25.0,0,steel envelope estimate
 trunnion,Ground abutment,0.087894,340.0,0.0,25.0,0,steel volume
 trunnion,Inner locknut,0.880416,356.0,0.0,25.0,0,steel envelope estimate
-trunnion,Rear labyrinth,0.492429,380.0,0.0,25.0,0,steel volume
+trunnion,Rear labyrinth,0.415978,380.0,0.0,25.0,0,steel volume
 trunnion,Outer retainer,0.544255,287.897413,0.0,25.0,0,steel volume
 trunnion,Split reaction cheek,0.677106,253.0,0.0,25.0,0,steel volume
 trunnion,Clamp bridge,0.945769,276.478602,-0.0,25.0,0,steel volume
@@ -702,13 +702,13 @@ trunnion,Flange screw,0.031197,-255.353755,-51.737254,3.569728,0,steel envelope 
 trunnion,Flange screw,0.031197,-255.353755,-21.430272,-26.737254,0,steel envelope estimate
 trunnion,Flange screw,0.031197,-255.353755,21.430272,-26.737254,0,steel envelope estimate
 trunnion,Flange screw,0.031197,-255.353755,51.737254,3.569728,0,steel envelope estimate
-trunnion,Left flanged journal,6.037174,-304.985293,0.0,25.0,0,steel volume
+trunnion,Left flanged journal,6.730779,-315.765808,0.0,25.0,0,steel volume
 trunnion,Floating bearing,1.251263,-305.0,-0.0,25.0,0,steel envelope estimate
 trunnion,Ground abutment,0.070137,-318.0,0.0,25.0,0,steel volume
 trunnion,Inner locknut,0.880416,-334.0,0.0,25.0,0,steel envelope estimate
-trunnion,Rear labyrinth,0.492429,-380.0,0.0,25.0,0,steel volume
+trunnion,Rear labyrinth,0.415978,-380.0,0.0,25.0,0,steel volume
 trunnion,Outer retainer,0.502084,-287.972788,0.0,25.0,0,steel volume
-trunnion,Output encoder,0.628868,-394.0,0.0,25.0,0,steel envelope estimate
+trunnion,Output encoder,0.554884,-394.0,-0.0,25.0,0,steel envelope estimate
 trunnion,Readhead,0.05225,-394.0,-0.0,90.5,0,steel envelope estimate
 trunnion,Split reaction cheek,0.677106,-253.0,0.0,25.0,0,steel volume
 trunnion,Clamp bridge,0.934523,-276.402533,0.0,25.0,0,steel volume
@@ -717,52 +717,72 @@ trunnion,Dry friction ring,0.143076,-271.6,0.0,25.0,0,steel envelope estimate
 trunnion,Apply piston,0.294162,-276.0,0.0,25.0,0,steel volume
 trunnion,Axial lock sleeve,0.114488,-282.0,-0.0,25.0,0,steel volume
 trunnion,Axial lock housing,0.277787,-282.0,-0.0,25.0,0,steel volume
-trunnion,Belt backplate,10.394532,-411.0,51.472196,-51.830723,0,steel volume
-trunnion,Backplate stand-off,0.230602,-396.5,57.0,-141.0,0,steel volume
-trunnion,Backplate stand-off,0.230602,-396.5,138.0,-163.0,0,steel volume
-trunnion,108T wheel,9.960946,-448.0,0.0,25.0,0,steel envelope estimate
-trunnion,18T pinion,0.363558,-448.0,185.806359,-245.0,0,steel envelope estimate
-trunnion,Pulley index,9.9e-05,-475.5,0.0,154.509871,0,steel envelope estimate
-trunnion,Pulley index,9.9e-05,-475.5,185.806359,-230.081688,0,steel envelope estimate
-trunnion,Synchronous belt,0.506387,-448.0,48.093019,-44.885203,0,belt estimate
-trunnion,Pinion spindle,0.450843,-460.5,185.806359,-245.0,0,steel volume
-trunnion,Pinion support,0.192267,-409.5,185.806359,-245.0,0,steel envelope estimate
-trunnion,Take-up cartridge,0.128733,-409.5,185.806359,-245.0,0,steel volume
-trunnion,Pinion support,0.192267,-486.5,185.806359,-245.0,0,steel envelope estimate
-trunnion,Take-up cartridge,0.128733,-486.5,185.806359,-245.0,0,steel volume
-trunnion,Outer carrier,10.394532,-485.0,51.472196,-51.830723,0,steel volume
-trunnion,End cap,0.178673,-493.5,0.0,25.0,0,steel volume
-trunnion,Belt guard,2.843559,-448.0,64.950292,-74.041216,0,steel envelope estimate
-trunnion,Motor coupling,1.950141,-530.249421,185.806359,-245.0,0,steel envelope estimate
-trunnion,Motor shaft,0.183941,-561.0,185.806359,-245.0,0,steel envelope estimate
-trunnion,Adapter bell,4.787389,-546.887927,185.806359,-245.0,0,steel volume
-trunnion,Motor shelf,4.26569,-597.0,185.806359,-341.0,0,steel volume
-trunnion,Shelf gusset,2.62504,-527.333333,126.806359,-399.333333,0,steel volume
-trunnion,Shelf gusset,2.62504,-527.333333,244.806359,-399.333333,0,steel volume
-trunnion,Servo and fan,25.0,-751.5,185.806359,-245.0,0,unit mass assumption
-trunnion,Belt backplate,10.394532,411.0,51.472196,-51.830723,0,steel volume
-trunnion,Backplate stand-off,0.230602,396.5,57.0,-141.0,0,steel volume
-trunnion,Backplate stand-off,0.230602,396.5,138.0,-163.0,0,steel volume
-trunnion,108T wheel,9.960946,448.0,0.0,25.0,0,steel envelope estimate
-trunnion,18T pinion,0.363558,448.0,185.806359,-245.0,0,steel envelope estimate
-trunnion,Pulley index,9.9e-05,475.5,0.0,154.509871,0,steel envelope estimate
-trunnion,Pulley index,9.9e-05,475.5,185.806359,-230.081688,0,steel envelope estimate
-trunnion,Synchronous belt,0.506387,448.0,48.093019,-44.885203,0,belt estimate
-trunnion,Pinion spindle,0.450843,460.5,185.806359,-245.0,0,steel volume
-trunnion,Pinion support,0.192267,409.5,185.806359,-245.0,0,steel envelope estimate
-trunnion,Take-up cartridge,0.128733,409.5,185.806359,-245.0,0,steel volume
-trunnion,Pinion support,0.192267,486.5,185.806359,-245.0,0,steel envelope estimate
-trunnion,Take-up cartridge,0.128733,486.5,185.806359,-245.0,0,steel volume
-trunnion,Outer carrier,10.394532,485.0,51.472196,-51.830723,0,steel volume
-trunnion,End cap,0.249698,493.5,0.0,25.0,0,steel volume
-trunnion,Belt guard,2.843559,448.0,64.950292,-74.041216,0,steel envelope estimate
-trunnion,Motor coupling,1.950141,530.249421,185.806359,-245.0,0,steel envelope estimate
-trunnion,Motor shaft,0.183941,561.0,185.806359,-245.0,0,steel envelope estimate
-trunnion,Adapter bell,4.787389,546.887927,185.806359,-245.0,0,steel volume
-trunnion,Motor shelf,4.26569,597.0,185.806359,-341.0,0,steel volume
-trunnion,Shelf gusset,2.62504,527.333333,126.806359,-399.333333,0,steel volume
-trunnion,Shelf gusset,2.62504,527.333333,244.806359,-399.333333,0,steel volume
-trunnion,Servo and fan,25.0,751.5,185.806359,-245.0,0,unit mass assumption
+trunnion,Belt backplate,8.66794,-431.0,30.806412,-31.16937,0,steel volume
+trunnion,Bearing bridge pad,0.197506,-406.5,105.0,9.0,0,steel volume
+trunnion,Backplate stand-off,0.408954,-406.5,-44.0,-168.0,0,steel volume
+trunnion,Backplate stand-off,0.408954,-406.5,56.0,-168.0,0,steel volume
+trunnion,Wheel bearing cup,1.029642,-421.756449,-0.0,25.0,0,steel volume
+trunnion,Wheel bearing lid,0.103159,-438.601602,0.0,25.0,0,steel volume
+trunnion,Wheel support,0.386,-427.0,0.0,25.0,0,catalogue mass
+trunnion,Wheel spacer,0.036992,-438.5,0.0,25.0,0,steel volume
+trunnion,108T wheel,3.426058,-468.0,0.0,25.0,0,aluminium volume
+trunnion,18T pinion,0.363558,-468.0,185.806359,-245.0,0,steel envelope estimate
+trunnion,Pulley index,9.9e-05,-495.5,0.0,154.509871,0,steel envelope estimate
+trunnion,Pulley index,9.9e-05,-495.5,185.806359,-230.081688,0,steel envelope estimate
+trunnion,Synchronous belt,0.506387,-468.0,48.093019,-44.885203,0,belt estimate
+trunnion,Pinion spindle,0.612684,-478.5,185.806359,-245.0,0,steel volume
+trunnion,Pinion support,0.192267,-429.5,185.806359,-245.0,0,steel envelope estimate
+trunnion,Take-up cartridge,0.128733,-429.5,185.806359,-245.0,0,steel volume
+trunnion,Pinion support,0.192267,-506.5,185.806359,-245.0,0,steel envelope estimate
+trunnion,Take-up cartridge,0.128733,-506.5,185.806359,-245.0,0,steel volume
+trunnion,Outer carrier,10.206702,-504.944792,52.419422,-55.633965,0,steel volume
+trunnion,End cap,0.178673,-513.5,0.0,25.0,0,steel volume
+trunnion,Belt guard,2.843559,-468.0,64.950292,-74.041216,0,steel envelope estimate
+trunnion,A cooling jacket,0.472535,-415.009757,186.046948,-245.0,0,aluminium volume
+trunnion,Motor rear lid,0.21731,-395.0,185.806359,-245.0,0,aluminium volume
+trunnion,QTR stator,1.212,-415.75,185.806359,-245.0,0,catalogue mass
+trunnion,QTR rotor,0.401,-415.75,185.806359,-245.0,0,catalogue mass
+trunnion,Rotor cup,1.077925,-410.273221,185.806359,-245.0,0,steel volume
+trunnion,Motor bearing cover,0.69433,-432.300145,185.806359,-245.0,0,steel volume
+trunnion,Brake and feedback reserve,0.0,-543.0,185.806359,-245.0,0,unit mass assumption
+trunnion,Motor bridge,2.773888,-417.0,186.223118,-222.401687,0,steel volume
+trunnion,Motor pad,0.110779,-398.5,105.0,-132.0,0,steel volume
+trunnion,Motor pad,0.110779,-398.5,265.0,-132.0,0,steel volume
+trunnion,Motor pad,0.110779,-398.5,105.0,-335.0,0,steel volume
+trunnion,Motor pad,0.110779,-398.5,265.0,-335.0,0,steel volume
+trunnion,Belt backplate,8.66794,431.0,30.806412,-31.16937,0,steel volume
+trunnion,Bearing bridge pad,0.197506,406.5,105.0,9.0,0,steel volume
+trunnion,Backplate stand-off,0.408954,406.5,-44.0,-168.0,0,steel volume
+trunnion,Backplate stand-off,0.408954,406.5,56.0,-168.0,0,steel volume
+trunnion,Wheel bearing cup,1.029642,421.756449,-0.0,25.0,0,steel volume
+trunnion,Wheel bearing lid,0.103159,438.601602,0.0,25.0,0,steel volume
+trunnion,Wheel support,0.386,427.0,0.0,25.0,0,catalogue mass
+trunnion,Wheel spacer,0.036992,438.5,0.0,25.0,0,steel volume
+trunnion,108T wheel,3.426058,468.0,0.0,25.0,0,aluminium volume
+trunnion,18T pinion,0.363558,468.0,185.806359,-245.0,0,steel envelope estimate
+trunnion,Pulley index,9.9e-05,495.5,0.0,154.509871,0,steel envelope estimate
+trunnion,Pulley index,9.9e-05,495.5,185.806359,-230.081688,0,steel envelope estimate
+trunnion,Synchronous belt,0.506387,468.0,48.093019,-44.885203,0,belt estimate
+trunnion,Pinion spindle,0.612684,478.5,185.806359,-245.0,0,steel volume
+trunnion,Pinion support,0.192267,429.5,185.806359,-245.0,0,steel envelope estimate
+trunnion,Take-up cartridge,0.128733,429.5,185.806359,-245.0,0,steel volume
+trunnion,Pinion support,0.192267,506.5,185.806359,-245.0,0,steel envelope estimate
+trunnion,Take-up cartridge,0.128733,506.5,185.806359,-245.0,0,steel volume
+trunnion,Outer carrier,10.206702,504.944792,52.419422,-55.633965,0,steel volume
+trunnion,End cap,0.249698,513.5,0.0,25.0,0,steel volume
+trunnion,Belt guard,2.843559,468.0,64.950292,-74.041216,0,steel envelope estimate
+trunnion,A cooling jacket,0.472535,415.009757,186.046948,-245.0,0,aluminium volume
+trunnion,Motor rear lid,0.21731,395.0,185.806359,-245.0,0,aluminium volume
+trunnion,QTR stator,1.212,415.75,185.806359,-245.0,0,catalogue mass
+trunnion,QTR rotor,0.401,415.75,185.806359,-245.0,0,catalogue mass
+trunnion,Rotor cup,1.077925,410.273221,185.806359,-245.0,0,steel volume
+trunnion,Motor bearing cover,0.69433,432.300145,185.806359,-245.0,0,steel volume
+trunnion,Brake and feedback reserve,0.0,543.0,185.806359,-245.0,0,unit mass assumption
+trunnion,Motor bridge,2.773888,417.0,186.223118,-222.401687,0,steel volume
+trunnion,Motor pad,0.110779,398.5,105.0,-132.0,0,steel volume
+trunnion,Motor pad,0.110779,398.5,265.0,-132.0,0,steel volume
+trunnion,Motor pad,0.110779,398.5,105.0,-335.0,0,steel volume
+trunnion,Motor pad,0.110779,398.5,265.0,-335.0,0,steel volume
 shutter,Rodless cylinder,1.024142,73.0,338.0,373.0,0,steel envelope estimate
 shutter,Screen carriage,0.005275,-0.0,332.0,363.0,0,steel envelope estimate
 shutter,Screen shut limit,0.00314,0.0,324.0,370.0,0,steel envelope estimate
