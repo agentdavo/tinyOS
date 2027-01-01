@@ -96,7 +96,7 @@ Each C45 block is 95 mm axially by 160 mm wide and 195 mm tall including its 35 
 
 ## Static estimates
 
-The current [full-machine study](clamp_study.html) includes the 260 mm face, mounting interfaces and PSC 40. At 120 mm the reference X/Y values are 11.98/9.19 N/µm released and 13.67/14.86 indexed. The 42 mm nominal mesh recheck gave raw X/Y/Z rates of 13.896/10.284/31.33 released and 16.236/17.944/38.15 indexed. Adding the 86.36 N/µm lateral spindle spring gives 11.97/9.19 and 13.67/14.86. The browser retains the seven-load compliance transfer, which differs by 0.01 N/µm in released X from the direct force test. The local cup and journal study screens belt loading separately. The whole-machine solve retains the same A interface springs and credits no extra tool-point stiffness for those bearings. Both directions still fall short of 20 N/µm.
+See the [current C support and shaft results](PRECISION.md) and [full-machine study](clamp_study.html). The earlier baseline includes the 260 mm face, mounting interfaces and PSC 40. At 120 mm the reference X/Y values are 11.98/9.19 N/µm released and 13.67/14.86 indexed. The 42 mm nominal mesh recheck gave raw X/Y/Z rates of 13.896/10.284/31.33 released and 16.236/17.944/38.15 indexed. Adding the 86.36 N/µm lateral spindle spring gives 11.97/9.19 and 13.67/14.86. The browser retains the seven-load compliance transfer, which differs by 0.01 N/µm in released X from the direct force test. The local cup and journal study screens belt loading separately. The whole-machine solve retains the same A interface springs and credits no extra tool-point stiffness for those bearings. Both directions still fall short of 20 N/µm.
 
 ### Earlier frame comparisons
 

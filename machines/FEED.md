@@ -22,14 +22,15 @@ X/Y use four M5 cover screws per bearing, a nominal Ø38 shoulder opening and Ø
 
 The bearing shoulder remains at X162, with the motor face at X264 and the screw at Y204, Z546. Full-length upper and lower flanges and a 12 mm back wall brace the coupling opening. The 38 mm seat pad spans Z504–588. Install four M8 × 80 screws from the front before the saddle, with 63 mm grip and 17 mm nominal engagement. The anchors are at X149 / Z519 and 573, and X222 / Z513 and 579. The swept saddle ends at Y154, leaving 6 mm to the motor flange and 12 mm to the anchor heads.
 
-The nut face stays at X−54. The 28 mm boss carries six M8 × 30 flange screws on Ø65. Two 12 mm gussets spread thrust into the saddle. Finish the bore, flange and pilot holes after welding. Install the nut before closing off access with the motor assembly.
+The [THK DIK3205-8](https://www.ahrinternational.com/PDF_catalogues/THK/THK_Precision_Rotary_Ball_Screw.pdf#page=7) nut face is now at X−44. The 40 mm boss carries six counterbored M6 × 20 flange screws on Ø63. The nominal Ø46 pilot locates the nut. Confirm the ordered drawing and fit before machining. The 73 mm nut leaves 8 mm of thread at X−165 and 6 mm to the fixed mount at X+165. Two 12 mm gussets spread thrust into the saddle. Finish the bore, flange and pilot holes after welding. Install the nut before closing off access with the motor assembly.
 
 | Local axial movement at 1 kN | Previous 10 / 6 mm | Revised 10 / 6 mm | Mass change |
 |---|---:|---:|---:|
 | X motor housing | 0.247 / 0.249 µm | 0.217 / 0.218 µm | +0.71 kg |
-| X boss with gussets | 1.209 / 1.210 µm | 0.665 / 0.667 µm | +0.43 kg |
+| Previous 28 mm boss with gussets | 1.209 / 1.210 µm | 0.665 / 0.667 µm | +0.43 kg |
+| 40 mm DIK boss vs 28 mm boss | 0.665 / 0.667 µm | 0.395 / 0.396 µm | see CAD |
 
-These quadratic solid comparisons hold the rear faces fixed and refine the load area to 3 mm. The earlier X mount omits its unspecified fastener holes. The assembled drive keeps the previous 4,250 N/µm fixed-seat assumption, giving no credit for the local improvement, and now accounts for 0.667 µm/kN of X boss compliance. The previous machine model omitted that term. The [Y study](Y_SUPPORT.md) supplies the carrier ratio and a conservative factor of 0.867 on original Y mount compliance. The final shoulder relief gives a bonded ratio of 2.168 / 2.514 = 0.863. The whole-machine parent meshes retain simplified Ø34 and Ø22 bores for mesh consistency. CAD, fit checks and the local X/Y housing runs include the final reliefs. The Z head test holds the end of a 10 mm length of saddle web, keeps the three pilot holes, and distributes reversible axial thrust across Ø35 to Ø60. Enlarging Ø22 to Ø32 raises local deflection from 0.622 to 0.638 µm/kN at 6 mm mesh size (0.613 to 0.629 at 10 mm). The 2.6% increase buys 2 mm rotating clearance. The closest nominal ligament to a tapped hole is 4 mm using M6 major diameter. Check local thread stress and actual contact before release. Local fixtures have different constraints and their absolute numbers are not added together.
+These quadratic solid comparisons hold the rear faces fixed and refine the load area to 3 mm. The earlier X mount omits its unspecified fastener holes. The assembled drive keeps the previous 4,250 N/µm fixed-seat assumption, giving no credit for the local improvement, and accounts for 0.396 µm/kN of X boss compliance. The series model uses a 29.2 mm screw core over 236.5 mm, a 650 N/µm fixed bearing and 648 N/µm for the nut using [THK’s 80% allowance](https://tech.thk.com/en/products/pdf_download.php?file=E_15_BallScrew.pdf#page=55). The [Y study](Y_SUPPORT.md) supplies the carrier ratio and a conservative factor of 0.867 on original Y mount compliance. The final shoulder relief gives a bonded ratio of 2.168 / 2.514 = 0.863. The whole-machine parent meshes retain simplified Ø34 and Ø22 bores for mesh consistency. CAD, fit checks and the local X/Y housing runs include the final reliefs. The Z head test holds the end of a 10 mm length of saddle web, keeps the three pilot holes, and distributes reversible axial thrust across Ø35 to Ø60. Enlarging Ø22 to Ø32 raises local deflection from 0.622 to 0.638 µm/kN at 6 mm mesh size (0.613 to 0.629 at 10 mm). The 2.6% increase buys 2 mm rotating clearance. The closest nominal ligament to a tapped hole is 4 mm using M6 major diameter. Check local thread stress and actual contact before release. Local fixtures have different constraints and their absolute numbers are not added together.
 
 ## Joint checks
 
@@ -42,7 +43,8 @@ Peak estimates use 90% efficiency, 5 mm lead and 4.27 Nm for X/Y or 4.38 Nm for 
 | Y carrier M10 | 27 | 15.14 | 76% | 0.1181 |
 | Y motor foot M8 | 17 | 9.11 | 77% | 0.1325 |
 | X motor foot M8 | 17 | 10.23 | 74% | 0.1181 |
-| X/Y nut flange M8 | 17 | 10.55 | 73% | Axial only |
+| X nut flange M6 | 9 | 5.19 | 73% | Axial only |
+| Y nut flange M8 | 17 | 10.55 | 73% | Axial only |
 | X/Y cover M5 | 6.2 | 2.91 | 76% | Axial only |
 | Z pack M6 | 9 | 4.34 | 78% | Axial only |
 
@@ -54,7 +56,7 @@ With steel at 11.5 µm/m/K and each screw 20 K above its support, free growth is
 
 A 2 K mismatch between Y screws predicts free length mismatch of 11.6 µm at Y−200, 7.0 µm at centre and 1.5 µm at Y+240. Across the 746 mm screw spacing the front value corresponds to 15.5 µrad free yaw. Guide restraint and servo correction change the resulting load. Compare left and right nut and fixed-end temperatures before applying compensation. The [carrier thermal check](Y_SUPPORT.md) also flags local restraint stress.
 
-The full linear assembly at 120 mm predicts relative X/Y/Z displacement of −0.30 / +4.52 / +13.05 µm with the trunnion clamped and −3.67 / +4.54 / +15.14 µm released. This sums the three structural temperature groups for a common +10 K rise. The fill is already in the first group. The model excludes heat-up time, control compensation and thermal strain in the connector layers. This is a different case from the hotter screws above.
+The earlier feed revision’s linear assembly at 120 mm predicted relative X/Y/Z displacement of −0.30 / +4.52 / +13.05 µm with the trunnion clamped and −3.67 / +4.54 / +15.14 µm released. This sums the three structural temperature groups for a common +10 K rise. The fill is already in the first group. The model excludes heat-up time, control compensation and thermal strain in the connector layers. This is a different case from the hotter screws above.
 
 ## Rebuild
 
@@ -66,19 +68,21 @@ python scripts/mill_feed_check.py
 python scripts/mill_clearance.py
 python scripts/mill_structure.py --mesh machines/sim_frame.js --step build/feed-cad
 python scripts/mill_structure.py --page machines/sim_parts.js --result machines/trunnion_results.json
-python scripts/mill_clamp_study.py combined
-python scripts/mill_clamp_study.py unlocked
+python scripts/mill_fork_targets.py precision
+python scripts/mill_fork_targets.py precision_free
+cp build/fork_precision.json build/clamp_combined.json
+cp build/fork_precision_free.json build/clamp_unlocked.json
 python scripts/mill_clamp_report.py --combined --publish
 python scripts/mill_assembly.py mounted free
 python scripts/mill_assembly_report.py --current
 node scripts/sim_gantry_report.js
-cp build/clamp_combined.json build/fork_feed.json
-python scripts/mill_coupled_parent.py feed
-python scripts/mill_coupled.py prepare feed 2
-node scripts/mill_coupled_gpu.js feed 2
-python scripts/mill_coupled.py solve feed 2
+python scripts/mill_coupled_parent.py precision
+python scripts/mill_coupled.py prepare precision 2
+node scripts/mill_coupled_gpu.js precision 2
+python scripts/mill_coupled.py solve precision 2 --check
+python scripts/mill_coupled.py solve precision 2 --trial yrtc
 python scripts/mill_coupled_report.py
 python scripts/mill_nose.py report
 ```
 
-Copy the bridge, carriage, walls and y_mount STEP files from build/feed-cad into machines/cad. The joined solids are for review. Working tolerances and manufacturing drawings remain open.
+Copy the bridge, carriage, cradle, walls and y_mount STEP files from build/feed-cad into machines/cad. The joined solids are for review. Working tolerances and manufacturing drawings remain open.

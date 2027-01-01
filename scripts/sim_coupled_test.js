@@ -5,6 +5,14 @@ const {rows,shaft,ports}=require("../machines/coupled_data");
 const flex=require("../machines/coupled_view");
 const near=(a,b,tol=1e-7)=>assert.ok(Math.abs(a-b)<tol,a+" versus "+b);
 const base=rows.current2;
+assert.deepEqual(rows.precision2.shaft,shaft);
+assert.ok(rows.precision2.directError<1e-6);
+assert.ok(rows.precision2.shaft.side>rows.lateral2.shaft.side);
+assert.ok(rows.slow2.frame[0]>rows.precision2.frame[0]);
+assert.equal(rows.precision2.state,"precision");
+assert.equal(rows.precision2.ports.length,5);
+for(const key of ["quadratic","withShaft"])for(const i of [0,1])
+  assert.ok(rows.precision2[key][i]>rows.lateral2[key][i]);
 assert.equal(rows.lateral2.state,"lateral");
 assert.ok(rows.lateral2.directError<1e-6);
 assert.equal(rows.lateral2.ports.length,5);
@@ -20,7 +28,7 @@ for(const [name,row] of Object.entries(rows)){
   assert.equal(row.cells,cells);
   assert.ok(row.dofs>row.outer&&row.residual<1e-5&&row.extensionResidual<2e-9);
   for(let i=0;i<3;i++){
-    const k=row.frame[i],shaftK=i===2?shaft.along:shaft.side;
+    const k=row.frame[i],shaftK=i===2?row.shaft.along:row.shaft.side;
     near(k*row.compliance[i][i],.001);
     near(1/row.withShaft[i],1/k+1/shaftK);
     for(let j=0;j<3;j++)near(row.compliance[i][j],row.compliance[j][i],1e-12);

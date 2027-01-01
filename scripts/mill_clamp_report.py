@@ -134,6 +134,8 @@ if __name__ == "__main__":
         # reaction from its surface to each evaluation height in metres.
         path = MACHINES/"trunnion_results.json"
         rates = read(path)
+        from mill_pack import shaft_rate
+        rates["psc40"]=shaft_rate()
         for name,case in (("clamped",data["combined"]),("released",read(BUILD/"clamp_unlocked.json"))):
             C=np.asarray(case["compliance"])
             np.testing.assert_allclose(C,C.T,atol=1e-8,rtol=1e-6)

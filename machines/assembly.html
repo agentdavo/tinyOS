@@ -99,9 +99,9 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </div>
 <section class="wide" id="coupled">
 <h2>Coupled voxel study &middot; 120 mm above the table</h2>
-<p>The current model combines the revised X/Y drives with a reinforced spindle flange, ram and cradle. Other rows retain the previous geometry for comparison. Five steel regions in the ram, cradle and carriage transfer forces to the entire machine. Compare the offline WebGPU solutions below. The controls here affect this comparison only.</p>
+<p>The current model includes the DIK X drive, wider C bearing supports and a revised C4 shaft spring. The shaft spring enters the static comparison only. Other rows retain the previous geometry for comparison. Five steel regions in the ram, cradle and carriage transfer forces to the entire machine. Compare the offline WebGPU solutions below. The controls here affect this comparison only.</p>
 <div class="scroll"><table><thead><tr><th>Model &middot; X / Y</th><th>Frame N/&micro;m</th><th>+ PSC40 N/&micro;m</th><th>Quadratic + PSC40</th><th>First mode Hz</th><th>Peak response Hz</th></tr></thead><tbody id="coupledRows"></tbody></table></div>
-<p class="muted">Use the independent quadratic column for the 20 N/&micro;m target. The coupled model uses linear tetrahedra outside the hexahedral regions and tends to overestimate stiffness. The steel-only trial is static.</p>
+<p class="muted">Use the independent quadratic column for the 20 N/&micro;m target. See the <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/PRECISION.md">bearing selection and limitations</a>. The coupled model uses linear tetrahedra outside the hexahedral regions and tends to overestimate stiffness. The steel-only trial is static.</p>
 <details id="y-drive">
 <summary>Y ballscrew revisions &middot; carrier stresses and motor bearing section</summary>
 <p>The Y revision moves a lower M10 screw forward by 60 mm and thickens the relieved flange to 36 mm. Under 1 kN the local model predicts 2.37 &micro;m of motion, down from 8.90 &micro;m. With only the carrier heated by 10 &deg;C, peak stress near the fixed patches rises from 63 to 97 MPa. Check joint slip and preload before adopting it.</p>
@@ -116,7 +116,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <label>Load axis<select id="coupledAxis"><option>X</option><option>Y</option><option>Z</option></select></label>
 <label>Frequency, Hz<input type="number" id="coupledHz" min="0" step="0.1" value="100"></label></div>
 <div class="scroll"><svg id="coupledGraph" viewBox="0 0 740 245" style="width:100%;min-width:470px;cursor:crosshair" role="img" aria-label="Frame compliance versus forcing frequency"></svg></div>
-<p class="muted">Grey shows the previous indexed ram and cradle with the same drives. Teal shows the selected case. Click to probe the frame response at 1 kN.</p>
+<p class="muted">Grey shows the earlier X drive and C supports on the same ram. Teal shows the selected case. Click to probe the frame response at 1 kN.</p>
 <p id="coupledReadout" aria-live="polite"></p>
 </div>
 <div>
@@ -131,9 +131,10 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </section>
 <section class="wide" id="fork-study">
 <h2>Where to stiffen the machine at 120 mm</h2>
-<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.93 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 19.77 / 10.79 µm per kN from the complete load path.</p>
+<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.93 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 18.58 / 10.52 µm per kN from the complete load path.</p>
 <div class="scroll"><table><thead><tr><th>Quadratic static model</th><th>Frame X / Y, N/µm</th><th>With PSC 40, N/µm</th><th>Above 50 µm/kN, X / Y</th></tr></thead>
-<tbody><tr><td>24 mm ram, revised cradle and spindle flange</td><td>17.18 / 20.32</td><td>14.33 / 16.45</td><td>19.77 / 10.79</td></tr>
+<tbody><tr><td>DIK drive, revised C4 bearings and C seat</td><td>17.47 / 20.34</td><td>14.58 / 16.52</td><td>18.58 / 10.52</td></tr>
+<tr><td>24 mm ram, revised cradle and spindle flange</td><td>17.18 / 20.32</td><td>14.33 / 16.45</td><td>19.77 / 10.79</td></tr>
 <tr><td>Previous ram and cradle, same drives</td><td>16.27 / 19.18</td><td>13.69 / 15.69</td><td>23.05 / 13.72</td></tr>
 <tr><td>Earlier drives, 260 mm face</td><td>16.24 / 17.94</td><td>13.67 / 14.86</td><td>23.17 / 17.31</td></tr>
 <tr><td>Double X and Y drive, C bearing and Z guide stiffness</td><td>19.69 / 22.23</td><td>16.03 / 17.68</td><td>12.38 / 6.56</td></tr></tbody></table></div>

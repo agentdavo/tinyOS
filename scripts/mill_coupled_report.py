@@ -19,14 +19,25 @@ def quadratic(name):
 def publish():
     source=json.loads((WEB/"trunnion_results.json").read_text())
     rows={}
-    for key in ("lateral2","feed2","current2","current4","local2","carrier2","bearing2","drives2","supports2","released"):
+    for key in ("precision2","slow2","lateral2","feed2","current2","current4","local2","carrier2","bearing2","drives2","supports2","released"):
         free=key=="released"
         path=DATA/("free" if free else "mounted")/(("current2" if free else key)+".json")
         if key=="feed2":
             path=DATA/"feed/current2.json"
         if key=="lateral2":
             path=DATA/"lateral/current2.json"
+        if key in ("precision2","slow2"):
+            path=DATA/"precision"/("current2.json" if key=="precision2" else "yrtc2.json")
         r=json.loads(path.read_text())
+        from mill_pack import shaft_rate
+        if key in ("precision2","slow2"):
+            assert r["shaft"]==shaft_rate()
+            r["ports"]=json.loads((path.parent/"ports.json").read_text())
+            if key=="precision2":
+                r["quadratic"]=quadratic("precision")
+                assert r["directError"]<1e-6
+        else:
+            r["shaft"]=shaft_rate(False)
         assert r["state"]==path.parent.name and r["case"]+str(r["pitch"])==path.stem
         assert r["extensionResidual"]<2e-9 and r["residual"]<1e-5
         if key!="local2":

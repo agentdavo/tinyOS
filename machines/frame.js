@@ -415,12 +415,14 @@
       fact("Highest stress in the steel", `${f1(result.stress_weight[1])} MPa from its weight, ${f1(result.stress_cut[1])} MPa from 1,000 N at the tool`);
       fact("A axis with the table on its side", `${Math.round(result.hold)} Nm to hold`);
     }
-    fact("Spindle nose on its bearings", `${Math.round(spindle.k_face)} N/µm sideways, ${Math.round(spindle.k_axial)} N/µm along the axis`);
-    fact("First bending of the spindle", `${Math.round(spindle.hz[0])} Hz; it turns at ${Math.round(spindle.rpm / 60)} Hz`);
-    fact("Spindle motor", `Siemens 1FE1042-6WN: ${whole(spindle.motor)} Nm for good, ${whole(spindle.motor_burst)} Nm for 40 % of the time, ${f1(spindle.power)} kW`);
-    fact("Speed its bearings allow", `${whole(spindle.oil[0])} rpm with oil-air, ${whole(spindle.grease[0])} rpm with grease`);
-    fact("Lock for turning", `${f1(spindle.lock / 1000)} kN on 48 face teeth, ${spindle.lock_safety.toFixed(1)} times what 2,000 N of cutting force needs`);
-    fact("Tool clamp (still the one for Capto C3)", `${whole(spindle.pull[1] / 1000)} kN: ${f1(spindle.spring_force / 1000)} kN of disc springs, made larger by the gripper (${whole(spindle.pull[2] / 1000)} to ${whole(spindle.pull[0] / 1000)} kN, by its friction). Let go with ${f1(spindle.release / 1000)} kN of oil pressure`);
+    const pack = Parts.pack;
+    fact("C4 gauge face", `${f1(pack.side)} N/µm sideways, ${f1(pack.along)} N/µm axial`);
+    fact("Front · 71912 ACE/HCP4A", "Four 25° rows, medium preload, 1 / 4 / 1 mm spacers");
+    fact("Rear · 71908 CE/HCP4A", "Floating 15° pair, medium preload");
+    fact("Stationary shaft bending mode", `${whole(pack.modeHz)} Hz with the study tool`);
+    fact("Spindle motor", `Siemens 1FE1042-6WN · ${whole(spindle.motor)} Nm continuous, ${f1(spindle.power)} kW`);
+    fact("Estimated oil-air speed limit", `${whole(pack.oilAir)} rpm before thermal validation`);
+    fact("Envelope study", "C4 gripper and face lock still need detailing. The C3 cutaway is historical.");
     $("facts").append(body);
   }
 

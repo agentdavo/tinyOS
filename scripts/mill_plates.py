@@ -342,6 +342,9 @@ def y_thread(d):
 
 
 def x_nut(d):
+    if d.get("dik"):
+        from mill_nine import DIK_FACE
+        return DIK_FACE
     if d.get("nine"): return -54
     return X_NUT + (2 if d.get("clear5") else 0)
 
@@ -847,7 +850,8 @@ def cradle(shop, d):
     if d.get("c_seat"):
         # Under the C cartridge. Compression bars between skins, finish drill in assembly.
         for x in (-85, -27, 27, 85):
-            shop.rect(P, "C seat compression bar", 22, "x", x-11, a, low+t+Q, b, low+f-t+Q,
+            width=d.get("outer_bar",22) if abs(x)==85 else 22
+            shop.rect(P, "C seat compression bar", width, "x", x-width/2, a, low+t+Q, b, low+f-t+Q,
                       note="Match drill vertical through holes after stress relief. See C cartridge drawing.")
 
 
@@ -1281,14 +1285,24 @@ def bought(d):
     if d.get("clear5"):
         face=x_nut(d)
         nx=nut("x",(y,z),face,(31,40))
-        if d.get("feed_v2"):
+        if d.get("dik"):
+            from mill_nine import DIK_ANGLES
+            flange=rod("x",(y,z),38,face,face+12)*box(face-1,y-29.5,z-40,face+13,y+29.5,z+40)
+            nx=(flange+rod("x",(y,z),23,face-61,face))-rod("x",(y,z),16,face-62,face+13)
+            for angle in DIK_ANGLES:
+                t=math.radians(angle)
+                at=(y+31.5*math.cos(t),z+31.5*math.sin(t))
+                nx-=rod("x",at,3.3,face-1,face+13)+rod("x",at,5.5,face+5.5,face+13)
+                bolt=rod("x",at,5,face+5.5,face+11.5)+rod("x",at,3,face,face+5.5)+rod("x",at,2.5,face-14.5,face)
+                add("Nut screw, X",bolt,"M6 × 20","14.5 mm nominal engagement. Bench fit before installing motor.")
+        elif d.get("feed_v2"):
             for angle in (60,90,120,240,270,300):
                 t=math.radians(angle)
                 at=(y+32.5*math.cos(t),z+32.5*math.sin(t))
                 nx-=rod("x",at,4.5,face-1,face+13)
                 bolt=rod("x",at,6.5,face+12,face+20)+rod("x",at,4,face,face+12)+rod("x",at,3.4,face-18,face)
                 add("Nut screw, X",bolt,"M8 × 30","18 mm engagement in the welded boss. Install before fitting saddle.")
-        add("Nut, X", nx, "32 x 5, preloaded", "flats front and back")
+        add("Nut, X", nx, "THK DIK3205-8, preloaded" if d.get("dik") else "32 x 5, preloaded", "Flats front and back. Confirm lubricant connection before assembly.")
         f = z_nut(d)
         body = rod("z",(0,Z_SCREW),18,f-40,f)+rod("z",(0,Z_SCREW),27,f,f+11)
         add("Nut, Z", body-rod("z",(0,Z_SCREW),10,f-41,f+12), "20 x 5", "confirm flange, return and grease fittings")
@@ -1471,7 +1485,7 @@ def pieces(d, holes=True, joints=False):
             shop.pieces.extend(ties(tie_layout))
         mill_nine.bridge(shop,d)
         carriage(shop,d)
-        mill_nine.saddle(shop,d.get("feed_v2"))
+        mill_nine.saddle(shop,d.get("feed_v2"),d.get("dik"))
     else:
         bridge(shop, d)
         carriage(shop, d)

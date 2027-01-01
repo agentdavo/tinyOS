@@ -45,13 +45,15 @@ def loads():
         ear=n.carrier_bolts(DESIGN['carrier'])
         X=n.X_ANCHORS
         Y=[(y,x) for x,y in p.y_anchors(DESIGN)]
-        rows.extend([joint("Y carrier",ear,10,51,offset=np.mean(ear,0)[1]-378,force=F),
+        batch=[joint("Y carrier",ear,10,51,offset=np.mean(ear,0)[1]-378,force=F),
                      joint("Y mount",Y,8,44,torque=T,force=F),
                      joint("X mount",X,8,33,torque=T,force=F),
-                     joint("XY flange",range(6),8,0,True,force=F),
+                     joint("Y flange",range(6),8,0,True,force=F),
+                     joint("X flange",n.DIK_ANGLES,6,0,True,force=F),
                      joint("XY cover",range(4),5,0,True,force=F),
-                     joint("Z pack",range(3),6,0,True,force=Z)])
-        for row in rows[-6:]:
+                     joint("Z pack",range(3),6,0,True,force=Z)]
+        rows.extend(batch)
+        for row in batch:
             row['peak']=peak
             row['thrustN']=Z if row['name']=='Z pack' else F
             print(row['name'],round(row['thrustN']),'N',round(row['clampN']),'N min clamp',
@@ -110,7 +112,7 @@ def fit():
     clear(p.box(217,120,526,247,224,566),mount,"coupling access")
     # Conservative complete translations of the saddle, lower/upper X shoes
     # and new boss. The end positions bound the sweep along X.
-    moving=[p.box(-359,124,423,359,154,716),p.box(-247,154,502,111,241,590),
+    moving=[p.box(-359,124,423,359,154,716),p.box(-249,154,502,121,241,590),
             p.box(-295,154,502,83,231,514),p.box(-295,154,578,83,231,590)]
     for z,y in n.X_SEATS:
         moving.append(p.box(-368,154,z-36,368,y-4.5,z+36))
@@ -120,14 +122,20 @@ def fit():
                 clear(q.solid,shape,("X sweep",q.name))
     s=p.Shop(joints=True)
     p.carriage(s,DESIGN)
-    n.saddle(s,True)
+    n.saddle(s,True,DESIGN.get("dik"))
     parts=[q for q in both if q.name in ('Nut screw, X','Nut, X')]
     assert len(parts)==7
+    nut=next(q.solid for q in parts if q.name=="Nut, X")
+    left,right=nut.bounding_box
+    # Full X travel. Bearing housing starts at 139 and the thread starts at -278.
+    assert left.x-165+278>=7.99 and 139-(right.x+165)>=5.99
+    assert all(q.solid.bounding_box[1].x<=right.x for q in parts)
+    print("X thread reserve and mount gap",left.x-165+278,139-(right.x+165))
     for q in parts:
         if q.name=="Nut screw, X":
             ctr=q.solid.center
-            tool=p.rod("x",(ctr.y,ctr.z),7,-34,180)
-            for other in s.pieces:
+            tool=p.rod("x",(ctr.y,ctr.z),4,n.DIK_FACE+11.5,180)
+            for other in s.pieces+[t for t in parts if t is not q]:
                 clear(tool,other.solid,("X flange tool",other.name))
         for other in rear+fixed:
             if other.name!="Ballscrew, X":

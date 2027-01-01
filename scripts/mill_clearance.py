@@ -35,6 +35,9 @@ def nut(axis, at, face, stroke=(0,0), g=0):
     if axis=='z':
         return [rod(axis,at,18+g,lo-40,hi),rod(axis,at,27+g,lo,hi+11)]
     a,b=at
+    if axis=="x":
+        flats=box(lo,a-29.5-g,b-39-g,hi+12,a+29.5+g,b+39+g)
+        return [rod(axis,at,23+g,lo-61,hi),rod(axis,at,38+g,lo,hi+12)*flats]
     flats=(box(lo,a-31-g,b-41-g,hi+12,a+31+g,b+41+g) if axis=='x'
            else box(a-31-g,lo,b-41-g,a+31+g,hi+12,b+41+g))
     solids=[rod(axis,at,25+g,lo-45,hi),rod(axis,at,40+g,lo,hi+12)*flats]

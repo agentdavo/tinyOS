@@ -97,7 +97,8 @@ FEED = dict(FEED_REFERENCE,carrier="spread36",y_outboard="rib",feed_v2=True,
 
 # Keep the contact faces, reach and all external ram limits. Take flange
 # depth from the gap below the lower internal motor seat.
-DESIGN = dict(FEED, ram=24., ram_front=24., flange_extra=6, yside=24., cradle=54.)
+LATERAL = dict(FEED, ram=24., ram_front=24., flange_extra=6, yside=24., cradle=54.)
+DESIGN = dict(LATERAL, dik=True, x_boss_um=.396, outer_bar=26.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
@@ -213,6 +214,12 @@ def build(d, bare=False):
     if d.get("nine"):
         shift.update(x=216-SPAN["x"],y=24)
     drive = {a: screw_stiffness(d["zscrew" if a == "z" else "screw"], a, shift[a]) for a in SPAN}
+    if d.get("dik"):
+        # DIK3205-8. Keep the loaded span to the centre of the 61 mm
+        # barrel, 80% of the tabulated nut rate and the old mount rate.
+        span=162-plates.x_nut(d)+61/2
+        shaft=210*math.pi*29.2**2/(4*span)
+        drive["x"]=1/(1/shaft+1/(.8*810)+1/650+1/MOUNT["x"])
     if d.get("joint_mount"):
         # Local plate compliance is in series with EACH Y screw, before
         # distributing its load over two guide patches on that side.
@@ -790,7 +797,10 @@ def write_page(d, r, name):
         whole.extend(plates.hob_stack())
     lines, shapes, count, like = {}, [], {}, {}
     import mill_trunnion as tr
-    for p in whole + mill_spindle.pieces() + plates.bought(d) + tr.parts():
+    from pathlib import Path
+    import mill_pack_fit
+    cartridge=mill_pack_fit.stack() if d.get("dik") else mill_spindle.pieces()
+    for p in whole + cartridge + plates.bought(d) + tr.parts():
         key = (p.part, p.name, p.kind, p.t, p.stock, tuple(round(q, 1) for q in p.size()), round(p.solid.mass, -1))
         if p.kind in ("plate", "sheet"):
             key = (p.part, p.name, p.kind, p.t)
@@ -835,9 +845,14 @@ def write_page(d, r, name):
             "Install the direct drive on its seat with four M8 x 80 screws before the saddle obstructs front access.",
             "Fit both carriers with four M10 x 25 per side. Seat each Y nut last. Move the chain centre to X444."]
         out["order"]["carriage"] = [
-            "Fit the X nut to the 28 mm boss with six M8 x 30 screws before fitting the saddle.",
+            "Fit the DIK3205-8 to the 40 mm boss with six recessed M6 x 20 screws before fitting the saddle.",
             "Fit spacers to X blocks with 32 M8 x 20 screws through the counterbores.",
             "Fit Z blocks to the saddle. Use transfer rails. Fit saddle ties before installing the Z ram."]
+    if d.get("dik"):
+        out["pack"]=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())["spread"]
+        out["order"]["spindle"]=["PSC40 bearing envelopes only. Keep gripper, tooth lock and lubrication design on hold.",
+            "Match the 1 / 4 / 1 mm inner and outer spacer stacks to the four front rows.",
+            "Check axial float of the rear DB carrier after assembly and hot soak."]
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The parts of the frame and the spindle, made by scripts/mill_structure.py --page. Do not edit.\n"
             "// shapes: line of the parts list, points in 0.1 mm, triangles.\n\"use strict\";\n\nconst Parts = ")
     with open(name, "w", encoding="utf-8", newline="\n") as f:
@@ -915,7 +930,7 @@ def main():
                 else:
                     import mill_nine
                     plates.carriage(tool,d)
-                    mill_nine.saddle(tool,True)
+                    mill_nine.saddle(tool,True,d.get("dik"))
                     mill_saddle.bores(tool.pieces)
                 Compound([q.solid for q in tool.pieces if q.part==name]).WriteStep(os.path.join(q.step,name+".step"))
                 continue

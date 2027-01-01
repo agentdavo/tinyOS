@@ -27,6 +27,9 @@ def station(kind,rev):
         # Same ideal fixed rear land in both versions. Restrict the
         # load to the annular bearing shoulder.
         return mount.solid,237,162
+    if rev=="dik":
+        n.x_holder(shop,n.DIK_BOSS,12,True)
+        return p.welded(shop.pieces,"carriage"),154,n.DIK_FACE
     n.x_holder(shop,28 if rev else 20,12 if rev else 8)
     return p.welded(shop.pieces,"carriage"),154,-54
 
@@ -51,7 +54,8 @@ def axial(kind,rev,h):
     ds=ng.ds('load')
     mask=ng.CF(1)
     if kind=='nut':
-        mask=ng.IfPos(40**2-(ng.y-204)**2-(ng.z-546)**2,ng.IfPos(31**2-(ng.y-204)**2,1,0),0)
+        r,w=(38,29.5) if rev=="dik" else (40,31)
+        mask=ng.IfPos(r**2-(ng.y-204)**2-(ng.z-546)**2,ng.IfPos(w**2-(ng.y-204)**2,1,0),0)
     # Match thrust and zero first moments despite clipping and hole asymmetry.
     import numpy as np
     basis=[ng.CF(1),ng.y-204,ng.z-546]
@@ -83,7 +87,7 @@ if __name__=='__main__':
     with ng.TaskManager():
         for kind in ('z','nut','motor'):
             for h in (10,6):
-                for rev in (False,True):
+                for rev in ((False,True,'dik') if kind=='nut' else (False,True)):
                     row=axial(kind,rev,h)
                     print(row,flush=True)
                     rows.append(row)

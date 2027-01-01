@@ -145,23 +145,31 @@ def feet(shop,detail,variant='deep'):
 X_ANCHORS=[(x,546+s*r) for x,r in ((149,27),(222,33)) for s in (-1,1)]
 
 
-def x_holder(shop, thickness=28, rib=12):
+DIK_ANGLES=(45,90,135,225,270,315)
+DIK_FACE=-44
+DIK_BOSS=40
+
+
+def x_holder(shop, thickness=28, rib=12, dik=False):
     import math
-    back=-54-thickness
-    shop.milled('carriage','X nut boss','x',back,-54,[(154,502),(241,502),(241,590),(154,590)],
+    face=DIK_FACE if dik else -54
+    back=face-thickness
+    shop.milled('carriage','X nut boss','x',back,face,[(154,502),(241,502),(241,590),(154,590)],
+                'Finish Ø46 H7 pilot and six M6 taps on Ø63 after welding. Fit DIK3205-8 before mounting saddle.' if dik else
                 'Machine the pilot and six M8 taps on 65 PCD after welding. Fit flange before mounting saddle.')
     boss=shop.pieces[-1]
-    boss.solid-=rod('x',(204,546),25.2,back-1,-53)
+    boss.solid-=rod('x',(204,546),23 if dik else 25.2,back-1,face+1)
     if shop.gap:
-        for angle in (60,90,120,240,270,300):
+        for angle in DIK_ANGLES if dik else (60,90,120,240,270,300):
             t=math.radians(angle)
-            at=(204+32.5*math.cos(t),546+32.5*math.sin(t))
-            boss.solid-=rod("x",at,3.4,-76,-53)
+            r=31.5 if dik else 32.5
+            at=(204+r*math.cos(t),546+r*math.sin(t))
+            boss.solid-=rod("x",at,2.5 if dik else 3.4,face-22,face+1)
     for z in (502,590-rib):
         shop.plate('carriage','Nut gusset',rib,'z',z,[(back,154),(-130,154),(back,231)])
 
 
-def saddle(shop, revised=False):
+def saddle(shop, revised=False, dik=False):
     for q in shop.pieces[:]:
         if q.part!='carriage':
             continue
@@ -184,7 +192,7 @@ def saddle(shop, revised=False):
                 for r in (-48,0,48):
                     shop.pieces[-1].solid-=rod("y",(x+r,z),9,153,245)
     thickness,rib=(28,12) if revised else (20,8)
-    x_holder(shop,thickness,rib)
+    x_holder(shop,DIK_BOSS if dik else thickness,rib,dik)
 
 
 def floor(shop):

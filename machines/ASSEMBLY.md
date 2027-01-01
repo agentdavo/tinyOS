@@ -3,11 +3,11 @@
 
 [Whole-machine explorer](assembly.html) · [2 mm local ram](voxel.html?part=ram-mounted&pitch=2) · [Laser patterns](frame.html?show=supports&apart=48) · [R15 pocket trials](BED.md)
 
-## Current machine · reinforced ram
+## Current machine · DIK X drive and C4 bearing stack
 
 The [indexed model](assembly.html?case=mounted) and [released model](assembly.html?case=free) use the nine-bay bridge with ten Ø60 holes. The box ram has 24 mm front, side and rail plates, a 12 mm head and a full 30 mm spindle end. The lower structure stays closed. Two Ø100 front ports and four Ø68 side ports sit above the diaphragms at Z755 and Z900. Flush coolant covers still need detail design. The four SPS20LR blocks retain 370 mm travel and 5.75 mm of rail at each limit.
 
-With the integrated 500 mm fork bed and 260 mm platter, the linear frame gives **20.19 / 23.17 N/µm** indexed in X / Y at 120 mm. Releasing A gives 17.60 / 13.03. The indexed first mode is 71.48 Hz. The [coupled study](COUPLED.md) adds five 2 mm voxel regions. Including the shaft, it predicts **16.31 / 18.25 N/µm** indexed. The independent quadratic check with shaft gives **14.33 / 16.45 N/µm** indexed and **12.71 / 9.80** released. The released model uses the drive springs in place of the indexing locks. Older studies below retain their original geometry.
+With the integrated 500 mm fork bed and 260 mm platter, the linear frame gives **20.55 / 23.15 N/µm** indexed in X / Y at 120 mm. Releasing A gives 17.85 / 13.02. The indexed first mode is 72.31 Hz. The [coupled study](COUPLED.md) adds five 2 mm voxel regions. Including the shaft, it predicts **16.63 / 18.33 N/µm** indexed. The independent quadratic check with shaft gives **14.58 / 16.52 N/µm** indexed and **12.90 / 9.83** released. The released model uses the drive springs in place of the indexing locks. See the [current bearing and support assumptions](PRECISION.md). Older studies below retain their original geometry.
 
 The revised welded plate set weighs 83.24 kg. With four fixed guide footprints, the 2 mm WebGPU comparison uses 4,349,334 free displacement components. At 1 kN the ram alone deflects 4.248 / 4.016 µm in X / Y compared with 4.797 / 4.804 µm for the previous design. Relative residuals were 7.26 × 10⁻⁶ and 7.52 × 10⁻⁷ for the new ram. Reproduce with `node scripts/sim_voxel_gpu_test.js --ram`. The full machine calculation includes these plates, so adding the local displacement again would double count them.
 

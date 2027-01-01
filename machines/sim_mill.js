@@ -386,6 +386,24 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     const g = new THREE.Group();
     parent.add(g);
     if (!wide) { rod(g, M.brass, 18, -24, 16); rod(g, M.brass, 27, 16, 27); return g; }
+    if (fastener === 6) {
+      // DIK3205-8. Datum at +16, 61 mm pilot and recessed M6 screws.
+      rod(g, M.brass, 23, -45, 16);
+      const rim = new THREE.Shape(), cut = Math.acos(29.5 / 38);
+      rim.absarc(0, 0, 38, cut, Math.PI-cut);
+      rim.absarc(0, 0, 38, Math.PI+cut, TAU-cut);
+      rim.closePath();
+      const head = screwHead(5).translate(0,0,.5).scale(1,1,6/5.5);
+      for (const deg of [45,90,135,225,270,315]) {
+        const a = deg * TAU / 360, x = 31.5*Math.cos(a), y = 31.5*Math.sin(a);
+        const hole = new THREE.Path();
+        hole.absarc(x, y, 5.5, 0, TAU, true);
+        rim.holes.push(hole);
+        add(g, head, M.steel, x, y, 21.5).userData.os = false;
+      }
+      add(g, new THREE.ExtrudeGeometry(rim, {depth:12, bevelEnabled:false, curveSegments:24}), M.brass, 0, 0, 16).userData.os = osBox(-29.5,-38,0,29.5,38,12);
+      return g;
+    }
     rod(g, M.brass, 25, -29, 16);
     const shape = new THREE.Shape(), a = Math.acos(31 / 40);
     shape.absarc(0, 0, 40, a, Math.PI - a); shape.absarc(0, 0, 40, Math.PI + a, TAU - a); shape.closePath();
@@ -680,7 +698,7 @@ void main() {
     cast(carriage, "carriage").userData.os = new THREE.BoxGeometry(388,30,293).translate(0,139,569.5);
     for (const x of GX.blocks) for (const z of GX.at) block(carriage, FRONT, VX, x, z > 546 ? GX.upper : GX.base, z, LARGE);
     for (const s of [-1, 1]) for (const z of GZ.blocks) block(carriage, VY, VZ, s * GZ.at, GZ.base, z);
-    const xnut = ballnut(carriage, true, 8); point(xnut, VX); xnut.rotateZ(Math.PI / 2); xnut.position.set(GX.nut - 16, xy, xz);      // between the blocks, its flats to the front and back
+    const xnut = ballnut(carriage, true, 6); point(xnut, VX); xnut.rotateZ(Math.PI / 2); xnut.position.set(GX.nut - 16, xy, xz);      // between the blocks, its flats to the front and back
 
     // ----- Z ram: the screw stands in the carriage, the nut is in the ram
     const [zy, z0, z1] = ENDS.z;

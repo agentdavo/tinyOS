@@ -5,7 +5,11 @@
 
 The 260 mm face is a uniform 30 mm structural disc. The analysis omits the machined steps, fixture, fasteners and optical hardware. The reference pose is X/Y centred, Z zero, A zero, with the integrated 500 mm fork bed on six elastic feet. A unit load on the spindle nose acts against the table with an equivalent pressure couple for a work point 120 mm above the table. Values scale linearly to 1 kN. The height defines the work reaction, not the length of a cutter.
 
-## Indexed cutting comparison
+## Indexed cutting at 120 mm
+
+The [shaft, X drive and C support study](PRECISION.md) compares the current design with the preceding reinforced ram. The 2 mm coupled calculation with shaft gives **16.63 / 18.33 N/µm** in X / Y. The independent quadratic estimate gives **14.58 / 16.52 N/µm**. Use the latter for planning and allow additional deflection in the tool and fixture.
+
+## Earlier indexed comparison with the original shaft and nut
 
 The new box uses four 24 mm walls, a 30 mm nose plate and the existing upper ports. The spindle flange grows from 10 to 16 mm into the ram, leaving the gauge face and four Z guides in place. The arm depth increases from 46 to 54 mm and the two laser-cut U profiles from 15 to 24 mm. Joint rates, PSC40 shaft spring, drives and bed remain unchanged. See the [mount section](interfaces.html), [access checks](FITS.md) and [A drive allowance](TRUNNION.md).
 
@@ -119,6 +123,13 @@ node scripts/mill_coupled_gpu.js lateral 2
 python scripts/mill_coupled.py solve lateral 2 --check
 python scripts/mill_fork_targets.py lateral
 python scripts/mill_fork_targets.py lateral_free
+python scripts/mill_coupled_parent.py precision
+python scripts/mill_coupled.py prepare precision 2
+node scripts/mill_coupled_gpu.js precision 2
+python scripts/mill_coupled.py solve precision 2 --check
+python scripts/mill_coupled.py solve precision 2 --trial yrtc
+python scripts/mill_fork_targets.py precision
+python scripts/mill_fork_targets.py precision_free
 python scripts/mill_coupled_report.py
 python scripts/mill_ram_trial.py
 node scripts/sim_voxel_gpu_test.js --ram

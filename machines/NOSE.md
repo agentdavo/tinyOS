@@ -2,7 +2,7 @@
 
 Use the [comparison in the frame viewer](frame.html?show=ram#rail-study) and the section selector in the [helical hobbing demo](sim.html#demo=hob_helix&view=hob&run=1&speed=10). The main assembly, motion limits and tool programs stay on the existing head. The [trial STEP](cad/projecting_envelope.step) shows the welded ram and nominal housing, mounting screws and bearing envelopes. It omits spindle internals and services. Hold fabrication and powered tests.
 
-**Current design** uses the original head and [260 mm face and encoder mount](FITS.md#fixture-and-scale). The projecting nose comparison below retains its historical 340 mm reference. See the size study below for the current trials.
+**Current design** uses the [revised C4 bearing stack](PRECISION.md) inside the original head and [260 mm face and encoder mount](FITS.md#fixture-and-scale). The projecting nose comparison below retains its historical 340 mm reference. See the size study below for the current trials.
 
 ## Bearing choices
 
