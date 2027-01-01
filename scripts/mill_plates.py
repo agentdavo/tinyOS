@@ -341,7 +341,14 @@ def y_thread(d):
     return (Y_THREAD[0]-extension, Y_THREAD[1]+extension)
 
 
+def nine_thread(d):
+    return (-286 if d.get("access_boss") else -278,158)
+
+
 def x_nut(d):
+    if d.get("access_boss"):
+        from mill_nine import ACCESS_FACE
+        return ACCESS_FACE
     if d.get("dik"):
         from mill_nine import DIK_FACE
         return DIK_FACE
@@ -633,7 +640,11 @@ def carriage(shop, d):
             shop.milled(P, "Z saddle backing rail", "z", centers[0]-h, centers[1]+h,
                         [(lo,y),(hi,y),(hi,124),(lo,124)], "ground pair, bolted after stress relief. Finish slot before grinding")
             web = 20 if d.get("ribbed_ram") else 12
-            shop.pieces[-1].solid -= box(lo+web, y-1, centers[0]+h+10, hi-web, 125, centers[1]-h-10)
+            if d.get("solid_backer"):
+                shop.pieces[-1].solid -= rod("y",(s*68,658),12,y-1,125)
+                shop.pieces[-1].note="Continuous ground support. Bore Ø24 at X ±68, Z658 for the upper X tie driver. Bolt after stress relief."
+            else:
+                shop.pieces[-1].solid -= box(lo+web, y-1, centers[0]+h+10, hi-web, 125, centers[1]-h-10)
         else:
             for z in centers:
                 shop.milled(P, "Spacer of the Z block", "z", z-h, z+h, [(m-w, y), (m+w, y), (m+w, 124), (m-w, 124)], "both faces ground; bolted")
@@ -1183,7 +1194,7 @@ TEKNIC = "Teknic CPM-ECHP-3436J-ELNB, NEMA 34"
 
 
 def bought(d):
-    xscrew, xthread = ((204,546),(-278,158)) if d.get("nine") else (X_SCREW,X_THREAD)
+    xscrew, xthread = ((204,546),nine_thread(d)) if d.get("nine") else (X_SCREW,X_THREAD)
     """Guides, screws and drives, as plain bodies: they give the drawing its scale."""
     shop = Shop()
     zs, xs, end = (546 - d["rails"], 546 + d["rails"]), d["apart"], 380 if d.get("long_x") else 360
@@ -1485,7 +1496,7 @@ def pieces(d, holes=True, joints=False):
             shop.pieces.extend(ties(tie_layout))
         mill_nine.bridge(shop,d)
         carriage(shop,d)
-        mill_nine.saddle(shop,d.get("feed_v2"),d.get("dik"))
+        mill_nine.saddle(shop,d.get("feed_v2"),d.get("dik"),d.get("access_boss"))
     else:
         bridge(shop, d)
         carriage(shop, d)

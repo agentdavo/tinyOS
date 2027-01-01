@@ -8,6 +8,7 @@ X_SEATS = ((459,205),(633,275))
 
 
 def bridge(shop,d):
+    offset=p.nine_thread(d)[0]+278
     profile = [(235,458),(426,458),(426,642),(305,642),(305,482),(235,482)]
     for x in WEB_X:
         shop.plate("bridge", "End" if abs(x)==382 else "Rib", 12, "x", x-6, profile,
@@ -28,7 +29,7 @@ def bridge(shop,d):
         p.bridge(legacy,d)
         for q in legacy.pieces:
             if q.name in ('Mount of the X motor','Cover of the X bearing','Housing of the left X bearing'):
-                q.solid = q.solid.Move((-28 if q.name.startswith('Housing') else -120,32,0))
+                q.solid = q.solid.Move((offset-28 if q.name.startswith('Housing') else -120,32,0))
                 shop.pieces.append(q)
         if d.get("feed_v2"):
             mount,cover=[next(q for q in shop.pieces if q.name==name) for name in ("Mount of the X motor","Cover of the X bearing")]
@@ -53,7 +54,7 @@ def bridge(shop,d):
             mount.solid=mount.solid.UnifySameDomain()
         else:
             shop.rect("bridge","Fixed seat pad",38,"y",237,139,510,249,582)
-        shop.rect("bridge","Floating seat pad",38,"y",237,-302,520,-282,572)
+        shop.rect("bridge","Floating seat pad",38,"y",237,offset-302,520,offset-282,572)
 
 
 def carrier_bolts(variant):
@@ -148,11 +149,13 @@ X_ANCHORS=[(x,546+s*r) for x,r in ((149,27),(222,33)) for s in (-1,1)]
 DIK_ANGLES=(45,90,135,225,270,315)
 DIK_FACE=-44
 DIK_BOSS=40
+ACCESS_FACE=-52
+ACCESS_BOSS=24
 
 
-def x_holder(shop, thickness=28, rib=12, dik=False):
+def x_holder(shop, thickness=28, rib=12, dik=False, access=False):
     import math
-    face=DIK_FACE if dik else -54
+    face=ACCESS_FACE if access else DIK_FACE if dik else -54
     back=face-thickness
     shop.milled('carriage','X nut boss','x',back,face,[(154,502),(241,502),(241,590),(154,590)],
                 'Finish Ø46 H7 pilot and six M6 taps on Ø63 after welding. Fit DIK3205-8 before mounting saddle.' if dik else
@@ -165,11 +168,18 @@ def x_holder(shop, thickness=28, rib=12, dik=False):
             r=31.5 if dik else 32.5
             at=(204+r*math.cos(t),546+r*math.sin(t))
             boss.solid-=rod("x",at,2.5 if dik else 3.4,face-22,face+1)
+    if access:
+        # Keep both X=-84 and -44 driver columns clear. The upper rib
+        # starts 7 mm above Z573, the lower ends 14 mm below Z528.
+        for z,t in [(502,12),(580,10)]:
+            shop.plate('carriage','Nut gusset',t,'z',z,[(back,154),(-144,154),(back,237)])
+            shop.plate('carriage','Nut toe',t,'z',z,[(face,154),(0,154),(face,168)])
+        return
     for z in (502,590-rib):
         shop.plate('carriage','Nut gusset',rib,'z',z,[(back,154),(-130,154),(back,231)])
 
 
-def saddle(shop, revised=False, dik=False):
+def saddle(shop, revised=False, dik=False, access=False):
     for q in shop.pieces[:]:
         if q.part!='carriage':
             continue
@@ -192,7 +202,7 @@ def saddle(shop, revised=False, dik=False):
                 for r in (-48,0,48):
                     shop.pieces[-1].solid-=rod("y",(x+r,z),9,153,245)
     thickness,rib=(28,12) if revised else (20,8)
-    x_holder(shop,DIK_BOSS if dik else thickness,rib,dik)
+    x_holder(shop,ACCESS_BOSS if access else DIK_BOSS if dik else thickness,rib,dik,access)
 
 
 def floor(shop):

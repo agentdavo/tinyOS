@@ -305,7 +305,7 @@ def solve(root,h,trial,check):
     print("Static residual",staterr,1e-3/static.diagonal(),flush=True)
     assert staterr<1e-5
     from mill_pack import shaft_rate
-    shaft=shaft_rate(root.name=="precision")
+    shaft=shaft_rate(root.name)
     total=1/(static.diagonal()*1000+1/np.array([shaft["side"]]*2+[shaft["along"]]))
     work=lambda a,b:np.sum(b*(a@b),axis=0)*1e6
     row=dict(state=root.name,shaft=shaft,pitch=h,case=trial,dofs=n,outer=nc,
@@ -355,7 +355,7 @@ def solve(root,h,trial,check):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage',choices=['prepare','solve'])
-    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed','lateral','precision'])
+    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed','lateral','precision','deep'])
     parser.add_argument('h',type=int,choices=[4,2])
     parser.add_argument('--trial',choices=['current','supports','local','drives','bearing','yrtc','carrier'],default='current')
     parser.add_argument('--check',action='store_true')

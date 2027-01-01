@@ -98,7 +98,9 @@ FEED = dict(FEED_REFERENCE,carrier="spread36",y_outboard="rib",feed_v2=True,
 # Keep the contact faces, reach and all external ram limits. Take flange
 # depth from the gap below the lower internal motor seat.
 LATERAL = dict(FEED, ram=24., ram_front=24., flange_extra=6, yside=24., cradle=54.)
-DESIGN = dict(LATERAL, dik=True, x_boss_um=.396, outer_bar=26.)
+PRECISION = dict(LATERAL, dik=True, x_boss_um=.396, outer_bar=26.)
+# Keep the X tie and Z guide datums. Run the side returns past both X rows.
+DESIGN = dict(PRECISION, x_boss_um=.597, front_extent=130., flange=106., solid_backer=True, access_boss=True)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
@@ -742,7 +744,7 @@ def write_mesh(d, name):
             guides["y"].update(anchors=plates.y_anchors(d),chainX=444)
             guides["x"].update(anchors=X_ANCHORS)
         guides["x"].update(upper=275)
-        guides["screws"]["x"]=(204,546,-278,158)
+        guides["screws"]["x"]=(204,546,*plates.nine_thread(d))
     guides["z"]["holder"] = bool(d.get("clear5"))
     if d.get("clear5"):
         guides["size"] = dict(block,G=20.)
@@ -845,13 +847,14 @@ def write_page(d, r, name):
             "Install the direct drive on its seat with four M8 x 80 screws before the saddle obstructs front access.",
             "Fit both carriers with four M10 x 25 per side. Seat each Y nut last. Move the chain centre to X444."]
         out["order"]["carriage"] = [
-            "Fit the DIK3205-8 to the 40 mm boss with six recessed M6 x 20 screws before fitting the saddle.",
+            "Fit all 24 Z screws on the bench with approved retainers before fitting the DIK3205-8. Use six recessed M6 x 20 screws on the 24 mm boss.",
             "Fit spacers to X blocks with 32 M8 x 20 screws through the counterbores.",
-            "Fit Z blocks to the saddle. Use transfer rails. Fit saddle ties before installing the Z ram."]
+            "Use split retainers to reach the two Ø24 ports. Install all 30 ties before transferring Z blocks to rails."]
     if d.get("dik"):
-        out["pack"]=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())["spread"]
+        from mill_pack import SELECTED
+        out["pack"]=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())[SELECTED if d.get("access_boss") else "spread"]
         out["order"]["spindle"]=["PSC40 bearing envelopes only. Keep gripper, tooth lock and lubrication design on hold.",
-            "Match the 1 / 4 / 1 mm inner and outer spacer stacks to the four front rows.",
+            "Front stack gaps 0 / 0 / 6 mm. Match inner and outer spacers. Confirm direct ring oil feed with SKF.",
             "Check axial float of the rear DB carrier after assembly and hot soak."]
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The parts of the frame and the spindle, made by scripts/mill_structure.py --page. Do not edit.\n"
             "// shapes: line of the parts list, points in 0.1 mm, triangles.\n\"use strict\";\n\nconst Parts = ")
@@ -930,7 +933,7 @@ def main():
                 else:
                     import mill_nine
                     plates.carriage(tool,d)
-                    mill_nine.saddle(tool,True,d.get("dik"))
+                    mill_nine.saddle(tool,True,d.get("dik"),d.get("access_boss"))
                     mill_saddle.bores(tool.pieces)
                 Compound([q.solid for q in tool.pieces if q.part==name]).WriteStep(os.path.join(q.step,name+".step"))
                 continue

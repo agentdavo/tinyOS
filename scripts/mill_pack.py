@@ -15,9 +15,12 @@ REAR = {"ACE-A": (25,78,52000,.80), "ACE-B": (25,117,52000,.65),
         "CE-B": (15,49,58000,.65)}
 
 
-def shaft_rate(current=True):
+SELECTED="toward_face"
+
+
+def shaft_rate(case="deep"):
     rows=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())
-    row=rows["spread" if current else "baseline"]
+    row=rows[{"deep":SELECTED,"precision":"spread"}.get(case,"baseline")]
     return {k:row[k] for k in ("side","along")}
 
 
@@ -40,10 +43,15 @@ def study():
                 ("aft","ACE-B","ACE-B",[2,2,2]),
                 ("balanced","ACE-B","CE-B",[2,2,2]),
                 ("spread","ACE-B","CE-B",[1,4,1]),
+                ("flush","ACE-B","CE-B",[0,0,0]),
+                ("tandem","ACE-B","CE-B",[0,6,0]),
+                ("toward_face","ACE-B","CE-B",[0,0,6]),
+                ("toward_motor","ACE-B","CE-B",[6,0,0]),
                 ("large_nose","ACE-B","CE-B",[1,4,1]),
                 ("small_bore","ACE-B","CE-B",[1,4,1]),
                 ("tie_groove","ACE-B","CE-B",[1,4,1]),
                 ("compact","ACE-B","CE-B",[1,1,1]),
+                ("radial_close","CE-B","CE-B",[0,0,6]),
                 ("radial","CE-B","CE-B",[2,2,2]),
                 ("heavy","ACE-C","CE-B",[2,2,2])]:
             # Bounds only. A larger nose needs a new arm sweep. A smaller bore
@@ -71,11 +79,16 @@ def study():
                 m=s.fe(tool)
                 y,ka,loads=s.stat(m)
                 a=s.stat(m,arm=60)[0]
+                # Full point compliance (force and moment) for a rigid
+                # extension. This screens overhang without crediting tool stiffness.
+                def at_length(length):
+                    w=s.stat(m,arm=length)[0]
+                    return float(1/(w[0]-length*w[1]))
                 soft=s.fe(tool,.75)
                 out[tag]=dict(front=front,rear=rear,gaps=gaps,tailSpacer=pack,rows=s.rows[:],
                     side=float(1/y[0]),along=float(ka),side75=float(1/s.stat(soft)[0][0]),
                     oilAir=round(min(f[2]*f[3],r[2]*r[3])),loadFractions=loads.tolist(),
-                    rigid60=float(1/(a[0]-60*a[1])),modeHz=float(lock.beam.crossing(m[1:4],0)/30))
+                    rigid30=at_length(30),rigid90=at_length(90),rigid60=float(1/(a[0]-60*a[1])),modeHz=float(lock.beam.crossing(m[1:4],0)/30))
     finally:
         lock.beam.new=sections
         layout.front[:]=s.rows[:4]=original
@@ -88,7 +101,11 @@ if __name__=="__main__":
         print(tag,*[round(row[k],3) for k in ["side","along","side75","rigid60","modeHz","oilAir"]])
     print(rows["balanced"]["rows"])
     np.testing.assert_allclose(rows["baseline"]["side"],86.358274,rtol=1e-6)
-    selected=rows["spread"]
+    selected=rows[SELECTED]
+    for tag in ("spread","tandem","flush","toward_motor"):
+        for key in ("side","rigid60"):
+            assert selected[key]>rows[tag][key]
+    np.testing.assert_allclose(selected["rows"][:4],[54.9,67.9,80.9,99.9])
     assert selected["side"]>rows["baseline"]["side"] and selected["along"]>=rows["baseline"]["along"]
     assert rows["heavy"]["oilAir"]<15000<selected["oilAir"]
     assert selected["tailSpacer"]==0 and selected["rows"][-2:]==[292,306]

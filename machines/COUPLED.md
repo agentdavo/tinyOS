@@ -7,7 +7,7 @@ The 260 mm face is a uniform 30 mm structural disc. The analysis omits the machi
 
 ## Indexed cutting at 120 mm
 
-The [shaft, X drive and C support study](PRECISION.md) compares the current design with the preceding reinforced ram. The 2 mm coupled calculation with shaft gives **16.63 / 18.33 N/µm** in X / Y. The independent quadratic estimate gives **14.58 / 16.52 N/µm**. Use the latter for planning and allow additional deflection in the tool and fixture.
+The [ram, saddle and shaft study](RESTRAINT.md) compares the deeper ram with the [previous design](PRECISION.md). The 2 mm coupled calculation with shaft gives **16.76 / 19.54 N/µm** in X / Y. The independent quadratic estimate gives **14.73 / 17.84 N/µm**. Use the latter for planning and allow additional deflection in the tool and fixture.
 
 ## Earlier indexed comparison with the original shaft and nut
 
@@ -130,6 +130,12 @@ python scripts/mill_coupled.py solve precision 2 --check
 python scripts/mill_coupled.py solve precision 2 --trial yrtc
 python scripts/mill_fork_targets.py precision
 python scripts/mill_fork_targets.py precision_free
+python scripts/mill_coupled_parent.py deep
+python scripts/mill_coupled.py prepare deep 2
+node scripts/mill_coupled_gpu.js deep 2
+python scripts/mill_coupled.py solve deep 2 --check
+python scripts/mill_fork_targets.py deep
+python scripts/mill_fork_targets.py deep_free
 python scripts/mill_coupled_report.py
 python scripts/mill_ram_trial.py
 node scripts/sim_voxel_gpu_test.js --ram

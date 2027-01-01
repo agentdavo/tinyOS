@@ -61,7 +61,7 @@ def spindle_cases():
     finally:
         layout.front[:] = s.rows[:4] = original
     from mill_pack import shaft_rate
-    ref = shaft_rate(False)
+    ref = shaft_rate("baseline")
     for axis in ("side","along"):
         np.testing.assert_allclose(result["ACE2"][axis],ref[axis],rtol=1e-5)
     return result
@@ -75,21 +75,25 @@ def publish():
     shaft = spindle_cases()
     shaft.update(json.loads((web/"bearing_study.json").read_text()))
     rows = []
-    for case,title in [("stock","260 mm current"),("lateral","260 mm previous X and shaft"),("feed","260 mm previous ram"),("previous","260 mm previous drives"),("compact","250 mm"),("legacy","340 mm reference"),
+    for case,title in [("stock","260 mm current"),("precision","260 mm previous saddle"),("lateral","260 mm previous X and shaft"),("feed","260 mm previous ram"),("previous","260 mm previous drives"),("compact","250 mm"),("legacy","340 mm reference"),
                        ("nose","340 projecting"),("stockxl","340 mm + XL"),("compactxl","250 mm + XL"),
                        ("nosexl","340 projecting + XL")]:
         frame = ref["clamped"]["120"] if case=="stock" else quadratic("feed") if case=="feed" else [16.236,17.944,38.15] if case=="previous" else [16.135,17.821,37.941] if case=="legacy" else quadratic(case)
         def combined(name):
-            s = shaft[({"ACE2":"spread","CE2":"radial"}[name] if case=="stock" else name)]
+            if case=="stock":
+                name={"ACE2":"toward_face","CE2":"radial_close"}[name]
+            if case=="precision":
+                name={"ACE2":"spread","CE2":"radial"}[name]
+            s = shaft[name]
             return 1/(1/np.array(frame)+1/np.array([s["side"],s["side"],s["along"]]))
         print(case, np.round(frame,3), "ACE", np.round(combined("ACE2"),3), "CE", np.round(combined("CE2"),3))
         def pair(values):
             return " / ".join(f"{v:.2f}" for v in values[:2])
         rows.append(f"<tr><td>{title}</td><td>{pair(combined('ACE2'))}</td><td>{pair(combined('CE2'))}</td></tr>")
     gpu = []
-    for file in ["precision/current2","nose/current2","nose/yrtc2","compact/current2"]:
+    for file in ["deep/current2","nose/current2","nose/yrtc2","compact/current2"]:
         r = json.loads(Path(f"build/coupled/{file}.json").read_text())
-        assert r["pitch"]==2 and r["cells"]==(37104 if file=="precision/current2" else 33072) and r["residual"]<1e-5
+        assert r["pitch"]==2 and r["cells"]==(37104 if file=="deep/current2" else 33072) and r["residual"]<1e-5
         assert r["extensionResidual"]<1e-7 and r["returnResidual"]<1e-5
         if file.endswith("current2"):
             assert r["directError"]<1e-6
@@ -101,8 +105,19 @@ def publish():
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
         <tbody>""" + "\n".join(rows) + """</tbody>
       </table>
-      <p>Earlier size trials use the original drives. The current row adds the DIK nut drive, wider C seat bars and floating 15° rear pair. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p>Earlier size trials use the original drives. The current row uses a deeper ram, reinforced saddle and 0 / 0 / 6 mm front spacing. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
       <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates """+gpu[0]+" current, "+gpu[1]+" projecting (340 mm) and "+gpu[2]+" projecting with XL and "+gpu[3]+""" with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      """
+    samples = [[shaft[key][prop] for prop in ("side","rigid30","rigid60")]
+               for key in ("toward_face","spread")]
+    body = body.rstrip() + f"""
+      <fieldset id="projectionStudy" data-rates='{json.dumps(samples)}'>
+        <legend>Spindle shaft only</legend>
+        <label for="rigidArm">Rigid projection from C4 face</label>
+        <input type="range" style="width:100%" id="rigidArm" min="0" max="120" step="1" value="60">
+        <output for="rigidArm" style="font-variant-numeric:tabular-nums"></output>
+        <p class="note">The lever changes shaft bending. The 120 mm machine test above uses work height and loads the gauge face. This separate estimate excludes tool flex and frame motion. <a href="RESTRAINT.md">Study details</a></p>
+      </fieldset>
       """
     for name in ("frame.html","sim.html"):
         page=web/name

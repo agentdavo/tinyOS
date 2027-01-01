@@ -84,7 +84,7 @@
   const loadGroup = q => {
     if (q.part==="spindle" && q.name.startsWith("Screw M8")) return "Spindle flange";
     if (q.part==="spindle" && /housing|Lantern/.test(q.name)) return "Ram and spindle housing";
-    if (q.name==="Nut screw, X" || q.name==="X nut boss" || q.name==="Nut gusset") return "X guides and drive";
+    if (q.name==="Nut screw, X" || q.name==="X nut boss" || q.name==="Nut gusset" || q.name==="Nut toe") return "X guides and drive";
     if (q.name==="Nut screw, Y" || ["Nut housing","Housing screw"].includes(q.name)) return "Y guides and drive";
     if (q.part === "bought") {
       if (/^(Block|Rail|Ballscrew|Nut), [XYZ]$/.test(q.name)) return q.name.slice(-1) + " guides and drive";
@@ -132,7 +132,7 @@
     "QTR rotor, C":-45, "QTR stator, C":-112, "Jacket sleeve, C":-150, "Water tail, C":-195, "Seat tie, C":-280};
   const servicePart = q => ["Nut housing","Housing screw","Foot","Carrier pad","Inner cheek","Heel","Foot spine","Block, Y","Rail, Y","Nut, Y","Ballscrew, Y","Nut screw, Y"].includes(q.name);
   const driveViews = {
-    xdrive: ["X fixed end and nut", ["Fixed seat pad","X nut boss","Nut gusset"]],
+    xdrive: ["X fixed end and nut", ["Fixed seat pad","X nut boss","Nut gusset","Nut toe"]],
     ydrive: ["Y fixed end", ["Rail pad"]]
   };
   function drivePart(view, name) {
@@ -416,8 +416,9 @@
       fact("A axis with the table on its side", `${Math.round(result.hold)} Nm to hold`);
     }
     const pack = Parts.pack;
+    fact("Saddle restraint", "106 mm cheeks · solid Z backers with Ø24 access ports");
     fact("C4 gauge face", `${f1(pack.side)} N/µm sideways, ${f1(pack.along)} N/µm axial`);
-    fact("Front · 71912 ACE/HCP4A", "Four 25° rows, medium preload, 1 / 4 / 1 mm spacers");
+    fact("Front · 71912 ACE/HCP4A", "Four 25° rows, medium preload, 0 / 0 / 6 mm gaps");
     fact("Rear · 71908 CE/HCP4A", "Floating 15° pair, medium preload");
     fact("Stationary shaft bending mode", `${whole(pack.modeHz)} Hz with the study tool`);
     fact("Spindle motor", `Siemens 1FE1042-6WN · ${whole(spindle.motor)} Nm continuous, ${f1(spindle.power)} kW`);

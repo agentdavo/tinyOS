@@ -65,7 +65,7 @@ def loads():
 
 def expansion():
     out={}
-    for axis,(a,b) in zip('xyz',[(-278,158),p.y_thread(DESIGN),p.Z_THREAD]):
+    for axis,(a,b) in zip('xyz',[p.nine_thread(DESIGN),p.y_thread(DESIGN),p.Z_THREAD]):
         span=b+p.SEAT[axis]+p.FIXED[axis][1]/2-(a-12.5)
         delta=span*11.5e-6*20
         # 6002 occupies [a-17,a-8] in bore [a-24,a-7].
@@ -112,29 +112,43 @@ def fit():
     clear(p.box(217,120,526,247,224,566),mount,"coupling access")
     # Conservative complete translations of the saddle, lower/upper X shoes
     # and new boss. The end positions bound the sweep along X.
-    moving=[p.box(-359,124,423,359,154,716),p.box(-249,154,502,121,241,590),
-            p.box(-295,154,502,83,231,514),p.box(-295,154,578,83,231,590)]
+    moving=[p.box(-359,124,423,359,154,716),p.box(-241,154,502,113,241,590),
+            p.box(-309,154,502,89,237,518),p.box(-309,154,580,89,237,590),
+            p.box(-217,154,502,165,168,590)]
     for z,y in n.X_SEATS:
         moving.append(p.box(-368,154,z-36,368,y-4.5,z+36))
+    floating=[q for q in shop.pieces if q.name in ("Housing of the left X bearing","Floating seat pad")]
+    assert len(floating)==2
+    housing=next(q.solid for q in floating if q.name.startswith("Housing"))
+    bearing,=[q.solid for q in both if q.name=="Floating bearing of the screw, X"]
+    clear(housing,bearing,"X floating bore")
+    h0,h1=housing.bounding_box
+    b0,b1=bearing.bounding_box
+    assert min(b0.x-h0.x,h1.x-b1.x)>0.999
     for shape in moving:
+        for q in floating:
+            clear(shape,q.solid,("floating X sweep",q.name))
         for q in rear+fixed:
             if q.name!='Ballscrew, X':
                 clear(q.solid,shape,("X sweep",q.name))
     s=p.Shop(joints=True)
     p.carriage(s,DESIGN)
-    n.saddle(s,True,DESIGN.get("dik"))
+    n.saddle(s,True,DESIGN.get("dik"),DESIGN.get("access_boss"))
     parts=[q for q in both if q.name in ('Nut screw, X','Nut, X')]
     assert len(parts)==7
     nut=next(q.solid for q in parts if q.name=="Nut, X")
     left,right=nut.bounding_box
-    # Full X travel. Bearing housing starts at 139 and the thread starts at -278.
-    assert left.x-165+278>=7.99 and 139-(right.x+165)>=5.99
+    # Full X travel. Bearing housing starts at 139 and the floating support follows the longer screw.
+    start=p.nine_thread(DESIGN)[0]
+    assert left.x-165-start>=7.99 and 139-(right.x+165)>=13.99
     assert all(q.solid.bounding_box[1].x<=right.x for q in parts)
-    print("X thread reserve and mount gap",left.x-165+278,139-(right.x+165))
+    print("X thread reserve and mount gap",left.x-165-start,139-(right.x+165))
     for q in parts:
+        for other in floating:
+            clear(q.solid.Move((-165,0,0)),other.solid,("X left limit",other.name))
         if q.name=="Nut screw, X":
             ctr=q.solid.center
-            tool=p.rod("x",(ctr.y,ctr.z),4,n.DIK_FACE+11.5,180)
+            tool=p.rod("x",(ctr.y,ctr.z),4,p.x_nut(DESIGN)+11.5,180)
             for other in s.pieces+[t for t in parts if t is not q]:
                 clear(tool,other.solid,("X flange tool",other.name))
         for other in rear+fixed:

@@ -81,7 +81,7 @@
     <p class="note" id="version" data-version="">A local copy.</p>
   </header>
   <section id="energy">
-    <script type="application/json" id="flexData">{"PSC 40 shaft": [11.347, 11.347], "Base": [1.932, 1.342], "Bridge": [4.655, 4.231], "Carriage": [4.751, 7.208], "Ram and spindle housing": [10.469, 7.181], "Cradle": [6.692, 5.166], "Walls, rails, feet and residual": [3.551, 0.562], "C table and bearing": [6.987, 7.043], "Spindle flange": [0.472, 0.387], "Y guides and drive": [1.959, 6.18], "X guides and drive": [8.75, 3.413], "Z guides and drive": [5.88, 5.284], "A interfaces": [1.131, 1.173]}</script>
+    <script type="application/json" id="flexData">{"PSC 40 shaft": [11.106, 11.106], "Base": [1.932, 1.342], "Bridge": [4.65, 4.12], "Carriage": [4.531, 5.273], "Ram and spindle housing": [10.076, 5.88], "Cradle": [6.692, 5.166], "Walls, rails, feet and residual": [3.551, 0.561], "C table and bearing": [6.987, 7.043], "Spindle flange": [0.468, 0.393], "Y guides and drive": [1.96, 6.18], "X guides and drive": [8.961, 3.299], "Z guides and drive": [5.868, 4.502], "A interfaces": [1.131, 1.173]}</script>
     <h2>Where the machine flexes</h2>
     <div class="row">
       <label>Colour by <select id="flex"><option value="">Material</option><option value="X">X compliance</option><option value="Y">Y compliance</option></select></label>
@@ -281,11 +281,11 @@
       <h3>Stiffness at 120 mm</h3>
       <details>
         <summary>X and Y drives · bearings, preload and expansion</summary>
-        <p><a href="frame.html?show=ram&amp;apart=42">24 mm ram walls</a> support a 16 mm spindle flange on twelve M8 × 35 screws. The <a href="frame.html?show=cradle">cradle</a> uses 24 mm cheeks and 54 mm arms. <a href="assembly.html#coupled">Compare stiffness at 120 mm</a></p>
-        <p>Direct X drive with four M8 × 80 mounting screws, a 40 mm boss and two 12 mm gussets. The DIK3205-8 nut mounts with six recessed M6 × 20 screws. Each Y carrier has four M10 × 25 screws. The cable chain moves out to X444.</p>
+        <p><a href="frame.html?show=ram&amp;apart=42">164 × 192 mm ram with 24 mm walls</a> support a 16 mm spindle flange on twelve M8 × 35 screws. The <a href="frame.html?show=cradle">cradle</a> uses 24 mm cheeks and 54 mm arms. <a href="assembly.html#coupled">Compare stiffness at 120 mm</a></p>
+        <p>Direct X drive with four M8 × 80 mounting screws, a 24 mm boss and 12 / 10 mm ribs. The <a href="frame.html?show=carriage&amp;apart=48">saddle</a> has 106 mm side returns and solid Z backers with Ø24 tie access. Tighten the Z screws before installing the nut. The DIK3205-8 nut mounts with six recessed M6 × 20 screws. Each Y carrier has four M10 × 25 screws. The cable chain moves out to X444.</p>
         <p><a href="frame.html?show=spindle&amp;apart=48">C4 shaft and bearings</a> · <a href="cad/spindle_pack.step">STEP study</a> · <a href="assembly.html#coupled">Coupled results</a></p>
-        <p>Four 71912 ACE hybrid bearings at the nose and a floating pair of 71908 CE hybrids at the rear. The 26 mm outer support bars retain the ZKLDF120 and the 3,000 rpm turning target. Gripper and thermal validation remain open.</p>
-        <p>Fixed ends use one double-row INA ZKLN2052-2Z-XL on X and each Y, and ZKLF1560-2Z-XL on Z. Shoulder openings of Ø38 and Ø32 mm give 1.75 and 2 mm radial clearance to the rotating ribs respectively. At 20 °C above the frame, allow 0.107 / 0.133 / 0.121 mm of free X / Y / Z growth. Verify that the floating bearings slide.</p>
+        <p>Four 71912 ACE hybrid bearings with 0 / 0 / 6 mm spacers at the nose and a floating pair of 71908 CE hybrids at the rear. The 26 mm outer support bars retain the ZKLDF120 and the 3,000 rpm turning target. Confirm gripper clearance, matched preload and oil feeds before running hot.</p>
+        <p>Fixed ends use one double-row INA ZKLN2052-2Z-XL on X and each Y, and ZKLF1560-2Z-XL on Z. Shoulder openings of Ø38 and Ø32 mm give 1.75 and 2 mm radial clearance to the rotating ribs respectively. At 20 °C above the frame, allow 0.109 / 0.133 / 0.121 mm of free X / Y / Z growth. Verify that the floating bearings slide.</p>
         <p>The peak thrust check needs at least 0.133 friction at the Y motor foot. Verify retained preload and surface friction before cutting.</p>
         <a href="y_end_section.png"><img loading="lazy" src="y_end_section.png" style="width:100%" alt="Bearing seat with external mounting lugs"></a>
         <p><a href="frame.html?show=xdrive">X drive</a> · <a href="frame.html?show=ydrive">Y motor</a> · <a href="frame.html?show=service">Y carrier</a> · <a href="assembly.html#coupled">Stiffness and resonance</a> · <a href="FEED.md">Design checks</a></p>
@@ -294,7 +294,8 @@
       <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
       <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
-        <tbody><tr><td>260 mm current</td><td>14.58 / 16.52</td><td>14.79 / 16.79</td></tr>
+        <tbody><tr><td>260 mm current</td><td>14.73 / 17.84</td><td>14.95 / 18.17</td></tr>
+<tr><td>260 mm previous saddle</td><td>14.58 / 16.52</td><td>14.79 / 16.79</td></tr>
 <tr><td>260 mm previous X and shaft</td><td>14.33 / 16.45</td><td>14.56 / 16.75</td></tr>
 <tr><td>260 mm previous ram</td><td>13.69 / 15.69</td><td>13.89 / 15.96</td></tr>
 <tr><td>260 mm previous drives</td><td>13.67 / 14.86</td><td>13.87 / 15.10</td></tr>
@@ -305,8 +306,15 @@
 <tr><td>250 mm + XL</td><td>14.73 / 16.13</td><td>14.97 / 16.42</td></tr>
 <tr><td>340 projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
       </table>
-      <p>Earlier size trials use the original drives. The current row adds the DIK nut drive, wider C seat bars and floating 15° rear pair. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
-      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 16.63 / 18.33 current, 12.74 / 12.53 projecting (340 mm) and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <p>Earlier size trials use the original drives. The current row uses a deeper ram, reinforced saddle and 0 / 0 / 6 mm front spacing. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 16.76 / 19.54 current, 12.74 / 12.53 projecting (340 mm) and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <fieldset id="projectionStudy" data-rates='[[90.0404148653988, 47.851301277225886, 28.720535604563977], [88.12906759066189, 47.1637478420371, 28.430698312740997]]'>
+        <legend>Spindle shaft only</legend>
+        <label for="rigidArm">Rigid projection from C4 face</label>
+        <input type="range" style="width:100%" id="rigidArm" min="0" max="120" step="1" value="60">
+        <output for="rigidArm" style="font-variant-numeric:tabular-nums"></output>
+        <p class="note">The lever changes shaft bending. The 120 mm machine test above uses work height and loads the gauge face. This separate estimate excludes tool flex and frame motion. <a href="RESTRAINT.md">Study details</a></p>
+      </fieldset>
       <!-- /nose-results -->
       <p>Trial only. <a href="cad/projecting_envelope.step">Download the ram and housing envelope (STEP)</a>. Four SPS20LR blocks, 760 mm rails, 370 mm travel, 5.75 mm minimum end reserve and 18 mm nominal roof reserve. Bench assembly requires two inboard spacer lugs and four reliefs in the tie. <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/NOSE.md">Review the fits, access and solver checks</a>.</p>
     </details>
@@ -361,6 +369,7 @@
 <script src="plate_stock.js"></script>
 <script src="c_axis.js"></script>
 <script src="frame.js"></script>
+<script src="sim_overhang.js"></script>
 <script src="version.js"></script>
 </body>
 </html>

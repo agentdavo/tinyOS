@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # C4 shaft, direct X drive and C bearing support
 
+See the [current ram, saddle, shaft and clearance checks](RESTRAINT.md). The following study predates the 192 mm ram, revised X boss and 0 / 0 / 6 mm front pack.
+
 [Inspect the stack](frame.html?show=spindle&apart=48) · [STEP envelope](cad/spindle_pack.step) · [Compare coupled runs](assembly.html#coupled) · [Joint assumptions](FEED.md)
 
 ## Results at 120 mm

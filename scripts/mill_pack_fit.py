@@ -8,12 +8,13 @@ from pathlib import Path
 from netgen.occ import Compound
 import mill_plates as p
 import mill_spindle as old
+from mill_pack import SELECTED
 
 WEB=Path(__file__).resolve().parents[1]/"machines"
 
 
 def stack():
-    data=json.loads((WEB/"bearing_study.json").read_text())["spread"]
+    data=json.loads((WEB/"bearing_study.json").read_text())[SELECTED]
     rows=data["rows"]
     assert data["front"]=="ACE-B" and data["rear"]=="CE-B"
     parts=p.Shop()
@@ -38,12 +39,14 @@ def stack():
         front=i<4
         di,od,w=(60,85,13) if front else (40,62,12)
         typ="SKF 71912 ACE/HCP4A" if front else "SKF 71908 CE/HCP4A"
-        note="Matched QBC, B, 25 degrees, oil-air" if front else "Matched DB, B, 15 degrees, floating outer seat, oil-air"
+        note="Matched QBC, B, 25 degrees. Confirm H1 direct oil feed, grooves and drains." if front else "Matched DB, B, 15 degrees, floating outer seat, oil-air"
         add(typ,di,od,c-w/2,c+w/2,note,"bought")
         if i in (3,5):
             continue
         a,b=c+w/2,rows[i+1]-w/2
         assert abs(b-a-(data["gaps"][i] if front else 2))<1e-6
+        if abs(b-a)<1e-6:  # matched bearing faces are in direct contact
+            continue
         for label,lo,hi in (("Inner",di,di+7),("Outer",od-7,od)):
             add(label+" bearing spacer",lo,hi,a,b,"Match ground lengths. Confirm cage, shoulder and oil nozzle clearance.")
     add("Front bearing locknut",56,72,106.4,115.4,"Confirm M56 relief, preload and balance.")
@@ -56,8 +59,17 @@ def stack():
     for item in old.pieces():
         if item.name.startswith("Siemens") or item.name=="Cooling jacket of the motor":
             item.solid=item.solid.Move((0,0,6))
+        elif item.name=="Front housing":
+            # Cut the C4 cup clearance and leave a 3 mm integral shoulder.
+            # The earlier housing had a Ø85 pocket starting at station 46.
+            bore=lambda radius,a,b:p.rod("z",(0,0),radius,z+a,z+b)
+            item.solid=(p.box(-80,-82,z+36,80,62,z+52)+bore(p.CARTRIDGE,51,107)
+                        -bore(56.74,35,45.4)-bore(36.9,45,49)-bore(42.5,48.4,108))
+            for xy in p.FLANGE_BOLTS:
+                item.solid-=p.rod("z",xy,4.5,z+35,z+53)
+            item.note="C4 lock cavity to 45.4, bearing seat from 48.4. Confirm abutment diameters and H1 feed routing."
         elif item.name.startswith("Screw M8") or item.name in (
-                "Front housing","Motor housing","Flange of the rear housing",
+                "Motor housing","Flange of the rear housing",
                 "Readhead of the encoder","Lantern","Rotary union","Release cylinder","Release piston"):
             pass
         else:
@@ -69,6 +81,17 @@ def stack():
 def check():
     import mill_structure as ms
     pieces=stack()
+    # Nominal lock keepout from spindle/front_cad.shell. The bearing
+    # shoulder must survive the lock cavity in the detailed housing.
+    rows=json.loads((WEB/"bearing_study.json").read_text())[SELECTED]["rows"]
+    assert rows[0]-6.5-45.4>=3-1e-6 and abs(rows[3]+6.5-106.4)<1e-6
+    assert sum("bearing spacer" in q.name for q in pieces)==4
+    face=old.FACE+rows[0]-6.5
+    block=next(q.solid for q in pieces if q.name=="Front housing")
+    # Check the abutment itself, not just the nominal bearing location.
+    shoulder=p.rod("z",(0,0),42.5,face-3,face)-p.rod("z",(0,0),36.9,face-4,face+1)
+    assert (shoulder-block).mass<1e-4
+    assert (block*p.rod("z",(0,0),56.74,old.FACE+35,face-3)).mass<1e-4
     ram=p.Shop()
     p.ram(ram,ms.DESIGN)
     shell=p.welded([q for q in ram.pieces if q.name!="Nose"],"ram")

@@ -137,7 +137,7 @@ def check_nine(refs):
     xs=(204,546)
     check('X nut at saddle',nut('x',xs,p.x_nut(d),g=5),carriage+refs,('X nut boss',))
     check('X nut across bridge',nut('x',xs,p.x_nut(d),X,5),bridge)
-    check('X screw',[rod('x',xs,21,-278,158)],carriage+refs+bridge,('X nut boss','Mount of the X motor'))
+    check('X screw',[rod('x',xs,21,*p.nine_thread(d))],carriage+refs+bridge,('X nut boss','Mount of the X motor'))
     check('Z nut through carriage',nut('z',(0,p.Z_SCREW),p.z_nut(d),Z,5),
           carriage+refs+ram+nut('x',xs,p.x_nut(d)),('Holder of the Z nut',))
     check('Z screw',[rod('z',(0,p.Z_SCREW),15,*p.Z_THREAD)],carriage+refs+ram)

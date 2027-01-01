@@ -42,7 +42,7 @@ def check(projecting=False):
     shop = p.Shop(joints=True)
     p.carriage(shop, d)
     import mill_nine
-    mill_nine.saddle(shop)
+    mill_nine.saddle(shop,d.get("feed_v2"),d.get("dik"),d.get("access_boss"))
     parts = shop.pieces
     mill_saddle.bores(parts,projecting)
     j.join(parts, p.seats(d), locating=d["locating"])

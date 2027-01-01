@@ -17,14 +17,15 @@ def cylinder(at,r,a,b):
 def review():
     extra=ms.DESIGN["flange_extra"]
     face=166+extra
-    pieces=s.pieces(extra)
+    from mill_pack_fit import stack
+    pieces=stack()
     def item(name):
         return next(q.solid for q in pieces if q.name==name)
     flange=item("Front housing")
     lantern=item("Lantern")
     head=item("Readhead of the encoder")
-    nose=item("Nose housing")
-    switch=item("Switch of the lock")
+    nose=item("Nose housing lip")+item("Nose housing envelope")
+    switch=next(q.solid for q in s.pieces(extra) if q.name=="Switch of the lock")
     fasteners=[q.solid for q in pieces if q.name.startswith("Screw M8")]
     assert len(fasteners)==len(bolt)==12
     result={}
