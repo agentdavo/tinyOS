@@ -1,6 +1,6 @@
 # A trunnion and C table fit review
 
-See the [current ram, saddle, shaft and clearance checks](RESTRAINT.md). The following study predates the 192 mm ram, revised X boss and 0 / 0 / 6 mm front pack.
+See the [ram and spindle changes](RESTRAINT.md) and [current X support](X_DRIVE.md). The following study predates the 192 mm ram, revised X boss and 0 / 0 / 6 mm front pack.
 
 **Engineering prototype only. Hold manufacture and powered motion.** The CAD now shows how the cradle and C table transfer load into the bearing rings. A static fit does not establish bearing preload, braking integrity, drive capacity or spindle speed. The C motor, rotor attachment, physical workholding qualification and the A safety restraint remain open. Use the [A assembly](frame.html?show=trunnion), [C cartridge](frame.html?show=cstage), [welded cradle](frame.html?show=cradle) and [Z access review](Z_ACCESS.md) together. STEP solids and the browser view are packaging models. All dimensions below are mm unless stated.
 

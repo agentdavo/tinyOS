@@ -132,7 +132,7 @@
     "QTR rotor, C":-45, "QTR stator, C":-112, "Jacket sleeve, C":-150, "Water tail, C":-195, "Seat tie, C":-280};
   const servicePart = q => ["Nut housing","Housing screw","Foot","Carrier pad","Inner cheek","Heel","Foot spine","Block, Y","Rail, Y","Nut, Y","Ballscrew, Y","Nut screw, Y"].includes(q.name);
   const driveViews = {
-    xdrive: ["X fixed end and nut", ["Fixed seat pad","X nut boss","Nut gusset","Nut toe"]],
+    xdrive: ["X screw and matched pair", ["Bearing cover screw, X","Floating anchor, X","Housing of the left X bearing","Floating seat pad","Floating bearing of the screw, X","Fixed seat pad","X nut boss","Nut gusset","Nut toe"]],
     ydrive: ["Y fixed end", ["Rail pad"]]
   };
   function drivePart(view, name) {
@@ -168,7 +168,7 @@
     const service = shown === "service", stage = $("serviceStage");
     const drive=driveViews[shown];
     stage.hidden = !(service || bed || drive);
-    if (drive) stage.textContent = drive[0]+" · double-row ZKLN2052 · orange mounting screws · schematic separation";
+    if (drive) stage.textContent = drive[0]+(shown==="xdrive"?" · ZKLN2052-2RS-2AP · 46 mm boss":" · ZKLN2052-2Z")+" · orange mounting screws · schematic separation";
     if (bed) stage.textContent = "Outer skins hidden · orange pocket roofs · blue bearers and seat webs";
     $("motionLabel").textContent = service ? "Explode housing" : bed ? "Lift seat plates" : "Pull apart";
     $("screenControls").hidden=shown!=="shutter";
@@ -214,9 +214,9 @@
       if (drive) {
         const name=p.q.name, x=shown==="xdrive";
         p.mesh.visible=drivePart(shown,name) && (x || p.mid.x>0);
-        const anchor=name.startsWith("Motor anchor");
+        const anchor=name.startsWith("Motor anchor") || name==="Floating anchor, X";
         const slide=anchor ? 115 : name.startsWith("Mount of") ? 46 : 0;
-        const along=name.startsWith("Servo") ? 145 : name.startsWith("Coupling") ? 96 :
+        const along=name==="Bearing cover screw, X" ? 90 : name.startsWith("Servo") ? 145 : name.startsWith("Coupling") ? 96 :
           name.startsWith("Locknut") ? 64 : name.startsWith("Cover") ? 43 :
           name.startsWith("Fixed bearing") ? 20 : name==="Nut screw, X" ? 70 : name==="Nut, X" ? 32 : 0;
         p.mesh.position.set(x?along*f:0,x?-slide*f:along*f,x?0:slide*f);
@@ -250,8 +250,8 @@
       camera.position.set(.95,-.48,.85).normalize().multiplyScalar(203/Math.sin(half)).add(orbit.target);
     }
     if (shown === "xdrive") {
-      orbit.target.set(160,195,546);
-      camera.position.set(.54,-1,.63).normalize().multiplyScalar(309/Math.sin(half)).add(orbit.target);
+      orbit.target.set(8,195,546);
+      camera.position.set(.54,-1,.63).normalize().multiplyScalar(417/Math.sin(half)).add(orbit.target);
     }
     if (shown === "service") {
       orbit.target.set(340,240,390);
@@ -467,7 +467,12 @@
   if (["X","Y"].includes(want.get("flex"))) $("flex").value = want.get("flex");
   showBudget();
   draw(); choose(-1); fit();
-  if (location.hash === "#rail-study") {
+  if (shown === "xdrive" || location.hash === "#xStudy") {
+    const study=$("xStudy");
+    for(let el=study.parentElement;el;el=el.parentElement)
+      if(el.tagName==="DETAILS") el.open=true;
+    study.scrollIntoView({block:"start"});
+  } else if (location.hash === "#rail-study") {
     $("rail-study").open = true;
     $("rail-study").scrollIntoView({block:"start"});
   }

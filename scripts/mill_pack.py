@@ -20,7 +20,7 @@ SELECTED="toward_face"
 
 def shaft_rate(case="deep"):
     rows=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())
-    row=rows[{"deep":SELECTED,"precision":"spread"}.get(case,"baseline")]
+    row=rows[{"pair":SELECTED,"deep":SELECTED,"precision":"spread"}.get(case,"baseline")]
     return {k:row[k] for k in ("side","along")}
 
 

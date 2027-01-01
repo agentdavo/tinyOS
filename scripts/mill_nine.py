@@ -9,6 +9,7 @@ X_SEATS = ((459,205),(633,275))
 
 def bridge(shop,d):
     offset=p.nine_thread(d)[0]+278
+    front,end=(-42,-14) if p.paired_x(d) else (0,0)
     profile = [(235,458),(426,458),(426,642),(305,642),(305,482),(235,482)]
     for x in WEB_X:
         shop.plate("bridge", "End" if abs(x)==382 else "Rib", 12, "x", x-6, profile,
@@ -29,32 +30,44 @@ def bridge(shop,d):
         p.bridge(legacy,d)
         for q in legacy.pieces:
             if q.name in ('Mount of the X motor','Cover of the X bearing','Housing of the left X bearing'):
-                q.solid = q.solid.Move((offset-28 if q.name.startswith('Housing') else -120,32,0))
+                q.solid = q.solid.Move((offset-28 if q.name.startswith('Housing') else -120+end,32,0))
                 shop.pieces.append(q)
         if d.get("feed_v2"):
             mount,cover=[next(q for q in shop.pieces if q.name==name) for name in ("Mount of the X motor","Cover of the X bearing")]
             # Close the rear of the coupling bay, keeping the front open.
-            mount.solid+=box(200,225,520,249,237,572)
+            mount.solid+=box(200+end,225,520,249+end,237,572)
             for z0 in (504,582):
-                mount.solid+=box(139,174,z0,249,237,z0+6)
+                mount.solid+=box(139+front,174,z0,249+end,237,z0+6)
             mount.note="Direct X drive. Four M8 x 80. Open front for coupling. Machine the seat and motor pilot together."
-            shop.rect("bridge","Fixed seat pad",38,"y",237,139,504,249,588)
+            shop.rect("bridge","Fixed seat pad",38,"y",237,139+front,504,249+end,588)
             pad=shop.pieces[-1]
             if shop.gap:
-                for x,z in X_ANCHORS:
+                for x,z in x_anchors(d):
                     mount.solid-=rod("y",(x,z),4.5,173,238)
                     pad.solid-=rod("y",(x,z),3.4,236,259)
                 for u in (-21,21):
                     for v in (-21,21):
-                        cover.solid-=rod("x",(204+u,546+v),2.75,189,199)
-                        mount.solid-=rod("x",(204+u,546+v),2.1,176,191)
+                        cover.solid-=rod("x",(204+u,546+v),2.75,189+end,199+end)
+                        mount.solid-=rod("x",(204+u,546+v),2.1,176+end,191+end)
                 for u in (-p.SERVO["holes"],p.SERVO["holes"]):
                     for v in (-p.SERVO["holes"],p.SERVO["holes"]):
-                        mount.solid-=rod("x",(204+u,546+v),2.1,248,265)
+                        mount.solid-=rod("x",(204+u,546+v),2.1,248+end,265+end)
+            if p.paired_x(d):
+                # Pass both head and bit straight through the motor flange
+                # and the edge of the rear wall before fitting the servo.
+                for u in (-21,21):
+                    for v in (-21,21):
+                        mount.solid-=rod("x",(204+u,546+v),5.5,184,251)
+                mount.note+=" Four Ø11 access bores on a 42 mm square. Fit cover before coupling and motor."
             mount.solid=mount.solid.UnifySameDomain()
         else:
             shop.rect("bridge","Fixed seat pad",38,"y",237,139,510,249,582)
         shop.rect("bridge","Floating seat pad",38,"y",237,offset-302,520,offset-282,572)
+        if p.paired_x(d) and shop.gap:
+            housing=next(q for q in shop.pieces if q.name=="Housing of the left X bearing")
+            for at in float_anchors(d):
+                housing.solid-=rod("y",at,3.3,184,238)
+                shop.pieces[-1].solid-=rod("y",at,2.5,236,255)
 
 
 def carrier_bolts(variant):
@@ -146,16 +159,28 @@ def feet(shop,detail,variant='deep'):
 X_ANCHORS=[(x,546+s*r) for x,r in ((149,27),(222,33)) for s in (-1,1)]
 
 
+def float_anchors(d):
+    return [(p.nine_thread(d)[0]-14,546+s*21.5) for s in (-1,1)]
+
+
+def x_anchors(d):
+    if p.paired_x(d):
+        return [(x,546+s*r) for x,r in ((107,27),(208,33)) for s in (-1,1)]
+    return X_ANCHORS
+
+
 DIK_ANGLES=(45,90,135,225,270,315)
 DIK_FACE=-44
 DIK_BOSS=40
 ACCESS_FACE=-52
 ACCESS_BOSS=24
+PAIR_FACE=-94
+PAIR_BOSS=46
 
 
 def x_holder(shop, thickness=28, rib=12, dik=False, access=False):
     import math
-    face=ACCESS_FACE if access else DIK_FACE if dik else -54
+    face=PAIR_FACE if access=="pair" else ACCESS_FACE if access else DIK_FACE if dik else -54
     back=face-thickness
     shop.milled('carriage','X nut boss','x',back,face,[(154,502),(241,502),(241,590),(154,590)],
                 'Finish Ø46 H7 pilot and six M6 taps on Ø63 after welding. Fit DIK3205-8 before mounting saddle.' if dik else
@@ -169,6 +194,13 @@ def x_holder(shop, thickness=28, rib=12, dik=False, access=False):
             at=(204+r*math.cos(t),546+r*math.sin(t))
             boss.solid-=rod("x",at,2.5 if dik else 3.4,face-22,face+1)
     if access:
+        if access=="pair":
+            # Put the thick boss outside the Z drivers. Leave the flange open
+            # for its six recessed screws and the lower X block access path.
+            for z,t in [(502,12),(580,10)]:
+                shop.plate('carriage','Nut gusset',t,'z',z,[(back,154),(-190,154),(back,237)])
+                shop.plate('carriage','Nut toe',t,'z',z,[(face,154),(-38,154),(face,168)])
+            return
         # Keep both X=-84 and -44 driver columns clear. The upper rib
         # starts 7 mm above Z573, the lower ends 14 mm below Z528.
         for z,t in [(502,12),(580,10)]:
@@ -202,7 +234,7 @@ def saddle(shop, revised=False, dik=False, access=False):
                 for r in (-48,0,48):
                     shop.pieces[-1].solid-=rod("y",(x+r,z),9,153,245)
     thickness,rib=(28,12) if revised else (20,8)
-    x_holder(shop,ACCESS_BOSS if access else DIK_BOSS if dik else thickness,rib,dik,access)
+    x_holder(shop,PAIR_BOSS if access=="pair" else ACCESS_BOSS if access else DIK_BOSS if dik else thickness,rib,dik,access)
 
 
 def floor(shop):

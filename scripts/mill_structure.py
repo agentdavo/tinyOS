@@ -100,7 +100,21 @@ FEED = dict(FEED_REFERENCE,carrier="spread36",y_outboard="rib",feed_v2=True,
 LATERAL = dict(FEED, ram=24., ram_front=24., flange_extra=6, yside=24., cradle=54.)
 PRECISION = dict(LATERAL, dik=True, x_boss_um=.396, outer_bar=26.)
 # Keep the X tie and Z guide datums. Run the side returns past both X rows.
-DESIGN = dict(PRECISION, x_boss_um=.597, front_extent=130., flange=106., solid_backer=True, access_boss=True)
+DEEP = dict(PRECISION, x_boss_um=.597, front_extent=130., flange=106., solid_backer=True, access_boss=True)
+DESIGN = dict(DEEP, access_boss="pair", x_boss_um=.313)
+
+
+def x_path(d, travel=0):
+    """Direct X load path in µm/kN. Use the screw shoulder as datum."""
+    paired=plates.paired_x(d)
+    shoulder=plates.nine_thread(d)[1]+plates.SEAT["x"]
+    span=shoulder-plates.x_nut(d)+61/2-travel
+    assert span>0
+    return dict(core=4000*span/(210*math.pi*29.2**2),
+                # Upper bound if all thrust passes through the extra 28 mm journal.
+                journal=4000*28/(210*math.pi*20**2) if paired else 0.,
+                bearing=1000/(1150 if paired else 650),nut=1000/(.8*810),
+                mount=1000/MOUNT["x"],boss=d["x_boss_um"])
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
@@ -219,15 +233,14 @@ def build(d, bare=False):
     if d.get("dik"):
         # DIK3205-8. Keep the loaded span to the centre of the 61 mm
         # barrel, 80% of the tabulated nut rate and the old mount rate.
-        span=162-plates.x_nut(d)+61/2
-        shaft=210*math.pi*29.2**2/(4*span)
-        drive["x"]=1/(1/shaft+1/(.8*810)+1/650+1/MOUNT["x"])
+        drive["x"]=1000/sum(x_path(d).values())
     if d.get("joint_mount"):
         # Local plate compliance is in series with EACH Y screw, before
         # distributing its load over two guide patches on that side.
         drive["y"] = 1/(1/drive["y"] + d["ear_um"]/1000
                          + (d.get("y_mount_ratio",1.)-1)/MOUNT["y"])
-        drive["x"] = 1/(1/drive["x"] + d.get("x_boss_um",0.)/1000)
+        if not d.get("dik"):
+            drive["x"] = 1/(1/drive["x"] + d.get("x_boss_um",0.)/1000)
         flange=lift+d.get("flange_extra",0)
         for i,xy in enumerate(plates.FLANGE_BOLTS):
             layers[f"mount{i}"]=(rod("z",xy,9,164+flange,166+flange),"z",None,
@@ -740,11 +753,14 @@ def write_mesh(d, name):
     if d.get("nine"):
         guides["y"].update(foot=389,recess=9)
         if d.get("feed_v2"):
-            from mill_nine import X_ANCHORS
+            from mill_nine import x_anchors
             guides["y"].update(anchors=plates.y_anchors(d),chainX=444)
-            guides["x"].update(anchors=X_ANCHORS)
+            guides["x"].update(anchors=x_anchors(d))
         guides["x"].update(upper=275)
         guides["screws"]["x"]=(204,546,*plates.nine_thread(d))
+        if plates.paired_x(d):
+            guides["screws"].update(motor=dict(plates.MOTOR,x=plates.motor_offset(d)),
+                                    fixed=dict(plates.FIXED,x=(26,56,19,20,10)))
     guides["z"]["holder"] = bool(d.get("clear5"))
     if d.get("clear5"):
         guides["size"] = dict(block,G=20.)
@@ -847,7 +863,7 @@ def write_page(d, r, name):
             "Install the direct drive on its seat with four M8 x 80 screws before the saddle obstructs front access.",
             "Fit both carriers with four M10 x 25 per side. Seat each Y nut last. Move the chain centre to X444."]
         out["order"]["carriage"] = [
-            "Fit all 24 Z screws on the bench with approved retainers before fitting the DIK3205-8. Use six recessed M6 x 20 screws on the 24 mm boss.",
+            "Fit all 24 Z screws on the bench with approved retainers before fitting the DIK3205-8. Use six recessed M6 x 20 screws on the 46 mm boss. Fit the matched X pair and ZMA20/38 locknut. Check sliding at the left end.",
             "Fit spacers to X blocks with 32 M8 x 20 screws through the counterbores.",
             "Use split retainers to reach the two Ø24 ports. Install all 30 ties before transferring Z blocks to rails."]
     if d.get("dik"):

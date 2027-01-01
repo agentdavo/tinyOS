@@ -75,12 +75,12 @@ def publish():
     shaft = spindle_cases()
     shaft.update(json.loads((web/"bearing_study.json").read_text()))
     rows = []
-    for case,title in [("stock","260 mm current"),("precision","260 mm previous saddle"),("lateral","260 mm previous X and shaft"),("feed","260 mm previous ram"),("previous","260 mm previous drives"),("compact","250 mm"),("legacy","340 mm reference"),
+    for case,title in [("stock","260 mm current"),("deep","260 mm single X support unit"),("precision","260 mm previous saddle"),("lateral","260 mm previous X and shaft"),("feed","260 mm previous ram"),("previous","260 mm previous drives"),("compact","250 mm"),("legacy","340 mm reference"),
                        ("nose","340 projecting"),("stockxl","340 mm + XL"),("compactxl","250 mm + XL"),
                        ("nosexl","340 projecting + XL")]:
         frame = ref["clamped"]["120"] if case=="stock" else quadratic("feed") if case=="feed" else [16.236,17.944,38.15] if case=="previous" else [16.135,17.821,37.941] if case=="legacy" else quadratic(case)
         def combined(name):
-            if case=="stock":
+            if case in ("stock","deep"):
                 name={"ACE2":"toward_face","CE2":"radial_close"}[name]
             if case=="precision":
                 name={"ACE2":"spread","CE2":"radial"}[name]
@@ -91,9 +91,9 @@ def publish():
             return " / ".join(f"{v:.2f}" for v in values[:2])
         rows.append(f"<tr><td>{title}</td><td>{pair(combined('ACE2'))}</td><td>{pair(combined('CE2'))}</td></tr>")
     gpu = []
-    for file in ["deep/current2","nose/current2","nose/yrtc2","compact/current2"]:
+    for file in ["pair/current2","nose/current2","nose/yrtc2","compact/current2"]:
         r = json.loads(Path(f"build/coupled/{file}.json").read_text())
-        assert r["pitch"]==2 and r["cells"]==(37104 if file=="deep/current2" else 33072) and r["residual"]<1e-5
+        assert r["pitch"]==2 and r["cells"]==(37104 if file=="pair/current2" else 33072) and r["residual"]<1e-5
         assert r["extensionResidual"]<1e-7 and r["returnResidual"]<1e-5
         if file.endswith("current2"):
             assert r["directError"]<1e-6
@@ -105,7 +105,7 @@ def publish():
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
         <tbody>""" + "\n".join(rows) + """</tbody>
       </table>
-      <p>Earlier size trials use the original drives. The current row uses a deeper ram, reinforced saddle and 0 / 0 / 6 mm front spacing. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p>Earlier size trials use the original drives. The current row uses the matched X pair, 46 mm boss and 0 / 0 / 6 mm front spacing. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
       <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates """+gpu[0]+" current, "+gpu[1]+" projecting (340 mm) and "+gpu[2]+" projecting with XL and "+gpu[3]+""" with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       """
     samples = [[shaft[key][prop] for prop in ("side","rigid30","rigid60")]

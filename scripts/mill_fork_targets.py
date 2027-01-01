@@ -92,13 +92,13 @@ def screen(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=='__main__':
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('order',choices=['linear','quadratic','cheeks','drives','carrier','feed','feed_free','lateral','lateral_free','precision','precision_free','deep','deep_free'])
+    ap.add_argument('order',choices=['linear','quadratic','cheeks','drives','carrier','feed','feed_free','lateral','lateral_free','precision','precision_free','deep','deep_free','pair','pair_free'])
     order = ap.parse_args().order
     BUILD.mkdir(exist_ok=True)
     ng.SetNumThreads(4)
     with ng.TaskManager():
-        if order in ('feed','feed_free','lateral','lateral_free','precision','precision_free','deep','deep_free'):
-            design={'precision':ms.PRECISION,'deep':ms.DESIGN,'lateral':ms.LATERAL,'feed':ms.FEED}[order.split('_')[0]]
+        if order in ('feed','feed_free','lateral','lateral_free','precision','precision_free','deep','deep_free','pair','pair_free'):
+            design={'precision':ms.PRECISION,'deep':ms.DEEP,'pair':ms.DESIGN,'lateral':ms.LATERAL,'feed':ms.FEED}[order.split('_')[0]]
             result=ms.solve(dict(design,indexed=not order.endswith('_free')),size=42,quiet=True,static_study=study)
             (BUILD/f'fork_{order}.json').write_text(json.dumps(result,indent=2))
         elif order=='cheeks':

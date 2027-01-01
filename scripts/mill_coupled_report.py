@@ -19,7 +19,7 @@ def quadratic(name):
 def publish():
     source=json.loads((WEB/"trunnion_results.json").read_text())
     rows={}
-    for key in ("deep2","precision2","slow2","lateral2","feed2","current2","current4","local2","carrier2","bearing2","drives2","supports2","released"):
+    for key in ("pair2","deep2","precision2","slow2","lateral2","feed2","current2","current4","local2","carrier2","bearing2","drives2","supports2","released"):
         free=key=="released"
         path=DATA/("free" if free else "mounted")/(("current2" if free else key)+".json")
         if key=="feed2":
@@ -28,14 +28,16 @@ def publish():
             path=DATA/"lateral/current2.json"
         if key in ("precision2","slow2"):
             path=DATA/"precision"/("current2.json" if key=="precision2" else "yrtc2.json")
+        if key=="pair2":
+            path=DATA/"pair/current2.json"
         if key=="deep2":
             path=DATA/"deep/current2.json"
         r=json.loads(path.read_text())
         from mill_pack import shaft_rate
-        if key in ("deep2","precision2","slow2"):
+        if key in ("pair2","deep2","precision2","slow2"):
             assert r["shaft"]==shaft_rate(path.parent.name)
             r["ports"]=json.loads((path.parent/"ports.json").read_text())
-            if key in ("deep2","precision2"):
+            if key in ("pair2","deep2","precision2"):
                 r["quadratic"]=quadratic(path.parent.name)
                 assert r["directError"]<1e-6
         else:

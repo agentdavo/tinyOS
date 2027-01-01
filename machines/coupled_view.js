@@ -16,7 +16,8 @@ else (()=>{
   const $=id=>document.getElementById("coupled"+id);
   const {rows,shaft}=CoupledStudy;
   const labels={
-    deep2:["Deep ram and revised saddle · 2 mm","192 mm ram depth, 106 mm side returns and solid Z backers with tie access ports. The X drive includes the calculated compliance of its 24 mm nut boss. The first three front rows touch, with a 6 mm gap before the fourth."],
+    pair2:["Matched X pair and 46 mm boss · 2 mm","The 192 mm ram, C4 spindle and C seat stay the same. The longer screw journal is included. Holding this mesh fixed, the drive change alone saves "+rows.pair2.xComparison.savedUm[0].toFixed(3)+" µm per kN in X. The projected change in Y is less than 0.001 µm per kN."],
+    deep2:["Previous deep ram and revised saddle · 2 mm","192 mm ram depth, 106 mm side returns and solid Z backers with tie access ports. The X drive includes the calculated compliance of its 24 mm nut boss. The first three front rows touch, with a 6 mm gap before the fourth."],
     precision2:["Previous saddle and DIK drive · 2 mm","Medium preload on the four 25° front rows and the floating pair of 15° rear bearings. Direct X drive with DIK3205-8. The outer C seat bars are 26 mm wide. The ZKLDF120 rates are unchanged."],
     slow2:["Previous YRTC120-XL · 900 rpm trial","Low-speed alternative with the revised shaft and direct X drive. Only the C bearing layer rates change. Excludes the 3,000 rpm turning programme."],
     lateral2:["Previous shaft and X nut · 2 mm","24 mm ram walls, 16 mm spindle flange, 54 mm cradle arms and 24 mm cheeks. Five local inserts resolve the steel at 2 mm. Joint rates and shaft flexibility are held constant."],
@@ -47,7 +48,7 @@ else (()=>{
     for(const v of [pair(row.frame),pair(row.withShaft),ref?pair(ref):"—",row.hz?.[0].toFixed(2)??"—",
       row.peak?pair(row.peak,1):"—"])tr.insertCell().textContent=v;
   }
-  const {sensitivity,regions}=rows.deep2;
+  const {sensitivity,regions}=rows.pair2;
   const local=(lo,hi)=>[0,1].map(i=>regions.slice(lo,hi).reduce((s,r)=>s+r[i],0));
   for(const [name,values] of [
     ["X drive",sensitivity.x],["Y drives",sensitivity.y],["C layer",sensitivity.c],["Z guides",sensitivity.z],
@@ -58,9 +59,9 @@ else (()=>{
     for(const x of values.slice(0,2))row.insertCell().textContent=x.toFixed(3);
   }
   const svg=$("Graph");
-  $("Case").value="deep2";
+  $("Case").value="pair2";
   function update(){
-    const key=$("Case").value,r=rows[key],base=rows.precision2,axis=$("Axis").selectedIndex;
+    const key=$("Case").value,r=rows[key],base=rows.deep2,axis=$("Axis").selectedIndex;
     const max=Math.min(base.limit,r.limit);
     $("Hz").max=max;
     const hz=Math.min(max,Math.max(0,+$("Hz").value));

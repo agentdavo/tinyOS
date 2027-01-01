@@ -360,8 +360,12 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     const b = seat + wide, n = b + wn, c0 = motor - ends.coupling[axis], inner = big ? 17.25 : 14, seal = big ? rb - 5 : 17.5;
     rod(turn, M.steel, 7, length, length + c0 + 14);
     rod(turn, M.ground, R, length, length + seat);
-    ring(g, M.ground, rb, seal, length + seat, length + b);
-    ring(g, M.mark, seal, inner + 0.2, length + seat + 1, length + b - 0.8);
+    const units = axis === "x" && wide === 56 ? 2 : 1;
+    for (let i = 0; i < units; i++) {
+      const start = length + seat + i * wide / units, end = start + wide / units;
+      ring(g, M.ground, rb, seal, start, end);
+      ring(g, M.mark, seal, inner + 0.2, start + 1, end - 0.8);
+    }
     rod(turn, M.ground, inner, length + seat, length + b).userData.os = false;
     if (big) many(g, screwHead(4), M.steel, [45, 135, 225, 315].map((q) => [29.7 * Math.cos(q / 360 * TAU), 29.7 * Math.sin(q / 360 * TAU), length + b + 8]));
     else many(g, screwHead(5), M.steel, [0, 1, 2].map((k) => [23 * Math.cos((k / 3 + 0.25) * TAU), 23 * Math.sin((k / 3 + 0.25) * TAU), length + b - 4.5]));

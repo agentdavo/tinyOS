@@ -22,11 +22,14 @@ def station(kind,rev):
         head+=p.box(-100,124,976,100,154,986)
         return head.UnifySameDomain(),976,top
     if kind=="motor":
-        n.bridge(shop,dict(ms.DESIGN,feed_v2=rev))
+        n.bridge(shop,ms.DESIGN if rev=='pair' else dict(ms.DEEP,feed_v2=rev))
         mount=next(q for q in shop.pieces if q.name=='Mount of the X motor')
         # Same ideal fixed rear land in both versions. Restrict the
         # load to the annular bearing shoulder.
-        return mount.solid,237,162
+        return mount.solid,237,120 if rev=='pair' else 162
+    if isinstance(rev,int) and not isinstance(rev,bool):
+        n.x_holder(shop,rev,12,True,"pair")
+        return p.welded(shop.pieces,"carriage"),154,n.PAIR_FACE
     if rev=="access":
         n.x_holder(shop,n.ACCESS_BOSS,12,True,True)
         return p.welded(shop.pieces,"carriage"),154,n.ACCESS_FACE
@@ -57,7 +60,7 @@ def axial(kind,rev,h):
     ds=ng.ds('load')
     mask=ng.CF(1)
     if kind=='nut':
-        r,w=(38,29.5) if rev in ("dik","access") else (40,31)
+        r,w=(38,29.5) if (rev in ("dik","access") or type(rev) is int) else (40,31)
         mask=ng.IfPos(r**2-(ng.y-204)**2-(ng.z-546)**2,ng.IfPos(w**2-(ng.y-204)**2,1,0),0)
     # Match thrust and zero first moments despite clipping and hole asymmetry.
     import numpy as np
@@ -90,7 +93,7 @@ if __name__=='__main__':
     with ng.TaskManager():
         for kind in ('z','nut','motor'):
             for h in (10,6):
-                for rev in ((False,True,'dik','access') if kind=='nut' else (False,True)):
+                for rev in ((False,True,'dik','access',40,46,50) if kind=='nut' else (False,True,'pair') if kind=='motor' else (False,True)):
                     row=axial(kind,rev,h)
                     print(row,flush=True)
                     rows.append(row)

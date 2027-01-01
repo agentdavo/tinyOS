@@ -1,5 +1,7 @@
 # Ram depth, saddle restraint and spindle overhang
 
+This is the previous drive comparison. Use the [current X assembly](X_DRIVE.md) for the matched bearings, shifted screw, nut housing and installation checks.
+
 [Whole machine](assembly.html#coupled) · [Saddle](frame.html?show=carriage&apart=48) · [Ram](frame.html?show=ram) · [Shaft](frame.html?show=spindle) · [Prior design](PRECISION.md)
 
 ## Indexed cutting at 120 mm

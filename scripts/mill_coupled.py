@@ -316,6 +316,29 @@ def solve(root,h,trial,check):
              sensitivity={k:work(changes[k],U[:nc]).tolist() for k in keys})
     if trial=="carrier":
         row['carrier']=carrier
+    if root.name=="pair" and trial=="current":
+        # Hold the mesh, inserts and material laws fixed. Revert only the
+        # axial X spring. Use the current factor as a defect corrector.
+        from mill_structure import DEEP, DESIGN, x_path
+        old=sum(x_path(DEEP).values())
+        new=sum(x_path(DESIGN).values())
+        delta=changes["x"]*(new/old-1)
+        reference=U[:,:2].copy()
+        for _ in range(16):
+            rhs=F[:,:2].copy()
+            rhs[:nc]-=delta@reference[:nc]
+            err=max(residual(K@reference,rhs))
+            if err<1e-7:
+                break
+            reference=np.column_stack([inverse(f) for f in rhs.T])
+        else:
+            raise RuntimeError("X drive comparison did not converge")
+        before=np.diag(reference.T@F[:,:2])*1e6
+        saved=before-static.diagonal()[:2]*1e6
+        assert saved[0]>0 and saved[1]>-1e-6
+        row["xComparison"]=dict(oldUm=old,newUm=new,residual=float(err),
+                                savedUm=saved.tolist(),oldFrame=(1000/before).tolist())
+        print("X spring comparison",row["xComparison"],flush=True)
     output=root/f"{trial}{h}.json"
     if check:
         direct=factor(K)
@@ -355,7 +378,7 @@ def solve(root,h,trial,check):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage',choices=['prepare','solve'])
-    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed','lateral','precision','deep'])
+    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed','lateral','precision','deep','pair'])
     parser.add_argument('h',type=int,choices=[4,2])
     parser.add_argument('--trial',choices=['current','supports','local','drives','bearing','yrtc','carrier'],default='current')
     parser.add_argument('--check',action='store_true')

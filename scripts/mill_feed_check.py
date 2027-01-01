@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import mill_plates as p
 import mill_nine as n
-from mill_structure import DESIGN
+from mill_structure import DESIGN, DEEP, x_path
 from mill_y_end_check import clear
 
 
@@ -43,7 +43,7 @@ def loads():
         F=2*math.pi*T*.9/5 if peak else 1000
         Z=2*math.pi*4380*.9/5 if peak else 1000
         ear=n.carrier_bolts(DESIGN['carrier'])
-        X=n.X_ANCHORS
+        X=n.x_anchors(DESIGN)
         Y=[(y,x) for x,y in p.y_anchors(DESIGN)]
         batch=[joint("Y carrier",ear,10,51,offset=np.mean(ear,0)[1]-378,force=F),
                      joint("Y mount",Y,8,44,torque=T,force=F),
@@ -66,7 +66,7 @@ def loads():
 def expansion():
     out={}
     for axis,(a,b) in zip('xyz',[p.nine_thread(DESIGN),p.y_thread(DESIGN),p.Z_THREAD]):
-        span=b+p.SEAT[axis]+p.FIXED[axis][1]/2-(a-12.5)
+        span=b+p.SEAT[axis]+p.FIXED[axis][1]/2+(14 if axis=="x" else 0)-(a-12.5)
         delta=span*11.5e-6*20
         # 6002 occupies [a-17,a-8] in bore [a-24,a-7].
         assert delta<1
@@ -88,19 +88,29 @@ def fit():
     assert len(rear)==3
     # Sweep the catalogue inner-ring rib plus 1.5 mm radial clearance
     # across the seat shoulder, independent of the nominal shaft envelope.
-    clear(p.rod("x",(204,546),17.25+1.5,151,162),rear[0].solid,"X inner ring")
+    clear(p.rod("x",(204,546),17.25+1.5,109,120),rear[0].solid,"X inner ring")
     mount,cover,pad=[q.solid for q in rear]
     def shaft(radius):
-        return p.rod('x',(204,546),radius,162,190)
+        return p.rod('x',(204,546),radius,120,176)
     assert ((shaft(27.5)-shaft(26))-mount).mass<1e-4
     fixed=[q for q in both if q.name in ('Servo motor, X','Coupling, X','Locknut, X','Fixed bearing of the screw, X','Ballscrew, X')]
     assert len(fixed)==5
     for i,q in enumerate(rear+fixed):
         for other in (rear+fixed)[:i]:
             clear(q.solid,other.solid,(q.name,other.name))
+    # Install the cover before the coupling and servo. Sweep the entire
+    # screw head diameter plus 0.75 mm radial allowance through all four ports.
+    screws=[q.solid for q in both if q.name=="Bearing cover screw, X"]
+    assert len(screws)==4
+    for screw in screws:
+        bit=p.rod("x",(screw.center.y,screw.center.z),5,184,270)
+        for q in rear+fixed:
+            clear(screw,q.solid,("M5 x 20 cover",q.name))
+            if q.name not in ("Servo motor, X","Coupling, X"):
+                clear(bit,q.solid,("X cover access",q.name))
     anchors=[q.solid for q in both if q.name=="Motor anchor, X"]
     assert len(anchors)==4
-    for at,screw in zip(n.X_ANCHORS,anchors):
+    for at,screw in zip(n.x_anchors(DESIGN),anchors):
         tool=p.rod("y",at,7,50,174)
         for q in rear+fixed:
             clear(tool,q.solid,("driver before saddle",q.name))
@@ -109,12 +119,12 @@ def fit():
     # insertion path from +X. Check installed heads against the motor end.
     for screw in anchors:
         clear(p.box(-359,124,423,359,154,716),screw,"saddle to X anchor")
-    clear(p.box(217,120,526,247,224,566),mount,"coupling access")
+    clear(p.box(203,120,526,233,224,566),mount,"coupling access")
     # Conservative complete translations of the saddle, lower/upper X shoes
     # and new boss. The end positions bound the sweep along X.
-    moving=[p.box(-359,124,423,359,154,716),p.box(-241,154,502,113,241,590),
-            p.box(-309,154,502,89,237,518),p.box(-309,154,580,89,237,590),
-            p.box(-217,154,502,165,168,590)]
+    moving=[p.box(-359,124,423,359,154,716),p.box(-305,154,502,71,241,590),
+            p.box(-355,154,502,25,237,514),p.box(-355,154,580,25,237,590),
+            p.box(-259,154,502,127,168,590)]
     for z,y in n.X_SEATS:
         moving.append(p.box(-368,154,z-36,368,y-4.5,z+36))
     floating=[q for q in shop.pieces if q.name in ("Housing of the left X bearing","Floating seat pad")]
@@ -125,6 +135,18 @@ def fit():
     h0,h1=housing.bounding_box
     b0,b1=bearing.bounding_box
     assert min(b0.x-h0.x,h1.x-b1.x)>0.999
+    # Check actual nut-axis clearance to the selected moving housing
+    # and the Ø32 shaft through the support bores.
+    screw,=[q.solid for q in fixed if q.name=="Ballscrew, X"]
+    clear(screw,housing,"left journal")
+    clear(screw,bearing,"left bearing")
+    float_bolts=[q for q in both if q.name=="Floating anchor, X"]
+    assert len(float_bolts)==2
+    for q,at in zip(float_bolts,n.float_anchors(DESIGN)):
+        for part in floating+[t for t in fixed if t.name=="Ballscrew, X"]:
+            clear(q.solid,part.solid,("X left M6",part.name))
+            clear(p.rod("y",at,5.5,50,185),part.solid,("X left driver",part.name))
+    floating.extend(float_bolts)
     for shape in moving:
         for q in floating:
             clear(shape,q.solid,("floating X sweep",q.name))
@@ -138,11 +160,11 @@ def fit():
     assert len(parts)==7
     nut=next(q.solid for q in parts if q.name=="Nut, X")
     left,right=nut.bounding_box
-    # Full X travel. Bearing housing starts at 139 and the floating support follows the longer screw.
+    # Full X travel. Bearing housing starts at 97 and the floating support follows the shifted screw.
     start=p.nine_thread(DESIGN)[0]
-    assert left.x-165-start>=7.99 and 139-(right.x+165)>=13.99
+    assert left.x-165-start>=7.99 and 97-(right.x+165)>=13.99
     assert all(q.solid.bounding_box[1].x<=right.x for q in parts)
-    print("X thread reserve and mount gap",left.x-165-start,139-(right.x+165))
+    print("X thread reserve and mount gap",left.x-165-start,97-(right.x+165))
     for q in parts:
         for other in floating:
             clear(q.solid.Move((-165,0,0)),other.solid,("X left limit",other.name))
@@ -154,6 +176,8 @@ def fit():
         for other in rear+fixed:
             if other.name!="Ballscrew, X":
                 clear(q.solid.Move((165,0,0)),other.solid,("X nut at limit",other.name))
+    for other in s.pieces:
+        clear(p.rod("x",(204,546),21,-328,116),other.solid,("X rotating shaft plus 5",other.name))
     for i,q in enumerate(parts):
         for other in s.pieces+parts[:i]:
             clear(q.solid,other.solid,(q.name,other.name))
@@ -167,8 +191,39 @@ def fit():
     print('X bearing, screw, motor, coupling, anchors, moving envelopes, nut and Z mounting pattern passed')
 
 
+def x_study():
+    # Core length is the only travel-dependent series term. Other
+    # components remain fixed in this small-load comparison.
+    current=x_path(DESIGN)
+    previous=x_path(DEEP)
+    stroke=(-165,0,165)
+    rates={}
+    for d,key in [(DEEP,"previous"),(DESIGN,"current")]:
+        rates[key]=[sum(x_path(d,x).values()) for x in stroke]
+        assert rates[key][0]>rates[key][1]>rates[key][2]
+    assert all(a<b for a,b in zip(rates["current"],rates["previous"]))
+    assert math.isclose(current["core"],previous["core"])
+    assert math.isclose(current["journal"],4000*28/(210*math.pi*20**2))
+    # THK A15-32 fixed-supported shaft and A15-33 DIK DN limits.
+    # Span out to the outer faces of the bearing packages bounds both
+    # support centres and all nut positions.
+    a,b=p.nine_thread(DESIGN)
+    length=b+p.SEAT["x"]+56-(a-17)
+    critical=15.1e7*29.2/length**2
+    assert 70000/32.75 < min(critical,3000)
+    return dict(current=current,previous=previous,stroke=stroke,totals=rates,
+                rpmWhirl=critical,screenSpan=length,
+                rpmDN=70000/32.75,lead=5,face=p.x_nut(DESIGN),
+                thread=p.nine_thread(DESIGN),boss=n.PAIR_BOSS)
+
+
 if __name__=='__main__':
     results=dict(joints=loads(),thermal=expansion())
     fit()
+    drive=x_study()
+    print("X series compliance", drive["totals"], "DN rpm", drive["rpmDN"])
+    Path("machines/x_drive_data.js").write_text(
+        "// Generated by scripts/mill_feed_check.py\nconst XDriveData = "+json.dumps(drive,indent=2)+
+        ";\nif(typeof module!=='undefined')module.exports=XDriveData;\n",encoding="utf8")
     Path("build").mkdir(exist_ok=True)
     Path("build/feed_checks.json").write_text(json.dumps(results,indent=2))

@@ -341,11 +341,24 @@ def y_thread(d):
     return (Y_THREAD[0]-extension, Y_THREAD[1]+extension)
 
 
+def paired_x(d):
+    return d.get("access_boss")=="pair"
+
+
+def motor_offset(d):
+    return MOTOR["x"] + (28 if paired_x(d) else 0)
+
+
 def nine_thread(d):
+    if paired_x(d):
+        return -328,116
     return (-286 if d.get("access_boss") else -278,158)
 
 
 def x_nut(d):
+    if paired_x(d):
+        from mill_nine import PAIR_FACE
+        return PAIR_FACE
     if d.get("access_boss"):
         from mill_nine import ACCESS_FACE
         return ACCESS_FACE
@@ -518,6 +531,11 @@ def bridge(shop, d):
     # of the bridge, where neither the blocks nor the carriage get to.
     (y, z), w, m = X_SCREW, X_THREAD[1] + SEAT["x"], X_THREAD[1] + MOTOR["x"]
     r, wide = FIXED["x"][0], FIXED["x"][1]
+    if paired_x(d):
+        # The legacy motor datum stays fixed here. mill_nine places this
+        # longer cartridge on the revised bridge pad.
+        w -= 28
+        wide += 28
     e = w + wide
     shop.milled(P, "Mount of the X motor", "z", z - 44, z + 44, [(w - 23, 142), (m - 15, 142), (m - 15, 128), (m, 128), (m, 216), (m - 15, 216), (m - 15, 205), (w - 23, 205)],
                 "one piece: the housing of the fixed bearing and a plate for the motor, bored in one clamping, open to the front for the locknut and the coupling; two M8 x 70 and four M6 into the face, two pins; a recess of 73 H7 for the motor")
@@ -1218,7 +1236,10 @@ def bought(d):
         add(name, solid, guide, note)
     def screw(axis, at, a, b):
         w, r = b + SEAT[axis], SCREW[axis] / 2
-        return rod(axis, at, r, a, w) + rod(axis, at, 7.5, a - 22, a) + rod(axis, at, FIXED[axis][4], w, w + FIXED[axis][1] + FIXED[axis][3]) + rod(axis, at, 7, w, b + MOTOR[axis] - COUPLING[axis] + 13)
+        extra=28 if axis=="x" and paired_x(d) else 0
+        return (rod(axis, at, r, a, w) + rod(axis, at, 7.5, a - 22, a)
+                + rod(axis, at, FIXED[axis][4], w, w + FIXED[axis][1] + extra + FIXED[axis][3])
+                + rod(axis, at, 7, w, b + MOTOR[axis] + extra - COUPLING[axis] + 13))
 
     def nut(axis, at, face, flat):
         """Nut of a 32 mm screw; its flange lies on `face`. `flat`: half its size across and up."""
@@ -1237,8 +1258,18 @@ def bought(d):
         add("Motor anchor, "+axis.upper(),shank+head,f"M8 × {length}, 10.9","Nominal grip "+str(grip)+" mm. Verify installed preload.")
 
     if d.get("feed_v2"):
-        from mill_nine import X_ANCHORS
-        for at in X_ANCHORS:
+        from mill_nine import x_anchors
+        if paired_x(d):
+            from mill_nine import float_anchors
+            for at in float_anchors(d):
+                fastener=rod("y",at,2.5,237,250)+rod("y",at,3,185,237)+rod("y",at,5,179,185)
+                add("Floating anchor, X",fastener,"M6 × 65","52 mm grip. Verify sliding fit after mounting.")
+            for u in (-21,21):
+                for v in (-21,21):
+                    at=(204+u,546+v)
+                    fastener=rod("x",at,2.09,164,176)+rod("x",at,2.5,176,184)+rod("x",at,4.25,184,189)
+                    add("Bearing cover screw, X",fastener,"M5 × 20","Install through Ø11 motor plate ports before coupling and servo.")
+        for at in x_anchors(d):
             anchor("x",at,174,63,80)
         for side in (-1,1):
             for at in y_anchors(d,side):
@@ -1249,13 +1280,17 @@ def bought(d):
         w, m, A = b + SEAT[axis], b + MOTOR[axis], axis.upper()
         r, wide, rn, wn, end = FIXED[axis]
         big = axis != "z"
+        pair = axis=="x" and paired_x(d)
+        if pair:
+            wide += 28
+            m += 28
         bearing=rod(axis, at, r, w, w + wide)-rod(axis, at, end, w-1, w+wide+1)
         if not big and d.get("feed_v2"):
             for xy in z_anchors():
                 bearing-=rod("z",xy,3.4,w-1,w+wide+1)
-        add(f"Fixed bearing of the screw, {A}", bearing, "INA ZKLN2052-2Z-XL, 20 x 52 x 28" if big else "INA ZKLF1560-2Z-XL, 15 x 60 x 25",
+        add(f"Fixed bearing of the screw, {A}", bearing, "INA ZKLN2052-2RS-2AP-XL, matched 20 x 52 x 56" if pair else "INA ZKLN2052-2Z-XL, 20 x 52 x 28" if big else "INA ZKLF1560-2Z-XL, 15 x 60 x 25",
             "takes push and pull; clamped by its cover" if big else "takes push and pull; three M6 on 46 PCD. Provide a ground 20 mm shaft abutment and external chip protection")
-        add(f"Locknut, {A}", rod(axis, at, rn, w + wide, w + wide + wn) - rod(axis, at, end, w + wide - 1, w + wide + wn + 1), "INA ZM20, M20 x 1" if big else "INA ZM15, M15 x 1", "torque from TPI 123, then its grub screws" if big else "10 Nm, then its grub screws")
+        add(f"Locknut, {A}", rod(axis, at, rn, w + wide, w + wide + wn) - rod(axis, at, end, w + wide - 1, w + wide + wn + 1), "INA ZMA20/38, M20 x 1" if pair else "INA ZM20, M20 x 1" if big else "INA ZM15, M15 x 1", "torque from TPI 123, then its grub screws" if big else "10 Nm, then its grub screws")
         c = m - COUPLING[axis]
         add(f"Coupling, {A}", rod(axis, at, 15, c, c + 30) - rod(axis, at, 7, c - 1, c + 15) - rod(axis, at, 6.35 if big else 4.7625, c + 15, c + 31), "zero backlash, 30 x 30, bores 14 and " + ("12.7" if big else "9.525"), "clamped, no key; it takes no push")
         add(f"Floating bearing of the screw, {A}", rod(axis, at, 16, a - 17, a - 8) - rod(axis, at, 7.5, a - 18, a - 7), "6002-2RS, 15 x 32 x 9", "held on the screw by a circlip, slides in its housing")
@@ -1292,7 +1327,7 @@ def bought(d):
     for axis, at, (a, b), note in (("x", xscrew, xthread, "ends turned to 15 on the left and 20 at the motor"), ("z", (0, Z_SCREW), Z_THREAD, "ends turned to 15, and to 14 with a key for the brake above the bearing")):
         add(f"Ballscrew, {axis.upper()}", screw(axis, at, a, b), f"{SCREW[axis]:g} x 5, {b - a:g} threaded", note)
         servo_end(axis, at, a, b)
-    h, m, (y, z) = SERVO["half"], xthread[1] + MOTOR["x"], xscrew
+    h, m, (y, z) = SERVO["half"], xthread[1] + motor_offset(d), xscrew
     if d.get("clear5"):
         face=x_nut(d)
         nx=nut("x",(y,z),face,(31,40))
