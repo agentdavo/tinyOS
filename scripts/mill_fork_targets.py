@@ -92,13 +92,14 @@ def screen(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=='__main__':
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('order',choices=['linear','quadratic','cheeks','drives','carrier','feed','feed_free'])
+    ap.add_argument('order',choices=['linear','quadratic','cheeks','drives','carrier','feed','feed_free','lateral','lateral_free'])
     order = ap.parse_args().order
     BUILD.mkdir(exist_ok=True)
     ng.SetNumThreads(4)
     with ng.TaskManager():
-        if order in ('feed','feed_free'):
-            result=ms.solve(dict(ms.DESIGN,indexed=order=='feed'),size=42,quiet=True,static_study=study)
+        if order in ('feed','feed_free','lateral','lateral_free'):
+            design=ms.DESIGN if order.startswith('lateral') else ms.FEED
+            result=ms.solve(dict(design,indexed=not order.endswith('_free')),size=42,quiet=True,static_study=study)
             (BUILD/f'fork_{order}.json').write_text(json.dumps(result,indent=2))
         elif order=='cheeks':
             # Change only the thickness of both U profiles within the same envelope.

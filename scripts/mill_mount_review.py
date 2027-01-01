@@ -15,7 +15,9 @@ def cylinder(at,r,a,b):
     return p.rod("z",at,r,a,b)
 
 def review():
-    pieces=s.pieces()
+    extra=ms.DESIGN["flange_extra"]
+    face=166+extra
+    pieces=s.pieces(extra)
     def item(name):
         return next(q.solid for q in pieces if q.name==name)
     flange=item("Front housing")
@@ -41,15 +43,18 @@ def review():
         assert (a.solid*b.solid).mass<.001,(a.name,b.name)
     for q in pieces:
         assert (q.solid*ram).mass<.001,(q.name,(q.solid*ram).mass)
-    # Bottom 30 mm is one full end plate. Upper walls start at Z196.
+    # Bottom 30 mm is one full end plate. Check the final flange datum and every nominal hole.
     tools=[]
+    assert abs(lower.bounding_box[0].z-face)<1e-4
+    assert abs(flange.bounding_box[0].z-156)<1e-4
+    assert abs(fasteners[0].bounding_box[1].z-face-19)<1e-4
     for xy in bolt:
         x,y=xy
         assert min(80-abs(x),62-y,y+82)>=10
         assert math.hypot(x,y)>57.5+8
-        # Major-diameter envelopes, no thread drawing. 4 mm bottom allowance.
-        assert (lower*cylinder(xy,4,166,190)).mass<1e-4
-        assert abs((lower*cylinder(xy,4,190,196)).mass-96*math.pi)<1e-3
+        # Major-diameter envelopes, no thread drawing. 5 mm depth beyond the screw and 6 mm of solid backing.
+        assert (lower*cylinder(xy,4,face,face+24)).mass<1e-4
+        assert abs((lower*cylinder(xy,4,face+24,face+30)).mass-96*math.pi)<1e-3
         tools.append(cylinder(xy,8,60,148))
     assert (flange*lower).mass<1e-4
     for i,(tool,bolt_solid) in enumerate(zip(tools,fasteners)):
@@ -63,8 +68,8 @@ def review():
         assert (installed*shape).mass<1e-4
     result.update(pattern=bolt,tool_to_nose=min(math.hypot(*pt)-57.5-8 for pt in bolt),
                   edge=min(min(80-abs(x),62-y,y+82)-6.5 for x,y in bolt),
-                  lever=166-120,head_to_slot=2,lantern_to_pocket=2,
-                  rear_remaining=62-54,thread_depth=20)
+                  lever=face-120,head_to_slot=2,lantern_to_pocket=2,
+                  rear_remaining=62-54,thread_depth=19)
     dest=B/"spindle_mount.step"
     package=Compound([upper,lower,flange,nose,lantern,head]+fasteners)
     package.WriteStep(str(dest))
@@ -74,7 +79,7 @@ def review():
 
 def projecting():
     """C4 envelope with nominal race seats and a lock keep-out."""
-    d = dict(ms.DESIGN,projecting=True)
+    d = dict(ms.FEED,projecting=True)
     shop = p.Shop(joints=True)
     p.ram(shop,d)
     import mill_joints

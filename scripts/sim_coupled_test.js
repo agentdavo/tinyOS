@@ -5,13 +5,18 @@ const {rows,shaft,ports}=require("../machines/coupled_data");
 const flex=require("../machines/coupled_view");
 const near=(a,b,tol=1e-7)=>assert.ok(Math.abs(a-b)<tol,a+" versus "+b);
 const base=rows.current2;
+assert.equal(rows.lateral2.state,"lateral");
+assert.ok(rows.lateral2.directError<1e-6);
+assert.equal(rows.lateral2.ports.length,5);
+for(const key of ["frame","quadratic","withShaft"])for(const i of [0,1])
+  assert.ok(rows.lateral2[key][i]>rows.feed2[key][i]);
 assert.equal(rows.feed2.state,"feed");
 assert.ok(rows.feed2.quadratic[1]>base.quadratic[1]);
 assert.ok(rows.feed2.frame[1]>base.frame[1]);
 assert.ok(base.directError<1e-6);
 assert.equal(ports.length,5);
 for(const [name,row] of Object.entries(rows)){
-  const cells=ports.reduce((s,[,lo,hi])=>s+hi.reduce((v,x,i)=>v*(x-lo[i])/row.pitch,1),0);
+  const cells=(row.ports||ports).reduce((s,[,lo,hi])=>s+hi.reduce((v,x,i)=>v*(x-lo[i])/row.pitch,1),0);
   assert.equal(row.cells,cells);
   assert.ok(row.dofs>row.outer&&row.residual<1e-5&&row.extensionResidual<2e-9);
   for(let i=0;i<3;i++){

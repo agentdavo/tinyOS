@@ -91,9 +91,13 @@ FEED_REFERENCE = dict(R20T, stock_bed="pad500", web_radius=30, nine=True, pad_ex
 
 # The 2 mm / 2.5 mm matched test scales the removable housing alone.
 # The X screw acts at the guide patches, bypassing the boss in the FE mesh.
-DESIGN = dict(FEED_REFERENCE,carrier="spread36",y_outboard="rib",feed_v2=True,
+FEED = dict(FEED_REFERENCE,carrier="spread36",y_outboard="rib",feed_v2=True,
               ear_um=2.51326846,x_boss_um=0.667,y_mount_ratio=0.867)
 
+
+# Keep the contact faces, reach and all external ram limits. Take flange
+# depth from the gap below the lower internal motor seat.
+DESIGN = dict(FEED, ram=24., ram_front=24., flange_extra=6, yside=24., cradle=54.)
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
@@ -179,7 +183,7 @@ def build(d, bare=False):
         # Reserve 2 mm of the flange for twelve equivalent joint layers.
         # Leave the barrel clear to prevent a coincident-mesh stiffness bypass.
         spindle = (rod("z",(0,0),52,163,430)-rod("z",(0,0),42.5,180,431)
-                   +box(-80,-82,156,80,62,164)+rod("z",(0,0),50,144,157)
+                   +box(-80,-82,156,80,62,164+d.get("flange_extra",0))+rod("z",(0,0),50,144,157)
                    +rod("z",(0,0),23,120,144))
     lift = 76 if d.get("projecting") else 0
     if lift:
@@ -187,7 +191,7 @@ def build(d, bare=False):
         # Continue the annular wall through the flange with no solid bulkhead.
         spindle = (rod("z",(0,0),52,144,430)+box(-80,-82,232,80,62,240)
                    -rod("z",(0,0),42.5,168.4,431)+rod("z",(0,0),23,120,144))
-    heavy = (sum(q.kg() for q in mill_spindle.pieces()) + 0.9) / spindle.mass * 1e-3       # with a tool, t/mm3
+    heavy = (sum(q.kg() for q in mill_spindle.pieces(d.get("flange_extra",0))) + 0.9) / spindle.mass * 1e-3       # with a tool, t/mm3
     housing = rod("z", (0, 0), plates.C_R, -d["depth"] + d["floor"] + PIVOT, -32)
     made["cradle"] += housing
     for side in (-1,1):
@@ -215,8 +219,9 @@ def build(d, bare=False):
         drive["y"] = 1/(1/drive["y"] + d["ear_um"]/1000
                          + (d.get("y_mount_ratio",1.)-1)/MOUNT["y"])
         drive["x"] = 1/(1/drive["x"] + d.get("x_boss_um",0.)/1000)
+        flange=lift+d.get("flange_extra",0)
         for i,xy in enumerate(plates.FLANGE_BOLTS):
-            layers[f"mount{i}"]=(rod("z",xy,9,164+lift,166+lift),"z",None,
+            layers[f"mount{i}"]=(rod("z",xy,9,164+flange,166+flange),"z",None,
                                  (d["mount_normal"],d["mount_shear"]),0)
     X_BLOCK, Y_BLOCK, Z_BLOCK = (GUIDES[d[k]][i] for i, k in enumerate(("xguide", "yguide", "guide")))
     for s in (-1, 1):
@@ -526,7 +531,7 @@ def report(d, r):
 
 # What the search may change, and how far there is room for it in the machine.
 ROOM = {"bridge": (8, 20), "face": (15, 30), "foot": (20, 38), "carriage": (15, 25), "tower": (12, 25), "cheek": (10, 24), "flange": (30, 100),
-        "ram": (10, 20), "back": (12, 25), "cradle": (34, 50), "yside": (10, 20), "yskin": (8, 15)}
+        "ram": (10, 24), "back": (12, 25), "cradle": (34, 54), "yside": (10, 24), "yskin": (8, 15)}
 
 
 def score(r):

@@ -169,7 +169,7 @@ const Voxel = (() => {
       if(bar||coupon){fix=close(z,0);load=close(z,coupon?200:60);}
       if(ram){
         fix=close(y,62)&&Math.abs(Math.abs(x)-64)<=15&&Math.min(Math.abs(z-573),Math.abs(z-861))<=65.75;
-        load=close(z,166)&&Math.hypot(x,y)<=72;
+        load=close(z,lo[2])&&Math.hypot(x,y)<=72;
       }
       if(kind==="carrier"){
         // Clamp only the cheek-side patches around the four side screws.

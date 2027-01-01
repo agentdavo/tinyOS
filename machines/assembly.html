@@ -34,7 +34,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <nav><a href="#coupled">Coupled voxel study</a><a href="interfaces.html">Spindle and Y joints</a><a href="carousel_study.html">Upright carousel</a><a href="frame.html?show=supports&amp;apart=48">Frame</a><a href="voxel.html?part=bed-fork-bay">Local voxel solver</a><a href="bed_modes.html">Pocket study</a><a href="sim.html">Simulator</a><a href="ASSEMBLY.md">Method</a></nav>
 <h1>Whole-machine dynamics</h1>
 <small id="version" data-version="">Local study</small>
-<p><a href="#fork-study">500 mm integrated fork bed and 120 mm stiffness study</a> · twelve compliant flange pads, ribbed Y nut housings and centred foot spines. Older comparisons assume a bonded housing and ideal nut plates. <a href="interfaces.html">Check mounting compliance and access</a> before using the stiffness results.</p>
+<p><a href="#fork-study">500 mm integrated fork bed and 120 mm stiffness study</a> · 24 mm ram walls and cradle cheeks, twelve compliant flange pads and relieved Y nut carriers. Older comparisons assume a bonded housing and ideal nut plates. <a href="interfaces.html">Check mounting compliance and access</a> before using the stiffness results.</p>
 <p class="muted">Spindle to workpiece · centred X and Y · A at 0° · six elastic supports · 36 structural modes per case</p>
 <main>
 <aside>
@@ -99,7 +99,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </div>
 <section class="wide" id="coupled">
 <h2>Coupled voxel study &middot; 120 mm above the table</h2>
-<p>The current X/Y model includes the new feed drives. Other rows retain the previous geometry for comparison. Five steel regions in the ram, cradle and carriage transfer forces to the entire machine. Compare the offline WebGPU solutions below. The controls here affect this comparison only.</p>
+<p>The current model combines the revised X/Y drives with a reinforced spindle flange, ram and cradle. Other rows retain the previous geometry for comparison. Five steel regions in the ram, cradle and carriage transfer forces to the entire machine. Compare the offline WebGPU solutions below. The controls here affect this comparison only.</p>
 <div class="scroll"><table><thead><tr><th>Model &middot; X / Y</th><th>Frame N/&micro;m</th><th>+ PSC40 N/&micro;m</th><th>Quadratic + PSC40</th><th>First mode Hz</th><th>Peak response Hz</th></tr></thead><tbody id="coupledRows"></tbody></table></div>
 <p class="muted">Use the independent quadratic column for the 20 N/&micro;m target. The coupled model uses linear tetrahedra outside the hexahedral regions and tends to overestimate stiffness. The steel-only trial is static.</p>
 <details id="y-drive">
@@ -116,7 +116,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <label>Load axis<select id="coupledAxis"><option>X</option><option>Y</option><option>Z</option></select></label>
 <label>Frequency, Hz<input type="number" id="coupledHz" min="0" step="0.1" value="100"></label></div>
 <div class="scroll"><svg id="coupledGraph" viewBox="0 0 740 245" style="width:100%;min-width:470px;cursor:crosshair" role="img" aria-label="Frame compliance versus forcing frequency"></svg></div>
-<p class="muted">Grey shows the current indexed machine. Teal shows the selected case. Click to probe the frame response at 1 kN.</p>
+<p class="muted">Grey shows the previous indexed ram and cradle with the same drives. Teal shows the selected case. Click to probe the frame response at 1 kN.</p>
 <p id="coupledReadout" aria-live="polite"></p>
 </div>
 <div>
@@ -131,9 +131,10 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </section>
 <section class="wide" id="fork-study">
 <h2>Where to stiffen the machine at 120 mm</h2>
-<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.91 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 23.05 / 13.72 µm per kN from the complete load path.</p>
+<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.93 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 19.77 / 10.79 µm per kN from the complete load path.</p>
 <div class="scroll"><table><thead><tr><th>Quadratic static model</th><th>Frame X / Y, N/µm</th><th>With PSC 40, N/µm</th><th>Above 50 µm/kN, X / Y</th></tr></thead>
-<tbody><tr><td>Current X/Y feeds, 260 mm face</td><td>16.27 / 19.18</td><td>13.69 / 15.69</td><td>23.05 / 13.72</td></tr>
+<tbody><tr><td>24 mm ram, revised cradle and spindle flange</td><td>17.18 / 20.32</td><td>14.33 / 16.45</td><td>19.77 / 10.79</td></tr>
+<tr><td>Previous ram and cradle, same drives</td><td>16.27 / 19.18</td><td>13.69 / 15.69</td><td>23.05 / 13.72</td></tr>
 <tr><td>Earlier drives, 260 mm face</td><td>16.24 / 17.94</td><td>13.67 / 14.86</td><td>23.17 / 17.31</td></tr>
 <tr><td>Double X and Y drive, C bearing and Z guide stiffness</td><td>19.69 / 22.23</td><td>16.03 / 17.68</td><td>12.38 / 6.56</td></tr></tbody></table></div>
 <p class="muted">The last row is a sensitivity test on the earlier drives. It leaves steel geometry, shaft compliance and the released case unchanged. The plot above always uses the selected assembly.</p>
@@ -154,7 +155,8 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <p>Unit force on the nose with four fixed guide footprints. Entries give displacement in µm per kN. Lower is stiffer. Select a plate layout to inspect its 2 mm voxel solution.</p>
 <div class="scroll"><table><thead><tr><th>Front / sides / head (mm)</th><th>CAD kg</th><th>5 mm X / Y</th><th>2.5 mm X / Y</th><th>2 mm X / Y</th></tr></thead>
 <tbody>
-<tr><td><a href="voxel.html?part=ram-mounted&amp;pitch=2">16 / 20 / 12 · 24 mm back, upper ports</a></td><td>74.16</td><td>—</td><td>—</td><td>4.797 / 4.804</td></tr>
+<tr><td><a href="voxel.html?part=ram-mounted&amp;pitch=2">24 / 24 / 12 · 24 mm back, upper ports</a></td><td>83.24</td><td>—</td><td>—</td><td>4.248 / 4.016</td></tr>
+<tr><td><a href="voxel.html?part=ram-feed&amp;pitch=2">16 / 20 / 12 · 24 mm back, upper ports</a></td><td>74.16</td><td>—</td><td>—</td><td>4.797 / 4.804</td></tr>
 <tr><td><a href="voxel.html?part=ram-stock&amp;pitch=2">12 / 12 / 12</a></td><td>61.34</td><td>5.718 / 6.348</td><td>5.571 / 5.988</td><td id="stock2">5.691 / 6.088</td></tr>
 <tr><td><a href="voxel.html?part=ram-trial&amp;pitch=2">15 / 12 / 8 · six ports</a></td><td>60.05</td><td>5.653 / 6.436</td><td>5.595 / 6.323</td><td>—</td></tr>
 <tr><td><a href="voxel.html?part=ram-thick&amp;pitch=2">15 / 12 / 12</a></td><td>63.76</td><td>5.548 / 5.874</td><td>5.495 / 5.783</td><td>—</td></tr>
@@ -162,7 +164,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <tr><td><a href="voxel.html?part=ram-even&amp;pitch=2">16 / 16 / 12</a></td><td>70.54</td><td>—</td><td>—</td><td id="even2">5.093 / 5.028</td></tr>
 </tbody></table></div>
 <p>Review geometry · <a href="cad/ram16-trial.step" download>16 mm STEP</a> · <a href="cad/ram15-trial.step" download>15 mm STEP</a> · <a href="frame.html?show=ram">Current ram and stock list</a></p>
-<p class="muted">A dash indicates a case without a recorded run. The 20 mm rail plate, spindle seats and guide locations stay fixed. The whole-machine comparison above includes the flexible joints and spindle spring. Local numbers must not be added to those results.</p></section>
+<p class="muted">A dash indicates a case without a recorded run. The two layouts with upper ports have a 24 mm rail plate. Earlier candidates use 20 mm. Guide locations stay fixed. The whole-machine comparison above includes the flexible joints and spindle spring. Local numbers must not be added to those results.</p></section>
 <section class="wide"><h2>Mode participation</h2>
 <div class="scroll"><table><thead><tr><th>Mode</th><th>Hz</th><th>ζ %</th><th>10% decay s</th><th>Isolated peak µm/kN</th><th>Most strain energy</th><th>Order crossing rpm</th></tr></thead><tbody id="modes"></tbody></table></div></section>
 <section class="wide"><h2>Model limits</h2>

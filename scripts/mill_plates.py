@@ -732,7 +732,8 @@ def ram(shop, d):
     ports = d.get("ram_ports", False)
     mounts = d.get("joint_mount")
     lift = 76 if d.get("projecting") else 0
-    bottom = 196 + lift if mounts else 166
+    joint = lift + d.get('flange_extra',0)
+    bottom = 196 + joint if mounts else 166
     at_back = len(shop.pieces)
     shop.rect(P, "Back, for the rails", back, "y", 62 - back, -W, bottom, W, top, note="milled after welding, with a groove for the spindle and a shallow one behind for the brake of Z")
     shop.pieces[-1].solid -= box(-16, 60, 700, 16, 63, top + 1)
@@ -746,8 +747,8 @@ def ram(shop, d):
                   [(-24,z,34) for z in (755,900)] if ports else [])
     a, b = -W + t, W - t
     if mounts:
-        shop.rect(P,"Nose",30,"z",166+lift,-W,front,W,62,[(0,0,36)],
-                  f"Full end plate. Bore 106 on axis with seats. Machine encoder channel and twelve M8 taps from Z{166+lift} after welding. See mounting review.")
+        shop.rect(P,"Nose",30,"z",166+joint,-W,front,W,62,[(0,0,36)],
+                  f"Full end plate. Bore 106 on axis with seats. Machine encoder channel and twelve M8 taps from Z{166+joint} after welding. See mounting review.")
     else:
         shop.rect(P, "Nose", d.get("nose_plate",40), "z", 166, a, front + skin, b, 62 - back, [(0, 0, 36)], "bored to 106 for the spindle after welding, together with the walls")
     shop.rect(P, "Head", head, "z", top - head, a, front + skin, b, 62 - back, [(0, 0, 30)])
@@ -774,7 +775,7 @@ def ram(shop, d):
         for q in shop.pieces[at_back:]:
             if q.name=="Nose" and not d.get("smooth_mount"):
                 for xy in FLANGE_BOLTS:
-                    q.solid -= rod("z",xy,4,165+lift,190+lift)  # thread major envelope
+                    q.solid -= rod("z",xy,4,165+joint,190+joint)  # thread major envelope
             if q.name in ("Nose","Motor seat"):
                 q.solid -= box(50,-11,165,56,11,449)
                 q.note += " Readhead slot to X56, Y ±11."

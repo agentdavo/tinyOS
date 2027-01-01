@@ -5,19 +5,37 @@
 
 The 260 mm face is a uniform 30 mm structural disc. The analysis omits the machined steps, fixture, fasteners and optical hardware. The reference pose is X/Y centred, Z zero, A zero, with the integrated 500 mm fork bed on six elastic feet. A unit load on the spindle nose acts against the table with an equivalent pressure couple for a work point 120 mm above the table. Values scale linearly to 1 kN. The height defines the work reaction, not the length of a cutter.
 
+## Indexed cutting comparison
+
+The new box uses four 24 mm walls, a 30 mm nose plate and the existing upper ports. The spindle flange grows from 10 to 16 mm into the ram, leaving the gauge face and four Z guides in place. The arm depth increases from 46 to 54 mm and the two laser-cut U profiles from 15 to 24 mm. Joint rates, PSC40 shaft spring, drives and bed remain unchanged. See the [mount section](interfaces.html), [access checks](FITS.md) and [A drive allowance](TRUNNION.md).
+
+| Independent quadratic check, 1 kN | Previous X | Revised X | Previous Y | Revised Y |
+|---|---:|---:|---:|---:|
+| Ram, µm | 10.30 | 9.67 | 6.96 | 6.20 |
+| Cradle, µm | 8.64 | 6.71 | 6.45 | 5.18 |
+| Spindle housing, µm | 0.97 | 0.80 | 1.27 | 0.98 |
+| Whole structure plus shaft, µm | 73.05 | 69.77 | 63.72 | 60.79 |
+| Whole structure plus shaft, N/µm | 13.69 | 14.33 | 15.69 | 16.45 |
+
+Component rows give strain energy as equivalent displacement. Other parts also contribute to the total. The cradle saves the most in X. The 20 N/µm target permits 50 µm at 1 kN, leaving **19.77 µm in X and 10.79 µm in Y** to remove. The linear outer mesh is stiffer than the quadratic check. Use the more compliant estimate for planning. Both omit cutter and fixture flex. The next measurement should separate lateral shaft deflection from guide and C support motion with the same reversing load.
+
+The WebGPU extension residual is 2.69 × 10⁻¹¹, the global static residual 4.45 × 10⁻¹⁰ and the difference from direct solution of the same discretisation 4.57 × 10⁻¹⁰. This checks numerical consistency. Mesh, contact and preload uncertainty remain. The largest residual over 36 modes is 4.09 × 10⁻⁹. Peak response moves down in frequency, while minimum dynamic frame stiffness rises from 1.75 / 2.92 to 1.79 / 3.08 N/µm. Check these estimates by impact testing at the work point before setting speed limits.
+
+The ram plates add 9.08 kg and the cartridge adds 0.66 kg. Together they add about 95.5 N of gravity load or 0.085 N·m of lifting torque at 5 mm lead and 90% efficiency. Verify the Z brake, thrust, tuning and stopping distance with the actual moving mass. The tilt estimate leaves 2.80 N·m continuous margin in the 300 N moving example. The indexed 1 kN stiffness case assumes both A clamps are engaged.
+
 ## How forces cross the mesh boundary
 
-The offline solver uses two spatial levels. The outer level is a 435,228-element linear tetrahedral model of the complete machine including the pre-existing equivalent bearing, joint and guide layers. Five regions of steel are cut out in the analysis geometry before meshing. Each region is filled once by a regular grid of fully integrated, eight-node hexahedra with consistent mass. The comparison rows retain the earlier drive geometry. The current X/Y row uses the revised parent mesh. The 4 and 2 mm runs share the same outer mesh.
+The offline solver uses two spatial levels. The new geometry has 437,463 outer tetrahedra. The original baseline uses a 435,228-element linear tetrahedral model of the complete machine including the pre-existing equivalent bearing, joint and guide layers. Five regions of steel are cut out in the analysis geometry before meshing. Each region is filled once by a regular grid of fully integrated, eight-node hexahedra with consistent mass. The comparison rows retain the earlier drive geometry. Only the earlier indexed 4 and 2 mm runs share the same outer mesh. The table gives the current 2 mm insert locations.
 
 | Steel region | X limits (mm) | Y limits (mm) | Z limits (mm) |
 |---|---|---|---|
-| Left ram side | −82 to −62 | −22 to 34 | 488 to 560 |
-| Right ram side | 62 to 82 | −22 to 34 | 488 to 560 |
+| Left ram side | −82 to −58 | −22 to 34 | 488 to 560 |
+| Right ram side | 58 to 82 | −22 to 34 | 488 to 560 |
 | Front cradle cheek | 112 to 160 | −80 to −68 | −144 to −96 |
 | Rear cradle cheek | 112 to 160 | 68 to 80 | −144 to −96 |
 | Carriage | −154 to −114 | 124 to 144 | 594 to 654 |
 
-The solver checks that every interface node still has its saved position and all three displacement indices in the current parent mesh. Rebuild local jobs after remeshing. The tied faces use linear interpolation from the actual boundary triangles. The transpose returns the nodal forces, preserving virtual work. Physical free faces are left free. The 2 mm level contains 33,072 cells and 97,944 internal displacement components. Its 426 interface components are already included in the 279,135 outer DOFs. The full problem has 377,079 unknowns.
+The solver checks that every interface node still has its saved position and all three displacement indices in the current parent mesh. Rebuild local jobs after remeshing. The tied faces use linear interpolation from the actual boundary triangles. The transpose returns the nodal forces, preserving virtual work. Physical free faces are left free. The reinforced model has 37,104 cells and 390,105 unknowns, including 280,821 outer DOFs. The earlier indexed 2 mm level contains 33,072 cells and 97,944 internal displacement components. Its 426 interface components are already included in the 279,135 outer DOFs. The full problem has 377,079 unknowns.
 
 For a patch with interior block A, interior-to-trace coupling B and trace block D, WebGPU solves A H = −B in batches of up to 32 columns. Every column spans the complete patch. The shader uses 27-neighbour rows with full 3 × 3 coupling and residual replacement in double precision on the host. Six rigid traces are reproduced explicitly. The symmetric energy projection of the patch onto [I, H] adds the condensed stiffness to the outer system. No precomputed machine displacement is prescribed at a cut.
 
@@ -27,7 +45,8 @@ At each inverse application the host adds Hᵀ times the interior load to the ou
 
 | Case | Frame X / Y (N/µm) | With PSC40 X / Y (N/µm) | First mode (Hz) | Largest frame response X / Y (Hz) |
 |---|---:|---:|---:|---:|
-| Current X/Y, 2 mm | 19.291 / 22.081 | 15.769 / 17.585 | 72.73 | 139.26 / 103.41 |
+| Reinforced ram, flange and cradle, 2 mm | 20.113 / 23.138 | 16.314 / 18.249 | 71.48 | 137.43 / 100.00 |
+| Previous ram, same X/Y drives, 2 mm | 19.291 / 22.081 | 15.769 / 17.585 | 72.73 | 139.26 / 103.41 |
 | Earlier indexed, 4 mm | 19.336 / 20.475 | 15.799 / 16.551 | 69.47 | 137.65 / 99.48 |
 | Earlier indexed, 2 mm | 19.337 / 20.475 | 15.799 / 16.551 | 69.47 | 137.65 / 99.48 |
 | Wider Y carrier, 2 mm | 19.559 / 22.042 | 15.947 / 17.560 | 74.02 | 141.51 / 103.55 |
@@ -37,7 +56,7 @@ At each inverse application the host adds Hᵀ times the interior load to the ou
 | C layer plus drive trial | 22.189 / 24.529 | 17.653 / 19.103 | 75.02 | 143.40 / 638.49 |
 | Double four support rates | 24.077 / 25.991 | 18.828 / 19.978 | 77.30 | 153.95 / 629.04 |
 
-The local modulus test is a feedback check. Changing the steel grade would not deliver this doubling. The combined drive trial uses four times the axial and shear stiffness in the C layer, the project's series stiffness model for 40 mm instead of 32 mm X and Y screws, and half the Y nut housing compliance. Effective drive multipliers are 1.234 in X and 1.558 in Y. The Z axis retains four SPS20LR blocks. The other support trial doubles X and Y travel stiffness, C layer stiffness and Z guide rates while preserving Z screw stiffness. All trials hold geometry, masses and loss factors constant. They do not establish that a replacement component fits or meets the assumed rates.
+The local modulus test is a feedback check. Changing the steel grade would not deliver this doubling. The combined drive trial uses four times the axial and shear stiffness in the C layer, the project's series stiffness model for 40 mm instead of 32 mm X and Y screws, and half the Y nut housing compliance. Effective drive multipliers are 1.234 in X and 1.558 in Y. The Z axis retains four SPS20LR blocks. The other support trial doubles X and Y travel stiffness, C layer stiffness and Z guide rates while preserving Z screw stiffness. These support-rate trials hold geometry, masses and loss factors constant. They do not establish that a replacement component fits or meets the assumed rates.
 
 The 36-mode sweeps retain the static residual and use strain-energy-weighted damping. The upper frequency is 80% of the highest retained frequency, rounded down. The reported peaks exclude the PSC40 spring. The C and drive trial moves the dominant Y peak and reduces minimum dynamic stiffness from 2.51 to 2.50 N/µm. Check excitation near the new peak before selecting a design. The spring is included only in the indicated static columns. Cutter, fixture, control dynamics and nonlinear joint opening are excluded.
 
@@ -45,11 +64,11 @@ The 36-mode sweeps retain the static residual and use strain-energy-weighted dam
 
 The earlier quadratic reference gives **13.67 / 14.86 N/µm** with the current shaft. The C and drive trial gives a frame result of 18.32 / 21.03 and **15.11 / 16.91 N/µm** including the shaft. Doubling all four support rates gives **16.03 / 17.68 N/µm** including the shaft. Even this last case needs 12.38 / 6.56 µm/kN less motion to reach the target.
 
-Prioritise the C support and Y housing for measured stiffness, then the X drive and spindle support. The shaft alone contributes 11.58 µm/kN on both axes. The five selected patches together contribute only 0.48 / 0.23 µm/kN in the coupled model. Thickening steel at those coordinates is unlikely to close the gap.
+Prioritise the C support and Y housing for measured stiffness, then the X drive and spindle support. The shaft alone contributes 11.58 µm/kN on both axes. In the earlier indexed model the five selected patches together contribute only 0.48 / 0.23 µm/kN in the coupled model. Thickening steel at those coordinates is unlikely to close the gap.
 
-### Current X and Y feed drives
+### Previous ram with revised X and Y feed drives
 
-The [new feed assembly](FEED.md) gives 13.69 / 15.69 N/µm including the PSC40 in the independent quadratic calculation. The coupled mesh has 435,603 outer elements and 377,865 total active degrees of freedom. The refreshed WebGPU extension residual is below 3 × 10⁻¹¹, the equilibrium residual is 3.81 × 10⁻¹⁰ and the largest modal residual is 4.15 × 10⁻⁹. Minimum frame dynamic stiffness is 1.75 / 2.92 N/µm. The comparison runs below use the previous parent mesh.
+The [feed assembly](FEED.md) with the previous ram gives 13.69 / 15.69 N/µm including the PSC40 in the independent quadratic calculation. The coupled mesh has 435,603 outer elements and 377,865 total active degrees of freedom. The refreshed WebGPU extension residual is below 3 × 10⁻¹¹, the equilibrium residual is 3.81 × 10⁻¹⁰ and the largest modal residual is 4.15 × 10⁻⁹. Minimum frame dynamic stiffness is 1.75 / 2.92 N/µm. The comparison runs below use the previous parent mesh.
 
 ### Wider Y nut carrier trial
 
@@ -94,6 +113,14 @@ python scripts/mill_coupled.py prepare feed 2
 node scripts/mill_coupled_gpu.js feed 2
 python scripts/mill_coupled.py solve feed 2
 python scripts/mill_fork_targets.py feed
+python scripts/mill_coupled_parent.py lateral
+python scripts/mill_coupled.py prepare lateral 2
+node scripts/mill_coupled_gpu.js lateral 2
+python scripts/mill_coupled.py solve lateral 2 --check
+python scripts/mill_fork_targets.py lateral
+python scripts/mill_fork_targets.py lateral_free
 python scripts/mill_coupled_report.py
+python scripts/mill_ram_trial.py
+node scripts/sim_voxel_gpu_test.js --ram
 node scripts/sim_coupled_test.js
 ```

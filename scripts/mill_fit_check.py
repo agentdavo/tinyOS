@@ -15,6 +15,8 @@ def check(radius=p.TABLE):
     shop = p.Shop(True, True)
     p.cradle(shop, ms.DESIGN)
     ct.floor_bores(shop.pieces)
+    # A Ø19 counterbore must stay clear of the thicker cheek weld.
+    assert 80-ms.DESIGN['yside']-max(abs(y) for x,y in ct.SEATS)-9.5>=4
     counts = Counter()
     def clear(label, tool, parts):
         counts[label] += 1
@@ -112,7 +114,16 @@ def check(radius=p.TABLE):
     # Space for straight lead and hose runs up to the service loop.
     clear("C cable", p.box(-14,-138,-107,14,-67,-98), c+shop.pieces)
     for y in (-12,12):
-        clear("C hose",p.rod("x",(y,-82),6,-160,-133),c+shop.pieces)
+        # Pass the straight tails through the pedestal. Turn up inside the
+        # knee instead of passing through its inclined inner plate.
+        clear("C hose",p.rod("x",(y,-82),6,-147.5,-133),c+shop.pieces)
+        clear("C rise",p.rod("z",(-147.5,y),5,-82,-60),c+shop.pieces)
+        # End spheres bound the mitres for a compact OD10 rigid offset.
+        # Keep the stock Ø12 service envelope along the straight sections.
+        from netgen.occ import Sphere,Pnt
+        for z in (-82,-60):
+            clear("C elbow",Sphere(Pnt(-147.5,y,z),5),c+shop.pieces)
+        clear("C exit",p.rod("x",(y,-60),6,-160,-147.5),c+shop.pieces)
     clear("Lock feed",p.rod("y",(0,-68),4,128,154),c+shop.pieces)
     # Translation of constant-section annuli. Test sliding fits and stop
     # at both endpoints. Compressible spring stack envelopes are excluded.
@@ -145,7 +156,10 @@ def check(radius=p.TABLE):
     mass = sum(kg(q) for q in items)
     g = [sum(kg(q)*.00981*(q.solid.center[i]-origin)
              for q in items) for i,origin in ((1,0),(2,p.PIVOT))]
-    print("A load excluding symmetric shafts, kg and N m",mass,hypot(*g))
+    moment=sum(kg(q)*1e-6*(q.solid.inertia[0,0]/q.solid.mass+
+               q.solid.center.y**2+(q.solid.center.z-p.PIVOT)**2) for q in items)
+    print("A load excluding symmetric shafts, kg and N m",mass,hypot(*g),"kg m2",moment)
+    assert moment<1.55
     assert hypot(*g) < 71
     # Cold nominal, unsigned grip in tapped material and bottom allowance in mm.
     for joint, length, stack, depth in [

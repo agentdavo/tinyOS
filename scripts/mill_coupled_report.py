@@ -19,17 +19,22 @@ def quadratic(name):
 def publish():
     source=json.loads((WEB/"trunnion_results.json").read_text())
     rows={}
-    for key in ("feed2","current2","current4","local2","carrier2","bearing2","drives2","supports2","released"):
+    for key in ("lateral2","feed2","current2","current4","local2","carrier2","bearing2","drives2","supports2","released"):
         free=key=="released"
         path=DATA/("free" if free else "mounted")/(("current2" if free else key)+".json")
         if key=="feed2":
             path=DATA/"feed/current2.json"
+        if key=="lateral2":
+            path=DATA/"lateral/current2.json"
         r=json.loads(path.read_text())
         assert r["state"]==path.parent.name and r["case"]+str(r["pitch"])==path.stem
         assert r["extensionResidual"]<2e-9 and r["residual"]<1e-5
         if key!="local2":
             assert len(r["hz"])==36 and r["modalResidual"]<1e-4 and r["returnResidual"]<1e-5
-        if key=="current2":
+        if key=="lateral2":
+            r["quadratic"]=quadratic("lateral")
+            r["ports"]=json.loads((path.parent/"ports.json").read_text())
+        if key in ("current2","lateral2"):
             assert r["directError"]<1e-6
         if key in ("current2","released"):
             # Preserve the pre-revision comparison against its own static solution.

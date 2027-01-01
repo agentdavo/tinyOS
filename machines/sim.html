@@ -337,10 +337,11 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
     <p class="note">A twist above assumes both ends share torque equally when indexed. Preview only. No hardware commands.</p>
     <h3>Static stiffness · PSC 40</h3>
     <p class="note">Reinforced cradle and one-piece saddle · 4 SPS20LR blocks · 370 mm Z travel. A at zero, force and reaction at 120 mm, no cutter flex.</p>
-    <script id="aRates" type="application/json">{"released": [11.999577, 9.529107], "clamped": [13.688539, 15.693653]}</script>
+    <script id="aRates" type="application/json">{"released": [12.711852, 9.802775], "clamped": [14.332818, 16.450117]}</script>
     <p id="aStiffness"></p>
       <details>
         <summary>X and Y drives · bearings, preload and expansion</summary>
+        <p><a href="frame.html?show=ram&amp;apart=42">24 mm ram walls</a> support a 16 mm spindle flange on twelve M8 × 35 screws. The <a href="frame.html?show=cradle">cradle</a> uses 24 mm cheeks and 54 mm arms. <a href="assembly.html#coupled">Compare stiffness at 120 mm</a></p>
         <p>Direct X drive with four M8 × 80 mounting screws, a 28 mm nut boss and two 12 mm gussets. Each Y carrier has four M10 × 25 screws. The cable chain moves out to X444.</p>
         <p>Fixed ends use one double-row INA ZKLN2052-2Z-XL on X and each Y, and ZKLF1560-2Z-XL on Z. Shoulder openings of Ø38 and Ø32 mm give 1.75 and 2 mm radial clearance to the rotating ribs respectively. At 20 °C above the frame, allow 0.107 / 0.133 / 0.121 mm of free X / Y / Z growth. Verify that the floating bearings slide.</p>
         <p>The peak thrust check needs at least 0.133 friction at the Y motor foot. Verify retained preload and surface friction before cutting.</p>
@@ -353,7 +354,8 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
       <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
       <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
-        <tbody><tr><td>260 mm current</td><td>13.69 / 15.69</td><td>13.89 / 15.96</td></tr>
+        <tbody><tr><td>260 mm current</td><td>14.33 / 16.45</td><td>14.56 / 16.75</td></tr>
+<tr><td>260 mm previous ram</td><td>13.69 / 15.69</td><td>13.89 / 15.96</td></tr>
 <tr><td>260 mm previous drives</td><td>13.67 / 14.86</td><td>13.87 / 15.10</td></tr>
 <tr><td>250 mm</td><td>13.67 / 14.87</td><td>13.88 / 15.11</td></tr>
 <tr><td>340 mm reference</td><td>13.59 / 14.77</td><td>13.80 / 15.01</td></tr>
@@ -362,8 +364,8 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
 <tr><td>250 mm + XL</td><td>14.73 / 16.13</td><td>14.97 / 16.42</td></tr>
 <tr><td>340 projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
       </table>
-      <p>Earlier size trials use the original drives. The current row includes the revised X and Y housings. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
-      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 15.77 / 17.58 current, 12.74 / 12.53 projecting (340 mm) and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <p>Earlier size trials use the original drives. The current row adds the reinforced ram, flange and cradle to the revised X and Y housings. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 16.31 / 18.25 current, 12.74 / 12.53 projecting (340 mm) and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       <!-- /nose-results -->
       <p class="note"><a href="frame.html?show=ram&amp;apart=20#rail-study">Bearing section and fit checks</a></p>
     </details>

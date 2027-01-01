@@ -5,11 +5,15 @@
 
 ## Current machine · reinforced ram
 
-The [indexed model](assembly.html?case=mounted) and [released model](assembly.html?case=free) use the nine-bay bridge with ten Ø60 holes. The box ram has a 16 mm front, 20 mm sides, a 24 mm rail plate, a 12 mm head and a full 30 mm spindle end. The lower structure stays closed. Two Ø100 front ports and four Ø68 side ports sit above the diaphragms at Z755 and Z900. Flush coolant covers still need detail design. The four SPS20LR blocks retain 370 mm travel and 5.75 mm of rail at each limit.
+The [indexed model](assembly.html?case=mounted) and [released model](assembly.html?case=free) use the nine-bay bridge with ten Ø60 holes. The box ram has 24 mm front, side and rail plates, a 12 mm head and a full 30 mm spindle end. The lower structure stays closed. Two Ø100 front ports and four Ø68 side ports sit above the diaphragms at Z755 and Z900. Flush coolant covers still need detail design. The four SPS20LR blocks retain 370 mm travel and 5.75 mm of rail at each limit.
 
-The integrated 500 mm fork bed gives indexed linear frame stiffness of **19.34 / 20.44 N/µm** in X / Y at 120 mm. Releasing A gives 16.74 / 12.21. The indexed first mode moves from 69.42 to 69.46 Hz, too little to distinguish from modelling uncertainty. The independent quadratic check gives **13.595 / 14.773 N/µm** indexed including the PSC 40 spring. Use the [load path and voxel review](FORK_RESPONSE.md) for the current stiffness target and reproducible comparison. Older studies below retain their original beds.
+With the integrated 500 mm fork bed and 260 mm platter, the linear frame gives **20.19 / 23.17 N/µm** indexed in X / Y at 120 mm. Releasing A gives 17.60 / 13.03. The indexed first mode is 71.48 Hz. The [coupled study](COUPLED.md) adds five 2 mm voxel regions. Including the shaft, it predicts **16.31 / 18.25 N/µm** indexed. The independent quadratic check with shaft gives **14.33 / 16.45 N/µm** indexed and **12.71 / 9.80** released. The released model uses the drive springs in place of the indexing locks. Older studies below retain their original geometry.
 
-The 74.16 kg welded plates weigh 4.00 kg more than before. The isolated WebGPU solve at 2 mm pitch used 1,180,935 occupied cells with four fixed guide footprints. X / Y displacement under 1 kN fell from 5.187 / 5.051 to 4.797 / 4.804 µm with residual ratios 0.000522 and 0.000083. This comparison excludes the nut holder, flange joint and spindle.
+The revised welded plate set weighs 83.24 kg. With four fixed guide footprints, the 2 mm WebGPU comparison uses 4,349,334 free displacement components. At 1 kN the ram alone deflects 4.248 / 4.016 µm in X / Y compared with 4.797 / 4.804 µm for the previous design. Relative residuals were 7.26 × 10⁻⁶ and 7.52 × 10⁻⁷ for the new ram. Reproduce with `node scripts/sim_voxel_gpu_test.js --ram`. The full machine calculation includes these plates, so adding the local displacement again would double count them.
+
+### Previous ram comparison
+
+The previous 74.16 kg welded plates weighed 4.00 kg more than their predecessor. The isolated WebGPU solve at 2 mm pitch used 1,180,935 occupied cells with four fixed guide footprints. X / Y displacement under 1 kN fell from 5.187 / 5.051 to 4.797 / 4.804 µm with residual ratios 0.000522 and 0.000083. This comparison excludes the nut holder, flange joint and spindle.
 
 The [hobbing fixture](HOBBING.md) is removable. The assembly study uses the common 120 mm reaction point for all comparisons. Tilted hobbing loads and the stepped fixture are separate cases.
 

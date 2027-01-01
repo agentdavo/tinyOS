@@ -16,7 +16,7 @@
     backer:"One slotted backer. Saddle face fixed, force shared over both guide block lands. No individual bolt loads.",
     bar:"20 × 20 × 60 mm in Z tension. Symmetry constraints on X0 and Y0, Z0 restrained axially. At 210 GPa expect 1,400 N/µm."
   };
-  for(const model of ["ram-mounted","ram-stock","ram-thick","ram-solid","ram-even","ram-trial"])notes[model]=notes.ram+" Merged solid. Compare the welded shapes at identical pitch.";
+  for(const model of ["ram-mounted","ram-feed","ram-stock","ram-thick","ram-solid","ram-even","ram-trial"])notes[model]=notes.ram+" Merged solid. Compare the welded shapes at identical pitch.";
   const labels={E:"E · MPa",nu:"Poisson ratio",rho:"Density · kg/m³",alpha:"CTE · µm/m·K",zeta:"Damping ratio",delta:"ΔT · °C"};
   const hasCore=()=>["coupon","bed-fork","bed","bed-old","bed-r15"].includes($("kind").value);
   const coupled=()=>$("study").value!=="load";

@@ -16,7 +16,8 @@ else (()=>{
   const $=id=>document.getElementById("coupled"+id);
   const {rows,shaft}=CoupledStudy;
   const labels={
-    feed2:["Current X/Y drives · 2 mm","The direct X mount has full-length ribs and a braced 28 mm nut boss. Both Y screws have ribbed fixed mounts and relieved 36 mm carriers. Carrier compliance is represented by springs. The modal mesh omits removable Y carriers and the X motor bracket."],
+    lateral2:["Reinforced ram and cradle · 2 mm","24 mm ram walls, 16 mm spindle flange, 54 mm cradle arms and 24 mm cheeks. Five local inserts resolve the steel at 2 mm. Joint rates and shaft flexibility are held constant."],
+    feed2:["Previous ram and cradle · 2 mm","The direct X mount has full-length ribs and a braced 28 mm nut boss. Both Y screws have ribbed fixed mounts and relieved 36 mm carriers. Carrier compliance is represented by springs. The modal mesh omits removable Y carriers and the X motor bracket."],
     current2:["Previous indexed · 2 mm","Previous baseline with the 500 mm fork bed and both trunnion locks engaged."],
     current4:["Previous indexed · 4 mm","Same outer mesh and interfaces, with twice the voxel pitch."],
     released:["Previous released · 2 mm","Both trunnion locks released at A = 0°. The cutting point is unchanged."],
@@ -43,7 +44,7 @@ else (()=>{
     for(const v of [pair(row.frame),pair(row.withShaft),ref?pair(ref):"—",row.hz?.[0].toFixed(2)??"—",
       row.peak?pair(row.peak,1):"—"])tr.insertCell().textContent=v;
   }
-  const {sensitivity,regions}=rows.feed2;
+  const {sensitivity,regions}=rows.lateral2;
   const local=(lo,hi)=>[0,1].map(i=>regions.slice(lo,hi).reduce((s,r)=>s+r[i],0));
   for(const [name,values] of [
     ["X drive",sensitivity.x],["Y drives",sensitivity.y],["C layer",sensitivity.c],["Z guides",sensitivity.z],
@@ -54,9 +55,9 @@ else (()=>{
     for(const x of values.slice(0,2))row.insertCell().textContent=x.toFixed(3);
   }
   const svg=$("Graph");
-  $("Case").value="feed2";
+  $("Case").value="lateral2";
   function update(){
-    const key=$("Case").value,r=rows[key],base=rows.current2,axis=$("Axis").selectedIndex;
+    const key=$("Case").value,r=rows[key],base=rows.feed2,axis=$("Axis").selectedIndex;
     const max=Math.min(base.limit,r.limit);
     $("Hz").max=max;
     const hz=Math.min(max,Math.max(0,+$("Hz").value));
@@ -74,7 +75,7 @@ else (()=>{
       const samples=Array.from({length:2801},(_,j)=>j*max/2800);
       for(const f of row.hz)if(f<=max)samples.push(f);
       const pts=samples.sort((a,b)=>a-b).map(f=>X(f).toFixed(2)+","+Y(coupledFlex(row,axis,f)).toFixed(2));
-      lines+='<polyline fill="none" stroke="'+(row===base&&key!=="current2"?"#91a0ad":"#007773")+'" stroke-width="1.9" points="'+pts.join(" ")+'"/>';
+      lines+='<polyline fill="none" stroke="'+(row===base&&key!=="feed2"?"#91a0ad":"#007773")+'" stroke-width="1.9" points="'+pts.join(" ")+'"/>';
     }
     svg.innerHTML='<g fill="#435967" font-size="12">'+lines+'<path stroke="#bf5515" stroke-width="1.4" d="M'+X(hz)+' 15V215"/></g>';
     $("Readout").textContent=hz.toFixed(1)+" Hz · previous indexed "+coupledFlex(base,axis,hz).toFixed(2)+" µm · selected "+

@@ -5,7 +5,9 @@ const fs=require("node:fs"),cp=require("node:child_process"),http=require("node:
 const os=require("node:os"),path=require("node:path");
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),"mill-vcheck-"));
 const files=["voxel_materials","voxel","voxel_fork","voxel_gpu"];
-async function audit(full) {
+const ram=process.argv.includes("--ram");
+if(ram)files.push("voxel_ram");
+async function audit(full,ram) {
   const report=message=>fetch("/progress",{method:"POST",body:JSON.stringify(message)});
   const gpu=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});
   if(!gpu)throw Error("WebGPU adapter unavailable");
@@ -20,11 +22,12 @@ async function audit(full) {
         ["coupon",5,1,{thermal:true,force:500,fill:VoxelMaterials.fill.matched}]];
       if(wide===split&&waves===wave){
         cases.push(["bed-fork-bay",5,0,{}],["bed-fork-bay",5,1,{}]);
+        if(ram)for(const k of ["ram-feed","ram-mounted"])for(const j of [0,1])cases.push([k,2,j,{}]);
         if(full)cases.push(["bed-fork-bay",2,0,{}],["bed-fork",5,0,{fill:VoxelMaterials.fill.matched}],
           ["bed-fork",5,1,{fill:VoxelMaterials.fill.matched}]);
       }
       for(const [kind,h,axis,options] of cases){
-        const m=Voxel.mesh(kind,h,ForkBed,Math.min(1,axis),options);
+        const m=Voxel.mesh(kind,h,kind.startsWith("ram-")?{base:RamStudy[kind.slice(4)]}:ForkBed,Math.min(1,axis),options);
         if(kind==="bar"&&axis!==2){
           m.F.fill(0);
           for(let i=1;i<m.N;i++){
@@ -49,7 +52,7 @@ async function audit(full) {
   }
 }
 const source=files.map(f=>fs.readFileSync("machines/"+f+".js","utf8")).join("\n");
-const page='<script>'+source+'\n('+audit.toString()+')('+process.argv.includes("--full")+').then(()=>fetch("/ok"),e=>fetch("/fail",{method:"POST",body:String(e.stack||e)}))</script>';
+const page='<script>'+source+'\n('+audit.toString()+')('+process.argv.includes("--full")+","+ram+').then(()=>fetch("/ok"),e=>fetch("/fail",{method:"POST",body:String(e.stack||e)}))</script>';
 let child,timer;
 const server=http.createServer((req,res)=>{
   if(req.url==="/"){res.setHeader("Content-Type","text/html");return res.end(page);}
@@ -67,7 +70,7 @@ server.listen(0,"127.0.0.1",()=>{
   child=cp.spawn(process.env.CHROME||"C:/Program Files/Google/Chrome/Application/chrome.exe",
     ["--headless=new","--no-first-run","--disable-background-networking","--user-data-dir="+profile,
      "http://127.0.0.1:"+server.address().port+"/"],{windowsHide:true,stdio:"ignore"});
-  timer=setTimeout(()=>{child.kill();process.exitCode=1;console.error("GPU timeout");},process.argv.includes("--full")?900000:180000);
+  timer=setTimeout(()=>{child.kill();process.exitCode=1;console.error("GPU timeout");},ram||process.argv.includes("--full")?900000:180000);
   child.on("exit",()=>{
     if(server.listening)process.exitCode=1;
     clearTimeout(timer);server.close();

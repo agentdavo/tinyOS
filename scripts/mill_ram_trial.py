@@ -8,7 +8,7 @@ import mill_plates as plates
 if __name__ == "__main__":
     models={}
     root=Path(__file__).resolve().parents[1]
-    for label,changes in (("mounted",ms.DESIGN),("stock",{}),("even",dict(ram=16.,ram_head=12.)),("solid",dict(ram=15.,ram_head=12.)),("thick",dict(ram_front=15.)),
+    for label,changes in (("mounted",ms.DESIGN),("feed",ms.FEED),("stock",{}),("even",dict(ram=16.,ram_head=12.)),("solid",dict(ram=15.,ram_head=12.)),("thick",dict(ram_front=15.)),
                           ("trial",dict(ram_front=15.,ram_head=8.,ram_ports=True))):
         d = dict(ms.R20T,**changes)
         shop=plates.Shop()

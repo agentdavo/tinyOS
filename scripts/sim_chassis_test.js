@@ -13,8 +13,11 @@ for (const plate of parts.lines.filter(q => q.kind === "plate")) {
   dims.stock.forEach((x,i) => assert.ok(x % 2 === 0 && x >= dims.finish[i] && x - dims.finish[i] < 2));
   assert.match(stock.dxf(plate, parts.design), /CUT\r\n/);
 }
-assert.equal(parts.design.ram,20);
-assert.equal(parts.design.ram_front,16);
+assert.equal(parts.design.ram,24);
+assert.equal(parts.design.ram_front,24);
+assert.equal(parts.design.yside,24);
+assert.equal(parts.design.cradle,54);
+assert.equal(parts.design.flange_extra,6);
 assert.equal(parts.design.back,24);
 const ports=parts.lines.filter(q=>q.part==="ram"&&["Side","Front"].includes(q.name));
 assert.equal(ports.reduce((n,p)=>n+p.holes.length*p.n,0),6);
@@ -25,6 +28,12 @@ assert.equal(parts.design.ram_head,12);
 assert.equal(parts.design.joint_mount,true);
 const endPlate=parts.lines.find(q=>q.part==="ram"&&q.name==="Nose");
 assert.equal(endPlate.t,30);
+const bounds=require("../machines/sim_hob").headBounds();
+assert.equal(bounds.rail[2],166);
+assert.equal(bounds.flange[3],bounds.rail[2]+parts.design.flange_extra);
+assert.equal(bounds.ram[2],bounds.flange[3]);
+assert.ok(endPlate.note.includes("Z"+bounds.ram[2]+" "));
+assert.equal(parts.lines.find(q=>q.part==="spindle"&&q.name==="Screw M8 x 35, 12.9").n,12);
 assert.equal(stock.dxf(endPlate,parts.design).match(/TAP_M8_REFERENCE/g).length,12);
 assert.equal(parts.design.nine,true);
 assert.equal(parts.design.web_radius,30);

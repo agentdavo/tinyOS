@@ -94,7 +94,7 @@ def prepare(root,h):
     jobs=[]
     for j,(name,lo,hi,free) in enumerate(json.loads((root/'ports.json').read_text())):
         lo,hi=np.array(lo),np.array(hi)
-        shape=(hi-lo)//h
+        shape=((hi-lo)//h).astype(int)
         assert np.all(shape*h==hi-lo)
         p,mask,K,M=brick(shape,h)
         b,idx,P=trace(xyz,faces,p+lo,lo,hi,free)
@@ -354,7 +354,7 @@ def solve(root,h,trial,check):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage',choices=['prepare','solve'])
-    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed'])
+    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed','lateral'])
     parser.add_argument('h',type=int,choices=[4,2])
     parser.add_argument('--trial',choices=['current','supports','local','drives','bearing','yrtc','carrier'],default='current')
     parser.add_argument('--check',action='store_true')

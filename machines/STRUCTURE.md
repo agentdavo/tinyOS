@@ -3,7 +3,7 @@
 > The [500 mm fork bed and support record](LEVELLING.md) supersedes earlier base geometry, foot coordinates and static results below. Earlier modal studies remain comparisons.
 # The frame and the spindle of the browser machine
 
-> [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · The active model uses the ported box ram with 20 mm sides, 24 mm back and 16 mm front, a single 30 mm end plate, twelve flange joints and stepped 26 mm Y nut plates.
+> [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · The active model uses the ported box ram with 24 mm walls, a single 30 mm end plate, a 16 mm flange with twelve M8 × 35 screws and relieved 36 mm Y carriers. See the [indexed cutting comparison](COUPLED.md).
 
 > Current design · [R20T dynamics and steel placement](ASSEMBLY.md) · [Lower bed](BED.md) · [Levelling](LEVELLING.md) · [Y bearing seats and magazine](Y_SUPPORT.md) · [A and C fit review](FITS.md) · [Z mounting sequence](Z_ACCESS.md) · [Current static estimates](TRUNNION.md#static-estimates). The historical vibration and mass comparisons below predate the ribbed ram and C cartridge.
 

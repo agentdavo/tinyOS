@@ -697,7 +697,7 @@ void main() {
     if (!GZ.holder) box(ram, M.casting, -26, 60, N + 442, 26, 84, N + 480);
     rod(ram, M.ground, 50, N + 24, N + 36); rod(ram, M.ground, 57.5, N + 30, N + 36);      // the nose, with the lock in it
     // External M8 heads seat below the flange on the full 30 mm ram end.
-    box(ram, M.ground, -80, -82, N + 36, 80, 62, N + 46);
+    box(ram, M.ground, -80, -82, N + 36, 80, 62, N + 52);
     many(ram, mountHead(), M.steel, [-1,1].flatMap(s =>
       [[68,-46],[68,-16],[68,16],[68,44],[42,52],[32,-68]].map(([x,y])=>[s*x,y,N+36])), VZ.clone().negate());
     // The tuned mass is a study option only. No damper hardware is installed.
@@ -936,8 +936,8 @@ void main() {
     }
     // The reader stays with A. Include the shelf and M5 foot in its envelope.
     const reader = group(cradle, 0, 0, -PIVOT);
-    for (const lo of [-153,128]) {
-      const keep = box(reader, M.black, lo, -36, -109, lo+25, 36, -33);
+    for (const lo of [-146.1,123]) {
+      const keep = box(reader, M.black, lo, -36, -109, lo+23.1, 36, -33);
       keep.visible = false; keep.userData.osOnly = true;
     }
     hose(reader,M.hose,2.5,[[-137,18,-41],[-137,34,-41],[-137,49,-54],[-145,50,-71],[-169,36,-52],[-180,15,-14]]).userData.os=false;
@@ -947,9 +947,11 @@ void main() {
     hose(reader, M.hose, 2.5, [[137,-18,-41],[137,-34,-41],[137,-49,-54],[145,-50,-71],[169,-36,-52],[180,-15,-14]]).userData.os = false;
     // Fixed runs on A. Budget the service envelopes to the start of the flex loops.
     for (const y of [-12,12]) {
-      hose(reader, M.hose, 5, [[-133,y,-82],[-146,y,-82],[-160,y,-82]]).userData.os = false;
-      const pipe = box(reader, M.black, -160,y-6,-88,-102,y+6,-76);
-      pipe.visible = false; pipe.userData.osOnly = true;
+      hose(reader, M.hose, 5, [[-133,y,-82],[-147.5,y,-82],[-147.5,y,-60],[-160,y,-60]]).userData.os = false;
+      for (const [a,b,c,d] of [[-147.5,-88,-102,-76],[-152.5,-82,-142.5,-60],[-160,-66,-147.5,-54]]) {
+        const pipe = box(reader, M.black, a,y-6,b,c,y+6,d);
+        pipe.visible = false; pipe.userData.osOnly = true;
+      }
     }
     for (const x of [-6,6])
       hose(reader, M.hose, x<0?3.35:2.25, [[x,-76,-102],[x,-106,-102],[x,-138,-102]]).userData.os = false;

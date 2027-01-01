@@ -7,7 +7,7 @@ import math
 from netgen.occ import Axis, Pnt, Vec
 import mill_plates as p
 
-SEATS = [(s*x,t*y) for x,y in ((85,36),(27,48)) for s in (-1,1) for t in (-1,1)]
+SEATS = [(s*x,t*y) for x,y in ((85,36),(27,42)) for s in (-1,1) for t in (-1,1)]
 
 
 def pitch(radius, count, phase=0):
@@ -27,7 +27,7 @@ ROTOR_BOTTOM, ROTOR_TOP = CENTRE-8.3, CENTRE+8.3
 
 FIXTURE = [(64,8,13),(96,12,17)]
 DATUM = [(-84,0),(84,0)]
-PEDESTAL = [(144,-28),(144,28)]
+PEDESTAL = [(131,-28),(131,28)]
 GUIDES = list(pitch(124,8,.5))
 CLAMP_GAP = .4
 TRACK = (111.5,116.5)
@@ -165,14 +165,17 @@ def parts(radius=p.TABLE):
     # Readhead optical centre Z-41. Shelf is slotted radially for gap setting.
     # Open underneath the shelf so both screws can be fitted on the bench.
     first_reader = len(items)
-    foot=p.box(136,-36,-109,153,36,-101)
-    stand=p.box(147,-20,-101,153,20,-49.6)+p.box(128,-20,-55.6,147,20,-49.6)
+    foot=p.box(123,-36,-109,139,36,-101)
+    stand=p.box(136,-20,-101,142,20,-49.6)+p.box(128,-20,-55.6,136,20,-49.6)
     eye=p.box(128.1,-18,-49.6,146.1,18,-33.1)
     for xy in PEDESTAL:
         foot -= p.rod("z",xy,2.75,-110,-100)
         add("Reader base screw, C",p.rod("z",xy,2.5,-117,-101)+p.rod("z",xy,4.25,-101,-96),
             "M5 × 16","Fit from above into cradle before platter.")
     for y in (-12,14):
+        # Through-access for upward adjustment of each M3 with the
+        # pedestal on the bench. Preserve the two M5 lands.
+        foot-=p.rod("z",(131.1,y),4,-110,-100)
         xy=(131.1,y)
         slot=p.box(130.1,y-1.7,-56,132.1,y+1.7,-49)
         for x in (130.1,132.1):
@@ -181,7 +184,7 @@ def parts(radius=p.TABLE):
         eye -= p.rod("z",xy,1.5,-50,-33)
         add("Reader screw, C",p.rod("z",xy,1.5,-55.6,-41.6)+p.rod("z",xy,2.75,-58.6,-55.6),
             "M3 × 14","Set rideheight before locking. Allow 3 mm head counterbore in reader and 5 mm engagement.")
-    add("Reader pedestal, C",foot+stand,"One-piece milled steel angle","Two radial slots. Mount on inside floor, cable exits toward −Y.")
+    add("Reader pedestal, C",foot+stand,"One-piece milled steel angle","Inboard foot, X123 to 139. Two radial slots. Mount on inside floor, cable exits toward −Y.")
     add("Readhead, C",eye,"RESOLUTE BiSS C for Ø255","Set gap 0.8 ±0.15 mm at actual ring OD. Fix cable to cradle before A service loop.")
     # Second independent BiSS master at -X. Machine coolant windows in
     # this stand before installing the removable hose ends.
@@ -190,9 +193,9 @@ def parts(radius=p.TABLE):
         solid = item.solid.Rotate(axis,180)
         note = item.note
         if item.name == "Reader pedestal, C":
-            solid += p.box(-153,-23,-101,-147,23,-56)
+            solid += p.box(-142,-23,-101,-136,23,-56)
             for y in (-12,12):
-                solid -= p.rod("x",(y,-82),6.5,-155,-145)
+                solid -= p.rod("x",(y,-82),6.5,-144,-134)
             note = "Drive head at -X. Thread both bare hoses through the windows before terminating. Verify bend and access."
         if item.name == "Readhead, C":
             note = "Dedicated AX8540 feedback at -X. Set rideheight independently and calibrate electrical zero."

@@ -10,10 +10,12 @@ const SimHob=((Gear,frame)=>{
   const projection=Object.freeze({lift:76, rail:760, lower:649, upper:861});
   function headBounds(lift=0){
     const g=frame.guides.z, bottom=g.ends[0]+lift;
+    // The flange grows 6 mm into the ram. Rail ends and the projecting trial stay put.
+    const seat=lift===0?bottom+6:bottom;
     const end=lift===projection.lift?bottom+projection.rail:g.ends[1]+lift;
     // Retain a 115 mm collar envelope around the 104 mm cylindrical housing.
-    return {rail:[g.base,g.base+16,bottom,end], ram:[g.front,g.base,bottom,end+4],
-      flange:[-82,62,148+lift,bottom],nose:[-57.5,57.5,143.8,bottom],shaft:[-23,23,120,144]};
+    return {rail:[g.base,g.base+16,bottom,end], ram:[g.front,g.base,seat,end+4],
+      flange:[-82,62,148+lift,seat],nose:[-57.5,57.5,143.8,seat],shaft:[-23,23,120,144]};
   }
   function platterGaps(a,y,z,spread=0,radius=frame.tilt.table,lift=0){
     const s=Math.sin(-a*rad), c=Math.cos(-a*rad), pivot=25;

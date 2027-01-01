@@ -189,7 +189,7 @@ def receiver():
     return room - rod("y", (0, FACE + 16.5), 1, 9.4, 12)
 
 
-def pieces():
+def pieces(extra=6):
     """The spindle's parts for the drawing: [Piece]; heights are absolute."""
     shop = plates.Shop()
     P = "spindle"
@@ -218,12 +218,13 @@ def pieces():
     cover = rod("z", at, 49, FACE + top, FACE + 46) + rod("z", at, PISTON[0], FACE + c + LIFT + 3.3, FACE + top + 1) - rod("z", at, RING_R[0], FACE + c, FACE + 47)
     part("Cover of the lock", cover, 98, "closes the oil chamber towards the bearings and is its inner wall; the oil pushes it against the housing, not against the bearings", "turned", "round 100")
     part("Switch of the lock", rod("x", (0, FACE + 33), 2.5, -58, -47.3), 11, "inductive, M5; two of them, up and down, for the control to compare")
-    block = plates.box(-80, -82, FACE + 36, 80, 62, FACE + 46) + rod("z", at, R, FACE + 45, FACE + 107) - rod("z", at, 42.5, FACE + 45.9, FACE + 108) - rod("z", at, RING_OUT, FACE + 35, FACE + 42) - rod("z", at, 49, FACE + top, FACE + 46)
+    block = plates.box(-80, -82, FACE + 36, 80, 62, FACE + 46 + extra) + rod("z", at, R, FACE + 45, FACE + 107) - rod("z", at, 42.5, FACE + 45.9, FACE + 108) - rod("z", at, RING_OUT, FACE + 35, FACE + 42) - rod("z", at, 49, FACE + top, FACE + 46)
     for x, y in SCREWS:
-        block -= rod("z", (x, y), 4.5, FACE + 35, FACE + 47)
-    part("Front housing", block, 160, f"seat of the front bearings, honed; oil-air to each of them, water round it. Its flange closes the ram and is held by {len(SCREWS)} M8 in the 30 mm end plate", "turned", "forged, 164 x 148 x 75")
+        block -= rod("z", (x, y), 4.5, FACE + 35, FACE + 47 + extra)
+    part("Front housing", block, 160, f"seat of the front bearings, honed; oil-air to each of them, water round it. Its {10+extra:g} mm flange closes the ram and is held by {len(SCREWS)} M8 in the 30 mm end plate", "turned", "forged, 164 x 148 x 75")
+    length=35 if extra else 30
     for x, y in SCREWS:
-        part("Screw M8 x 30, 12.9", rod("z", (x, y), 4, FACE + 36, FACE + 66) + rod("z", (x, y), 6.5, FACE + 28, FACE + 36), 13, "")
+        part(f"Screw M8 x {length}, 12.9", rod("z", (x, y), 4, FACE + 36, FACE + 36 + length) + rod("z", (x, y), 6.5, FACE + 28, FACE + 36), 13, "")
     turned("Motor housing", R, MOTOR["jacket"] / 2, 107, 275, "bored to 95 H7 for the cooling jacket of the motor, with its two O-rings; 8 l of water a minute")
     turned("Flange of the rear housing", R, 26, 275, 282, "screwed to the motor housing; the motor's cables go out through it")
     turned("Rear housing", R, 31, 282, 310, "the rear bearings slide in it as the shaft grows")
