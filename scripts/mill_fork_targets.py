@@ -15,11 +15,11 @@ COMBINED = dict(x=2, y=2, c=2, z=2)
 def drive_trial():
     # Equivalent stiffness screen only. No claim of radial or motor clearance.
     def ratio(axis, extra, ear):
-        a=1/ms.screw_stiffness(ms.DESIGN["screw"],axis,extra)
+        a=1/ms.screw_stiffness(ms.FEED_REFERENCE["screw"],axis,extra)
         b=1/ms.screw_stiffness(40.,axis,extra)
         return (a+ear)/(b+ear/2)
     return dict(x=ratio("x",216-ms.SPAN["x"],0.),
-                y=ratio("y",24,ms.DESIGN["ear_um"]/1000),c=4.,z=1.)
+                y=ratio("y",24,ms.FEED_REFERENCE["ear_um"]/1000),c=4.,z=1.)
 
 
 def trial(parts, layers):
@@ -76,8 +76,8 @@ def screen(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
         return sum(mesh.MaterialCF({n:gain(n,j) for n in tags})*C[j]*eu[j]*ev[j] for j in range(6))
 
     # Hypothetical series stiffness of a Y carrier half as compliant as today.
-    screw = ms.screw_stiffness(ms.DESIGN['screw'],'y',24)
-    ear = ms.DESIGN['ear_um']/1000
+    screw = ms.screw_stiffness(ms.FEED_REFERENCE['screw'],'y',24)
+    ear = ms.FEED_REFERENCE['ear_um']/1000
     half = (1/screw+ear)/(1/screw+ear/2)
     cases = [(key,{key:factor}) for key,factor in COMBINED.items()]
     cases.extend([('halfHousing',dict(y=half)),('combined',COMBINED)])
@@ -92,22 +92,30 @@ def screen(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=='__main__':
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('order',choices=['linear','quadratic','cheeks','drives'])
+    ap.add_argument('order',choices=['linear','quadratic','cheeks','drives','carrier','feed','feed_free'])
     order = ap.parse_args().order
     BUILD.mkdir(exist_ok=True)
     ng.SetNumThreads(4)
     with ng.TaskManager():
-        if order=='cheeks':
+        if order in ('feed','feed_free'):
+            result=ms.solve(dict(ms.DESIGN,indexed=order=='feed'),size=42,quiet=True,static_study=study)
+            (BUILD/f'fork_{order}.json').write_text(json.dumps(result,indent=2))
+        elif order=='cheeks':
             # Change only the thickness of both U profiles within the same envelope.
             def mass(parts, layers):
                 print("Cradle including housings kg", sum(s.mass for s in parts['cradle'][0])*7.85e-6)
-            result = ms.solve(dict(ms.DESIGN,yside=20.),size=42,quiet=True,study_support=mass,static_study=study)
+            result = ms.solve(dict(ms.FEED_REFERENCE,yside=20.),size=42,quiet=True,study_support=mass,static_study=study)
             (BUILD/'fork_cheeks.json').write_text(json.dumps(result,indent=2))
-        elif order in ('quadratic','drives'):
+        elif order in ('quadratic','drives','carrier'):
+            if order=='carrier':
+                from mill_coupled import carrier_trial
+                COMBINED=dict(x=1.,y=carrier_trial()['scale'],c=1.,z=1.)
+                print('Trial stiffness ratios',COMBINED,flush=True)
             if order=='drives':
                 COMBINED=drive_trial()
                 print('Trial stiffness ratios',COMBINED,flush=True)
-            result = ms.solve(ms.DESIGN,size=42,quiet=True,study_support=trial,static_study=study)
+            result = ms.solve(ms.FEED_REFERENCE,size=42,quiet=True,study_support=trial,static_study=study)
+            if order=='carrier': result['carrier']=carrier_trial()
             (BUILD/f'fork_{order}.json').write_text(json.dumps(result,indent=2))
         else:
             # Split the fill exactly as mill_assembly does, including material names.
@@ -115,4 +123,4 @@ if __name__=='__main__':
                 solids, material = parts.pop('filling')
                 for high,key in enumerate(('lower','upper')):
                     parts[key] = ([s for s in solids if (s.center.z>0)==bool(high)],material)
-            ms.solve(ms.DESIGN,size=48,quiet=True,study_support=support,assembly=screen)
+            ms.solve(ms.FEED_REFERENCE,size=48,quiet=True,study_support=support,assembly=screen)

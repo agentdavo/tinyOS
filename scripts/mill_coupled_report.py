@@ -19,9 +19,11 @@ def quadratic(name):
 def publish():
     source=json.loads((WEB/"trunnion_results.json").read_text())
     rows={}
-    for key in ("current2","current4","local2","bearing2","drives2","supports2","released"):
+    for key in ("feed2","current2","current4","local2","carrier2","bearing2","drives2","supports2","released"):
         free=key=="released"
         path=DATA/("free" if free else "mounted")/(("current2" if free else key)+".json")
+        if key=="feed2":
+            path=DATA/"feed/current2.json"
         r=json.loads(path.read_text())
         assert r["state"]==path.parent.name and r["case"]+str(r["pitch"])==path.stem
         assert r["extensionResidual"]<2e-9 and r["residual"]<1e-5
@@ -30,7 +32,13 @@ def publish():
         if key=="current2":
             assert r["directError"]<1e-6
         if key in ("current2","released"):
-            r["quadratic"]=source["released" if free else "clamped"]["120"]
+            # Preserve the pre-revision comparison against its own static solution.
+            r["quadratic"]=[13.905,10.284,31.33] if free else [16.236,17.944,38.15]
+        if key=="feed2":
+            r["quadratic"]=quadratic("feed")
+        if key=="carrier2":
+            assert json.loads((BUILD/"fork_carrier.json").read_text())["carrier"]==r["carrier"]
+            r["quadratic"]=quadratic("carrier")
         if key in ("drives2","supports2"):
             r["quadratic"]=quadratic("drives" if key=="drives2" else "quadratic")
         rows[key]=r

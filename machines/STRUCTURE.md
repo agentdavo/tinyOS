@@ -267,13 +267,12 @@ X and the two of Y are 32 x 5 mm, Z is 20 x 5. Each is held at its motor and flo
 | | X and Y | Z |
 | --- | --- | --- |
 | Root of the thread | 28.8 mm | 16.8 mm |
-| Fixed bearing, two rows at 60 degrees | INA ZKLN2052-2Z-XL, 20 x 52 x 28 | INA ZKLF1560-2RS-PE, 15 x 60 x 25 |
-| Along the screw, against tilting | [650 N/µm, 140 Nm/mrad](https://medias.schaeffler.com/medias/en!hp.ec.br.pr/ZKLN..-2Z*ZKLN2052-2Z-XL) | [400 N/µm, 65 Nm/mrad](https://medias.schaeffler.cn/en/product/rotary/rolling-and-plain-bearings/super-precision-bearings/axial-super-precision-bearings/axial-angular-contact-ball-bearings-for-screw-drives/zklf1560-2rs-pe/p/395452) |
+| Fixed bearing, two rows at 60 degrees | INA ZKLN2052-2Z-XL, 20 x 52 x 28 | INA ZKLF1560-2Z-XL, 15 x 60 x 25 |
+| Along the screw, against tilting | [650 N/µm, 140 Nm/mrad](https://medias.schaeffler.com/medias/en!hp.ec.br.pr/ZKLN..-2Z*ZKLN2052-2Z-XL) | [400 N/µm, 65 Nm/mrad](https://www.coolenbearings.com/ina/super-precision-bearings/ball-screw/zklf1560-2z-xl) |
 | How it is held | in a bore, clamped by a cover with four M5 | screwed to a face on a circle of 46 mm |
 | Locknut | ZM20 | ZM15, 10 Nm |
 
-- **To check in Schaeffler's TPI 123 before ordering**: the screws of the ZKLF1560 (we drew three M6), the torque
-  of the ZM20 and both limiting speeds. The screws turn at up to 3000 rpm.
+- The [feed drive check](FEED.md) uses a single preloaded double-row unit per fixed end and three M6 screws on a 46 mm pitch circle for Z. Confirm supplier mounting instructions and shielding before manufacture.
 - **Motors of X and Y**: Teknic's [CPM-ECHP-3436J-ELNB](https://teknic.com/model-info/CPM-ECHP-3436J-ELNB/?model_voltage=75VDC),
   NEMA 34, at 75 V. It keeps its 4.27 Nm to beyond 3,200 rpm; for good it gives 1.7 Nm at standstill and
   1.15 at 3,000 rpm. The slower 3446F would have more, but ends at 1,800 rpm: 9 m/min, and the rapids here are

@@ -84,6 +84,7 @@
   const loadGroup = q => {
     if (q.part==="spindle" && q.name.startsWith("Screw M8")) return "Spindle flange";
     if (q.part==="spindle" && /housing|Lantern/.test(q.name)) return "Ram and spindle housing";
+    if (q.name==="Nut screw, X" || q.name==="X nut boss" || q.name==="Nut gusset") return "X guides and drive";
     if (q.name==="Nut screw, Y" || ["Nut housing","Housing screw"].includes(q.name)) return "Y guides and drive";
     if (q.part === "bought") {
       if (/^(Block|Rail|Ballscrew|Nut), [XYZ]$/.test(q.name)) return q.name.slice(-1) + " guides and drive";
@@ -130,6 +131,17 @@
     "Lock piston, C":-74, "Lock facing, C":-35, "Lock return, C":12, "Lock travel stop, C":12, "Lock guide screw, C":60,
     "QTR rotor, C":-45, "QTR stator, C":-112, "Jacket sleeve, C":-150, "Water tail, C":-195, "Seat tie, C":-280};
   const servicePart = q => ["Nut housing","Housing screw","Foot","Carrier pad","Inner cheek","Heel","Foot spine","Block, Y","Rail, Y","Nut, Y","Ballscrew, Y","Nut screw, Y"].includes(q.name);
+  const driveViews = {
+    xdrive: ["X fixed end and nut", ["Fixed seat pad","X nut boss","Nut gusset"]],
+    ydrive: ["Y fixed end", ["Rail pad"]]
+  };
+  function drivePart(view, name) {
+    const axis=view[0].toUpperCase();
+    return driveViews[view][1].includes(name) || name==="Mount of the "+axis+" motor" ||
+      name==="Cover of the "+axis+" bearing" ||
+      /^(Fixed bearing of the screw|Motor anchor|Locknut|Servo motor|Coupling|Ballscrew), /.test(name) && name.endsWith(", "+axis) ||
+      view==="xdrive" && (name==="Nut, X" || name==="Nut screw, X");
+  }
   const accent = color => new THREE.MeshStandardMaterial({color, side: THREE.DoubleSide});
   const frontInsert = accent(0x198a8d), rearInsert = accent(0x3569a4), track = accent(0xdb8031);
   // Windowed assembly view. The two centre edges have 196 mm of travel.
@@ -154,7 +166,9 @@
     const f = $("apart").value / 100, one = shown && shown !== "bought";
     const bed = shown === "supports";
     const service = shown === "service", stage = $("serviceStage");
-    stage.hidden = !(service || bed);
+    const drive=driveViews[shown];
+    stage.hidden = !(service || bed || drive);
+    if (drive) stage.textContent = drive[0]+" · double-row ZKLN2052 · orange mounting screws · schematic separation";
     if (bed) stage.textContent = "Outer skins hidden · orange pocket roofs · blue bearers and seat webs";
     $("motionLabel").textContent = service ? "Explode housing" : bed ? "Lift seat plates" : "Pull apart";
     $("screenControls").hidden=shown!=="shutter";
@@ -162,7 +176,7 @@
       $("motionLabel").textContent="Open screen";
       $("screenLimits").textContent=(f===1?"OPEN":f===0?"SHUT":"MOVING")+" · "+(f*196).toFixed(1)+" mm";
     }
-    if (service) stage.textContent = "Exploded view · assemble the feet first, then the housing, then the nut";
+    if (service) stage.textContent = "Torque all 32 foot bolts first · remove the nut carrier to reach the outer bolt at Y202";
     // First the assemblies part, then their pieces.
     const far = one ? 0 : Math.min(1, f * 1.6), wide = one ? f : Math.max(0, (f - 0.35) / 0.65);
     for (const p of pieces) {
@@ -197,6 +211,17 @@
           if (name === "Seat rib" || name === "Outer bearer") p.mesh.material = rearInsert;
         }
       }
+      if (drive) {
+        const name=p.q.name, x=shown==="xdrive";
+        p.mesh.visible=drivePart(shown,name) && (x || p.mid.x>0);
+        const anchor=name.startsWith("Motor anchor");
+        const slide=anchor ? 115 : name.startsWith("Mount of") ? 46 : 0;
+        const along=name.startsWith("Servo") ? 145 : name.startsWith("Coupling") ? 96 :
+          name.startsWith("Locknut") ? 64 : name.startsWith("Cover") ? 43 :
+          name.startsWith("Fixed bearing") ? 20 : name==="Nut screw, X" ? 70 : name==="Nut, X" ? 32 : 0;
+        p.mesh.position.set(x?along*f:0,x?-slide*f:along*f,x?0:slide*f);
+        if(p.i!==chosen && (slide || along)) p.mesh.material=anchor ? track : slide ? frontInsert : rearInsert;
+      }
       if (service) {
         const name = p.q.name;
         p.mesh.visible = servicePart(p.q);
@@ -219,6 +244,14 @@
     camera.position.set(-0.62, -1, 0.5).normalize().multiplyScalar(r / Math.sin(half) * (shown ? 1.15 : 0.95)).add(c);
     if (shown === "supports") {
       camera.position.set(1.3,-.73,.66).normalize().multiplyScalar(r / Math.sin(half)).add(c);
+    }
+    if (shown === "ydrive") {
+      orbit.target.set(373,615,398);
+      camera.position.set(.95,-.48,.85).normalize().multiplyScalar(203/Math.sin(half)).add(orbit.target);
+    }
+    if (shown === "xdrive") {
+      orbit.target.set(160,195,546);
+      camera.position.set(.54,-1,.63).normalize().multiplyScalar(309/Math.sin(half)).add(orbit.target);
     }
     if (shown === "service") {
       orbit.target.set(340,240,390);
@@ -298,7 +331,7 @@
       box.append(b);
     }
     if (q.note) box.append(text("p", q.note, "note"));
-    if (shown && shown !== q.part && !(shown === "supports" && ["base","feet","guides"].includes(q.part)) && !(shown === "service" && servicePart(q))) { shown = q.part; $("group").value = shown; fit(); } else place();
+    if (shown && shown !== q.part && !(shown === "supports" && ["base","feet","guides"].includes(q.part)) && !(driveViews[shown] && drivePart(shown,q.name)) && !(shown === "service" && servicePart(q))) { shown = q.part; $("group").value = shown; fit(); } else place();
   }
 
   // ----- the tables
@@ -352,7 +385,7 @@
         "4 × THK SPS20LR · 2 × 760 mm rails · 128 mm across · 228 mm between blocks");
       if (design.box_saddle) fact("Z saddle", "One 30 mm plate · two ground 34 mm backers · 370 mm travel · 5.75 mm remaining per end");
       if (design.twin_index) fact("A axis", "Two dry clamps · two axial locks · four integral cradle haunches");
-      fact("Bridge attachment", "Four M10 screws per ribbed housing · two SPS25LR blocks per Y rail");
+      fact("Bridge attachment", "Four M10 screws per relieved housing · two SPS25LR blocks per Y rail");
       fact("Spindle joint", "30 mm end plate · twelve M8 · trial 380 N/µm normal and 145 N/µm shear per pad");
     }
     if (result.clamped && result.released) {
@@ -392,7 +425,7 @@
   }
 
   // ----- controls
-  $("group").append(new Option("the whole machine", ""), new Option("Y nut housings", "service"), new Option("Lower bed supports", "supports"), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
+  $("group").append(new Option("the whole machine", ""), new Option("Y nut housings", "service"), ...Object.entries(driveViews).map(([key,[name]])=>new Option(name,key)), new Option("Lower bed supports", "supports"), ...Object.entries(groups).map(([k, n]) => new Option(n, k)));
   $("group").onchange = () => { stopScreen(); shown = $("group").value; choose(-1); fit(); };
   $("flex").onchange = () => { showBudget(); choose(-1); fit(); };
   $("force").oninput = showBudget;
@@ -426,7 +459,7 @@
     if (hit) choose(pieces.find((p) => p.mesh === hit.object).i, true);
   });
   const want = new URLSearchParams(location.search);
-  if (groups[want.get("show")] || ["service", "supports"].includes(want.get("show"))) { shown = want.get("show"); $("group").value = shown; }
+  if (groups[want.get("show")] || ["service", "supports", ...Object.keys(driveViews)].includes(want.get("show"))) { shown = want.get("show"); $("group").value = shown; }
   if (want.has("apart")) $("apart").value = want.get("apart");
   if (["X","Y"].includes(want.get("flex"))) $("flex").value = want.get("flex");
   showBudget();

@@ -357,7 +357,7 @@ const Mill = ((Tools, Stock, Frame, { tint, finish, layers }) => {
     rod(turn, M.ground, 10.5, -17, -8).userData.os = false;
     ring(g, M.mark, 15, 10.6, -16.8, -8.2); ring(g, M.ground, 16, 15, -17, -8);
     // Fixed end: the double row bearing and the slotted locknut. The one of Z is screwed on.
-    const b = seat + wide, n = b + wn, c0 = motor - ends.coupling[axis], inner = re + 4.5, seal = big ? rb - 5 : 17.5;
+    const b = seat + wide, n = b + wn, c0 = motor - ends.coupling[axis], inner = big ? 17.25 : 14, seal = big ? rb - 5 : 17.5;
     rod(turn, M.steel, 7, length, length + c0 + 14);
     rod(turn, M.ground, R, length, length + seat);
     ring(g, M.ground, rb, seal, length + seat, length + b);
@@ -654,7 +654,8 @@ void main() {
       s.group.rotateZ(Math.PI);                               // plugs upwards
       s.group.position.set(side * SCREW, GY.thread[0], GY.high);
       const [a, b] = GY.thread;                               // what holds its bearings and the motor down
-      many(base, screwHead(6), M.steel, [-24, 10].flatMap((u) => [[a - 37, 15], [a + 3, 15], [b + ENDS.motor.y - 25, 11]].map(([y, h]) => [side * (SCREW + u), y, TOP + h])));
+      many(base, screwHead(6), M.steel, [-24, 10].flatMap((u) => [[a - 37, 15], [a + 3, 15]].map(([y, h]) => [side * (SCREW + u), y, TOP + h])));
+      many(base, mountHead(), M.steel, GY.anchors.map(([x,y])=>[side*x,y,TOP+10]));
       return s;
     });
 
@@ -670,7 +671,7 @@ void main() {
     for (const z of GX.at) rail(bridge, FRONT, VX, GX.ends[0], z > 546 ? GX.upper : GX.base, z, GX.ends[1] - GX.ends[0], LARGE);
     const [xy, xz, x0, x1] = ENDS.x;
     const x = ballscrew(bridge, x1 - x0, "x", ENDS);          // so long that the carriage never reaches the motor
-    many(bridge, screwHead(6), M.steel, [-26, 26].map((q) => [x1 + ENDS.seat.x - 13, 174, xz + q]), FRONT);
+    many(bridge, mountHead(), M.steel, GX.anchors.map(([x,z])=>[x,174,z]), FRONT);
     point(x.group, VX);
     x.group.position.set(x0, xy, xz);
 
@@ -679,7 +680,7 @@ void main() {
     cast(carriage, "carriage").userData.os = new THREE.BoxGeometry(388,30,293).translate(0,139,569.5);
     for (const x of GX.blocks) for (const z of GX.at) block(carriage, FRONT, VX, x, z > 546 ? GX.upper : GX.base, z, LARGE);
     for (const s of [-1, 1]) for (const z of GZ.blocks) block(carriage, VY, VZ, s * GZ.at, GZ.base, z);
-    const xnut = ballnut(carriage, true); point(xnut, VX); xnut.rotateZ(Math.PI / 2); xnut.position.set(GX.nut - 16, xy, xz);      // between the blocks, its flats to the front and back
+    const xnut = ballnut(carriage, true, 8); point(xnut, VX); xnut.rotateZ(Math.PI / 2); xnut.position.set(GX.nut - 16, xy, xz);      // between the blocks, its flats to the front and back
 
     // ----- Z ram: the screw stands in the carriage, the nut is in the ram
     const [zy, z0, z1] = ENDS.z;
@@ -967,7 +968,7 @@ void main() {
 
     // ----- screws, and the cable chains that follow the axes
     many(bridge, screwHead(6), M.steel, [-1, 1].flatMap((q) => [546, 636].map((zz) => [q * (WALL + 45), 350, zz])), VY);
-    const chainY = group(base, HALF + 46, -60, 288), chainX = group(bridge, -250, 285, 666);
+    const chainY = group(base, GY.chainX, -60, 288), chainX = group(bridge, -250, 285, 666);
     // On edge outside the right wall: it lies along Y and folds upwards.
     chainY.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), VX, VY)); chainX.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), VX); chainX.rotateZ(Math.PI);
     const chains = { y: new Chain(chainY, 780, 34, 34), x: new Chain(chainX, 620, 30, 34) };

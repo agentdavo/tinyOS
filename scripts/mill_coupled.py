@@ -206,6 +206,25 @@ def check_trace(root,jobs):
                 raise ValueError(f"Mesh changed for {root/job}. Repeat prepare and WebGPU extension.")
 
 
+def carrier_trial():
+    # Use the least favourable matched-mesh ratio. Scaling the whole drive by
+    # this ratio would also stiffen the shaft, nut and fixed bearing in error.
+    from mill_structure import FEED_REFERENCE as DESIGN, screw_stiffness
+    rows=json.loads(Path("build/carrier_results.json").read_text())
+    samples={(r["variant"],r["h"]):r for r in rows}
+    ratios=[]
+    for pitch in (2,2.5):
+        old,new=(samples[v,pitch] for v in ("deep","spread36"))
+        if not (0<=max(old["residual"],new["residual"])<3e-5 and 0<new["um"]<old["um"]):
+            raise ValueError("Require converged carrier comparisons at both pitches")
+        ratios.append(new["um"]/old["um"])
+    base=DESIGN["ear_um"]
+    ear=base*max(ratios)
+    rest=1000/screw_stiffness(DESIGN["screw"],"y",24)
+    return dict(ratios=ratios,baseline=base,trial=ear,other=rest,
+                scale=(rest+base)/(rest+ear),extraKg=2*(new["kg"]-old["kg"]))
+
+
 def solve(root,h,trial,check):
     jobs=json.loads((root/f'jobs{h}.json').read_text())
     check_trace(root,jobs)
@@ -231,8 +250,11 @@ def solve(root,h,trial,check):
         K0+=change
         L0+=.03*change
         changes['c']+=change
-    if trial in ('supports','drives','bearing'):
-        if trial=='bearing':
+    if trial in ('supports','drives','bearing','carrier'):
+        if trial=='carrier':
+            carrier=carrier_trial()
+            scales=dict(x=1.,y=carrier['scale'],z=1.,c=1.)
+        elif trial=='bearing':
             scales=dict(x=1.,y=1.,z=1.,c=4.)
         elif trial=='drives':
             from mill_fork_targets import drive_trial
@@ -240,9 +262,11 @@ def solve(root,h,trial,check):
         else:
             scales=dict.fromkeys(keys,2.)
         for key in keys:
+            if scales[key]==1.: continue
             change=changes[key]*(scales[key]-1)
             K0+=change
             L0+=.03*change
+            changes[key]+=change
     # Independent uncondensed operators are also used to check all residuals.
     def pad(mat):
         return sp.block_diag((mat,sp.csr_matrix((n-nc,n-nc))),format="csr")
@@ -289,6 +313,8 @@ def solve(root,h,trial,check):
              residual=float(staterr),extensionResidual=max(a.residual for a in parts),
              regions=[work(a.K,U[a.idx]).tolist() for a in parts],
              sensitivity={k:work(changes[k],U[:nc]).tolist() for k in keys})
+    if trial=="carrier":
+        row['carrier']=carrier
     output=root/f"{trial}{h}.json"
     if check:
         direct=factor(K)
@@ -328,13 +354,15 @@ def solve(root,h,trial,check):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage',choices=['prepare','solve'])
-    parser.add_argument('pose',choices=['mounted','free','nose','compact'])
+    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed'])
     parser.add_argument('h',type=int,choices=[4,2])
-    parser.add_argument('--trial',choices=['current','supports','local','drives','bearing','yrtc'],default='current')
+    parser.add_argument('--trial',choices=['current','supports','local','drives','bearing','yrtc','carrier'],default='current')
     parser.add_argument('--check',action='store_true')
     args=parser.parse_args()
     if args.trial!='current' and (args.pose=='free' or args.h!=2):
         parser.error('Support comparisons use the 2 mm indexed case')
+    if args.trial=='carrier' and args.pose!='mounted':
+        parser.error('The carrier trial requires the indexed production parent')
     if args.stage=='prepare':
         prepare(ROOT/args.pose,args.h)
     else:

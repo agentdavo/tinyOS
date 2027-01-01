@@ -85,9 +85,15 @@ PRE_PAD = dict(PRE_SUPPORT, ribbed_ram=True, c_seat=True, c_annulus=True, ram=12
 PRE_BED = dict(PRE_PAD, pad_extension=15.)
 R15 = dict(PRE_BED, bed_three=True, bed_web=15., bed_window=36.)
 R20T = dict(R15, bed_web=20., bed_return=True, mineral_E=42500.)
-DESIGN = dict(R20T, stock_bed="pad500", web_radius=30, nine=True, pad_extension=18., ram=20., back=24., ram_front=16.,
+FEED_REFERENCE = dict(R20T, stock_bed="pad500", web_radius=30, nine=True, pad_extension=18., ram=20., back=24., ram_front=16.,
               ram_ports=True, ram_head=12., joint_mount=True, ear_um=9.45,
               mount_normal=380., mount_shear=145.)
+
+# The 2 mm / 2.5 mm matched test scales the removable housing alone.
+# The X screw acts at the guide patches, bypassing the boss in the FE mesh.
+DESIGN = dict(FEED_REFERENCE,carrier="spread36",y_outboard="rib",feed_v2=True,
+              ear_um=2.51326846,x_boss_um=0.667,y_mount_ratio=0.867)
+
 
 # E MPa, nu, density t/mm3, expansion 1/K, damping ratio. Usual handbook values;
 # the damping of a mineral casting and of guides varies most from maker to maker.
@@ -127,6 +133,8 @@ def build(d, bare=False):
     """The parts: {name: (solids, material)}, and the layers between them. `bare` gives
     the weldments alone, without rails, blocks and motors."""
     THIN = 4.0                                         # height of the layer between a block and its rail
+    # Hold the coarse parent mesh comparable across shoulder machining
+    # trials. Detailed CAD and local seat solves include the ring reliefs.
     pieces = plates.pieces(dict(d,smooth_mount=not bare))
     made = {n: welded(pieces, n) for n in ("base", "walls", "bridge", "carriage", "ram", "cradle")}
     if bare:
@@ -204,7 +212,9 @@ def build(d, bare=False):
     if d.get("joint_mount"):
         # Local plate compliance is in series with EACH Y screw, before
         # distributing its load over two guide patches on that side.
-        drive["y"] = 1/(1/drive["y"] + d["ear_um"]/1000)
+        drive["y"] = 1/(1/drive["y"] + d["ear_um"]/1000
+                         + (d.get("y_mount_ratio",1.)-1)/MOUNT["y"])
+        drive["x"] = 1/(1/drive["x"] + d.get("x_boss_um",0.)/1000)
         for i,xy in enumerate(plates.FLANGE_BOLTS):
             layers[f"mount{i}"]=(rod("z",xy,9,164+lift,166+lift),"z",None,
                                  (d["mount_normal"],d["mount_shear"]),0)
@@ -715,6 +725,10 @@ def write_mesh(d, name):
     guides["y"]["recess"] = 20 if d.get("simple_legs") else 0
     if d.get("nine"):
         guides["y"].update(foot=389,recess=9)
+        if d.get("feed_v2"):
+            from mill_nine import X_ANCHORS
+            guides["y"].update(anchors=plates.y_anchors(d),chainX=444)
+            guides["x"].update(anchors=X_ANCHORS)
         guides["x"].update(upper=275)
         guides["screws"]["x"]=(204,546,-278,158)
     guides["z"]["holder"] = bool(d.get("clear5"))
@@ -812,8 +826,11 @@ def write_page(d, r, name):
         out["order"]["bridge"] = [
             "Fixture the two 30 mm rail plates and step. Fit the eight ribs and both end webs before closing the box.",
             "Finish both seats and the Y feet together. Centre the 760 mm rails with 8 mm margins.",
-            "Align the 20 mm foot spines with the webs at X +/-286. Torque inner rows from the centre and outer rows from outside before installing drives and covers."]
+            "Align the 20 mm foot spines with the webs at X +/-286. Torque inner rows from the centre and outer rows from outside before installing drives and covers.",
+            "Install the direct drive on its seat with four M8 x 80 screws before the saddle obstructs front access.",
+            "Fit both carriers with four M10 x 25 per side. Seat each Y nut last. Move the chain centre to X444."]
         out["order"]["carriage"] = [
+            "Fit the X nut to the 28 mm boss with six M8 x 30 screws before fitting the saddle.",
             "Fit spacers to X blocks with 32 M8 x 20 screws through the counterbores.",
             "Fit Z blocks to the saddle. Use transfer rails. Fit saddle ties before installing the Z ram."]
     text = ("// SPDX-License-Identifier: MIT OR Apache-2.0\n// The parts of the frame and the spindle, made by scripts/mill_structure.py --page. Do not edit.\n"
@@ -857,9 +874,9 @@ def main():
             sys.exit(f"no size called {k}")
         d[k] = v if isinstance(d[k], str) else type(d[k])(float(v))
     if q.step:
+        from netgen.occ import Compound
         os.makedirs(q.step, exist_ok=True)
         Compound([q.solid for q in plates.hob_stack()]).WriteStep(os.path.join(q.step, "mandrel.step"))
-        from netgen.occ import Compound
         list_ = plates.pieces(d)
         if d.get("stock_bed")=="pad500":
             detailed = plates.Shop(joints=True)
@@ -885,6 +902,17 @@ def main():
             group = list_
             if d.get("nine") and name in ("arm","rack"):
                 Compound([q.solid for q in group if q.part==name]).WriteStep(os.path.join(q.step,name+".step"))
+                continue
+            if d.get("feed_v2") and name in ("walls","carriage"):
+                tool=plates.Shop(joints=True)
+                if name=="walls":
+                    plates.walls(tool,d)
+                else:
+                    import mill_nine
+                    plates.carriage(tool,d)
+                    mill_nine.saddle(tool,True)
+                    mill_saddle.bores(tool.pieces)
+                Compound([q.solid for q in tool.pieces if q.part==name]).WriteStep(os.path.join(q.step,name+".step"))
                 continue
             if d.get("nine") and name=="bridge":
                 import mill_nine

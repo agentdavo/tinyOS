@@ -16,10 +16,12 @@ else (()=>{
   const $=id=>document.getElementById("coupled"+id);
   const {rows,shaft}=CoupledStudy;
   const labels={
-    current2:["Indexed · 2 mm","Baseline with the 500 mm fork bed and both trunnion locks engaged."],
-    current4:["Indexed · 4 mm","Same outer mesh and interfaces, with twice the voxel pitch."],
-    released:["A released · 2 mm","Both trunnion locks released at A = 0°. The cutting point is unchanged."],
+    feed2:["Current X/Y drives · 2 mm","The direct X mount has full-length ribs and a braced 28 mm nut boss. Both Y screws have ribbed fixed mounts and relieved 36 mm carriers. Carrier compliance is represented by springs. The modal mesh omits removable Y carriers and the X motor bracket."],
+    current2:["Previous indexed · 2 mm","Previous baseline with the 500 mm fork bed and both trunnion locks engaged."],
+    current4:["Previous indexed · 4 mm","Same outer mesh and interfaces, with twice the voxel pitch."],
+    released:["Previous released · 2 mm","Both trunnion locks released at A = 0°. The cutting point is unchanged."],
     local2:["2× local modulus","Static check on the five steel regions only."],
+    carrier2:["Wider Y carrier bolt pattern","Four M10 screws per side. Move one lower screw 60 mm forward and increase the flange to 36 mm. Matched voxel comparisons scale only the housing term in the Y drive. Modes hold mass fixed and omit the extra 1.06 kg."],
     bearing2:["4× C support","Four times the axial and radial layer stiffness at the C bearing. Other rates are unchanged."],
     drives2:["C support + feed drives","4× C support, equivalent 40 mm X and Y screws and half the Y housing compliance. Guide stiffness and drive masses are unchanged."],
     supports2:["2× four supports","Double X and Y drive stiffness, Z guide stiffness and the C support. The Z screw is unchanged."]
@@ -41,7 +43,7 @@ else (()=>{
     for(const v of [pair(row.frame),pair(row.withShaft),ref?pair(ref):"—",row.hz?.[0].toFixed(2)??"—",
       row.peak?pair(row.peak,1):"—"])tr.insertCell().textContent=v;
   }
-  const {sensitivity,regions}=rows.current2;
+  const {sensitivity,regions}=rows.feed2;
   const local=(lo,hi)=>[0,1].map(i=>regions.slice(lo,hi).reduce((s,r)=>s+r[i],0));
   for(const [name,values] of [
     ["X drive",sensitivity.x],["Y drives",sensitivity.y],["C layer",sensitivity.c],["Z guides",sensitivity.z],
@@ -52,7 +54,7 @@ else (()=>{
     for(const x of values.slice(0,2))row.insertCell().textContent=x.toFixed(3);
   }
   const svg=$("Graph");
-  $("Case").value="drives2";
+  $("Case").value="feed2";
   function update(){
     const key=$("Case").value,r=rows[key],base=rows.current2,axis=$("Axis").selectedIndex;
     const max=Math.min(base.limit,r.limit);
@@ -75,7 +77,7 @@ else (()=>{
       lines+='<polyline fill="none" stroke="'+(row===base&&key!=="current2"?"#91a0ad":"#007773")+'" stroke-width="1.9" points="'+pts.join(" ")+'"/>';
     }
     svg.innerHTML='<g fill="#435967" font-size="12">'+lines+'<path stroke="#bf5515" stroke-width="1.4" d="M'+X(hz)+' 15V215"/></g>';
-    $("Readout").textContent=hz.toFixed(1)+" Hz · indexed "+coupledFlex(base,axis,hz).toFixed(2)+" µm · selected "+
+    $("Readout").textContent=hz.toFixed(1)+" Hz · previous indexed "+coupledFlex(base,axis,hz).toFixed(2)+" µm · selected "+
       coupledFlex(r,axis,hz).toFixed(2)+" µm · selected peak at "+r.peak[axis].toFixed(1)+" Hz across its full band.";
     $("Title").textContent=labels[key][0];
     $("Summary").textContent=labels[key][1]+" First three modes at "+r.hz.slice(0,3).map(x=>x.toFixed(2)).join(", ")+" Hz.";

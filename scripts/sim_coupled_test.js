@@ -5,6 +5,9 @@ const {rows,shaft,ports}=require("../machines/coupled_data");
 const flex=require("../machines/coupled_view");
 const near=(a,b,tol=1e-7)=>assert.ok(Math.abs(a-b)<tol,a+" versus "+b);
 const base=rows.current2;
+assert.equal(rows.feed2.state,"feed");
+assert.ok(rows.feed2.quadratic[1]>base.quadratic[1]);
+assert.ok(rows.feed2.frame[1]>base.frame[1]);
 assert.ok(base.directError<1e-6);
 assert.equal(ports.length,5);
 for(const [name,row] of Object.entries(rows)){
@@ -26,6 +29,11 @@ for(const [name,row] of Object.entries(rows)){
   }
 }
 for(const i of [0,1]){
+  const r=rows.carrier2, c=r.carrier;
+  near(c.scale,(c.other+c.baseline)/(c.other+c.trial));
+  near(c.trial,c.baseline*Math.max(...c.ratios));
+  assert.ok(c.scale>1 && c.scale<c.baseline/c.trial && c.extraKg>0);
+  assert.ok(r.quadratic[i]>base.quadratic[i] && r.withShaft[i]>base.withShaft[i]);
   assert.ok(rows.local2.frame[i]>base.frame[i]);
   assert.ok(rows.bearing2.frame[i]>rows.local2.frame[i]);
   assert.ok(rows.drives2.frame[i]>rows.bearing2.frame[i]);

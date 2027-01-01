@@ -350,6 +350,20 @@ def z_nut(d):
     return 600 + (2 if d.get("clear5") else 0)
 
 
+def z_anchors():
+    return [(23*math.cos(t),Z_SCREW+23*math.sin(t)) for t in
+            (math.radians(a) for a in (90,210,330))]
+
+
+def y_anchors(d,side=1):
+    """Front pair first, then rear. Return absolute coordinates for either hand."""
+    end=y_thread(d)[1]
+    w=end+SEAT["y"]
+    pattern=([(dx,w+dy) for dy in (14,62) for dx in (-38,38)] if d.get("y_outboard") else
+             [(-13,w+14),(11,w+14),(-24,end+MOTOR["y"]-25),(10,end+MOTOR["y"]-25)])
+    return [(side*(Y_SCREW+dx),y) for dx,y in pattern]
+
+
 def walls(shop, d):
     """The two side walls that carry the Y rails: closed boxes, bolted to the base from five
     pockets that open to the outside of the machine, four bolts in each."""
@@ -386,6 +400,11 @@ def walls(shop, d):
             outer = Y_SCREW + 44
             outline = [(WALL,-150),(edge,-150),(edge,face-35),(outer,face-25),
                        (outer,face),(edge,face),(edge,700),(WALL,700)]
+            if d.get("y_outboard"):
+                # Extra land under the two pairs of side lugs. Keep the
+                # existing plate edge ahead of the fixed bearing support.
+                outline=[(WALL,-150),(edge,-150),(edge,496),(Y_SCREW+48,510),
+                         (Y_SCREW+48,face),(edge,face),(edge,700),(WALL,700)]
             shop.plate(P, "Rail pad", d["pad"], "z", pad, [(side*x,y) for x,y in outline],
                        note="One piece with rear ear. Finish rail shoulder and both bearing lands together. Mill 3 deep outboard of X±324 over Y0 to 494.")
         else:
@@ -393,6 +412,11 @@ def walls(shop, d):
         if d.get("clear5"):
             u, v = rng(324, edge+1)
             shop.pieces[-1].solid -= box(u, 0, TOP-3, v, 494, TOP+1)
+        if d.get("y_outboard"):
+            # Recess only behind the servo face. Keep the flange fully supported.
+            u,v=rng(Y_SCREW-46,edge+1)
+            shop.pieces[-1].solid-=box(u,face,TOP-5,v,701,TOP+1)
+            shop.pieces[-1].note+=" Recess 5 below motor from Y617."
     # Bearings and motor of the Y screws stand on the pad beside the blocks, screwed from above.
     y0, y1 = y_thread(d)
     for side in (-1, 1):
@@ -405,7 +429,26 @@ def walls(shop, d):
             a, b = sorted((x + side * v0, x + side * v1))
             shop.pieces[-1].solid -= box(a, w - 11, TOP - 1, b, m - 15, Y_HIGH + 45)
         if shop.cut:
-            shop.pieces[-1].solid -= rod("y", (x, Y_HIGH), 19.1, m - 20, m + 5) + rod("y", (x, Y_HIGH), SERVO["pilot"], m - 2.5, m + 1) + rod("y", (x, Y_HIGH), 17, w - 12, w + 1) + rod("y", (x, Y_HIGH), r, w, w + wide + 1)
+            shop.pieces[-1].solid -= rod("y", (x, Y_HIGH), 19.1, m - 20, m + 5) + rod("y", (x, Y_HIGH), SERVO["pilot"], m - 2.5, m + 1) + rod("y", (x, Y_HIGH), 19 if d.get("y_outboard")=="rib" and not d.get("smooth_mount") else 17, w - 12, w + 1) + rod("y", (x, Y_HIGH), r, w, w + wide + 1)
+        if d.get("y_outboard"):
+            # Continuous bearing land. Four M8 heads on exposed side lugs,
+            # outside the bearing OD. Maintain the cover removal slot.
+            mount=shop.pieces[-1]
+            mount.solid+=box(x-48,w,TOP,x+48,w+wide,TOP+16)
+            mount.solid+=box(x-48,w+wide+10,TOP,x+48,m-15,TOP+16)
+            for i in (-1,1):
+                a,b=sorted((x+i*30,x+i*48))
+                mount.solid+=box(a,w+wide,TOP,b,w+wide+10,TOP+11)
+                if d["y_outboard"]=="rib":
+                    # Carry the seat load down through deep lugs. Rear ribs
+                    # stop short of the cover and leave top coupling access.
+                    inner=30 if i*side<0 else 32
+                    a,b=sorted((x+i*inner,x+i*48))
+                    mount.solid+=box(a,w,TOP+16,b,w+wide,TOP+44)
+                    a,b=sorted((x+i*22,x+i*29))
+                    mount.solid+=box(a,w+wide+10,TOP+16,b,m-15,TOP+42)
+            mount.solid=mount.solid.UnifySameDomain()
+            mount.note="Side lugs, four M8 on 76 x 48. Finish shaft, bearing and servo seats together."
         shop.milled(P, "Cover of the Y bearing", "x", *sorted((x - side * 30, x + side * 32)), [(w + wide, TOP + 12), (e, TOP + 12), (e, Y_HIGH + 32), (w + wide, Y_HIGH + 32)], "clamps the outer ring; four M5, a gap of 0.02 to 0.04 before they are tight")
         if shop.cut:
             shop.pieces[-1].solid -= rod("y", (x, Y_HIGH), 20.5, w + wide - 1, e + 1)
@@ -414,9 +457,20 @@ def walls(shop, d):
         if shop.cut:
             shop.pieces[-1].solid -= rod("y", (x, Y_HIGH), 16, y0 - 25, y0 - 7) + rod("y", (x, Y_HIGH), 11, y0 - 8, y0)
         if shop.gap:                                   # small holes only where a drawing shows them
-            for u, q in ((-24 * side, -13 * side), (10 * side, 11 * side)):      # nearer to the middle outside: there the pad ends
-                shop.pieces[-3].solid -= rod("z", (x + q, w + 14), 4.5, TOP - 1, Y_HIGH) + rod("z", (x + q, w + 14), 7.5, TOP + 9, Y_HIGH + 40)
-                shop.pieces[-3].solid -= rod("z", (x + u, m - 25), 4.5, TOP - 1, TOP + 12)
+            if d.get("y_outboard"):
+                rail=next(qp for qp in shop.pieces if qp.name=="Rail pad" and qp.solid.center.x*side>0)
+                for at in y_anchors(d,side):
+                    mount.solid-=rod("z",at,4.5,TOP-1,TOP+17)
+                    mount.solid-=rod("z",at,7.5,TOP+10,Y_HIGH+40)
+                    # Pilot for M8 x 25 with 15 mm engagement and 5 mm floor.
+                    rail.solid-=rod("z",at,3.4,TOP-20,TOP+1)
+            else:
+                for i,at in enumerate(y_anchors(d,side)):
+                    if i<2:
+                        shop.pieces[-3].solid -= rod("z", at, 4.5, TOP - 1, Y_HIGH) + rod("z", at, 7.5, TOP + 9, Y_HIGH + 40)
+                    else:
+                        shop.pieces[-3].solid -= rod("z", at, 4.5, TOP - 1, TOP + 12)
+            for u in (-24 * side, 10 * side):
                 for y in (y0 - 37, y0 + 3):
                     shop.pieces[-1].solid -= rod("z", (x + u, y), 4.5, TOP - 1, TOP + 16)
             for q in (45, 135, 225, 315):
@@ -461,7 +515,7 @@ def bridge(shop, d):
         shop.pieces[-1].solid -= box(w - 24, 127, a, m - 15, 217, b)
     shop.pieces[-1].solid -= box(e, 141, z - 32, e + 10, 206, z + 32) + box(e + 9, 141, z - 26, m - 15, 206, z + 26)
     if shop.cut:
-        shop.pieces[-1].solid -= rod("x", (y, z), 17, w - 24, w + 1) + rod("x", (y, z), r, w, e + 1) + rod("x", (y, z), 19.1, m - 20, m + 1) + rod("x", (y, z), SERVO["pilot"], m - 2.5, m + 1)
+        shop.pieces[-1].solid -= rod("x", (y, z), 19 if d.get("feed_v2") else 17, w - 24, w + 1) + rod("x", (y, z), r, w, e + 1) + rod("x", (y, z), 19.1, m - 20, m + 1) + rod("x", (y, z), SERVO["pilot"], m - 2.5, m + 1)
     shop.milled(P, "Cover of the X bearing", "x", e, e + 8, [(143, z - 31), (204, z - 31), (204, z + 31), (143, z + 31)], "clamps the outer ring; four M5, a gap of 0.02 to 0.04 before they are tight")
     f = X_THREAD[0]
     shop.milled(P, "Housing of the left X bearing", "x", f - 24, f - 4, [(153, z - 26), (205, z - 26), (205, z + 26), (153, z + 26)], "floating: the bearing slides in its bore of 32 H7 when the screw grows; two M6 into the face")
@@ -601,7 +655,10 @@ def carriage(shop, d):
     # Servo end of Z: a head across the top of the tower holds the bearing, right over the
     # middle of its plate; in front it passes between the rails of the ram.
     h, m = Z_THREAD[1] + SEAT["z"], Z_THREAD[1] + MOTOR["z"]
-    shop.plate(P, "Head for the Z bearing", h - 986, "z", 986, [(-36, 68), (36, 68), (36, 84), (100, 84), (100, 170), (-100, 170), (-100, 84), (-36, 84)], [(0, Z_SCREW, 11)], "milled on top after welding, square to the Z rails")
+    shop.plate(P, "Head for the Z bearing", h - 986, "z", 986, [(-36, 68), (36, 68), (36, 84), (100, 84), (100, 170), (-100, 170), (-100, 84), (-36, 84)], [(0, Z_SCREW, 16 if d.get("feed_v2") and not d.get("smooth_mount") else 11)], "milled on top after welding, square to the Z rails")
+    if shop.gap and d.get("feed_v2"):
+        for xy in z_anchors():
+            shop.pieces[-1].solid-=rod("z",xy,2.5,h-16,h+1)
     shop.milled(P, "Lantern of the Z motor", "z", h, m, [(-50, 84), (-36, 84), (-36, 65), (36, 65), (36, 84), (50, 84), (50, 155), (-50, 155)], "round the bearing, the brake and the coupling, open to the front, with windows on both sides; the brake rubs on the top of its inner wall, ground; it takes only torque; four M8")
     k = Z_THREAD[1] + BRAKE["from"]
     shop.pieces[-1].solid -= box(-40, 60, h - 1, 40, 141, k - 10) + box(-40, 60, k, 40, 141, m - 15)
@@ -902,7 +959,7 @@ def covers(shop, d):
     shop.fold("covers", "Drip edge of the front", 2, "x", [(-313.5, -385), (-306, -400), (-306, -455)], 1 - n, n - 1, note="stainless; what runs down the front plate ends in the trough, not before it")
     shop.fold("covers", "Drip edge of the floor", 2, "x", [(LIP - 1.5, fall(LIP) - 2), (LIP - 1.5, -455)], 1 - n, n - 1, note="stainless; nothing runs back under the floor")
     shop.rect("covers", "Lid of the hand holes", 3, "y", -333, -134, -570, 134, -440, note="with a seal, bolted on")
-    shop.fold("covers", "Shelf of the Y chain", 3, "y", [(HALF + 1.5, 225), (HALF + 1.5, 279.5), (HALF + 65, 279.5)], -20, 260)
+    shop.fold("covers", "Shelf of the Y chain", 3, "y", [(HALF + 1.5, 225), (HALF + 1.5, 279.5), (HALF + 65 + (10 if d.get("y_outboard") else 0), 279.5)], -20, 260)
     if d.get("nine"): return
     x = Y_SCREW + 33.5                                 # on the edge of the nut plate
     shop.fold("bridge covers", "Bracket of the Y chain", 3, "y", [(x, Y_HIGH + 36), (x, 362), (HALF + 63, 362)], Y_NUT[0], 240, note="carries the moving end of the chain")
@@ -1153,16 +1210,38 @@ def bought(d):
         solid = rod(axis, at, 25, face - 45, face) + poly([(at[0] + p, at[1] + q) for p, q in v], axis, face, 12)
         return solid - rod(axis, at, 16, face - 46, face + 13)
 
+    def anchor(axis,at,start,grip,length):
+        # Local coordinate points away from the head along X mount screw,
+        # downwards for Y. Threads shown at the pilot diameter.
+        sign=1 if axis=="x" else -1
+        def cylinder(r,lo,hi):
+            return rod("y" if axis=="x" else "z", at, r,*sorted((start+sign*lo,start+sign*hi)))
+        shank=cylinder(4,0,grip)+cylinder(3.4,grip,length)
+        head=cylinder(6.5,-8,0)-cylinder(3,-9,-4)
+        add("Motor anchor, "+axis.upper(),shank+head,f"M8 × {length}, 10.9","Nominal grip "+str(grip)+" mm. Verify installed preload.")
+
+    if d.get("feed_v2"):
+        from mill_nine import X_ANCHORS
+        for at in X_ANCHORS:
+            anchor("x",at,174,63,80)
+        for side in (-1,1):
+            for at in y_anchors(d,side):
+                anchor("y",at,TOP+10,10,25)
+
     def servo_end(axis, at, a, b):
         """The bearings, the nut and the coupling of a screw whose thread goes from a to b."""
         w, m, A = b + SEAT[axis], b + MOTOR[axis], axis.upper()
         r, wide, rn, wn, end = FIXED[axis]
         big = axis != "z"
-        add(f"Fixed bearing of the screw, {A}", rod(axis, at, r, w, w + wide) - rod(axis, at, end, w - 1, w + wide + 1), "INA ZKLN2052-2Z-XL, 20 x 52 x 28" if big else "INA ZKLF1560-2RS-PE, 15 x 60 x 25",
-            "takes push and pull; clamped by its cover" if big else "takes push and pull; three M6 on a circle of 46 (check the number in TPI 123); a hardened ring between it and the thread")
+        bearing=rod(axis, at, r, w, w + wide)-rod(axis, at, end, w-1, w+wide+1)
+        if not big and d.get("feed_v2"):
+            for xy in z_anchors():
+                bearing-=rod("z",xy,3.4,w-1,w+wide+1)
+        add(f"Fixed bearing of the screw, {A}", bearing, "INA ZKLN2052-2Z-XL, 20 x 52 x 28" if big else "INA ZKLF1560-2Z-XL, 15 x 60 x 25",
+            "takes push and pull; clamped by its cover" if big else "takes push and pull; three M6 on 46 PCD. Provide a ground 20 mm shaft abutment and external chip protection")
         add(f"Locknut, {A}", rod(axis, at, rn, w + wide, w + wide + wn) - rod(axis, at, end, w + wide - 1, w + wide + wn + 1), "INA ZM20, M20 x 1" if big else "INA ZM15, M15 x 1", "torque from TPI 123, then its grub screws" if big else "10 Nm, then its grub screws")
         c = m - COUPLING[axis]
-        add(f"Coupling, {A}", rod(axis, at, 15, c, c + 30) - rod(axis, at, 6, c - 1, c + 31), "zero backlash, 30 x 30, bores 14 and " + ("12.7" if big else "9.525"), "clamped, no key; it takes no push")
+        add(f"Coupling, {A}", rod(axis, at, 15, c, c + 30) - rod(axis, at, 7, c - 1, c + 15) - rod(axis, at, 6.35 if big else 4.7625, c + 15, c + 31), "zero backlash, 30 x 30, bores 14 and " + ("12.7" if big else "9.525"), "clamped, no key; it takes no push")
         add(f"Floating bearing of the screw, {A}", rod(axis, at, 16, a - 17, a - 8) - rod(axis, at, 7.5, a - 18, a - 7), "6002-2RS, 15 x 32 x 9", "held on the screw by a circlip, slides in its housing")
     for s in (-1, 1):
         rail("Rail, Y", "y", s * Y_RAIL, TOP, 1, *Y_ENDS, LY, LY_RAIL, "THK SPS25LR", "M8")
@@ -1199,7 +1278,16 @@ def bought(d):
         servo_end(axis, at, a, b)
     h, m, (y, z) = SERVO["half"], xthread[1] + MOTOR["x"], xscrew
     if d.get("clear5"):
-        add("Nut, X", nut("x",(y,z),x_nut(d),(31,40)), "32 x 5, preloaded", "flats front and back")
+        face=x_nut(d)
+        nx=nut("x",(y,z),face,(31,40))
+        if d.get("feed_v2"):
+            for angle in (60,90,120,240,270,300):
+                t=math.radians(angle)
+                at=(y+32.5*math.cos(t),z+32.5*math.sin(t))
+                nx-=rod("x",at,4.5,face-1,face+13)
+                bolt=rod("x",at,6.5,face+12,face+20)+rod("x",at,4,face,face+12)+rod("x",at,3.4,face-18,face)
+                add("Nut screw, X",bolt,"M8 × 30","18 mm engagement in the welded boss. Install before fitting saddle.")
+        add("Nut, X", nx, "32 x 5, preloaded", "flats front and back")
         f = z_nut(d)
         body = rod("z",(0,Z_SCREW),18,f-40,f)+rod("z",(0,Z_SCREW),27,f,f+11)
         add("Nut, Z", body-rod("z",(0,Z_SCREW),10,f-41,f+12), "20 x 5", "confirm flange, return and grease fittings")
@@ -1382,7 +1470,7 @@ def pieces(d, holes=True, joints=False):
             shop.pieces.extend(ties(tie_layout))
         mill_nine.bridge(shop,d)
         carriage(shop,d)
-        mill_nine.saddle(shop)
+        mill_nine.saddle(shop,d.get("feed_v2"))
     else:
         bridge(shop, d)
         carriage(shop, d)

@@ -31,13 +31,22 @@ const triangles = [], toes = [];let failed=[];
 // The wall weldments finish at Z334. The removable drive housings merged into
 // frame.walls project above it and must be installed after torquing the feet.
 assert(y.base<374);
-for (const name of ["bridge"]) {
-  const {p,t} = frame[name], v=[];
-  for(let i=0;i<p.length;i+=3) v.push(vec(p[i]/100,p[i+1]/100,p[i+2]/100));
+// Use the exploded CAD solids so the bolted-on Y nut carriers can be
+// tested separately. The welded carrier pads stay in the wrench sweep.
+const removable=[],blockedAfter=new Set();
+assert.equal(chunks("Nut housing").length,2);
+assert.equal(chunks("Housing screw").length,8);
+assert.equal(chunks("Carrier pad").length,2);
+for (const {p,t,i:part} of parts.shapes) {
+  const {name,part:group}=parts.lines[part];
+  if(group!=="bridge")continue;
+  const list=["Nut housing","Housing screw"].includes(name)?removable:triangles;
+  const v=[];
+  for(let i=0;i<p.length;i+=3) v.push(vec(p[i]/10,p[i+1]/10,p[i+2]/10));
   for(let i=0;i<t.length;i+=3) {
     const tri = new T.Triangle(v[t[i]],v[t[i+1]],v[t[i+2]]);
     const bounds = new T.Box3().setFromPoints([tri.a,tri.b,tri.c]);
-    if (bounds.max.z >= 388 && bounds.min.z <= 470) triangles.push({bounds,tri,name});
+    if (bounds.max.z >= 388 && bounds.min.z <= 470) list.push({bounds,tri,name});
   }
 }
 
@@ -56,7 +65,9 @@ for(const sign of [-1,1]) for(const [x0,v,r] of foot.holes) {
   const angle=back?(v===284?12:!outer&&v===404?-13:0):outer&&v===202?57:38,arc=32,reach=back?236:outer&&v===202?210:180;
   function prove(label,b) {
     ++checks;
-    const clash=triangles.find(q=>b.intersectsBox(q.bounds)&&b.intersectsTriangle(q.tri));
+    const hits=q=>b.intersectsBox(q.bounds)&&b.intersectsTriangle(q.tri);
+    const clash=triangles.find(hits);
+    if (removable.some(hits)) blockedAfter.add([x,v].join(","));
     if (clash || toes.some(w=>b.intersectsBox(w))) failed.push([x,v,label,b.min.toArray(),b.max.toArray()]);
   }
   // Every angle in the selected sector from the appropriate X direction, aimed away
@@ -90,5 +101,7 @@ for(const sign of [-1,1]) for(const [x0,v,r] of foot.holes) {
 }
 assert.equal(new Set(output).size,33);
 if(failed.length){console.log(failed.slice(0,3));console.log("Blocked locations",Array.from(new Set(failed.map(x=>x.slice(0,2).join(',')))));process.exit(1)}
+assert.deepEqual([...blockedAfter].sort(),["-309.5,202","309.5,202"]);
+console.log("Torque the Y blocks before installing the two nut carriers. Remove carriers to access outer bolts at Y202.");
 if(process.argv[2]) fs.writeFileSync(process.argv[2],output.join("\n")+"\n");
 console.log("PASS 32 bolt paths, 32 degree wrench sector, "+checks+" swept volumes, 4 mm trial toes.");

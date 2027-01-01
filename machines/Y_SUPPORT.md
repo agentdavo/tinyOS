@@ -1,7 +1,69 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Y bearing seats and carousel cabinet
 
-> [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · The stepped nut plates keep X ±369 and Y231 on the back face. Both end housings retain 6 mm nominal axial clearance to the nut assembly at travel limits.
+## Revised Y drives
+
+The current [feed design](FEED.md) includes both changes. The [machine comparison](assembly.html#coupled) retains a separate carrier-only trial. Select the [Y motor view](frame.html?show=ydrive) or [housing view](frame.html?show=service) to inspect the assemblies.
+
+### Motor and fixed bearing
+
+The previous two front M8 access holes cross the Ø52 bearing seat. The local study now applies thrust at the actual shoulder Y521, derived from the screw layout. Y507 belonged to an earlier assembly. Preserve X ±373 and Z378. The revised one-piece mount uses four M8 screws on 76 × 48 mm centres at Y535 and Y583. The deep lugs reach the screw centre height. Two 7 mm ribs tie the rear feet to the motor flange while leaving a 40 mm overhead coupling opening. Drilled mount mass rises from 1.776 to 2.474 kg per side.
+
+![Y bearing section](y_end_section.png)
+
+| Quadratic steel model | X µm/kN | Y µm/kN | Z µm/kN | Motor twist µrad/Nm |
+|---|---:|---:|---:|---:|
+| Previous, four mounting patches | 3.48 | 5.04 | 0.85 | 2.25 |
+| Wider pattern only | 1.82 | 4.55 | 1.07 | 1.15 |
+| Deep lugs and rear ribs | 1.18 | 3.48 | 0.83 | 0.96 |
+| Previous, bonded to wall | 6.49 | 2.51 | 0.83 | 0.65 |
+| Deep lugs and ribs, bonded to wall | 5.59 | 2.17 | 0.80 | 0.57 |
+
+The ribbed version includes the Ø38 inner-ring relief. The two earlier trials retain the original Ø34 hole for comparison only. Compare within each fixture. The first three runs hold four 1 mm thick annular contact pads under the drilled housing, with a 6 mm maximum element size. The other runs bond the smooth mount to the complete wall fixed at its bottom joint, with a 21 mm maximum size and local seat refinement. Neither models contact opening, bearing compliance or actual bolt preload. Adding the responses would double count the mount.
+
+Both trial mounts preserve a 1.5 mm annular test strip around the entire bore. The nominal model clears the cover, bearing, coupling, motor, rear carriage and Ø14 drivers. M8 × 25 uses 10 mm grip and 15 mm nominal engagement. Verify actual blind tapping allowance, screw lengths, corner radii, dowels and bearing roundness after tightening.
+
+Extend the local rail pad edge to |X|421. A 5 mm recess behind Y617 gives 5.57 mm below the motor. The existing cable chain at X434 intersects the wider ear at full rear travel. The trial requires a 10 mm shelf extension and chain centre X444, giving 6 mm to the pad. The check bounds the links through the fold. The animation now uses X444. Detail the moving end fastening and verify cable bends, guards and tolerances before fabrication.
+
+### Moving nut carrier
+
+Move the lower forward M10 × 25 from Y242 to Y182, retaining Z377. The other three centres in Y/Z are 242/420, 262/377 and 262/420. Keep the Y231 flange datum and machine the added front material back to Z416 to clear the lower X block. The nominal side drill leaves 8.25 mm to the nearest carriage counterbore. The [wrench sweep](../scripts/sim_y_access_test.js) finds that each housing blocks access to the outer guide screw at Y202. Remove that housing for service. Fit the 32 guide screws first, then the eight side screws, then the nuts. The front side screw head has only a 3 mm conservative clearance at full travel. Check real heads, covers, alignment and stop tolerances.
+
+![Carrier stresses for 1 kN thrust](carrier_stress.png)
+
+| Carrier | 2.5 mm µm/kN | 2 mm µm/kN | Peak cell MPa at 1 kN, 2 mm |
+|---|---:|---:|---:|
+| Previous | 10.39 | 8.90 | 27.29 |
+| Relieved 36 mm face | 9.16 | 7.87 | 26.22 |
+| Wider lower bolt spacing | 4.28 | 3.66 | 14.60 |
+| Both changes | 2.75 | 2.37 | 12.64 |
+
+The CPU voxel test integrates thrust over exposed flange faces and corrects the pressure distribution to remove both spurious moments about the screw centre. It checks resultant, work and residual. Absolute movement still changes with pitch. The matched ratios agree within 0.001. The [coupled calculation](COUPLED.md) uses only the ratio.
+
+For a separate +10 K carrier rise against four fixed patches, with no thrust and steel expansion of 11.5 µm/m/K, the 2 mm model predicts axial motion of −3.97 / −0.62 µm and peak thermal stress of 63 / 97 MPa for previous / revised. A uniformly heated complete machine has different restraints. The local peaks depend on the patch edges and cannot rate the joint. Measure temperatures and check a preloaded contact model before release.
+
+### Reproduce the local studies from the project root
+
+```sh
+python scripts/mill_y_end_check.py
+python scripts/mill_y_support.py --local
+python scripts/mill_y_support.py --local --rib
+python scripts/mill_y_support.py
+python scripts/mill_y_support.py --rib
+python scripts/mill_y_end_plot.py
+python scripts/mill_carrier.py
+node scripts/sim_carrier_voxel.js deep face36 spread spread36
+node scripts/sim_y_access_test.js
+python scripts/mill_carrier_plot.py
+```
+
+The checks generate right-hand study files in `build/y_end_rib.step` and `build/carrier_trial.step`. Copy the resulting `y_end_section.png` and `carrier_stress.png` from `build` to `machines` after reviewing the results.
+
+## Historical wall and cabinet study
+
+The X ±369 layout and clearances below apply to the earlier revision.
+
+> [Mounting details](interfaces.html) · [Whole-machine results](assembly.html) · The stepped nut plates keep X ±369 and Y231 on the back face. Both end housings retain 6 mm nominal axial clearance to the nut assembly at travel limits.
 
 See the [service view](frame.html?show=service&apart=32#magazine), [wall plates](frame.html?show=walls), [carousel sheets](frame.html?show=magazine%20cover), [wall STEP](cad/walls.step) and [cover STEP](cad/magazine.step). Dimensions below are in mm. This is a design study. The STEP files show packaging and bearing lands. Finish machining, M8 tapping, dowelling, sheet allowances and seals still require shop drawings.
 

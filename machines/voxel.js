@@ -60,11 +60,16 @@ const Voxel = (() => {
       lo[2]=-600; hi[2]=170;
       if(local){lo.splice(0,3,240,-150,-300); hi.splice(0,3,390,120,-90);}
     }
-    const [nx,ny,nz]=hi.map((x,j)=>Math.round((x-lo[j])/h)+4);
+    const [nx,ny,nz]=hi.map((x,j)=>Math.round((x-lo[j])/h)+(kind==='carrier'?6:4));
     const plane=nx*ny, size=plane*nz;
     if(!Number.isFinite(size)||size>12000000) throw Error("Missing geometry or grid too large");
     const grid=new Uint8Array(size), id=new Uint32Array(size), masks=new Uint8Array(size);
     const origin=lo.map((v,j)=>(v+hi[j]-([nx,ny,nz][j])*h)/2);
+    // Keep the support plane, flange plane and screw height on the same
+    // grid as the carrier envelope changes. Leave two guard cells per end.
+    if(kind==="carrier") [322,231,378].forEach((v,j)=>{
+      origin[j]=v-Math.round((v-origin[j])/h)*h;
+    });
     if(bed) origin[2]=lo[2]-2*h;
     const X=k=>origin[0]+k%nx*h, Y=k=>origin[1]+(Math.floor(k/nx)%ny)*h, Z=k=>origin[2]+Math.floor(k/plane)*h;
     if(bar) for(let z=2;z<nz-2;z++) for(let y=2;y<ny-2;y++) for(let x=2;x<nx-2;x++) grid[x+nx*y+plane*z]=1;
@@ -169,7 +174,6 @@ const Voxel = (() => {
       if(kind==="carrier"){
         // Clamp only the cheek-side patches around the four side screws.
         fix=close(x,322)&&options.bolts.some(([b,c])=>Math.hypot(y-b,z-c)<=options.radius);
-        load=close(y,231)&&Math.abs(x-373)<=30&&Math.hypot(x-373,z-378)<=40;
       }
       if(kind==="web"){
         // Local stepped web. Clamp rear seam, push at the upper seat.
@@ -202,6 +206,35 @@ const Voxel = (() => {
         const weight=coupon?Array.from({length:4},(_,j)=>(masks[k]>>(j+4))&1).reduce((a,b)=>a+b,0):
           bar?(close(x,0)||close(x,20)?.5:1)*(close(y,0)||close(y,20)?.5:1):1;
         F[4*i+(bar||coupon?2:axis)]=weight;loaded+=weight;
+      }
+    }
+    if(kind==="carrier"){
+      // Integrate on exposed +Y facets of the clipped flange. Keep the
+      // resultant through the screw axis even with asymmetric raster holes.
+      const area=[];
+      let sx=0,sz=0;
+      for(const k of cells){
+        if(!close(Y(k)+h,231)||grid[k+nx])continue;
+        const x=X(k)+h/2-373,z=Z(k)+h/2-378,r=Math.hypot(x,z);
+        if(Math.abs(x)>31||r>40||r<25.2)continue;
+        area.push([k,x,z]);sx+=x;sz+=z;
+      }
+      const mx=sx/area.length,mz=sz/area.length;
+      let xx=0,xz=0,zz=0;
+      for(const [,x,z] of area){
+        xx+=(x-mx)**2;xz+=(x-mx)*(z-mz);zz+=(z-mz)**2;
+      }
+      const det=xx*zz-xz*xz;
+      if(!(det>0))throw Error("Missing carrier contact");
+      const ax=(xz*sz-zz*sx)/det,az=(xz*sx-xx*sz)/det;
+      for(const [k,x,z] of area){
+        const w=(1+ax*(x-mx)+az*(z-mz))/4;
+        if(!(w>0))throw Error("Invalid carrier pressure");
+        for(const a of [2,3,6,7]){
+          const t=4*id[k+corners[a]]+axis;
+          if(!inv[t])throw Error("Flange overlaps fixed patch");
+          F[t]+=w;loaded+=w;
+        }
       }
     }
     if(bed){

@@ -105,10 +105,10 @@ def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("states",nargs="+",choices=["mounted","free","nose","compact"])
+    parser.add_argument("states",nargs="+",choices=["mounted","free","nose","compact","feed"])
     ng.SetNumThreads(4)
     with ng.TaskManager():
         for state in parser.parse_args().states:
-            ms.solve(dict(ms.DESIGN,indexed=state!="free",projecting=state=="nose",
+            ms.solve(dict(ms.DESIGN if state=="feed" else ms.FEED_REFERENCE,indexed=state!="free",projecting=state=="nose",
                           platter_radius=125 if state=="compact" else 170 if state=="nose" else ms.plates.TABLE),size=48,quiet=True,
                      study_support=cut,assembly=export)

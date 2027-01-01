@@ -99,12 +99,20 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </div>
 <section class="wide" id="coupled">
 <h2>Coupled voxel study &middot; 120 mm above the table</h2>
-<p>Five steel regions in the ram, cradle and carriage transfer forces to the entire machine. Compare the offline WebGPU solutions below. The controls here affect this comparison only.</p>
+<p>The current X/Y model includes the new feed drives. Other rows retain the previous geometry for comparison. Five steel regions in the ram, cradle and carriage transfer forces to the entire machine. Compare the offline WebGPU solutions below. The controls here affect this comparison only.</p>
 <div class="scroll"><table><thead><tr><th>Model &middot; X / Y</th><th>Frame N/&micro;m</th><th>+ PSC40 N/&micro;m</th><th>Quadratic + PSC40</th><th>First mode Hz</th><th>Peak response Hz</th></tr></thead><tbody id="coupledRows"></tbody></table></div>
 <p class="muted">Use the independent quadratic column for the 20 N/&micro;m target. The coupled model uses linear tetrahedra outside the hexahedral regions and tends to overestimate stiffness. The steel-only trial is static.</p>
+<details id="y-drive">
+<summary>Y ballscrew revisions &middot; carrier stresses and motor bearing section</summary>
+<p>The Y revision moves a lower M10 screw forward by 60 mm and thickens the relieved flange to 36 mm. Under 1 kN the local model predicts 2.37 &micro;m of motion, down from 8.90 &micro;m. With only the carrier heated by 10 &deg;C, peak stress near the fixed patches rises from 63 to 97 MPa. Check joint slip and preload before adopting it.</p>
+<img loading="lazy" style="display:block;width:100%;max-width:1000px" src="carrier_stress.png" alt="Carrier stress under 1 kN on a shared scale. Peak cell stress falls from 27.3 to 12.6 MPa.">
+<p>The revised motor mount moves all four M8 screws outside the bearing seat and adds two ribs. The local axial movement falls from 5.04 to 3.48 &micro;m per kN. The current X/Y model uses the smaller gain from the bonded wall study. The Y cable chain moves 10 mm outboard.</p>
+<img loading="lazy" style="display:block;width:100%;max-width:1000px" src="y_end_section.png" alt="Section at Y535. Widening the screw spacing from 24 to 76 mm restores the continuous 52 mm bearing seat.">
+<p><a href="Y_SUPPORT.md">Geometry, loads and limits</a> &middot; <a href="COUPLED.md">Machine model and reproduction</a></p>
+</details>
 <div class="split">
 <div>
-<div class="row"><label>Compare against indexed 2 mm<select id="coupledCase"></select></label>
+<div class="row"><label>Compare with previous indexed 2 mm<select id="coupledCase"></select></label>
 <label>Load axis<select id="coupledAxis"><option>X</option><option>Y</option><option>Z</option></select></label>
 <label>Frequency, Hz<input type="number" id="coupledHz" min="0" step="0.1" value="100"></label></div>
 <div class="scroll"><svg id="coupledGraph" viewBox="0 0 740 245" style="width:100%;min-width:470px;cursor:crosshair" role="img" aria-label="Frame compliance versus forcing frequency"></svg></div>
@@ -115,7 +123,7 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 <h2 id="coupledTitle"></h2><p id="coupledSummary"></p>
 <p id="coupledGap"></p>
 <details><summary>Where does the frame move?</summary>
-<p class="muted">Strain energy expressed as equivalent motion per 1 kN load on the indexed 2 mm model. Changing a support redistributes load throughout the structure.</p>
+<p class="muted">Strain energy expressed as equivalent motion per 1 kN load on the current X/Y 2 mm model. Changing a support redistributes load throughout the structure.</p>
 <table><thead><tr><th>Load path</th><th>X &micro;m</th><th>Y &micro;m</th></tr></thead><tbody id="coupledParts"></tbody></table></details><p class="muted" id="coupledAudit"></p>
 <p>Each sweep includes 36 modes and the remaining static compliance. The harmonic curves exclude the shaft spring, tool and fixture. The drive trial changes equivalent support rates only.</p>
 <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/COUPLED.md">Solver, assumptions and verification</a>
@@ -123,11 +131,12 @@ td button{padding:2px 6px;background:none;border:0;text-decoration:underline}.sc
 </section>
 <section class="wide" id="fork-study">
 <h2>Where to stiffen the machine at 120 mm</h2>
-<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.84 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 23.17 / 17.31 µm per kN from the complete load path.</p>
+<p>Indexed A at zero, centred X and Y, 1 kN applied separately in each direction. The current bed contributes only 1.91 / 1.34 µm per kN in X / Y. Reaching 20 N/µm requires removing 23.05 / 13.72 µm per kN from the complete load path.</p>
 <div class="scroll"><table><thead><tr><th>Quadratic static model</th><th>Frame X / Y, N/µm</th><th>With PSC 40, N/µm</th><th>Above 50 µm/kN, X / Y</th></tr></thead>
-<tbody><tr><td>500 mm fork bed, 260 mm face</td><td>16.24 / 17.94</td><td>13.67 / 14.86</td><td>23.17 / 17.31</td></tr>
+<tbody><tr><td>Current X/Y feeds, 260 mm face</td><td>16.27 / 19.18</td><td>13.69 / 15.69</td><td>23.05 / 13.72</td></tr>
+<tr><td>Earlier drives, 260 mm face</td><td>16.24 / 17.94</td><td>13.67 / 14.86</td><td>23.17 / 17.31</td></tr>
 <tr><td>Double X and Y drive, C bearing and Z guide stiffness</td><td>19.69 / 22.23</td><td>16.03 / 17.68</td><td>12.38 / 6.56</td></tr></tbody></table></div>
-<p class="muted">The second row is a sensitivity test. It leaves steel geometry, shaft compliance and the released case unchanged. The plot above always uses the selected assembly.</p>
+<p class="muted">The last row is a sensitivity test on the earlier drives. It leaves steel geometry, shaft compliance and the released case unchanged. The plot above always uses the selected assembly.</p>
 <p>The earlier tiled 2 mm study points to the cradle under X load and the carriage under Y load. Both also load the spindle nose. Compare the <a href="fork_hotspots.csv" download>stress and rotation coordinates</a> with the <a href="https://github.com/agentdavo/tinyOS/blob/main/machines/FORK_RESPONSE.md">component budget and support trials</a>. The local fields inherit displacement at tile boundaries.</p>
 </section>
 <section class="wide"><h2>Spindle and edge-passing harmonics</h2>

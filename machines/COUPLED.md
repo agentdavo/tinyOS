@@ -7,7 +7,7 @@ The 260 mm face is a uniform 30 mm structural disc. The analysis omits the machi
 
 ## How forces cross the mesh boundary
 
-The offline solver uses two spatial levels. The outer level is a 435,228-element linear tetrahedral model of the complete machine including the pre-existing equivalent bearing, joint and guide layers. Five regions of steel are cut out in the analysis geometry before meshing. Each region is filled once by a regular grid of fully integrated, eight-node hexahedra with consistent mass. The production CAD is unchanged. The 4 and 2 mm runs share the same outer mesh.
+The offline solver uses two spatial levels. The outer level is a 435,228-element linear tetrahedral model of the complete machine including the pre-existing equivalent bearing, joint and guide layers. Five regions of steel are cut out in the analysis geometry before meshing. Each region is filled once by a regular grid of fully integrated, eight-node hexahedra with consistent mass. The comparison rows retain the earlier drive geometry. The current X/Y row uses the revised parent mesh. The 4 and 2 mm runs share the same outer mesh.
 
 | Steel region | X limits (mm) | Y limits (mm) | Z limits (mm) |
 |---|---|---|---|
@@ -27,8 +27,10 @@ At each inverse application the host adds Hᵀ times the interior load to the ou
 
 | Case | Frame X / Y (N/µm) | With PSC40 X / Y (N/µm) | First mode (Hz) | Largest frame response X / Y (Hz) |
 |---|---:|---:|---:|---:|
-| Indexed, 4 mm | 19.336 / 20.475 | 15.799 / 16.551 | 69.47 | 137.65 / 99.48 |
-| Indexed, 2 mm | 19.337 / 20.475 | 15.799 / 16.551 | 69.47 | 137.65 / 99.48 |
+| Current X/Y, 2 mm | 19.291 / 22.081 | 15.769 / 17.585 | 72.73 | 139.26 / 103.41 |
+| Earlier indexed, 4 mm | 19.336 / 20.475 | 15.799 / 16.551 | 69.47 | 137.65 / 99.48 |
+| Earlier indexed, 2 mm | 19.337 / 20.475 | 15.799 / 16.551 | 69.47 | 137.65 / 99.48 |
+| Wider Y carrier, 2 mm | 19.559 / 22.042 | 15.947 / 17.560 | 74.02 | 141.51 / 103.55 |
 | Released, 2 mm | 16.661 / 12.218 | 13.966 / 10.703 | 69.34 | 135.79 / 75.82 |
 | Double modulus only in five regions | 19.460 / 20.540 | 15.881 / 16.593 | — | — |
 | Four times C layer stiffness | 21.407 / 22.832 | 17.155 / 18.058 | 69.47 | 73.42 / 637.42 |
@@ -41,9 +43,19 @@ The 36-mode sweeps retain the static residual and use strain-energy-weighted dam
 
 ### Independent static check and design decision
 
-The quadratic reference gives **13.67 / 14.86 N/µm** with the current shaft. The C and drive trial gives a frame result of 18.32 / 21.03 and **15.11 / 16.91 N/µm** including the shaft. Doubling all four support rates gives **16.03 / 17.68 N/µm** including the shaft. Even this last case needs 12.38 / 6.56 µm/kN less motion to reach the target.
+The earlier quadratic reference gives **13.67 / 14.86 N/µm** with the current shaft. The C and drive trial gives a frame result of 18.32 / 21.03 and **15.11 / 16.91 N/µm** including the shaft. Doubling all four support rates gives **16.03 / 17.68 N/µm** including the shaft. Even this last case needs 12.38 / 6.56 µm/kN less motion to reach the target.
 
 Prioritise the C support and Y housing for measured stiffness, then the X drive and spindle support. The shaft alone contributes 11.58 µm/kN on both axes. The five selected patches together contribute only 0.48 / 0.23 µm/kN in the coupled model. Thickening steel at those coordinates is unlikely to close the gap.
+
+### Current X and Y feed drives
+
+The [new feed assembly](FEED.md) gives 13.69 / 15.69 N/µm including the PSC40 in the independent quadratic calculation. The coupled mesh has 435,603 outer elements and 377,865 total active degrees of freedom. The refreshed WebGPU extension residual is below 3 × 10⁻¹¹, the equilibrium residual is 3.81 × 10⁻¹⁰ and the largest modal residual is 4.15 × 10⁻⁹. Minimum frame dynamic stiffness is 1.75 / 2.92 N/µm. The comparison runs below use the previous parent mesh.
+
+### Wider Y nut carrier trial
+
+The [Y drive section](Y_SUPPORT.md) compares two separate changes. Only the **nut carrier** enters this machine calculation. The current X/Y row separately accounts for the change in mount compliance. The independent quadratic model gives 16.45 / 19.14 N/µm for the frame and **13.82 / 15.67 N/µm** with the PSC40 shaft. That leaves 22.37 / 13.83 µm per kN to remove for a 20 N/µm target. The minimum dynamic stiffness of the frame changes from 1.75 to 1.71 N/µm in X and 2.51 to 2.90 in Y. The X resonance needs attention even though the first mode rises.
+
+Two local meshes predict compliance ratios of 0.2660 and 0.2651. Apply the larger ratio to the existing 9.45 µm/kN housing term. Keep the remaining 7.438 µm/kN in series. The equivalent Y rate rises by a factor of 1.697. Both machine solvers use this same assumption, so their agreement on the direction does not validate the joint. They reuse the original mass matrix and omit the 1.06 kg added to the moving pair. Confirm the bolted interface, thermal response and measured drive rate before adoption.
 
 ## Checks and limits
 
@@ -67,12 +79,21 @@ python scripts/mill_coupled.py solve mounted 2 --check
 python scripts/mill_coupled.py solve mounted 2 --trial local
 python scripts/mill_coupled.py solve mounted 2 --trial bearing
 python scripts/mill_coupled.py solve mounted 2 --trial drives
+python scripts/mill_carrier.py
+node scripts/sim_carrier_voxel.js deep face36 spread spread36
+python scripts/mill_coupled.py solve mounted 2 --trial carrier
+python scripts/mill_fork_targets.py carrier
 python scripts/mill_coupled.py solve mounted 2 --trial supports
 python scripts/mill_coupled.py prepare free 2
 node scripts/mill_coupled_gpu.js free 2
 python scripts/mill_coupled.py solve free 2
 python scripts/mill_fork_targets.py quadratic
 python scripts/mill_fork_targets.py drives
+python scripts/mill_coupled_parent.py feed
+python scripts/mill_coupled.py prepare feed 2
+node scripts/mill_coupled_gpu.js feed 2
+python scripts/mill_coupled.py solve feed 2
+python scripts/mill_fork_targets.py feed
 python scripts/mill_coupled_report.py
 node scripts/sim_coupled_test.js
 ```
