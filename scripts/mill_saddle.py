@@ -3,7 +3,8 @@
 import mill_plates as p
 
 
-def bores(pieces, projecting=False):
+def bores(pieces, projecting=False, apart=112):
+    shift = apart - 112
     nine = any(q.name == "X nut boss" for q in pieces)
     rear = 154 if nine else 149
     for item in pieces:
@@ -23,7 +24,7 @@ def bores(pieces, projecting=False):
         if projecting and spacer and lo[2]>590:
             # Integral lug on the inboard end. Cut from oversize stock.
             side = 1 if lo[0]>0 else -1
-            start,end = sorted((12*side,34*side))
+            start,end = sorted((12*side,(34+shift)*side))
             item.solid += p.box(start,154,642,end,178,669)
             lo,hi = item.solid.bounding_box
         def drill(x, z, r, a, b):
@@ -49,7 +50,8 @@ def bores(pieces, projecting=False):
             if spacer or plate:
                 for z0 in (459,633):
                     if spacer:
-                        for x in (52,92,132,172):
+                        for offset in (-60,-20,20,60):
+                            x = apart + offset
                             for dz in (-23.5,23.5):
                                 end = 244 if nine and z0 == 633 else 174
                                 drill(sign*x,z0+dz,4.5,rear-1,end+1)
@@ -58,6 +60,8 @@ def bores(pieces, projecting=False):
                     ties.extend([(152,z0-17),(152,z0+17)])
                     ties.extend([(68,443),(68,475)] if z0==459 else [(22,654) if projecting else (68,658)])
                     for x,z in ties:
+                        if x != 22:
+                            x += shift
                         if plate:
                             seat = 143 if x==22 else 133
                             drill(sign*x,z,4.5,123,rear+1)

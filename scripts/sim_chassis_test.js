@@ -17,7 +17,7 @@ assert.equal(parts.design.ram,26);
 assert.equal(parts.design.front_extent,154);
 assert.equal(parts.design.ram_front,24);
 assert.equal(parts.design.yside,24);
-assert.equal(parts.design.cradle,54);
+assert.equal(parts.design.cradle,60);
 assert.equal(parts.design.flange_extra,6);
 assert.equal(parts.design.back,24);
 const ports=parts.lines.filter(q=>q.part==="ram"&&["Side","Front"].includes(q.name));
@@ -45,6 +45,10 @@ for(const name of ["Lower rail plate","Upper rail plate"]){
   assert.equal(plate.size[0]/2-g.x.ends[1],8);
 }
 assert.equal(g.x.upper-g.x.base,70);
+assert.deepEqual(g.x.blocks, [-118,118]);
+assert.equal(parts.design.apart,g.x.blocks[1]);
+assert.equal(parts.design.floor_land,154);
+assert.ok(Math.abs(g.x.ends[1]-165-g.x.blocks[1]-g.y.size.L/2-6.95)<1e-8);
 assert.equal(parts.design.guide, "SPS20LR");
 const sum = name => parts.lines.filter(p => p.name === name).reduce((s,p) => s + p.n,0);
 assert.equal(parts.design.stock_bed, "pad500");

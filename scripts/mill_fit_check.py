@@ -17,6 +17,8 @@ def check(radius=p.TABLE):
     ct.floor_bores(shop.pieces)
     # A Ø19 counterbore must stay clear of the thicker cheek weld.
     assert 80-ms.DESIGN['yside']-max(abs(y) for x,y in ct.SEATS)-9.5>=4
+    land = ms.DESIGN.get("floor_land", p.ARM_OUT - 1.6 * ms.DESIGN["cradle"])
+    assert land - max(abs(x) for x,y in ct.PEDESTAL) - 2.5 >= 4
     counts = Counter()
     def clear(label, tool, parts):
         counts[label] += 1

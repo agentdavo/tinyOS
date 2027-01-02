@@ -16,6 +16,8 @@ else (()=>{
   const $=id=>document.getElementById("coupled"+id);
   const {rows,shaft}=CoupledStudy;
   const labels={
+    span2:["236 mm X block spacing · 2 mm","60 mm cradle arms and a 400 mm saddle. Same guide rates, spindle and C bearing as the previous Ø52 design."],
+    spanXL2:["236 mm spacing · 900 rpm trial","Only the equivalent C bearing layer changes to the YRTC120-XL rates. This option excludes 3,000 rpm turning. The mass model is unchanged."],
     neck2:["Ø52 spindle and deeper ram · 2 mm","The 216 mm deep ram has 26 mm sides. The C4 interface, guides, flange, X drive and bearing rows stay in place. Compare with the Ø46 shaft and 192 mm ram below."],
     pair2:["Matched X pair and 46 mm boss · 2 mm","The 192 mm ram, C4 spindle and C seat stay the same. The longer screw journal is included. Holding this mesh fixed, the drive change alone saves "+rows.pair2.xComparison.savedUm[0].toFixed(3)+" µm per kN in X. The projected change in Y is less than 0.001 µm per kN."],
     deep2:["Previous deep ram and revised saddle · 2 mm","192 mm ram depth, 106 mm side returns and solid Z backers with tie access ports. The X drive includes the calculated compliance of its 24 mm nut boss. The first three front rows touch, with a 6 mm gap before the fourth."],
@@ -60,7 +62,7 @@ else (()=>{
         tr.insertCell().textContent=value;
     }
   }
-  const {sensitivity,regions}=rows.neck2;
+  const {sensitivity,regions}=rows.span2;
   const local=(lo,hi)=>[0,1].map(i=>regions.slice(lo,hi).reduce((s,r)=>s+r[i],0));
   for(const [name,values] of [
     ["X drive",sensitivity.x],["Y drives",sensitivity.y],["C layer",sensitivity.c],["Z guides",sensitivity.z],
@@ -71,9 +73,9 @@ else (()=>{
     for(const x of values.slice(0,2))row.insertCell().textContent=x.toFixed(3);
   }
   const svg=$("Graph");
-  $("Case").value="neck2";
+  $("Case").value="span2";
   function update(){
-    const key=$("Case").value,r=rows[key],base=rows.pair2,axis=$("Axis").selectedIndex;
+    const key=$("Case").value,r=rows[key],base=rows.neck2,axis=$("Axis").selectedIndex;
     const max=Math.min(base.limit,r.limit);
     $("Hz").max=max;
     const hz=Math.min(max,Math.max(0,+$("Hz").value));
@@ -91,7 +93,7 @@ else (()=>{
       const samples=Array.from({length:2801},(_,j)=>j*max/2800);
       for(const f of row.hz)if(f<=max)samples.push(f);
       const pts=samples.sort((a,b)=>a-b).map(f=>X(f).toFixed(2)+","+Y(coupledFlex(row,axis,f)).toFixed(2));
-      lines+='<polyline fill="none" stroke="'+(row===base&&key!=="lateral2"?"#91a0ad":"#007773")+'" stroke-width="1.9" points="'+pts.join(" ")+'"/>';
+      lines+='<polyline fill="none" stroke="'+(row===base&&key!=="neck2"?"#91a0ad":"#007773")+'" stroke-width="1.9" points="'+pts.join(" ")+'"/>';
     }
     svg.innerHTML='<g fill="#435967" font-size="12">'+lines+'<path stroke="#bf5515" stroke-width="1.4" d="M'+X(hz)+' 15V215"/></g>';
     $("Readout").textContent=hz.toFixed(1)+" Hz · previous indexed "+coupledFlex(base,axis,hz).toFixed(2)+" µm · selected "+
@@ -99,7 +101,7 @@ else (()=>{
     $("Title").textContent=labels[key][0];
     $("Summary").textContent=labels[key][1]+" First three modes at "+r.hz.slice(0,3).map(x=>x.toFixed(2)).join(", ")+" Hz.";
     const k=anchored(r);
-    $("Gap").textContent=k?"Quadratic check with shaft · reduce X / Y motion by "+pair(k.map(x=>1000/x-50))+
+    $("Gap").textContent=k?"Quadratic check with shaft · reduce X / Y motion by "+pair(k.map(x=>Math.max(0,1000/x-50)))+
       " µm per kN to reach 20 N/µm.":"No independent quadratic check for this case.";
     $("Audit").textContent=r.cells.toLocaleString()+" H8 cells · "+r.dofs.toLocaleString()+" active DOFs · static residual "+
       r.residual.toExponential(1)+" · worst modal residual "+r.modalResidual.toExponential(1)+".";

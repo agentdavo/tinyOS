@@ -280,12 +280,12 @@ X and the two of Y are 32 x 5 mm, Z is 20 x 5. Each is held at its motor and flo
 - After the locknut come a coupling without play (30 x 30) and the motor, which carries no push. The shaft of the
   3436J is 31.75 mm long, so its coupling begins 47 mm before the motor's face.
 - **Motor of Z**: Teknic's [CPM-ECHP-2346F-ELNB](https://teknic.com/model-info/CPM-ECHP-2346F-ELNB/?model_voltage=75VDC),
-  NEMA 23: 4.38 Nm at its peak, 2.86 of it still at 3,000 rpm, 0.99 for good. The head with a tool weighs 75 kg,
-  which is 0.59 Nm on the screw at rest, and 1.1 Nm to lift it at 2 m/s². A 3436J would be stronger, but the ram and
+  NEMA 23: 4.38 Nm at its peak, 2.86 of it still at 3,000 rpm, 0.99 continuous in the original design. **Review Z sizing before use.** The [updated head budget](SPAN.md)
+  is about 136 kg before tooling, requiring an estimated 1.18 Nm to lift steadily. A 3436J would be stronger, but the ram and
   its rails rise past the motor up to 1186 mm, 9 mm in front of this one; an 87 mm motor would have to stand
   above that, and the whole machine would be 140 mm higher.
 - **Brake of Z**: mayr [ROBA-stop-M](https://cl.urany.net/assets/img/k_891_v17_en_26_03_2018.pdf) 2/891.011.0, 76 mm across and 39 long, 24 V, 19 W.
-  Its springs hold 2 Nm (1.6 at the least), 2.7 times what the head needs; Teknic's own NEMA 23 brake holds only 0.5. It sits on the
+  Its springs hold 2 Nm (1.6 at the least), requiring a fresh brake and drop assessment with the heavier head. Teknic's own NEMA 23 brake holds only 0.5. It sits on the
   screw, between locknut and coupling, so it also holds if the coupling lets go. It rubs on an inner wall of the
   lantern, which has to be ground. **Switch it on the DC side**: then it closes in 10 ms and the head drops 0.14 mm in the
   simulator when the power goes; on the AC side it takes 100 ms. It needs 0.8 A, so check whether the drive's output

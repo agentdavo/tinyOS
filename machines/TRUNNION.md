@@ -1,5 +1,7 @@
 # A axis with two 6:1 belts
 
+The [60 mm cradle revision](SPAN.md) puts the cradle and C assembly at 82.38 kg and peak gravity torque at 70.18 N·m. Check the finished centre of mass before relying on the 71 N·m allowance.
+
 > [Current mounting details](interfaces.html) · [Whole-machine results](assembly.html) · Current stiffness includes spindle mount pads and Y ear compliance. Earlier numerical tables below use the older bonded housing.
 
 The [260 mm face](FITS.md#fixture-and-scale) tilts on twin inboard motor drives. [Explode the A drive](frame.html?show=trunnion&apart=68#tilt) to see both bearing sets. Read the [bearing, fit and assembly review](FITS.md) and [Z screw access sequence](Z_ACCESS.md) first. Open the [section through both bearing carriers](a_section.svg) to identify the disc, yoke, pulley and bearing envelopes. Use [the assembly](frame.html?show=trunnion) to inspect the parts and [the simulator](sim.html#view=a) to vary cut force, speed and friction. [STEP](cad/trunnion.step) is a packaging model. The assembly is **not released for manufacture or powered motion**.

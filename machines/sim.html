@@ -337,7 +337,7 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
     <p class="note">A twist above assumes both ends share torque equally when indexed. Preview only. No hardware commands.</p>
     <h3>Static stiffness · PSC 40</h3>
     <p class="note">Reinforced cradle and one-piece saddle · 4 SPS20LR blocks · 370 mm Z travel. A at zero, force and reaction at 120 mm, no cutter flex.</p>
-    <script id="aRates" type="application/json">{"released": [13.228379, 10.414463], "clamped": [14.999524, 18.247049]}</script>
+    <script id="aRates" type="application/json">{"released": [13.341011, 10.411319], "clamped": [15.128761, 18.238063]}</script>
     <p id="aStiffness"></p>
       <details>
         <summary>X and Y drives · bearings, preload and expansion</summary>
@@ -386,13 +386,36 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
         </section>
         <p><a href="frame.html?show=xdrive&amp;apart=38">Exploded X drive</a> · <a href="X_DRIVE.md">X checks</a> · <a href="frame.html?show=ydrive">Y motor</a> · <a href="frame.html?show=service">Y carrier</a> · <a href="assembly.html#coupled">Stiffness and resonance</a> · <a href="FEED.md">Design checks</a></p>
       </details>
-    <details>
-      <summary>Spindle and C bearing trials at 120 mm</summary>
+    <details id="bearing-study">
+      <summary>X guides, cradle and bearing trials at 120 mm</summary>
       <!-- nose-results -->
+      <p><a href="frame.html?show=carriage&amp;apart=42">400 mm X saddle</a> · <a href="frame.html?show=cradle&amp;apart=42">60 mm cradle arms</a> · <a href="assembly.html#coupled">Compare response curves</a></p>
+      <p>At full stroke the X blocks retain 6.95 mm of rail. Fit all 24 Z bolts before the X spacers. <a href="Z_ACCESS.md">Assembly order</a></p>
+      <fieldset id="bearingTrial" data-study='{"linear": [21.208936515666842, 25.448273139906718, 43.38445170890714], "quadratic": [18.115926401973237, 22.762631841635468, 39.902677640278924], "packs": [{"side": 91.74779421408724, "along": 361.86604098894327, "side75": 81.63758245946771, "modeHz": 998.6157486057057}, {"side": 101.07731047628626, "along": 157.9698103575339, "side75": 89.76095551591142, "modeHz": 1036.0140908181215}, {"side": 92.21143210045807, "along": 361.86604098894327, "side75": 82.12819442716129, "modeHz": 1006.452698890886}]}' style="min-width:0">
+        <legend>Indexed cut at 120 mm · bearing comparison</legend>
+        <label>Spindle build
+          <select style="max-width:100%" aria-label="Spindle bearing comparison">
+            <option>25° front · B rear (installed model)</option>
+            <option>15° front · B rear (lateral)</option>
+            <option>25° front · C rear (heavy preload)</option>
+          </select>
+        </label>
+        <table style="width:100%;font-variant-numeric:tabular-nums">
+          <thead><tr><th>N/µm</th><th>X</th><th>Y</th><th>Z</th></tr></thead>
+          <tbody><tr><td>Coupled</td><td></td><td></td><td></td></tr>
+          <tr><td>Quadratic</td><td></td><td></td><td></td></tr></tbody>
+        </table>
+        <output aria-live="polite"></output>
+        <p class="note">Static comparison only. The front preload is B in every case. The rear angle stays at 15°. A weaker radial contact changes the lateral prediction. The comparison leaves the machine configuration unchanged.</p>
+      </fieldset>
+      <p>Hardware review required. The estimated 136 kg Z assembly needs 1.18 N·m to lift steadily against a design rating of 0.99 N·m. Recheck the drive and brake.</p>
+      <p>First frame mode 68.73 Hz. Peak X / Y response at 132.88 / 603.67 Hz across the 0–758 Hz sweep. The frequency response excludes shaft and cutter flex.</p>
+      <p>The 900 rpm YRTC120-XL trial gives 18.89 / 22.20 N/µm on the same coupled mesh. Keep the ZKLDF120 for turning. <a href="SPAN.md">Bearing and vibration study</a></p>
       <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
       <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
-        <tbody><tr><td>260 mm current</td><td>15.00 / 18.25</td><td>15.23 / 18.59</td></tr>
+        <tbody><tr><td>260 mm current</td><td>15.13 / 18.24</td><td>15.36 / 18.58</td></tr>
+<tr><td>224 mm X spacing, 54 mm arms</td><td>15.00 / 18.25</td><td>15.23 / 18.59</td></tr>
 <tr><td>260 mm previous shaft and ram</td><td>14.86 / 17.84</td><td>15.08 / 18.17</td></tr>
 <tr><td>260 mm single X support unit</td><td>14.73 / 17.84</td><td>14.95 / 18.17</td></tr>
 <tr><td>260 mm previous saddle</td><td>14.58 / 16.52</td><td>14.79 / 16.79</td></tr>
@@ -406,8 +429,8 @@ body.split #operator { display:grid; place-items:center; min-width:0; min-height
 <tr><td>250 mm + XL</td><td>14.73 / 16.13</td><td>14.97 / 16.42</td></tr>
 <tr><td>340 projecting + XL</td><td>11.45 / 11.43</td><td>11.59 / 11.57</td></tr></tbody>
       </table>
-      <p>Earlier size trials use the original drives. The current row combines a 216 mm deep ram and Ø52 shaft neck with the matched X pair and 46 mm nut boss. The previous Ø46 shaft has the same front bearing spacing. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
-      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 17.12 / 19.97 current, 12.74 / 12.53 projecting (340 mm) and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
+      <p>Earlier size trials use the original drives. The current row uses 236 mm X block spacing, 60 mm cradle arms, a 216 mm deep ram and Ø52 shaft neck with the matched X pair and 46 mm nut boss. The previous Ø46 shaft has the same front bearing spacing. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates 17.23 / 19.92 current, 12.74 / 12.53 projecting (340 mm) and 13.64 / 13.40 projecting with XL and 15.79 / 16.50 with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       <fieldset id="projectionStudy" data-rates='[[91.74779421408724, 49.314105285122004, 30.00656626202015], [90.04041486539857, 47.85130127722576, 28.720535604563892]]'>
         <legend>Spindle shaft only · Ø52 vs Ø46</legend>
         <label for="rigidArm">Rigid projection from C4 face</label>

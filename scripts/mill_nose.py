@@ -75,12 +75,12 @@ def publish():
     shaft = spindle_cases()
     shaft.update(json.loads((web/"bearing_study.json").read_text()))
     rows = []
-    for case,title in [("stock","260 mm current"),("pair","260 mm previous shaft and ram"),("deep","260 mm single X support unit"),("precision","260 mm previous saddle"),("lateral","260 mm previous X and shaft"),("feed","260 mm previous ram"),("previous","260 mm previous drives"),("compact","250 mm"),("legacy","340 mm reference"),
+    for case,title in [("stock","260 mm current"),("neck","224 mm X spacing, 54 mm arms"),("pair","260 mm previous shaft and ram"),("deep","260 mm single X support unit"),("precision","260 mm previous saddle"),("lateral","260 mm previous X and shaft"),("feed","260 mm previous ram"),("previous","260 mm previous drives"),("compact","250 mm"),("legacy","340 mm reference"),
                        ("nose","340 projecting"),("stockxl","340 mm + XL"),("compactxl","250 mm + XL"),
                        ("nosexl","340 projecting + XL")]:
         frame = ref["clamped"]["120"] if case=="stock" else quadratic("feed") if case=="feed" else [16.236,17.944,38.15] if case=="previous" else [16.135,17.821,37.941] if case=="legacy" else quadratic(case)
         def combined(name):
-            if case=="stock":
+            if case in ("stock","neck"):
                 name={"ACE2":"neck","CE2":"neck_radial"}[name]
             if case in ("pair","deep"):
                 name={"ACE2":"toward_face","CE2":"radial_close"}[name]
@@ -93,21 +93,52 @@ def publish():
             return " / ".join(f"{v:.2f}" for v in values[:2])
         rows.append(f"<tr><td>{title}</td><td>{pair(combined('ACE2'))}</td><td>{pair(combined('CE2'))}</td></tr>")
     gpu = []
-    for file in ["neck/current2","nose/current2","nose/yrtc2","compact/current2"]:
+    for file in ["span/current2","nose/current2","nose/yrtc2","compact/current2"]:
         r = json.loads(Path(f"build/coupled/{file}.json").read_text())
-        assert r["pitch"]==2 and r["cells"]==(39120 if file=="neck/current2" else 33072) and r["residual"]<1e-5
+        assert r["pitch"]==2 and r["cells"]==(39120 if file=="span/current2" else 33072) and r["residual"]<1e-5
         assert r["extensionResidual"]<1e-7 and r["returnResidual"]<1e-5
         if file.endswith("current2"):
             assert r["directError"]<1e-6
         gpu.append(pair(r["withShaft"]))
         print(file, gpu[-1],r["residual"],r["hz"][:2])
-    body = """
+    current = json.loads(Path("build/coupled/span/current2.json").read_text())
+    slow = json.loads(Path("build/coupled/span/yrtc2.json").read_text())
+    # Each pack fits the same bearing seats. Only the static spring changes.
+    options = []
+    for key in ("neck","neck_radial","neck_rear_c"):
+        bearing = shaft[key]
+        assert bearing["rows"] == shaft["neck"]["rows"]
+        options.append({k:bearing[k] for k in ("side","along","side75","modeHz")})
+    trial = dict(linear=current["frame"], quadratic=quadratic("span"), packs=options)
+    body = f"""
+      <p><a href="frame.html?show=carriage&amp;apart=42">400 mm X saddle</a> · <a href="frame.html?show=cradle&amp;apart=42">60 mm cradle arms</a> · <a href="assembly.html#coupled">Compare response curves</a></p>
+      <p>At full stroke the X blocks retain 6.95 mm of rail. Fit all 24 Z bolts before the X spacers. <a href="Z_ACCESS.md">Assembly order</a></p>
+      <fieldset id="bearingTrial" data-study='{json.dumps(trial)}' style="min-width:0">
+        <legend>Indexed cut at 120 mm · bearing comparison</legend>
+        <label>Spindle build
+          <select style="max-width:100%" aria-label="Spindle bearing comparison">
+            <option>25° front · B rear (installed model)</option>
+            <option>15° front · B rear (lateral)</option>
+            <option>25° front · C rear (heavy preload)</option>
+          </select>
+        </label>
+        <table style="width:100%;font-variant-numeric:tabular-nums">
+          <thead><tr><th>N/µm</th><th>X</th><th>Y</th><th>Z</th></tr></thead>
+          <tbody><tr><td>Coupled</td><td></td><td></td><td></td></tr>
+          <tr><td>Quadratic</td><td></td><td></td><td></td></tr></tbody>
+        </table>
+        <output aria-live="polite"></output>
+        <p class="note">Static comparison only. The front preload is B in every case. The rear angle stays at 15°. A weaker radial contact changes the lateral prediction. The comparison leaves the machine configuration unchanged.</p>
+      </fieldset>
+      <p>Hardware review required. The estimated 136 kg Z assembly needs 1.18 N·m to lift steadily against a design rating of 0.99 N·m. Recheck the drive and brake.</p>
+      <p>First frame mode {current["hz"][0]:.2f} Hz. Peak X / Y response at {pair(current["peak"])} Hz across the 0–{current["limit"]:.0f} Hz sweep. The frequency response excludes shaft and cutter flex.</p>
+      <p>The 900 rpm YRTC120-XL trial gives {pair(slow["withShaft"])} N/µm on the same coupled mesh. Keep the ZKLDF120 for turning. <a href="SPAN.md">Bearing and vibration study</a></p>
       <p>Estimated X / Y stiffness in N/µm with shaft. A indexed at zero, load and reaction at 120 mm, no cutter flex. Target 20 / 20.</p>
       <table style="width:100%;font-size:12px;font-variant-numeric:tabular-nums">
         <thead><tr><th>Design</th><th>25° ACE</th><th>15° CE</th></tr></thead>
         <tbody>""" + "\n".join(rows) + """</tbody>
       </table>
-      <p>Earlier size trials use the original drives. The current row combines a 216 mm deep ram and Ø52 shaft neck with the matched X pair and 46 mm nut boss. The previous Ø46 shaft has the same front bearing spacing. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
+      <p>Earlier size trials use the original drives. The current row uses 236 mm X block spacing, 60 mm cradle arms, a 216 mm deep ram and Ø52 shaft neck with the matched X pair and 46 mm nut boss. The previous Ø46 shaft has the same front bearing spacing. Columns compare front sets. Both models use a solid 30 mm disc and distributed reaction. Fixture compliance is excluded. Keep the current ram, ZKLDF120 and 25° SKF 71912 ACE/HCP4A. The 15° option sacrifices axial support. XL substitutes a YRTC120-XL limited to 900 rpm.</p>
       <p class="note">The table uses the more compliant quadratic model. The coupled model with five 2 mm voxel regions estimates """+gpu[0]+" current, "+gpu[1]+" projecting (340 mm) and "+gpu[2]+" projecting with XL and "+gpu[3]+""" with the 250 mm platter on the original ram, all with the 25° set. Both methods favour retaining the guide spread.</p>
       """
     samples = [[shaft[key][prop] for prop in ("side","rigid30","rigid60")]

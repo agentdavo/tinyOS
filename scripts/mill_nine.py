@@ -211,22 +211,23 @@ def x_holder(shop, thickness=28, rib=12, dik=False, access=False):
         shop.plate('carriage','Nut gusset',rib,'z',z,[(back,154),(-130,154),(back,231)])
 
 
-def saddle(shop, revised=False, dik=False, access=False):
+def saddle(shop, revised=False, dik=False, access=False, apart=112):
+    width = apart + 82
     for q in shop.pieces[:]:
         if q.part!='carriage':
             continue
         if q.name in ('Holder of the X nut','Spacer of the X block'):
             shop.pieces.remove(q)
         elif q.name=='Main plate':
-            b=box(-194,124,423,194,154,716)+box(-114,124,716,114,154,986)
+            b=box(-width,124,423,width,154,716)+box(-114,124,716,114,154,986)
             q.solid=b-box(-33,123,511,33,134,961)
             q.t=30
             q.note='Mill the central relief from the rear face before drilling the saddle.'
             q.windows=[]
-            q.flat=[(-194,423),(194,423),(194,716),(114,716),(114,986),(-114,986),(-114,716),(-194,716)]
+            q.flat=[(-width,423),(width,423),(width,716),(114,716),(114,986),(-114,986),(-114,716),(-width,716)]
         elif q.name in ('Tie','Tie, upper','Tower rib','Side gusset'):
             q.solid-=box(-200,148,670,200,154,986)
-    for x in (-112,112):
+    for x in (-apart,apart):
         for z,y in X_SEATS:
             shop.milled('carriage','Spacer of the X block','x',x-79.05,x+79.05,
                         [(154,z-36),(y-31,z-36),(y-31,z+36),(154,z+36)],'Fit to X blocks before installing saddle')

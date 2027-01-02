@@ -659,8 +659,8 @@ def carriage(shop, d):
                         [(lo,y),(hi,y),(hi,124),(lo,124)], "ground pair, bolted after stress relief. Finish slot before grinding")
             web = 20 if d.get("ribbed_ram") else 12
             if d.get("solid_backer"):
-                shop.pieces[-1].solid -= rod("y",(s*68,658),12,y-1,125)
-                shop.pieces[-1].note="Continuous ground support. Bore Ø24 at X ±68, Z658 for the upper X tie driver. Bolt after stress relief."
+                shop.pieces[-1].solid -= rod("y",(s*(d["apart"]-44),658),12,y-1,125)
+                shop.pieces[-1].note="Continuous ground support. Bore Ø24 at upper tie centres, Z658 for the upper X tie driver. Bolt after stress relief."
             else:
                 shop.pieces[-1].solid -= box(lo+web, y-1, centers[0]+h+10, hi-web, 125, centers[1]-h-10)
         else:
@@ -837,7 +837,8 @@ def cradle(shop, d):
     up = lambda pts: [(x, z + PIVOT) for x, z in pts]
     dx, dz = X - m, KNEE - low
     l = math.hypot(dx, dz)
-    knee, foot = KNEE + 0.4 * k, m - 0.6 * k
+    # Preserve the machined C pedestal land when bringing the inner arm inboard.
+    knee, foot = KNEE + 0.4 * k, d.get("floor_land", m - 0.6 * k)
     out = [(-X, top), (-X, KNEE), (-m, low), (m, low), (X, KNEE), (X, top)]
     inn = [(X - k, top), (X - k, knee), (foot, low + f), (-foot, low + f), (-X + k, knee), (-X + k, top)]
     if d.get("reinforced"):
@@ -1543,7 +1544,7 @@ def pieces(d, holes=True, joints=False):
             shop.pieces.extend(ties(tie_layout))
         mill_nine.bridge(shop,d)
         carriage(shop,d)
-        mill_nine.saddle(shop,d.get("feed_v2"),d.get("dik"),d.get("access_boss"))
+        mill_nine.saddle(shop,d.get("feed_v2"),d.get("dik"),d.get("access_boss"),d["apart"])
     else:
         bridge(shop, d)
         carriage(shop, d)
@@ -1567,7 +1568,7 @@ def pieces(d, holes=True, joints=False):
         from mill_c_table import floor_bores
         floor_bores(shop.pieces)
         import mill_saddle
-        mill_saddle.bores(shop.pieces, d.get("projecting",False))
+        mill_saddle.bores(shop.pieces, d.get("projecting",False),d["apart"])
     if joints:
         import mill_joints
         active = [q for q in shop.pieces if q.part!='base'] if stock=='pad500' else shop.pieces

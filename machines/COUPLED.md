@@ -7,6 +7,10 @@ The 260 mm face is a uniform 30 mm structural disc. The analysis omits the machi
 
 ## Indexed cutting at 120 mm
 
+The [236 mm X spacing and 60 mm cradle arms](SPAN.md) give **17.23 / 19.92 N/µm** with the shaft in the coupled model and **15.13 / 18.24 N/µm** in the independent quadratic calculation. Both show a small X gain. The peak frame response falls by 2.9% in X and 7.2% in Y. Use the quadratic values for planning.
+
+### Previous shaft and ram
+
 The [Ø52 spindle and 216 mm ram](NECK.md) reach **17.12 / 19.97 N/µm** with shaft in the coupled model and **15.00 / 18.25 N/µm** in the quadratic calculation. The latter requires another 16.67 / 4.80 µm/kN reduction. The 39,120 brick cells resolve five inserts. The shaft is a separate bearing and beam model. The first coupled frame mode drops from 70.48 to 68.75 Hz.
 
 ### Previous X support
@@ -152,6 +156,13 @@ node scripts/mill_coupled_gpu.js neck 2
 python scripts/mill_coupled.py solve neck 2 --check
 python scripts/mill_fork_targets.py neck
 python scripts/mill_fork_targets.py neck_free
+python scripts/mill_coupled_parent.py span
+python scripts/mill_coupled.py prepare span 2
+node scripts/mill_coupled_gpu.js span 2
+python scripts/mill_coupled.py solve span 2 --check
+python scripts/mill_coupled.py solve span 2 --trial yrtc
+python scripts/mill_fork_targets.py span
+python scripts/mill_fork_targets.py span_free
 python scripts/mill_coupled_report.py
 python scripts/mill_ram_trial.py
 node scripts/sim_voxel_gpu_test.js --ram

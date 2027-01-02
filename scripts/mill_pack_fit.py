@@ -13,10 +13,10 @@ from mill_pack import SELECTED
 WEB=Path(__file__).resolve().parents[1]/"machines"
 
 
-def stack():
-    data=json.loads((WEB/"bearing_study.json").read_text())[SELECTED]
+def stack(case=SELECTED):
+    data=json.loads((WEB/"bearing_study.json").read_text())[case]
     rows=data["rows"]
-    assert data["front"]=="ACE-B" and data["rear"]=="CE-B"
+    assert data["front"] in ("ACE-B","CE-B") and data["rear"] in ("CE-B","CE-C")
     parts=p.Shop()
     z=old.FACE
     def add(name,bore,od,start,end,note,kind="turned"):
@@ -43,6 +43,10 @@ def stack():
         di,od,w=(60,85,13) if front else (40,62,12)
         typ="SKF 71912 ACE/HCP4A" if front else "SKF 71908 CE/HCP4A"
         note="Matched QBC, B, 25 degrees. Confirm H1 direct oil feed, grooves and drains." if front else "Matched DB, B, 15 degrees, floating outer seat, oil-air"
+        if front and data["front"]=="CE-B":
+            typ, note = "SKF 71912 CE/HCP4A", "Matched QBC, B, 15 degrees. Verify axial duty."
+        elif not front and data["rear"]=="CE-C":
+            note = "Matched DB, C, 15 degrees. Verify hot preload."
         add(typ,di,od,c-w/2,c+w/2,note,"bought")
         if i in (3,5):
             continue
@@ -81,12 +85,12 @@ def stack():
     return parts.pieces
 
 
-def check():
+def check(case=SELECTED):
     import mill_structure as ms
-    pieces=stack()
+    pieces=stack(case)
     # Nominal lock keepout from spindle/front_cad.shell. The bearing
     # shoulder must survive the lock cavity in the detailed housing.
-    rows=json.loads((WEB/"bearing_study.json").read_text())[SELECTED]["rows"]
+    rows=json.loads((WEB/"bearing_study.json").read_text())[case]["rows"]
     assert rows[0]-6.5-45.4>=3-1e-6 and abs(rows[3]+6.5-106.4)<1e-6
     assert sum("bearing spacer" in q.name for q in pieces)==4
     face=old.FACE+rows[0]-6.5
@@ -105,11 +109,13 @@ def check():
     for q in pieces:
         assert (q.solid*shell).mass<.001 and (q.solid*nose).mass<.001,q.name
     # 2 mm allowance on the rear outer seat versus uniform shaft growth.
-    drift=(299-77.4)*11.5e-6*30
+    drift=(sum(rows[4:])/2-sum(rows[:4])/4)*11.5e-6*30
     assert drift<2
     print(len(pieces),"envelopes clear. 30 K axial growth screen",drift)
-    Compound([q.solid for q in pieces]).WriteStep(str(WEB/"cad"/"spindle_pack.step"))
+    if case == SELECTED:
+        Compound([q.solid for q in pieces]).WriteStep(str(WEB/"cad"/"spindle_pack.step"))
 
 
 if __name__=="__main__":
-    check()
+    for case in (SELECTED,"neck_radial","neck_rear_c"):
+        check(case)

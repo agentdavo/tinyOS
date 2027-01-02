@@ -17,6 +17,20 @@ assert.ok(control.savedUm[0]>.5 && Math.abs(control.savedUm[1])<.01);
 assert.ok(paired.withShaft[0]>rows.deep2.withShaft[0]);
 assert.ok(paired.quadratic[0]>rows.deep2.quadratic[0]);
 const neck=rows.neck2;
+const span=rows.span2, xl=rows.spanXL2;
+assert.equal(span.state,"span");
+assert.equal(xl.case,"yrtc");
+assert.deepEqual(span.shaft,neck.shaft);
+assert.deepEqual(xl.ports,span.ports);
+assert.equal(span.cells,39120);
+assert.ok(span.directError<1e-6);
+assert.ok(span.quadratic[0]>neck.quadratic[0]);
+assert.ok(span.withShaft[0]>neck.withShaft[0]);
+for (const i of [0,1]) {
+  assert.ok(span.dynamic[i]>neck.dynamic[i]);
+  assert.ok(xl.frame[i]>span.frame[i]);
+  assert.ok(span.withShaft[i]>.995*neck.withShaft[i]);
+}
 assert.deepEqual(neck.shaft,shaft);
 assert.equal(neck.state,"neck");
 assert.equal(neck.ports.length,5);

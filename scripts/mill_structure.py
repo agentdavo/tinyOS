@@ -102,7 +102,8 @@ PRECISION = dict(LATERAL, dik=True, x_boss_um=.396, outer_bar=26.)
 # Keep the X tie and Z guide datums. Run the side returns past both X rows.
 DEEP = dict(PRECISION, x_boss_um=.597, front_extent=130., flange=106., solid_backer=True, access_boss=True)
 PAIR = dict(DEEP, access_boss="pair", x_boss_um=.313)
-DESIGN = dict(PAIR, neck=True, front_extent=154., ram=26.)
+NECK = dict(PAIR, neck=True, front_extent=154., ram=26.)
+DESIGN = dict(NECK, apart=118., cradle=60., floor_land=154.)
 
 
 def x_path(d, travel=0):
@@ -935,7 +936,7 @@ def main():
             import mill_c_table as ct
             ct.floor_bores(list_)
             import mill_saddle
-            mill_saddle.bores(list_)
+            mill_saddle.bores(list_, apart=d["apart"])
             stage=ct.parts()
             Compound([i.solid for i in stage]).WriteStep(os.path.join(q.step, "cstage.step"))
             next(i.solid for i in stage if i.name=="Platen, C").WriteStep(
@@ -954,8 +955,8 @@ def main():
                 else:
                     import mill_nine
                     plates.carriage(tool,d)
-                    mill_nine.saddle(tool,True,d.get("dik"),d.get("access_boss"))
-                    mill_saddle.bores(tool.pieces)
+                    mill_nine.saddle(tool,True,d.get("dik"),d.get("access_boss"),d["apart"])
+                    mill_saddle.bores(tool.pieces, apart=d["apart"])
                 Compound([q.solid for q in tool.pieces if q.part==name]).WriteStep(os.path.join(q.step,name+".step"))
                 continue
             if d.get("nine") and name=="bridge":

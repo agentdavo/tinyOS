@@ -416,6 +416,8 @@
     }
     const pack = Parts.pack;
     fact("Saddle restraint", "106 mm cheeks · solid Z backers with Ø24 access ports");
+    fact("X guides", "Four SPS25LR · 236 mm centres · 6.95 mm end margin at ±165 mm");
+    fact("Cradle", "60 mm arms · 24 mm cheeks · 4.5 mm nominal weld clearance");
     fact("Ram and shaft", "164 × 216 mm box · 26 mm sides · Ø52 neck · 0.30 mm nominal radial seal gap");
     fact("Spindle mounting", "12 × M8 · 19 mm engagement · 1.34 mm minimum driver clearance");
     fact("C4 gauge face", `${f1(pack.side)} N/µm sideways, ${f1(pack.along)} N/µm axial`);

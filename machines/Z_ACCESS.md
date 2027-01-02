@@ -10,12 +10,12 @@ Dimensions in mm at the model origin. The Z blocks sit at X ±64, Z573 and Z861,
 |---|---|---|---|---|
 | Two lower Z blocks | X ±44, ±84 at Z528, 573, 618 | 12 × M6×50 | Y132 | 8 of 10 |
 | Two upper Z blocks | X ±44, ±84 at Z816, 861, 906 | 12 × M6×60 | Y142 | 8 of 10 |
-| Four X blocks to spacers | X ±52, ±92, ±132, ±172 at Z459 and 633 ±23.5 | 32 × M8×20 | Y163 lower, Y233 upper | 9 of 10.5 |
+| Four X blocks to spacers | X ±58, ±98, ±138, ±178 at Z459 and 633 ±23.5 | 32 × M8×20 | Y163 lower, Y233 upper | 9 of 10.5 |
 | Saddle to spacers | Pattern below | 30 × M8×35 | Y133 | 14 |
 
 - Drill Z clearance Ø6.6 through both parts. Counterbore Ø12 from +Y to the specified **absolute** seat. Use the machined datum even inside the X-drive relief. The lower seats retain 8 mm of saddle material before the backer. Nominal Ø10 × 6 heads finish at Y138 or Y148.
 - The outer tower ribs now centre on X ±64. Each upper counterbore has 6.5 mm to a rib face. A 4 mm weld toe would leave 2.5 mm. At the cheeks, skim each backer by 0.5 mm and relieve the rear outer corner 6 × 6. Check actual weld profiles and flatness after stress relief. Use a 5 mm hex extension with the wrench body behind Y270. Check the chosen tool and screw grade, joint preload, bearing-face stress, shear restraint and torque with the supplier.
-- X screws enter from −Y through Ø9 holes with Ø15 counterbores, 9 deep below and 79 deep above. Spacer-to-block screws leave 1 mm under the saddle. For the saddle ties use X ±128 and ±178 at each centre Z459 and Z633 ±10, plus X ±152 at both centres ±17. Add X ±68 at Z443, 475 and 658. The spacer has Ø6.8 tap drills 19 deep. Validate usable M8 thread depth. Minimum nominal web from tap major diameter to adjacent block counterbore is 2.58 mm. Verify local stress and the asymmetric attachment under reversing loads.
+- X screws enter from −Y through Ø9 holes with Ø15 counterbores, 9 deep below and 79 deep above. Spacer-to-block screws leave 1 mm under the saddle. For the saddle ties use X ±134 and ±184 at each centre Z459 and Z633 ±10, plus X ±158 at both centres ±17. Add X ±74 at Z443, 475 and 658. The spacer has Ø6.8 tap drills 19 deep. Validate usable M8 thread depth. Minimum nominal web from tap major diameter to adjacent block counterbore is 2.58 mm. Verify local stress and the asymmetric attachment under reversing loads.
 
 ## Assembly constraints
 

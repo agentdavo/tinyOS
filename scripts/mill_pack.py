@@ -12,7 +12,7 @@ import numpy as np
 FRONT = {"ACE-B": (25,173,36000,.53), "ACE-C": (25,228,36000,.32),
          "CE-B": (15,73,40000,.53)}
 REAR = {"ACE-A": (25,78,52000,.80), "ACE-B": (25,117,52000,.65),
-        "CE-B": (15,49,58000,.65)}
+        "CE-B": (15,49,58000,.65), "CE-C": (15,67,58000,.40)}
 
 
 SELECTED="neck"
@@ -20,7 +20,7 @@ SELECTED="neck"
 
 def shaft_rate(case="neck"):
     rows=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())
-    row=rows[{"neck":SELECTED,"pair":"toward_face","deep":"toward_face","precision":"spread"}.get(case,"baseline")]
+    row=rows[{"span":SELECTED,"neck":SELECTED,"pair":"toward_face","deep":"toward_face","precision":"spread"}.get(case,"baseline")]
     return {k:row[k] for k in ("side","along")}
 
 
@@ -55,13 +55,14 @@ def study():
                 ("tie_groove","ACE-B","CE-B",[1,4,1]),
                 ("compact","ACE-B","CE-B",[1,1,1]),
                 ("neck_radial","CE-B","CE-B",[0,0,6]),
+                ("neck_rear_c","ACE-B","CE-C",[0,0,6]),
                 ("radial_close","CE-B","CE-B",[0,0,6]),
                 ("radial","CE-B","CE-B",[2,2,2]),
                 ("heavy","ACE-C","CE-B",[2,2,2])]:
             # Bounds only. A larger nose needs a new arm sweep. A smaller bore
             # fouls the C4 cage. Check the alternative tie groove in c4_cad.
             shaft=lock.beam.new=sections[:]
-            if tag in ("neck","neck54","neck_radial"):
+            if tag in ("neck","neck54","neck_radial","neck_rear_c"):
                 shaft[0]=(24,54 if tag=="neck54" else 52,28)
             if tag in ("large_nose","neck50"):
                 shaft[0]=(24,50,28)
@@ -114,5 +115,8 @@ if __name__=="__main__":
     np.testing.assert_allclose(selected["rows"][:4],[54.9,67.9,80.9,99.9])
     assert selected["side"]>rows["baseline"]["side"] and selected["along"]>=rows["baseline"]["along"]
     assert rows["heavy"]["oilAir"]<15000<selected["oilAir"]
+    for tag in ("neck_rear_c","neck_radial"):
+        assert rows[tag]["rows"]==selected["rows"] and rows[tag]["oilAir"]>=15000
+        assert rows[tag]["side"]>selected["side"]
     assert selected["tailSpacer"]==0 and selected["rows"][-2:]==[292,306]
     Path("machines/bearing_study.json").write_text(json.dumps(rows,indent=2)+"\n")

@@ -42,9 +42,9 @@ def check(projecting=False):
     shop = p.Shop(joints=True)
     p.carriage(shop, d)
     import mill_nine
-    mill_nine.saddle(shop,d.get("feed_v2"),d.get("dik"),d.get("access_boss"))
+    mill_nine.saddle(shop,d.get("feed_v2"),d.get("dik"),d.get("access_boss"),d["apart"])
     parts = shop.pieces
-    mill_saddle.bores(parts,projecting)
+    mill_saddle.bores(parts,projecting,d["apart"])
     j.join(parts, p.seats(d), locating=d["locating"])
     plate, = [q for q in parts if q.name == "Main plate"]
     spacers = [q for q in parts if q.name == "Spacer of the X block"]
@@ -97,6 +97,8 @@ def check(projecting=False):
         pattern = [(x, zc+h) for x, dz in ((128,10), (152,17), (178,10)) for h in (-dz,dz)]
         pattern += [(68,443), (68,475)] if zc == 459 else [(22,654) if projecting else (68,658)]
         for x, z in pattern:
+            if x != 22:
+                x += d["apart"]-112
             at = (x if xc > 0 else -x, z)
             ties.append(at)
             land = 143 if x==22 else 133

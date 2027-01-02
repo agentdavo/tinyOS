@@ -53,7 +53,9 @@ def guides():
     assert centres[0]-b['L']/2-lo-Z[1]>=5 and hi+Z[0]-centres[1]-b['L']/2>=5
     assert top+Z[1]<p.cabin(d)['top']-2 and d['ramw']+X[1]<p.WALL
     assert centres[1]-centres[0]>b['L'] and x+b['W1']/2<=d['ramw']
-    assert 380-X[1]-d['apart']-p.LY['L']/2>0
+    margin = 380 - max(map(abs,X)) - d['apart'] - p.LY['L']/2
+    assert margin >= 5, margin
+    print(f"X block end margin {margin:.2f} mm, travel {X}")
     assert p.Y_BLOCKS[0]+Y[0]-p.LY['L']/2>=p.Y_ENDS[0]
     assert p.Y_BLOCKS[1]+Y[1]+p.LY['L']/2<=p.Y_ENDS[1]
     rails,blocks,holes=[],[],[]
@@ -130,7 +132,17 @@ def check_nine(refs):
         plate=next(q for q in bridge if q.name==('Upper' if h>546 else 'Lower')+' rail plate')
         land=box(-380,seat,h-17.5,380,seat+1,h+17.5)
         assert abs((plate.solid*land).mass-760*35)<.01
+        # Full swept block and spacer prisms against the bridge. The rail
+        # itself is a bought part and fits inside the carriage raceways.
+        for name,half,front,rear in (
+                ("block",p.LY["L"]/2,seat-p.LY["M"],seat-p.LY["H3"]),
+                ("spacer",p.LY["L1"]/2,154,seat-p.LY["M"])):
+            span = d["apart"]+half
+            check(f"X {name} Z{h} full stroke",
+                  [box(X[0]-span,front,h-36,X[1]+span,rear,h+36)],bridge)
     assert len([q for q in bridge if q.name in ('Rib','End') and q.holes==[(366,552,30)]])==10
+    check("Wider X saddle full stroke",[box(X[0]-d["apart"]-82,124,423,
+                                            X[1]+d["apart"]+82,154,716)],bridge)
     print('PASS stepped rail lands and ten Ø60 apertures')
     holder=next(q.solid for q in ram if q.name=='Holder of the Z nut')
     check('Z carrier seated on back',[holder],ram+carriage+refs,('Holder of the Z nut',))
