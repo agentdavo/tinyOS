@@ -24,7 +24,8 @@ def review():
     flange=item("Front housing")
     lantern=item("Lantern")
     head=item("Readhead of the encoder")
-    nose=item("Nose housing lip")+item("Nose housing envelope")
+    nose=(item("Nose housing lip")+item("Nose housing envelope")+item("Lock shoe envelope"))
+    seal=item("Purge labyrinth")+item("Labyrinth shoulder")
     switch=next(q.solid for q in s.pieces(extra) if q.name=="Switch of the lock")
     fasteners=[q.solid for q in pieces if q.name.startswith("Screw M8")]
     assert len(fasteners)==len(bolt)==12
@@ -59,7 +60,7 @@ def review():
         tools.append(cylinder(xy,8,60,148))
     assert (flange*lower).mass<1e-4
     for i,(tool,bolt_solid) in enumerate(zip(tools,fasteners)):
-        for q in [flange,lower,nose,switch]+fasteners[:i]+fasteners[i+1:]:
+        for q in [flange,lower,nose,seal,switch]+fasteners[:i]+fasteners[i+1:]:
             assert (q*bolt_solid).mass<1e-4 and (q*tool).mass<1e-4
     installed=lower+upper
     assert len(installed.solids)==1
@@ -72,7 +73,7 @@ def review():
                   lever=face-120,head_to_slot=2,lantern_to_pocket=2,
                   rear_remaining=62-54,thread_depth=19)
     dest=B/"spindle_mount.step"
-    package=Compound([upper,lower,flange,nose,lantern,head]+fasteners)
+    package=Compound([upper,lower,flange,nose,seal,lantern,head]+fasteners)
     package.WriteStep(str(dest))
     assert len(OCCGeometry(str(dest)).shape.solids)==len(package.solids)
     (B/"spindle_mount.json").write_text(json.dumps(result,indent=2))

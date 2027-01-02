@@ -13,7 +13,8 @@ for (const plate of parts.lines.filter(q => q.kind === "plate")) {
   dims.stock.forEach((x,i) => assert.ok(x % 2 === 0 && x >= dims.finish[i] && x - dims.finish[i] < 2));
   assert.match(stock.dxf(plate, parts.design), /CUT\r\n/);
 }
-assert.equal(parts.design.ram,24);
+assert.equal(parts.design.ram,26);
+assert.equal(parts.design.front_extent,154);
 assert.equal(parts.design.ram_front,24);
 assert.equal(parts.design.yside,24);
 assert.equal(parts.design.cradle,54);
@@ -105,7 +106,21 @@ assert.equal(g.x.nut-61-165-g.screws.x[2],8);
 assert.equal(97-(g.x.nut+12+165),14);
 assert.ok(parts.lines.some(q=>q.name==="Fixed bearing of the screw, X" && q.stock.includes("2RS-2AP")));
 assert.ok(parts.lines.some(q=>q.name==="Locknut, X" && q.stock.includes("ZMA20/38")));
-assert.equal(g.z.front,-130);
+assert.equal(g.z.front,-parts.design.front_extent);
+assert.deepEqual(parts.pack, require("../machines/bearing_study.json").neck);
+const setter=require("../machines/sim_tools.js").SETTER;
+const pod=fs.readFileSync("hal/wasm/toolpods.tsv","utf8").split(/\r?\n/).find(r=>r.startsWith("setter\t"));
+assert.ok(pod.includes("\ty="+setter.y+"\tz="+setter.z+"\t"));
+for(const name of ["Setter adapter","Setter optical head"])
+  assert.equal(parts.lines.find(p=>p.name===name).n,2);
+// Signed normal clearance to the sloping front at the worst travel corner.
+// Allow 6 mm for front hardware and 2 mm for the skin. The lamp is lower.
+const room=require("../machines/sim_frame.js").room;
+const [zc,yc]=room.chamfer,dy=yc-room.front,dz=room.top-zc;
+const high=g.z.ends[1]+4+326, front=-200+g.z.front-6;
+const roofGap=((front-room.front)*dz-(high-zc)*dy)/Math.hypot(dy,dz)-2;
+assert.ok(roofGap>=10 && high+10<=room.top-2);
+console.log("Front slope allowance",roofGap.toFixed(2),"mm");
 assert.equal(g.z.width,164);
 assert.equal(parts.design.flange,106);
 assert.ok(parts.design.solid_backer);

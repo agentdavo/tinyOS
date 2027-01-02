@@ -16,13 +16,14 @@ def gauge(bound=False,B=9.,G=10.,R=1.,L=17.5,h=.4):
     return blank4()-hole-drill((0,-16,11.5),(0,16,11.5),2.3)
 @cache
 def shaft4(rig=False):
-    a=[(10,0),(22.65,0),(23,.35),(23,23.75),(23.25,24)]
+    r=23 if rig else 26
+    a=[(10,0),(r-.35,0),(r,.35),(r,23.75),(r+.25,24)]
     a+=([(33,24),(33,28),(16,28)] if rig else
         [(37.8,24),(38,24.2),(38,30.1),(33,30.1),(33,p.seat),(30,p.seat),(30,p.end),
          (28,p.end),(28,p.end+10),(22,p.end+10),(22,180),(16,180),(16,144),(17,144),(17,141),(16,141)])
     a.extend([(16,24.25),(10,24.25)])
     s=ring(a)-cyl(15.5,-1,1.1)-lobe4(.85,23.5,.035)-cyl(15,23.4,24.26)
-    s=s-drill((0,11.52,22.4),(0,24,22.4),1.1)
+    s=s-drill((0,11.52,22.4),(0,r+1,22.4),1.1)
     return s if rig else s-teeth_cut(False)
 @cache
 def cam4():
@@ -46,6 +47,7 @@ def guide4():
 def hardware(on):
     parts=fc.assembly('locked' if on else 'milling')
     for key,label,col,k,q in parts[next(i for i,x in enumerate(parts) if x[0]=='shoe'):]:
+        if key=='shoe':q=shift(fc.shoe(27),0 if on else -p.travel)
         if key=='front_housing':q=q-cyl(56.80,35,45.4)
         if key=='tooth_piston':q=q-array(cyl(2.05,28,36,44),6)
         if key=='pressure_cup':q=q-array(Box((55.36,-2.02,36.9),(58,2.02,42.2)),2)
@@ -67,7 +69,7 @@ def assembly4(state):
             parts.append((name,label,c,k,part))
     env='estimate envelope, selection open'
     add('dummy_head' if rig else 'shaft40',shaft4(rig),'shaft')
-    add('index_key',drill((0,11.52,22.4),(0,22.8,22.4),1.1),'steel')
+    add('index_key',drill((0,11.52,22.4),(0,22.8 if rig else 25.8,22.4),1.1),'steel')
     if state!='empty':add('PSC40_gauge',shift(gauge(),-.65 if travel else 0),'tool','standard inputs, receiver fit open')
     add('jaw_blank',shift(jaw().Rotate(pivot4,swing),offset),'jaw','estimate before crown grind',6)
     add('heel',shift(slider(),offset),'steel','estimate',6)
@@ -98,9 +100,9 @@ def assembly4(state):
         add('release_cylinder',cyl(34,229,258),'piston',env)
         add('thrust_pad',cyl(8,220,229),'steel')
     else:
-        seal=ring([(23.3,1),(31,1),(31,17),(34,17),(34,19.25),(23.3,19.25),
-                   (23.3,13),(25,13),(25,10),(23.3,10),(23.3,7),(25,7),(25,4),(23.3,4)])
-        seal=seal-drill((24,0,11.5),(32,0,11.5),.8)-drill((0,-33,5.5),(0,-24,5.5),1.25)
+        seal=ring([(26.3,1),(31,1),(31,17),(34,17),(34,19.25),(26.3,19.25),
+                   (26.3,13),(28,13),(28,10),(26.3,10),(26.3,7),(28,7),(28,4),(26.3,4)])
+        seal=seal-drill((27,0,11.5),(32,0,11.5),.8)-drill((0,-33,5.5),(0,-27,5.5),1.25)
         add('purge_labyrinth',shift(seal,0 if state=='locked' else -p.travel),'housing')
         parts+=outer(state=='locked')
     return parts

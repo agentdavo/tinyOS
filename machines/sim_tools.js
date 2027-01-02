@@ -237,7 +237,7 @@ const SimTools = (() => {
   // everything the tilting table reaches, and so low that the head never comes down to it:
   // only a tool can break it, and only behind the work. Housings 30 x 30 after the NC4+
   // Blue sheet; the depth is an estimate.
-  const SETTER = { x: 0, y: 208, z: 94, unit: 30, proud: 8 };
+  const SETTER = { x: 0, y: 216, z: 70, unit: 30, proud: 32 };
 
   /** What can run into the work, as cylinders along the axis from the tip: r, from,
    *  to. The one with `cuts` is the cutter; a turning head has none. */

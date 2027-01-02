@@ -100,6 +100,8 @@ for (const [radius,square,helical,short] of [[125,21,1603,1132],[130,19,1103,110
   assert.equal(Math.floor(100*gap(116)),helical);
   assert.equal(Math.floor(100*gap(100)),short);
   // The encoder projects further behind the face than a solid 30 mm disc.
-  // At A -90 the shaft starts at Y122. The ring ends at Y71, the disc at Y55.
-  assert(Math.abs(Hob.platterGaps(-90,145,0,0,radius).shaft-51)<1e-6);
+  // At A -90 the shaft starts at Y119. The ring ends at Y71, the disc at Y55.
+  const end=Hob.platterGaps(-90,145,0,0,radius);
+  assert(Math.abs(end.shaft-48)<1e-6);
+  assert(Math.abs(end.seal-40)<1e-6);
 }

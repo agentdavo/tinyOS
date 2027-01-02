@@ -15,7 +15,7 @@ const SimHob=((Gear,frame)=>{
     const end=lift===projection.lift?bottom+projection.rail:g.ends[1]+lift;
     // Retain a 115 mm collar envelope around the 104 mm cylindrical housing.
     return {rail:[g.base,g.base+16,bottom,end], ram:[g.front,g.base,seat,end+4],
-      flange:[-82,62,148+lift,seat],nose:[-57.5,57.5,143.8,seat],shaft:[-23,23,120,144]};
+      flange:[-82,62,148+lift,seat],nose:[-57.5,57.5,139.25,seat],shaft:[-26,26,120,144],seal:[-34,34,120.75,139.25]};
   }
   function platterGaps(a,y,z,spread=0,radius=frame.tilt.table,lift=0){
     const s=Math.sin(-a*rad), c=Math.cos(-a*rad), pivot=25;

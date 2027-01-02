@@ -158,7 +158,10 @@ for (let x = -165; x <= 165; x += 15) { pose(x, 0, 200, 0, 0); check("X", "Y", `
 for (const z of [-44, -20, 0, 50, 100, 150, 200, 250, 300, 326]) { pose(0, 0, z, 0, 0); check("Z", "X", `Z${z}`); }
 // At the laser: the spindle on both sides of the beam, with the shortest and the longest
 // tool. Its noses in the walls belong to the base.
-for (const dy of [-35, 0, 35]) for (const drop of [0, -5]) {
+// Include every 1 mm increment to the actual Y stop, including the
+// measuring centre. Large tools use the controller's one-sided cycle.
+const yMax=240;
+for (let dy=-35; dy<=yMax-SETTER.y; ++dy) for (const drop of [0, -5]) {
   pose(SETTER.x, SETTER.y + dy, SETTER.z + drop, 0, 0);
   for (const l of ["Z", "X", "Y"]) for (const k of ["base", "A", "C"]) check(l, k, `tool setter Y${dy} Z${drop}`);
 }
@@ -172,9 +175,12 @@ for (const gauge of [70, 160]) {
   let sweep = 0;
   for (let i = 0; i < cradle.length; i += 3) sweep = Math.max(sweep, Math.hypot(cradle[i + 1] / 100, cradle[i + 2] / 100 - 25));
   if (away < sweep + 3) { console.log(`the cradle swings ${sweep.toFixed(0)} mm out, the beam is ${away.toFixed(0)} mm from the tilting axis`); process.exitCode = 1; }
+  state.tool_held = 0;
   pose(0, SETTER.y, -44, 0, 0);
+  collect(); // exclude only the tool, which is meant to break the beam
   let low = 1e9;
-  for (const m of parts.Z) low = Math.min(low, new THREE.Box3().setFromObject(m).min.z);
+  for (const m of [...parts.Z, ...parts.spindle]) low = Math.min(low, new THREE.Box3().setFromObject(m).min.z);
+  console.log("Beam to empty head",low-SETTER.z,"mm, to cradle sweep",away-sweep,"mm");
   if (low < SETTER.z + 5) { console.log(`the head comes down to ${low.toFixed(0)} mm, the beam is at ${SETTER.z}`); process.exitCode = 1; }
 }
 }

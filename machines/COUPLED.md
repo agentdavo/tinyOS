@@ -7,6 +7,10 @@ The 260 mm face is a uniform 30 mm structural disc. The analysis omits the machi
 
 ## Indexed cutting at 120 mm
 
+The [Ø52 spindle and 216 mm ram](NECK.md) reach **17.12 / 19.97 N/µm** with shaft in the coupled model and **15.00 / 18.25 N/µm** in the quadratic calculation. The latter requires another 16.67 / 4.80 µm/kN reduction. The 39,120 brick cells resolve five inserts. The shaft is a separate bearing and beam model. The first coupled frame mode drops from 70.48 to 68.75 Hz.
+
+### Previous X support
+
 The [X support study](X_DRIVE.md) compares the 46 mm boss and matched pair with the [previous 24 mm boss](RESTRAINT.md). The 2 mm coupled calculation with shaft gives **16.93 / 19.53 N/µm** in X / Y. The independent quadratic estimate gives **14.86 / 17.84 N/µm**. Use the latter for planning and allow additional deflection in the tool and fixture.
 
 ## Earlier indexed comparison with the original shaft and nut
@@ -29,17 +33,17 @@ The ram plates add 9.08 kg and the cartridge adds 0.66 kg. Together they add abo
 
 ## How forces cross the mesh boundary
 
-The offline solver uses two spatial levels. The new geometry has 437,463 outer tetrahedra. The original baseline uses a 435,228-element linear tetrahedral model of the complete machine including the pre-existing equivalent bearing, joint and guide layers. Five regions of steel are cut out in the analysis geometry before meshing. Each region is filled once by a regular grid of fully integrated, eight-node hexahedra with consistent mass. The comparison rows retain the earlier drive geometry. Only the earlier indexed 4 and 2 mm runs share the same outer mesh. The table gives the current 2 mm insert locations.
+The offline solver uses two spatial levels. The new geometry has 445,487 outer tetrahedra. The original baseline uses a 435,228-element linear tetrahedral model of the complete machine including the pre-existing equivalent bearing, joint and guide layers. Five regions of steel are cut out in the analysis geometry before meshing. Each region is filled once by a regular grid of fully integrated, eight-node hexahedra with consistent mass. The comparison rows retain the earlier drive geometry. Only the earlier indexed 4 and 2 mm runs share the same outer mesh. The table gives the current 2 mm insert locations.
 
 | Steel region | X limits (mm) | Y limits (mm) | Z limits (mm) |
 |---|---|---|---|
-| Left ram side | −82 to −58 | −22 to 34 | 488 to 560 |
-| Right ram side | 58 to 82 | −22 to 34 | 488 to 560 |
+| Left ram side | −82 to −56 | −22 to 34 | 488 to 560 |
+| Right ram side | 56 to 82 | −22 to 34 | 488 to 560 |
 | Front cradle cheek | 112 to 160 | −80 to −68 | −144 to −96 |
 | Rear cradle cheek | 112 to 160 | 68 to 80 | −144 to −96 |
 | Carriage | −154 to −114 | 124 to 144 | 594 to 654 |
 
-The solver checks that every interface node still has its saved position and all three displacement indices in the current parent mesh. Rebuild local jobs after remeshing. The tied faces use linear interpolation from the actual boundary triangles. The transpose returns the nodal forces, preserving virtual work. Physical free faces are left free. The reinforced model has 37,104 cells and 390,105 unknowns, including 280,821 outer DOFs. The earlier indexed 2 mm level contains 33,072 cells and 97,944 internal displacement components. Its 426 interface components are already included in the 279,135 outer DOFs. The full problem has 377,079 unknowns.
+The solver checks that every interface node still has its saved position and all three displacement indices in the current parent mesh. Rebuild local jobs after remeshing. The tied faces use linear interpolation from the actual boundary triangles. The transpose returns the nodal forces, preserving virtual work. Physical free faces are left free. The 216 mm ram model has 39,120 cells and 400,899 unknowns, including 285,945 outer DOFs. The direct and condensed solutions agreed to 3.8 × 10⁻¹⁰ relative error. The earlier indexed 2 mm level contains 33,072 cells and 97,944 internal displacement components. Its 426 interface components are already included in the 279,135 outer DOFs. The full problem has 377,079 unknowns.
 
 For a patch with interior block A, interior-to-trace coupling B and trace block D, WebGPU solves A H = −B in batches of up to 32 columns. Every column spans the complete patch. The shader uses 27-neighbour rows with full 3 × 3 coupling and residual replacement in double precision on the host. Six rigid traces are reproduced explicitly. The symmetric energy projection of the patch onto [I, H] adds the condensed stiffness to the outer system. No precomputed machine displacement is prescribed at a cut.
 
@@ -66,7 +70,7 @@ The 36-mode sweeps retain the static residual and use strain-energy-weighted dam
 
 ### Independent static check and design decision
 
-The earlier quadratic reference gives **13.67 / 14.86 N/µm** with the current shaft. The C and drive trial gives a frame result of 18.32 / 21.03 and **15.11 / 16.91 N/µm** including the shaft. Doubling all four support rates gives **16.03 / 17.68 N/µm** including the shaft. Even this last case needs 12.38 / 6.56 µm/kN less motion to reach the target.
+The earlier quadratic reference gives **13.67 / 14.86 N/µm** with its original shaft. The C and drive trial gives a frame result of 18.32 / 21.03 and **15.11 / 16.91 N/µm** including the shaft. Doubling all four support rates gives **16.03 / 17.68 N/µm** including the shaft. Even this last case needs 12.38 / 6.56 µm/kN less motion to reach the target.
 
 Prioritise the C support and Y housing for measured stiffness, then the X drive and spindle support. The shaft alone contributes 11.58 µm/kN on both axes. In the earlier indexed model the five selected patches together contribute only 0.48 / 0.23 µm/kN in the coupled model. Thickening steel at those coordinates is unlikely to close the gap.
 
@@ -142,6 +146,12 @@ node scripts/mill_coupled_gpu.js pair 2
 python scripts/mill_coupled.py solve pair 2 --check
 python scripts/mill_fork_targets.py pair
 python scripts/mill_fork_targets.py pair_free
+python scripts/mill_coupled_parent.py neck
+python scripts/mill_coupled.py prepare neck 2
+node scripts/mill_coupled_gpu.js neck 2
+python scripts/mill_coupled.py solve neck 2 --check
+python scripts/mill_fork_targets.py neck
+python scripts/mill_fork_targets.py neck_free
 python scripts/mill_coupled_report.py
 python scripts/mill_ram_trial.py
 node scripts/sim_voxel_gpu_test.js --ram

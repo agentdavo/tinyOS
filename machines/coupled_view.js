@@ -16,6 +16,7 @@ else (()=>{
   const $=id=>document.getElementById("coupled"+id);
   const {rows,shaft}=CoupledStudy;
   const labels={
+    neck2:["Ø52 spindle and deeper ram · 2 mm","The 216 mm deep ram has 26 mm sides. The C4 interface, guides, flange, X drive and bearing rows stay in place. Compare with the Ø46 shaft and 192 mm ram below."],
     pair2:["Matched X pair and 46 mm boss · 2 mm","The 192 mm ram, C4 spindle and C seat stay the same. The longer screw journal is included. Holding this mesh fixed, the drive change alone saves "+rows.pair2.xComparison.savedUm[0].toFixed(3)+" µm per kN in X. The projected change in Y is less than 0.001 µm per kN."],
     deep2:["Previous deep ram and revised saddle · 2 mm","192 mm ram depth, 106 mm side returns and solid Z backers with tie access ports. The X drive includes the calculated compliance of its 24 mm nut boss. The first three front rows touch, with a 6 mm gap before the fourth."],
     precision2:["Previous saddle and DIK drive · 2 mm","Medium preload on the four 25° front rows and the floating pair of 15° rear bearings. Direct X drive with DIK3205-8. The outer C seat bars are 26 mm wide. The ZKLDF120 rates are unchanged."],
@@ -48,7 +49,18 @@ else (()=>{
     for(const v of [pair(row.frame),pair(row.withShaft),ref?pair(ref):"—",row.hz?.[0].toFixed(2)??"—",
       row.peak?pair(row.peak,1):"—"])tr.insertCell().textContent=v;
   }
-  const {sensitivity,regions}=rows.pair2;
+  const previous=anchored(rows.pair2);
+  for(const [depth,frame] of [[192,rows.pair2],[216,rows.neck2]]){
+    for(const [diameter,pack] of [[46,rows.pair2],[52,rows.neck2]]){
+      const k=anchored({...frame,shaft:pack.shaft});
+      const coupled=frame.frame.slice(0,2).map(v=>1/(1/v+1/pack.shaft.side));
+      const saved=previous.slice(0,2).map((v,i)=>1000/v-1000/k[i]);
+      const tr=$("Cross").insertRow();
+      for(const value of [depth+" mm","Ø"+diameter,pair(coupled),pair(k),pair(saved)])
+        tr.insertCell().textContent=value;
+    }
+  }
+  const {sensitivity,regions}=rows.neck2;
   const local=(lo,hi)=>[0,1].map(i=>regions.slice(lo,hi).reduce((s,r)=>s+r[i],0));
   for(const [name,values] of [
     ["X drive",sensitivity.x],["Y drives",sensitivity.y],["C layer",sensitivity.c],["Z guides",sensitivity.z],
@@ -59,9 +71,9 @@ else (()=>{
     for(const x of values.slice(0,2))row.insertCell().textContent=x.toFixed(3);
   }
   const svg=$("Graph");
-  $("Case").value="pair2";
+  $("Case").value="neck2";
   function update(){
-    const key=$("Case").value,r=rows[key],base=rows.deep2,axis=$("Axis").selectedIndex;
+    const key=$("Case").value,r=rows[key],base=rows.pair2,axis=$("Axis").selectedIndex;
     const max=Math.min(base.limit,r.limit);
     $("Hz").max=max;
     const hz=Math.min(max,Math.max(0,+$("Hz").value));

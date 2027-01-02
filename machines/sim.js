@@ -610,10 +610,10 @@
     $("gapPlatter").setAttribute("x",-diameter/2);
     $("gapPlatter").setAttribute("width",diameter);
     const rect=([l,r,b,t],color)=>`<rect x="${l}" y="${b}" width="${r-l}" height="${t-b}" fill="${color}"/>`;
-    const rows=[0,1,2,3].map(i=>[-1,1].map(s=>rect([36.25*s-6.25,36.25*s+6.25,
-      168.4+15*i,181.4+15*i],"#8ce1bd")).join("")).join("");
+    const rows=[168.4,181.4,194.4,213.4].map(start=>[-1,1].map(s=>rect([36.25*s-6.25,36.25*s+6.25,
+      start,start+13],"#8ce1bd")).join("")).join("");
     $("gapHousing").innerHTML=rect(b.ram,"#87949e")+rect(b.rail,"#d86626")+
-      rect(b.flange,"#51606d")+rect(b.nose,"#3a4852")+rect(b.shaft,"#3a4852")+
+      rect(b.flange,"#51606d")+rect(b.nose,"#3a4852")+rect(b.shaft,"#3a4852")+rect(b.seal,"#5e747f")+
       rect([-52,52,154,230],"#3a4852")+rows;
   }
   $("gapSize").addEventListener("change",drawGapHead);
@@ -634,7 +634,7 @@
       const close=Math.min(...Object.values(g))<5;
       $("gapReadout").style.color=close?"#b44020":"";
       text($("gapReadout"),(close?"Below 5 mm bound / ":"")+"A "+a.toFixed(2)+"° · platter to rail "+bound(g.rail)+
-        " · ram "+bound(g.ram)+" · nose / flange "+bound(Math.min(g.flange,g.nose,g.shaft)));
+        " · ram "+bound(g.ram)+" · nose / seal / flange "+bound(Math.min(g.flange,g.nose,g.seal,g.shaft)));
     }
     const preview = $("aClamp");
     if (s.pos_a !== lastA || Math.abs(s.cmd_a - s.pos_a) > 1 || !s.mains) {

@@ -16,12 +16,12 @@ def flank():
     assert len(q)==1
     print('flanks, common, centre',f.mass,g.mass,q[0].mass,q[0].center)
     return q[0].mass,hypot(*list(q[0].center)[:2])
-def shaft():
+def shaft(neck=52):
     # New shaft with retained bearing locations. Condense static bending to face and lock.
     beam.L.start=p.seat;beam.L.end=p.end
     beam.L.front[:]=[p.seat+6.5+15*i for i in range(4)]
     sh.rows[:4]=beam.L.front
-    beam.new=[(24,46,28),(6.1,76,32),(18.3,66,32),(58,60,32),(10,56,32),
+    beam.new=[(24,neck,28),(6.1,76,32),(18.3,66,32),(58,60,32),(10,56,32),
               (2.6,44,32),(3,44,34),(164-p.recess-5.6,44,32),*beam.new[-2:]]
     print("shaft sections",beam.new)
     with beam.installed(1):

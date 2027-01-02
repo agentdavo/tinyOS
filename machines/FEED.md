@@ -72,20 +72,20 @@ python scripts/mill_feed_check.py
 python scripts/mill_clearance.py
 python scripts/mill_structure.py --mesh machines/sim_frame.js --step build/feed-cad
 python scripts/mill_structure.py --page machines/sim_parts.js --result machines/trunnion_results.json
-python scripts/mill_fork_targets.py pair
-python scripts/mill_fork_targets.py pair_free
-cp build/fork_pair.json build/clamp_combined.json
-cp build/fork_pair_free.json build/clamp_unlocked.json
+python scripts/mill_fork_targets.py neck
+python scripts/mill_fork_targets.py neck_free
+cp build/fork_neck.json build/clamp_combined.json
+cp build/fork_neck_free.json build/clamp_unlocked.json
 python scripts/mill_clamp_report.py --combined --publish
 python scripts/mill_assembly.py mounted free
 python scripts/mill_assembly_report.py --current
 node scripts/sim_gantry_report.js
-python scripts/mill_coupled_parent.py pair
-python scripts/mill_coupled.py prepare pair 2
-node scripts/mill_coupled_gpu.js pair 2
-python scripts/mill_coupled.py solve pair 2 --check
+python scripts/mill_coupled_parent.py neck
+python scripts/mill_coupled.py prepare neck 2
+node scripts/mill_coupled_gpu.js neck 2
+python scripts/mill_coupled.py solve neck 2 --check
 python scripts/mill_coupled_report.py
 python scripts/mill_nose.py report
 ```
 
-Copy the bridge, carriage, cradle, walls and y_mount STEP files from build/feed-cad into machines/cad. The joined solids are for review. Working tolerances and manufacturing drawings remain open.
+Copy the ram, bridge, carriage, cradle, walls and y_mount STEP files from build/feed-cad into machines/cad. The joined solids are for review. Working tolerances and manufacturing drawings remain open.

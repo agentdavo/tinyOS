@@ -717,7 +717,12 @@ void main() {
     }
     const znut = ballnut(ram); znut.position.set(0, zy, GZ.nut - 16);
     if (!GZ.holder) box(ram, M.casting, -26, 60, N + 442, 26, 84, N + 480);
-    rod(ram, M.ground, 50, N + 24, N + 36); rod(ram, M.ground, 57.5, N + 30, N + 36);      // the nose, with the lock in it
+    // Include the annular purge seal and released shoe in the clearance mesh.
+    for (const [material, outer, bore, low, high] of [
+      [M.ground, 31, 26.3, 0.75, 16.75], [M.steel, 34, 26.3, 16.75, 19],
+      [M.ground, 56, 27, 19.25, 24]
+    ]) ring(ram, material, outer, bore, N + low, N + high).userData.os = osRod(outer, 0, high-low);
+    rod(ram, M.ground, 56, N + 24, N + 36); rod(ram, M.ground, 57.5, N + 30, N + 36);      // the nose, with the lock in it
     // External M8 heads seat below the flange on the full 30 mm ram end.
     box(ram, M.ground, -80, -82, N + 36, 80, 62, N + 52);
     many(ram, mountHead(), M.steel, [-1,1].flatMap(s =>
@@ -853,9 +858,9 @@ void main() {
 
     // The tools, each in its pocket or in the spindle.
     const maker = Tools.meshes(M), tools = [];
-    const nose = maker.nose(23, 30); nose.position.z = N; spindle.add(nose);
+    const nose = maker.nose(26, 24); nose.position.z = N; spindle.add(nose);
     nose.traverse((o) => { if (o.isMesh) o.userData.os = false; });
-    nose.children[0].userData.os = osRod(23, 0, 30);
+    nose.children[0].userData.os = osRod(26, 0, 24);
     // Where each tool is: in a pot, in an end of the arm or in the spindle. In the pot it
     // stands half a turn on from the spindle, because the arm brings it round like that. The
     // spindle stands at C.angle then, so that the jaws meet the straight grooves of the holder.
@@ -910,8 +915,11 @@ void main() {
     const beam = (() => {
       const S = Tools.SETTER, u = S.unit / 2, lamps = [];
       for (const q of [-1, 1]) {
-        const x = q * WALL, in_ = x - q * S.proud, g = [Math.min(x, in_), Math.max(x, in_)];
-        box(base, M.steel, g[0], S.y - u, S.z - u, g[1], S.y + u, S.z + u);
+        const x = q * WALL, in_ = x - q * S.proud;
+        // Offset cover uses the old Ø43 service port at Y208 Z94.
+        const plate = x - q * 2;
+        box(base, M.ground, Math.min(x,plate), 174, 44, Math.max(x,plate), 246, 122);
+        box(base, M.steel, Math.min(plate,in_), S.y - u, S.z - u, Math.max(plate,in_), S.y + u, S.z + u);
         const nose = group(base, in_, S.y, S.z); point(nose, new THREE.Vector3(-q, 0, 0));
         rod(nose, M.black, 9, 0, 3, 7, 24).userData.os = false; rod(nose, M.ground, 2.2, 3, 3.6, 2.2, 16).userData.os = false;
         const lamp = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), new THREE.MeshBasicMaterial({ color: tint(0x33dd66) }));

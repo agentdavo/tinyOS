@@ -27,6 +27,12 @@ constexpr double kPast = 5.0;                            // and as far behind it
 constexpr double kBeside = 5.0;                          // tip below the disc's top
 constexpr double kBack = 0.3;
 constexpr double kLargest = 25.0;                        // radius of a tool not yet measured
+
+// Use the same approach envelope for selecting the number of passes and
+// planning them. A nominally small new cutter can still need the full search.
+constexpr double side_reach(double radius, double nominal, bool known) noexcept {
+    return radius + (known ? nominal : nominal + 2.0 > kLargest ? nominal + 2.0 : kLargest);
+}
 constexpr int32_t kRpm = -800;                           // backwards
 // In a beam each edge shows only once per turn, so: fast round, slowly in.
 constexpr double kSlowLaser = 0.04, kBackLaser = 0.12;
@@ -153,8 +159,9 @@ const char* Service::start(size_t row, Job job, bool check, float limit_mm) noex
     const auto& across = m.axis(laser ? 1 : 0);
     const auto& at = toolpods::g_service.setter();
     const double behind = mm(across.sw_limit_pos_counts) - static_cast<double>(laser ? at.y : at.x);
+    const bool known = t.measured || of_setter(job) || check || t.kind == ToolKind::Drill;
     one_side_ = !of_setter(job) && t.kind != ToolKind::Turn && across.sw_limits_active &&
-                behind - static_cast<double>(at.radius) - nominal_ < 2.0;
+                behind - side_reach(at.radius, nominal_, known) < 2.0;
     leg_ = 0; phase_ = 0;
     epoch_ = m.stop_epoch();
     spindlelock::g_service.begin();
@@ -232,10 +239,12 @@ bool Service::leg(size_t n, Leg& out) noexcept {
         const double off = lathe ? nominal_ - nose : !laser_ && (t.kind == ToolKind::Mill || t.kind == ToolKind::Skive) && nominal_ > 3.0 ? nominal_ - 2.0 : 0.0;
         const double x = s.x - dx_ * off, y = s.y - dy_ * off, top = s.z + t.length;
         const bool quick = check_ && job_ == Job::Length;
+        // Only the clear traverse to 2 mm above the beam on a measured tool.
+        const double approach = quick && laser_ && t.measured ? 110.0 : 100.0;
         switch (at.k) {
             case 0: out = {here[0], here[1], here[2] > s.z_safe ? here[2] : static_cast<double>(s.z_safe), 200.0, false}; break;
             case 1: out = {x, y, s.z_safe, 200.0, false}; break;
-            case 2: out = {x, y, quick ? top + 2.0 : known ? top + kNear : s.z_safe, 100.0, false}; break;
+            case 2: out = {x, y, quick ? top + 2.0 : known ? top + kNear : s.z_safe, approach, false}; break;
             // One that was never measured can end anywhere below.
             case 3: out = {x, y, quick ? top - limit_ : known ? top - kPast : mm(m.axis(2).sw_limit_neg_counts) + 1.0, known ? kSearch : kFast, true}; break;
             case 4: out = {x, y, first_ + back, kFast, false}; break;
@@ -245,7 +254,7 @@ bool Service::leg(size_t n, Leg& out) noexcept {
     }
     case Part::Side: {
         const bool sure = known || lathe || t.kind == ToolKind::Drill;
-        const double reach = s.radius + (sure ? nominal_ : nominal_ + 2.0 > kLargest ? nominal_ + 2.0 : kLargest), above = z_hit_ + kBeside, z = z_hit_ - beside(t);
+        const double reach = side_reach(s.radius, nominal_, sure), above = z_hit_ + kBeside, z = z_hit_ - beside(t);
         switch (at.k) {
             case 0: out = {here[0], here[1], above, 100.0, false}; break;
             case 1: go(near(reach), above, 100.0, false); break;

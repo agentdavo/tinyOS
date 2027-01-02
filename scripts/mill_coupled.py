@@ -319,7 +319,7 @@ def solve(root,h,trial,check):
     if root.name=="pair" and trial=="current":
         # Hold the mesh, inserts and material laws fixed. Revert only the
         # axial X spring. Use the current factor as a defect corrector.
-        from mill_structure import DEEP, DESIGN, x_path
+        from mill_structure import DEEP, PAIR as DESIGN, x_path
         old=sum(x_path(DEEP).values())
         new=sum(x_path(DESIGN).values())
         delta=changes["x"]*(new/old-1)
@@ -378,7 +378,7 @@ def solve(root,h,trial,check):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage',choices=['prepare','solve'])
-    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed','lateral','precision','deep','pair'])
+    parser.add_argument('pose',choices=['mounted','free','nose','compact','feed','lateral','precision','deep','pair','neck'])
     parser.add_argument('h',type=int,choices=[4,2])
     parser.add_argument('--trial',choices=['current','supports','local','drives','bearing','yrtc','carrier'],default='current')
     parser.add_argument('--check',action='store_true')

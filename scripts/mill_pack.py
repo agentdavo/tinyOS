@@ -15,12 +15,12 @@ REAR = {"ACE-A": (25,78,52000,.80), "ACE-B": (25,117,52000,.65),
         "CE-B": (15,49,58000,.65)}
 
 
-SELECTED="toward_face"
+SELECTED="neck"
 
 
-def shaft_rate(case="deep"):
+def shaft_rate(case="neck"):
     rows=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())
-    row=rows[{"pair":SELECTED,"deep":SELECTED,"precision":"spread"}.get(case,"baseline")]
+    row=rows[{"neck":SELECTED,"pair":"toward_face","deep":"toward_face","precision":"spread"}.get(case,"baseline")]
     return {k:row[k] for k in ("side","along")}
 
 
@@ -28,7 +28,7 @@ def study():
     sys.path.insert(0,str(Path(__file__).resolve().parent/"spindle"))
     import c4_lock as lock
     with contextlib.redirect_stdout(io.StringIO()):
-        lock.shaft()
+        lock.shaft(neck=46)  # original comparison stack
     s, layout = lock.sh, lock.beam.L
     original = layout.front[:]
     sections = lock.beam.new[:]
@@ -46,18 +46,24 @@ def study():
                 ("flush","ACE-B","CE-B",[0,0,0]),
                 ("tandem","ACE-B","CE-B",[0,6,0]),
                 ("toward_face","ACE-B","CE-B",[0,0,6]),
+                ("neck50","ACE-B","CE-B",[0,0,6]),
+                ("neck","ACE-B","CE-B",[0,0,6]),
+                ("neck54","ACE-B","CE-B",[0,0,6]),
                 ("toward_motor","ACE-B","CE-B",[6,0,0]),
                 ("large_nose","ACE-B","CE-B",[1,4,1]),
                 ("small_bore","ACE-B","CE-B",[1,4,1]),
                 ("tie_groove","ACE-B","CE-B",[1,4,1]),
                 ("compact","ACE-B","CE-B",[1,1,1]),
+                ("neck_radial","CE-B","CE-B",[0,0,6]),
                 ("radial_close","CE-B","CE-B",[0,0,6]),
                 ("radial","CE-B","CE-B",[2,2,2]),
                 ("heavy","ACE-C","CE-B",[2,2,2])]:
             # Bounds only. A larger nose needs a new arm sweep. A smaller bore
             # fouls the C4 cage. Check the alternative tie groove in c4_cad.
             shaft=lock.beam.new=sections[:]
-            if tag=="large_nose":
+            if tag in ("neck","neck54","neck_radial"):
+                shaft[0]=(24,54 if tag=="neck54" else 52,28)
+            if tag in ("large_nose","neck50"):
                 shaft[0]=(24,50,28)
             if tag=="small_bore":
                 for i in (1,2,3,4):
@@ -102,7 +108,7 @@ if __name__=="__main__":
     print(rows["balanced"]["rows"])
     np.testing.assert_allclose(rows["baseline"]["side"],86.358274,rtol=1e-6)
     selected=rows[SELECTED]
-    for tag in ("spread","tandem","flush","toward_motor"):
+    for tag in ("toward_face","neck50","spread","tandem","flush","toward_motor"):
         for key in ("side","rigid60"):
             assert selected[key]>rows[tag][key]
     np.testing.assert_allclose(selected["rows"][:4],[54.9,67.9,80.9,99.9])

@@ -135,10 +135,10 @@ def piston():
     return s-array(cyl(2.7,28,30.9,44),6,30)
 
 @cache
-def shoe():
+def shoe(bore_radius=24):
     # 12 M4 holes and 6 pressed guide pins, alternating return spring pockets.
-    s=ring([(24,19.5),(55.6,19.5),(56,19.9),(56,28.5),(49.25,28.5),(49.25,24),
-            (32,24),(25,24),(24,23.5)])
+    s=ring([(bore_radius,19.5),(55.6,19.5),(56,19.9),(56,28.5),(49.25,28.5),(49.25,24),
+            (32,24),(bore_radius+1,24),(bore_radius,23.5)])
     s=s-array(cyl(2.2,19,29,52.5)+cyl(3.5,19,23.2,52.5),12,15)
     return s-array(cyl(2,20.25,25,44),6)-array(cyl(2.7,22.4,25,44),6,30)
 

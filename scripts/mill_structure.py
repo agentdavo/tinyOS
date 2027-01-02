@@ -101,7 +101,8 @@ LATERAL = dict(FEED, ram=24., ram_front=24., flange_extra=6, yside=24., cradle=5
 PRECISION = dict(LATERAL, dik=True, x_boss_um=.396, outer_bar=26.)
 # Keep the X tie and Z guide datums. Run the side returns past both X rows.
 DEEP = dict(PRECISION, x_boss_um=.597, front_extent=130., flange=106., solid_backer=True, access_boss=True)
-DESIGN = dict(DEEP, access_boss="pair", x_boss_um=.313)
+PAIR = dict(DEEP, access_boss="pair", x_boss_um=.313)
+DESIGN = dict(PAIR, neck=True, front_extent=154., ram=26.)
 
 
 def x_path(d, travel=0):
@@ -209,6 +210,10 @@ def build(d, bare=False):
         spindle = (rod("z",(0,0),52,144,430)+box(-80,-82,232,80,62,240)
                    -rod("z",(0,0),42.5,168.4,431)+rod("z",(0,0),23,120,144))
     heavy = (sum(q.kg() for q in mill_spindle.pieces(d.get("flange_extra",0))) + 0.9) / spindle.mass * 1e-3       # with a tool, t/mm3
+    if d.get("neck"):
+        # The solid nose is a common load applicator. Account for the added
+        # rotating steel here, and its bending only in the separate shaft beam.
+        heavy += math.pi * (26**2 - 23**2) * 24 * plates.STEEL / spindle.mass * 1e-3
     housing = rod("z", (0, 0), plates.C_R, -d["depth"] + d["floor"] + PIVOT, -32)
     made["cradle"] += housing
     for side in (-1,1):
@@ -868,7 +873,7 @@ def write_page(d, r, name):
             "Use split retainers to reach the two Ø24 ports. Install all 30 ties before transferring Z blocks to rails."]
     if d.get("dik"):
         from mill_pack import SELECTED
-        out["pack"]=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())[SELECTED if d.get("access_boss") else "spread"]
+        out["pack"]=json.loads((Path(__file__).resolve().parents[1]/"machines"/"bearing_study.json").read_text())[SELECTED if d.get("neck") else "toward_face" if d.get("access_boss") else "spread"]
         out["order"]["spindle"]=["PSC40 bearing envelopes only. Keep gripper, tooth lock and lubrication design on hold.",
             "Front stack gaps 0 / 0 / 6 mm. Match inner and outer spacers. Confirm direct ring oil feed with SKF.",
             "Check axial float of the rear DB carrier after assembly and hot soak."]

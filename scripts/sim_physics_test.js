@@ -52,8 +52,8 @@ const near = (what, is, want, part) => check(what, Math.abs(is - want) <= Math.a
   // The modal fit and the static twin-belt study have distinct boundary conditions.
   const {stiffness: s, dynamic} = require("./mill_modal_reference.json");
   const text = fs.readFileSync(`${machines}/sim_parts.js`, "utf8");
-  const {spindle} = JSON.parse(text.split("const Parts = ")[1].trim().slice(0,-1));
-  check("cutting model matches the modal study and spindle", ["x", "y", "z"].every((k) => Math.abs(s[k] - P.FRAME[k]) < 0.1) && Math.abs(spindle.k_face - P.NOSE_K.side) < 1 && Math.abs(spindle.k_axial - P.NOSE_K.along) < 1, JSON.stringify(P.FRAME));
+  const {pack} = JSON.parse(text.split("const Parts = ")[1].trim().slice(0,-1));
+  check("cutting model matches the modal study and spindle", ["x", "y", "z"].every((k) => Math.abs(s[k] - P.FRAME[k]) < 0.1) && Math.abs(pack.side - P.NOSE_K.side) < 1e-7 && Math.abs(pack.along - P.NOSE_K.along) < 1e-7, JSON.stringify(P.FRAME));
   check("and as easy to swing", Math.abs(Math.min(dynamic.x[0], dynamic.y[0]) - P.SWING) < 0.05, P.SWING + " N/um");
 }
 // ----- heat

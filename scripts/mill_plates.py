@@ -399,7 +399,7 @@ def walls(shop, d):
     for side in (-1, 1):
         rng = lambda u, v: (u, v) if side > 0 else (-v, -u)
         shop.plate(P, "Outer side", s, "x", O if side > 0 else -HALF, skin, note="a window for each pocket", windows=windows)
-        shop.plate(P, "Inner side", s, "x", WALL if side > 0 else -I, skin, [(208, 94, 21.5)], "round hole: the laser of the tool setter")
+        shop.plate(P, "Inner side", s, "x", WALL if side > 0 else -I, skin, [(208, 94, 21.5)], "Ø43 service port behind offset laser setter plate" if d.get("neck") else "round hole: the laser of the tool setter")
         lo, hi = rng(I, O)
         m = (lo + hi) / 2
         shop.slant(P, "Wall underside", s, "x", (92, 118), (-150, 232), lo, hi, "stands at 25 degrees")
@@ -1089,6 +1089,10 @@ CABIN = {"front": -470.0, "left": -512.0, "right": 526.0, "back": 766.0, "top": 
 
 
 def cabin(d):
+    # Clear the full front/top ram corner at Y-200, Z+326 without
+    # raising the roof or changing the opening or the door guides.
+    if d.get("neck"):
+        return dict(CABIN,top=1350.,chamfer=(1176.,-360.))
     return dict(CABIN,top=1350.,chamfer=(1176.,-312.)) if d.get("stiff") else CABIN
 
 
@@ -1221,6 +1225,14 @@ def bought(d):
     def add(name, solid, stock, note="", part="bought"):
         shop.pieces.append(Piece(part, name, "bought", 0, solid, [(0, 0), (1, 0), (1, 1), (0, 1)], stock=stock, note=note))
 
+    if d.get("neck"):
+        for sign in (-1,1):
+            shop.rect("bought","Setter adapter",2,"x",WALL-2 if sign>0 else -WALL,
+                      174,44,246,122,[(208,94,6)],
+                      "Flush plate over existing Ø43 port. Seal cable entry. Confirm mounting, optics and calibration with supplier.")
+            lo,hi=sorted((sign*(WALL-32),sign*(WALL-2)))
+            add("Setter optical head",box(lo,201,55,hi,231,85),"30 mm envelope",
+                "Beam at Y216 Z70. Allow 3.6 mm extra for the optical nose.")
     def rail(name, axis, at, base, up, a, b, LM=LM, line=LM_RAIL, guide="THK SPS20LR", bolt="M6"):
         """`at`: its middle across; `base`: where it lies; `up`: which way its blocks are."""
         half = line + [(-x, z) for x, z in line[::-1]]

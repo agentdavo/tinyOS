@@ -25,7 +25,7 @@ def stack():
     def tube(a,b,od,di):
         return p.rod("z",(0,0),od/2,z+a,z+b)-p.rod("z",(0,0),di/2,z+a-1,z+b+1)
     # Same stepped, hollow section as c4_lock.shaft, including the groove.
-    shaft=tube(0,24,46,28)
+    shaft=tube(0,24,52,28)
     for args in [(24,30.1,76,32),(30.1,48.4,66,32),(48.4,106.4,60,32),
                  (106.4,116.4,56,32),(116.4,119,44,32),(119,122,44,34),
                  (122,278,44,32),(278,286,42,28.5),(286,336,40,28.5)]:
@@ -33,7 +33,10 @@ def stack():
     parts.pieces.append(p.Piece("spindle","PSC40 shaft envelope","turned",336,shaft,
         [(0,0),(76,0),(76,76),(0,76)],stock="Bearing layout only",
         note="Beam equivalent bore. Socket, locking teeth, drawbar and oilways omitted."))
-    add("Nose housing envelope",77,100,24,30,"Reserve for face lock. Verify actuation separately.")
+    add("Purge labyrinth",52.6,62,1,17,"Machine twin internal grooves to Ø56 and retain 0.30 mm nominal radial running gap.")
+    add("Labyrinth shoulder",52.6,68,17,19.25,"Shown locked. Moves with the shoe.")
+    add("Lock shoe envelope",54,112,19.5,24,"Shown locked. Retracts 0.25 mm toward the tool.")
+    add("Nose housing envelope",77,112,24,30,"Reserve for face lock. Verify actuation separately.")
     add("Nose housing lip",77,115,30,36,"Retained 115 mm clearance diameter. No clamp parts shown.")
     for i,c in enumerate(rows):
         front=i<4

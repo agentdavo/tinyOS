@@ -403,7 +403,6 @@
     if (s.x) {
       const chain = (v, k) => 1 / (1 / v + 1 / k);
       fact("Frame between spindle and table", `${xyz(s, f1)} N/µm`);
-      fact("With the simulator's spindle springs at rest", `X ${f1(chain(s.x, spindle.k_face))}, Y ${f1(chain(s.y, spindle.k_face))}, Z ${f1(chain(s.z, spindle.k_axial))} N/µm`);
       if (result.psc40) {
         const k = result.psc40;
         fact("With PSC 40 at rest, 120 mm above the table", `X ${chain(s.x, k.side).toFixed(2)}, Y ${chain(s.y, k.side).toFixed(2)}, Z ${chain(s.z, k.along).toFixed(2)} N/µm`);
@@ -417,6 +416,8 @@
     }
     const pack = Parts.pack;
     fact("Saddle restraint", "106 mm cheeks · solid Z backers with Ø24 access ports");
+    fact("Ram and shaft", "164 × 216 mm box · 26 mm sides · Ø52 neck · 0.30 mm nominal radial seal gap");
+    fact("Spindle mounting", "12 × M8 · 19 mm engagement · 1.34 mm minimum driver clearance");
     fact("C4 gauge face", `${f1(pack.side)} N/µm sideways, ${f1(pack.along)} N/µm axial`);
     fact("Front · 71912 ACE/HCP4A", "Four 25° rows, medium preload, 0 / 0 / 6 mm gaps");
     fact("Rear · 71908 CE/HCP4A", "Floating 15° pair, medium preload");

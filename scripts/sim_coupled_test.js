@@ -16,7 +16,15 @@ for(const i of [0,1]) near(control.savedUm[i],1000/control.oldFrame[i]-1000/pair
 assert.ok(control.savedUm[0]>.5 && Math.abs(control.savedUm[1])<.01);
 assert.ok(paired.withShaft[0]>rows.deep2.withShaft[0]);
 assert.ok(paired.quadratic[0]>rows.deep2.quadratic[0]);
-assert.deepEqual(rows.deep2.shaft,shaft);
+const neck=rows.neck2;
+assert.deepEqual(neck.shaft,shaft);
+assert.equal(neck.state,"neck");
+assert.equal(neck.ports.length,5);
+assert.ok(neck.directError<1e-6 && shaft.side>paired.shaft.side);
+for (const axis of [0,1]) {
+  assert.ok(neck.withShaft[axis]>paired.withShaft[axis]);
+  assert.ok(1/neck.quadratic[axis]+1/shaft.side < 1/paired.quadratic[axis]+1/paired.shaft.side);
+}
 assert.equal(rows.deep2.state,"deep");
 assert.equal(rows.deep2.ports.length,5);
 assert.ok(rows.deep2.directError<1e-6);

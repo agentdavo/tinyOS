@@ -98,6 +98,13 @@ def publish(rows, psc, data):
                    encoding="utf8", newline="\n")
     target = MACHINES / "clamp_study.html"
     html = target.read_text(encoding="utf8")
+    start_budget = "<p>At 1 kN the target permits 50 µm of movement."
+    lead, rest = html.split(start_budget, 1)
+    available = 50 - psc
+    html = (lead + start_budget + f" The PSC 40 shaft uses {psc:.2f} µm, leaving "
+            f"<strong>{available:.2f} µm for the frame and rotary assembly combined</strong>. "
+            f"That requires a bare frame stiffness of {1000/available:.2f} N/µm in each direction.</p>"
+            + rest.split("</p>", 1)[1])
     comparison = {}
     for key, values in rows.items():
         entry = {"motion": values.round(4).tolist()}

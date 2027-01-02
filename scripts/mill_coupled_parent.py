@@ -105,11 +105,11 @@ def export(mesh,V,a,m,inv,law,kg,energy,strain,C,lam,rho,alpha,form,answer,ask,v
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("states",nargs="+",choices=["mounted","free","nose","compact","feed","lateral","precision","deep","pair"])
+    parser.add_argument("states",nargs="+",choices=["mounted","free","nose","compact","feed","lateral","precision","deep","pair","neck"])
     ng.SetNumThreads(4)
     with ng.TaskManager():
         for state in parser.parse_args().states:
-            design = {"precision":ms.PRECISION,"deep":ms.DEEP,"pair":ms.DESIGN,"lateral":ms.LATERAL,"feed":ms.FEED}.get(state,ms.FEED_REFERENCE)
+            design = {"precision":ms.PRECISION,"deep":ms.DEEP,"pair":ms.PAIR,"neck":ms.DESIGN,"lateral":ms.LATERAL,"feed":ms.FEED}.get(state,ms.FEED_REFERENCE)
             # Match both exposed inside faces to the actual side plate.
             PORTS[0][1][0]=-design["ramw"]
             PORTS[1][2][0]=design["ramw"]

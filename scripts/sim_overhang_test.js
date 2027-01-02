@@ -19,7 +19,7 @@ for (const name of ["frame", "sim"]) {
   for (const [i, key] of ["side", "rigid30", "rigid60", "rigid90"].entries()) {
     input.value = 30 * i;
     redraw();
-    for (const pack of ["toward_face", "spread"])
+    for (const pack of ["neck", "toward_face"])
       assert.ok(output.textContent.includes(bearing[pack][key].toFixed(2) + " N/µm"));
   }
 }

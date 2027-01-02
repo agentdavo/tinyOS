@@ -44,7 +44,7 @@ const SimPhysics = ((Stock, Heat) => {
   // Keep the static and dynamic terms of the indexed fork-bed modal fit together.
   // Retain the simulator's own spindle. The panel separately reports PSC 40.
   const model = typeof ChassisData !== "undefined" ? ChassisData : require("./sim_response.js");
-  const FRAME = model.frame, SWING = Math.min(model.peaks[0][1],model.peaks[1][1]), NOSE_K = { side: 85, along: 255 };
+  const FRAME = model.frame, SWING = Math.min(model.peaks[0][1],model.peaks[1][1]), NOSE_K = model.psc40;
   const toothCount = held => held && held.item && held.solids?.[0] ?
     held.item.kind === "hob" ? 14 : held.item.teeth || TEETH[held.solids[0].shape] || (held.item.kind === "mill" ? 4 : 0) : 0;
   const CARBIDE = { E: 6e5, rho: 14.5e-6 }, STEEL = { E: 2.1e5, rho: 7.85e-6 }, DAMP = 0.03;      // N/mm2, kg/mm3
